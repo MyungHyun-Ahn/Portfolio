@@ -49,12 +49,17 @@ namespace {{ namespace }}
 		return DispatchClientPacket(message, *this);
 	}
 {% else %}
+	CServerPacketSender::CServerPacketSender(ServerNetworkLib::CServer &server) noexcept
+		: m_server(server)
+	{
+	}
+
 	bool CServerPacketSender::SendPacket(UINT64 sessionId, const ServerNetworkLib::SendPacketPtr &spPacket) noexcept
 	{
 		auto *pPacket = spPacket.GetRealPtr();
 		if (pPacket == nullptr)
 			return false;
-		return sendPacket(sessionId, *pPacket);
+		return m_server.SendPacket(sessionId, pPacket);
 	}
 {% endif %}
 {% for packet in packets %}
