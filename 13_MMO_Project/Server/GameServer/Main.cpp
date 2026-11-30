@@ -1,9 +1,90 @@
 #include "pch.h"
+#include "IContents.h"
+#include "ContentsHandle.h"
+#include "CContentsRuntime.h"
+#include "SContentsRuntimeSettings.h"
+#include "MHLib/utils/SLoggingSettings.h"
+#include "IServerPacketHandler.g.h"
+#include "ServerPacketSend.g.h"
+#include "PlayerId.h"
+#include "CPlayerSessionRegistry.h"
+#include "CGameServer.h"
 
-// 게임 서버를 시작하고 종료 명령 또는 입력 종료를 기다린다.
-int main()
+int main(void)
 {
-	std::cout << "event=game_server_started | 게임 서버가 시작됐습니다." << std::endl;
+	using MHLib::utils::ELogLevel;
+	using MHLib::utils::g_pLogger;
+	SetConsoleOutputCP(CP_UTF8);
+	g_pLogger = MHLib::utils::CLogger::GetInstance();
+	MHLib::utils::CFileLoader loader;
+	if (!loader.Parse(L"Config.conf"))
+	{
+		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=config_read_failed | Config.conf를 읽지 못했습니다.");
+		return 2;
+	}
+	ServerNetworkLib::SServerNetworkSettings network{};
+	ContentsRuntimeLib::SContentsRuntimeSettings contents{};
+	MHLib::utils::SLoggingSettings logging{};
+	const wchar_t *pError = nullptr;
+	if (!ServerNetworkLib::SServerNetworkSettings::Load(loader, network, pError)
+		|| !ContentsRuntimeLib::SContentsRuntimeSettings::Load(loader, contents, pError)
+		|| !MHLib::utils::SLoggingSettings::Load(loader, logging, pError))
+	{
+		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=config_invalid | %ls", pError);
+		return 2;
+	}
+
+	// 비동기 로거가 시작되기 전이므로 설정 로드 결과는 콘솔에 남긴다.
+	if (logging.consoleLevel <= ELogLevel::Info)
+	{
+		g_pLogger->WriteLogConsole(ELogLevel::Info, L"event=config_loaded | Config.conf의 필수 설정을 불러왔습니다.");
+	}
+
+	// 로컬 검증 경로는 외부 주소나 다른 패킷 모드로 열지 않는다.
+	if (network.ip != "127.0.0.1" || network.packetMode != NetworkCommonLib::EPacketMode::Lan)
+	{
+		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=login_endpoint_rejected | IP는 127.0.0.1, PACKET_MODE는 Lan이어야 합니다.");
+		return 2;
+	}
+	network.packetCode = NetworkCommonLib::SPacketHeader{}.code;
+	if (!g_pLogger->Start(L"LogFile", logging.consoleLevel, logging.fileLevel, logging.pollInterval, logging.queueCapacity))
+	{
+		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=logger_start_failed | 게임 서버 로거를 시작하지 못했습니다.");
+		return 2;
+	}
+	g_pLogger->RegisterLogProducer();
+	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
+		L"event=logger_started | 비동기 로거를 시작했습니다.");
+	MHLib::utils::g_pProfileManager = MHLib::utils::CProfileManager::GetInstance();
+	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
+		L"event=profile_manager_initialized | 프로파일러를 초기화했습니다.");
+
+	auto upServer = std::make_unique<GameServer::CGameServer>(contents.workerCount, contents.frameInterval);
+	if (!upServer->StartContents())
+	{
+		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=contents_start_failed | 허브 워커를 시작하지 못했습니다.");
+		g_pLogger->Stop();
+		return 1;
+	}
+	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
+		L"event=contents_started worker_count=%zu frame_interval_ms=%lld | 허브를 등록하고 콘텐츠 런타임을 시작했습니다.",
+		contents.workerCount, static_cast<long long>(contents.frameInterval.count()));
+	ServerNetworkLib::g_pServer = upServer.get();
+	std::thread networkThread(&GameServer::CGameServer::RunNetwork, std::ref(*upServer), std::cref(network));
+	if (!upServer->WaitUntilReady())
+	{
+		networkThread.join();
+		upServer->StopContents();
+		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=game_server_start_failed | 게임 서버를 시작하지 못했습니다.");
+		if (upServer->HasStartedBackgroundWork())
+		{
+			ExitProcess(1);
+		}
+		ServerNetworkLib::g_pServer = nullptr;
+		g_pLogger->Stop();
+		return 1;
+	}
+
 	std::string command;
 	while (std::getline(std::cin, command))
 	{
@@ -12,6 +93,9 @@ int main()
 			break;
 		}
 	}
-	std::cout << "event=game_server_stopped | 게임 서버가 종료됐습니다." << std::endl;
-	return 0;
+	upServer->StopContents();
+	// 기존 서버와 같은 종료 경계다. NetworkLib 워커의 정상 종료 개선은 여기서 다루지 않는다.
+	g_pLogger->WriteLogConsole(ELogLevel::Info, L"event=game_server_stopped | 게임 서버 프로세스를 종료합니다.");
+	fflush(nullptr);
+	ExitProcess(0);
 }

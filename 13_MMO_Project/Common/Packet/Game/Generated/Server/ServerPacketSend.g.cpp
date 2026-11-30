@@ -8,13 +8,17 @@
 
 namespace Game
 {
+	CServerPacketSender::CServerPacketSender(ServerNetworkLib::CServer &server) noexcept
+		: m_server(server)
+	{
+	}
+
 	bool CServerPacketSender::SendPacket(UINT64 sessionId, const ServerNetworkLib::SendPacketPtr &spPacket) noexcept
 	{
 		auto *pPacket = spPacket.GetRealPtr();
 		if (pPacket == nullptr)
 			return false;
-		sendPacket(sessionId, *pPacket);
-		return true;
+		return m_server.SendPacket(sessionId, pPacket);
 	}
 
 	bool CServerPacketSender::SendResLogin(

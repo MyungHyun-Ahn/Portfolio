@@ -10,4 +10,7 @@ struct SDbCharacter
 	std::uint64_t m_accountId{};
 	std::optional<std::uint32_t> m_lastLogoutMap{};
 };
+
+using SDbCharacterUPtr = std::unique_ptr<SDbCharacter>;
+using SDbCharacterPtr = std::shared_ptr<SDbCharacter>;
 }

@@ -39,13 +39,17 @@ namespace Game
 
 		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::Success) == 0u);
 		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::Rejected) == 1u);
+		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::InvalidLoginId) == 2u);
+		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::DuplicateLogin) == 3u);
 		::GameData::EResultCode m_result{};
 		SCharacterData m_characterData{};
 
 		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			if (m_result != ::GameData::EResultCode::Success &&
-				m_result != ::GameData::EResultCode::Rejected)
+				m_result != ::GameData::EResultCode::Rejected &&
+				m_result != ::GameData::EResultCode::InvalidLoginId &&
+				m_result != ::GameData::EResultCode::DuplicateLogin)
 			{
 				return false;
 			}
@@ -63,7 +67,9 @@ namespace Game
 				const auto decoded = static_cast<::GameData::EResultCode>(value);
 				if (!buffer.IsValid() ||
 					(decoded != ::GameData::EResultCode::Success &&
-					 decoded != ::GameData::EResultCode::Rejected))
+					 decoded != ::GameData::EResultCode::Rejected &&
+					 decoded != ::GameData::EResultCode::InvalidLoginId &&
+					 decoded != ::GameData::EResultCode::DuplicateLogin))
 				{
 					return false;
 				}
@@ -83,7 +89,9 @@ namespace Game
 				const auto decoded = static_cast<::GameData::EResultCode>(value);
 				if (!view.IsValid() ||
 					(decoded != ::GameData::EResultCode::Success &&
-					 decoded != ::GameData::EResultCode::Rejected))
+					 decoded != ::GameData::EResultCode::Rejected &&
+					 decoded != ::GameData::EResultCode::InvalidLoginId &&
+					 decoded != ::GameData::EResultCode::DuplicateLogin))
 				{
 					return false;
 				}

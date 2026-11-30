@@ -1,4 +1,6 @@
 Type,Name,Value
 EResultCode,Success,0
 EResultCode,Rejected,1
+EResultCode,InvalidLoginId,2
+EResultCode,DuplicateLogin,3
 MapType,Town,1

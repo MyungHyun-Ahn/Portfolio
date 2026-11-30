@@ -151,24 +151,32 @@ class GeneratorTests(unittest.TestCase):
         self.assert_generated(self.generate(schema=schema, namespace='Game', client_class='GameClient'))
         self.check_native_round_trip('GameLoginPacketTests')
 
-    def check_native_round_trip(self, name):
+    @unittest.skipUnless(os.name == 'nt' and os.environ.get('PACKET_GENERATOR_NATIVE_TESTS') == '1',
+                         'requires x64 Native Tools and the Release NetworkCommonLib archive')
+    def test_server_send_result_native(self):
+        schema = ROOT / 'Common/Packet/Game/Schema'
+        self.assert_generated(self.generate(schema=schema, namespace='Game', client_class='GameClient'))
+        self.check_native_round_trip('ServerSendResultTests', server_send=True)
+
+    def check_native_round_trip(self, name, *, server_send=False):
         library = ROOT / 'Build/Common/Release/NetworkCommonLib/NetworkCommonLib.lib'
         self.assertTrue(library.is_file(), f'build x64 Release NetworkCommonLib first: {library}')
         (self.root / 'pch.h').write_text('#pragma once\n', encoding='utf-8')
         includes = [self.root, ROOT / 'Server/MHLib/includes', ROOT / 'Common/NetworkCommon',
-                    ROOT / 'GameData/Generated/Common', self.common, self.client, self.server]
+                    ROOT / 'GameData/Generated/Common', ROOT / 'Server/NetworkLib', self.common, self.client, self.server]
         compiler = ['cl.exe', '/nologo', '/std:c++20', '/permissive-', '/utf-8', '/W3', '/WX', '/EHsc',
                     '/MD', '/DNDEBUG', '/DUNICODE', '/D_UNICODE', *(f'/I{path}' for path in includes)]
         executable = self.root / f'{name}.exe'
+        generated = self.server / 'ServerPacketSend.g.cpp' if server_send else self.client / 'ClientPacketDispatch.g.cpp'
         self.assert_generated(subprocess.run([
             *compiler, f'/Fe{executable}', str(ROOT / 'Tests/PacketGenerator' / f'{name}.cpp'),
-            str(self.client / 'ClientPacketDispatch.g.cpp'), str(library),
+            str(generated), str(library),
         ], cwd=self.root, capture_output=True, text=True, errors='replace', check=False))
         self.assert_generated(subprocess.run([str(executable)], cwd=self.root, capture_output=True, text=True, timeout=30))
-        self.assert_generated(subprocess.run([
-            *compiler, f'/I{ROOT / "Server/NetworkLib"}', '/Zs', str(self.server / 'ServerPacketSend.g.cpp'),
-            str(self.server / 'ServerPacketDispatch.g.cpp'),
-        ], cwd=self.root, capture_output=True, text=True, errors='replace', check=False))
+        if not server_send:
+            self.assert_generated(subprocess.run([
+                *compiler, '/Zs', str(self.server / 'ServerPacketSend.g.cpp'), str(self.server / 'ServerPacketDispatch.g.cpp'),
+            ], cwd=self.root, capture_output=True, text=True, errors='replace', check=False))
 
     def test_unregistered_packet_field_type_preserves_outputs(self):
         self.assert_generated(self.generate(namespace='Game'))
@@ -447,6 +455,9 @@ class GeneratorTests(unittest.TestCase):
         self.assertNotRegex(server_cpp, r'\b(?:try|catch)\b')
         self.assertNotIn('#include <new>', server_cpp)
         self.assertIn('bool SendPacket(UINT64 sessionId, const ServerNetworkLib::SendPacketPtr &spPacket) noexcept;', server)
+        self.assertIn('explicit CServerPacketSender(ServerNetworkLib::CServer &server) noexcept;', server)
+        self.assertNotIn('virtual bool sendPacket(', server)
+        self.assertIn('return m_server.SendPacket(sessionId, pPacket);', server_cpp)
         self.assertIn('return SendPacket(sessionId, MakePacket(packet));', server_cpp)
         self.assertNotIn('submitPreparedPacket', server + server_cpp)
         self.assertNotIn('EPacketType type', server + server_cpp)

@@ -1,10 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <Filter Include="Common\Packet\Game\Generated\Server" />
+  </ItemGroup>
+  <ItemGroup>
     <ClInclude Include="pch.h" />
     <ClCompile Include="pch.cpp" />
     <ClCompile Include="Main.cpp" />
-    <ClInclude Include="MovementStep.h" />
-    <ClCompile Include="MovementStep.cpp" />
+    <ClInclude Include="CGameServer.h" />
+    <ClCompile Include="CGameServer.cpp" />
+    <ClInclude Include="CPlayerSessionRegistry.h" />
+    <ClCompile Include="CPlayerSessionRegistry.cpp" />
+    <ClInclude Include="CWorldHubContents.h" />
+    <ClInclude Include="PlayerId.h" />
+    <ClCompile Include="CWorldHubContents.cpp" />
+    <ClInclude Include="CCharacter.h" />
+    <ClCompile Include="CCharacter.cpp" />
+    <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketDispatch.g.cpp">
+      <Filter>Common\Packet\Game\Generated\Server</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketSend.g.cpp">
+      <Filter>Common\Packet\Game\Generated\Server</Filter>
+    </ClCompile>
+    <None Include="Config.conf" />
   </ItemGroup>
 </Project>

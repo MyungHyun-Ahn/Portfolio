@@ -1,12 +1,13 @@
-#include <Windows.h>
-#include <cstdint>
-#include <optional>
 #include <type_traits>
 
 #include "../../Database/Generated/Server/IncludeDbAll.h"
 
 using Database::GameDB::Player::SDbCharacter;
+using Database::GameDB::Player::SDbCharacterPtr;
+using Database::GameDB::Player::SDbCharacterUPtr;
 
+static_assert(std::is_same_v<SDbCharacterUPtr, std::unique_ptr<SDbCharacter>>);
+static_assert(std::is_same_v<SDbCharacterPtr, std::shared_ptr<SDbCharacter>>);
 static_assert(std::is_aggregate_v<SDbCharacter>);
 static_assert(std::is_same_v<decltype(SDbCharacter::m_characterId), std::uint64_t>);
 static_assert(std::is_same_v<decltype(SDbCharacter::m_accountId), std::uint64_t>);

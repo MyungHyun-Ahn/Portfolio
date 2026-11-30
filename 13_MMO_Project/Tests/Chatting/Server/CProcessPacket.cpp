@@ -13,7 +13,6 @@
 #include "ContentsHandle.h"
 #include "CContentsRuntime.h"
 #include "CommonProtocol.h"
-#include "PacketFraming.h"
 #include "CPlayer.h"
 #include "CSector.h"
 #include "MHLib/serialization/ISerializable.h"
@@ -30,10 +29,10 @@ namespace Chatting
 	using MHLib::utils::ELogLevel;
 	using MHLib::utils::g_pLogger;
 
-	void CProcessPacket::sendPacket(UINT64 sessionId, NetworkCommonLib::CSerializableBuffer &packet) noexcept
+	CProcessPacket::CProcessPacket(CChatContents &contents) noexcept
+		: CServerPacketSender(contents.m_server)
+		, m_contents(contents)
 	{
-		NetworkCommonLib::PreparePacket(packet, m_contents.m_server.GetPacketCode(), m_contents.m_server.GetPacketMode());
-		m_contents.m_server.SendPacket(sessionId, &packet);
 	}
 
 	bool CProcessPacket::HandleReqLogin(UINT64 sessionId, const SReqLogin &packet) noexcept

@@ -54,7 +54,8 @@ namespace WorldServer
 	{
 	public:
 		CMapInstance(UINT64 mapId, CServer &network, CMoveQueue &moveQueue, CMapHost &host, bool usesTestControls) noexcept
-			: m_mapId(mapId)
+			: CServerPacketSender(network)
+			, m_mapId(mapId)
 			, m_network(network)
 			, m_moveQueue(moveQueue)
 			, m_host(host)
@@ -298,11 +299,6 @@ namespace WorldServer
 			const auto result = isOwnMap ? EAddResult::Applied : EAddResult::WrongMap;
 			(void)SendResAdd(sessionId, mapId, m_total, static_cast<std::uint16_t>(result));
 			return true;
-		}
-
-		void sendPacket(UINT64 sessionId, NetworkCommonLib::CSerializableBuffer &packet) noexcept override
-		{
-			m_network.SendPacket(sessionId, &packet);
 		}
 
 	private:

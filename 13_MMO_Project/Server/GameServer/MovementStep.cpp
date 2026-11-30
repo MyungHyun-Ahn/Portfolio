@@ -1,4 +1,3 @@
-#include "pch.h"
 #include "MovementStep.h"
 #include <cmath>
 

@@ -71,6 +71,8 @@ def read_schema(source):
     require_keys(schema, 'schema', ('table', 'record', 'options', 'columns', 'primary_key'), ('projection',))
     require_name(schema['table'], SQL_NAME, 'table')
     require_name(schema['record'], RECORD_NAME, 'record')
+    if schema['record'].endswith('Ptr'):
+        raise SchemaError('record: reserved pointer suffix (UPtr or Ptr)')
     if schema['options'] != TABLE_OPTIONS:
         raise SchemaError('options: expected InnoDB, utf8mb4 and utf8mb4_bin')
 
@@ -114,13 +116,15 @@ def read_schema(source):
 
 
 def render_header(schema, namespace, origin):
-    lines = [f'{GENERATED_MARKER}{origin}', '#pragma once', '', f'namespace {namespace}', '{', f"struct {schema['record']}", '{']
+    record = schema['record']
+    lines = [f'{GENERATED_MARKER}{origin}', '#pragma once', '', f'namespace {namespace}', '{', f'struct {record}', '{']
     for column in schema['columns']:
         cpp_type = f"std::{column['cpp_type']}_t"
         if column['nullable']:
             cpp_type = f'std::optional<{cpp_type}>'
         lines.append(f"\t{cpp_type} {column['field']}{{}};")
-    lines.extend(('};', '}', ''))
+    lines.extend(('};', '', f'using {record}UPtr = std::unique_ptr<{record}>;',
+                  f'using {record}Ptr = std::shared_ptr<{record}>;', '}', ''))
     return '\n'.join(lines).encode('utf-8')
 
 
@@ -347,7 +351,7 @@ def generate(selector, projection):
         if selector is None:
             names = sorted(output.relative_to(SERVER).as_posix() for output, _, _ in outputs)
             includes = '\n'.join(f'#include "{name}"' for name in names)
-            text = f'{prefix}\n#include <cstdint>\n#include <optional>\n\n{includes}\n'
+            text = f'{prefix}\n#include <cstdint>\n#include <memory>\n#include <optional>\n\n{includes}\n'
             outputs.append((SERVER / 'IncludeDbAll.h', text.encode('utf-8'), ALL_SCHEMAS))
     publish_headers(outputs)
     return [output.relative_to(DATABASE.parent).as_posix() for output, _, _ in outputs]

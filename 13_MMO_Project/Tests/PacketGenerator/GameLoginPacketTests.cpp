@@ -92,20 +92,21 @@ namespace
 	[[nodiscard]]
 	bool CheckUndefinedResult() noexcept
 	{
+		constexpr std::uint8_t kUndefinedResult = 0xff;
 		auto spBuffer = CSerializableBuffer::MakeShared();
 		if (spBuffer == nullptr)
 		{
 			return false;
 		}
 		Game::SResLogin outgoing;
-		outgoing.m_result = static_cast<EResultCode>(2);
+		outgoing.m_result = static_cast<EResultCode>(kUndefinedResult);
 		*spBuffer << std::uint16_t{2} << outgoing;
 		if (spBuffer->IsValid() || spBuffer->GetDataSize() != 2)
 		{
 			return false;
 		}
 		spBuffer->Clear();
-		*spBuffer << std::uint16_t{2} << std::uint8_t{2} << std::uint64_t{1001} << std::uint32_t{12};
+		*spBuffer << std::uint16_t{2} << kUndefinedResult << std::uint64_t{1001} << std::uint32_t{12};
 		CSerializableBufferView view;
 		if (!ServerNetworkLib::CSession::LoadView(view, *spBuffer))
 		{
@@ -124,5 +125,7 @@ int main(void)
 {
 	return CheckRequest() && CheckResponse(EResultCode::Success, ToCharacterData(SDbCharacter{1001, 91, 12})) &&
 		CheckResponse(EResultCode::Success, ToCharacterData(SDbCharacter{1002, 92, std::nullopt})) &&
-		CheckResponse(EResultCode::Rejected, Game::SCharacterData{}) && CheckUndefinedResult() ? 0 : 1;
+		CheckResponse(EResultCode::Rejected, Game::SCharacterData{}) &&
+		CheckResponse(EResultCode::InvalidLoginId, Game::SCharacterData{}) &&
+		CheckResponse(EResultCode::DuplicateLogin, Game::SCharacterData{}) && CheckUndefinedResult() ? 0 : 1;
 }

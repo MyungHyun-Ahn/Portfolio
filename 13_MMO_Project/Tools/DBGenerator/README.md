@@ -28,6 +28,7 @@ call Tools\DBGenerator\GenerateDb.bat
 스키마 인수는 `Database/YamlSchema` 기준으로 실제 이름의 대소문자를 맞추고 `/`로 구분한다. 개별 생성은 집계 헤더를 바꾸지 않으므로 스키마를 추가하거나 이름을 바꾼 뒤에는 인수 없이 실행한다.
 
 - `record`는 `SDb`로 시작하는 C++ 타입명이며 `{record}.h`의 파일명이 된다. 논리 DB·카테고리는 경로와 `Database::{논리DB}::{카테고리}` 네임스페이스로 구분한다.
+- 각 저장 헤더는 같은 네임스페이스에 `{record}UPtr`(`std::unique_ptr`)과 `{record}Ptr`(`std::shared_ptr`)을 생성한다. 접미사 `UPtr`와 `Ptr`는 별칭용으로 예약한다. 기본은 단독 소유이며, 실제 수명을 공유할 때만 `Ptr`을 쓴다.
 - 현재 `uint32`/`INT UNSIGNED`, `uint64`/`BIGINT UNSIGNED`, `InnoDB`·`utf8mb4`·`utf8mb4_bin`, 단일 non-null 숫자 PK만 지원한다. nullable 컬럼은 `default: null`을 명시하고, non-null 컬럼은 `default`를 생략한다.
 - [프로젝트 헤더 규칙](../../Docs/Rule/002_Cpp_코딩컨벤션.md#포맷헤더)에 따라 개별 저장 헤더와 변환 헤더에는 `#include`를 쓰지 않는다. 집계 헤더 `IncludeDbAll.h`는 표준 타입 헤더와 개별 저장 헤더를 제공한다.
 - 같은 입력은 같은 바이트를 생성한다. 다른 원본의 헤더나 수기 파일을 덮어쓰지 않는다. 한 경로에 생성기를 동시에 실행하지 않는다. YAML 경로나 `record`를 바꿨을 때 더 이상 쓰지 않는 헤더는 검토 후 직접 정리한다.
@@ -55,6 +56,8 @@ call Tools\DBGenerator\GenerateDb.bat --projection
 #include "pch.h"
 #include "Database/Generated/Server/IncludeDbAll.h"
 ```
+
+예를 들어 캐릭터 저장 값의 단독 소유 타입은 `Database::GameDB::Player::SDbCharacterUPtr`이다. 이 타입을 쓰는 헤더보다 `IncludeDbAll.h`가 먼저 들어와야 한다.
 
 **공개 값으로 변환할 때**는 저장 타입과 공개 타입을 먼저 포함하고, 변환 헤더를 마지막에 포함한다. 아래 경로는 `13_MMO_Project` 루트, `Common/NetworkCommon`, `Server/MHLib/includes`를 프로젝트의 추가 포함 디렉터리에 지정한 기준이다.
 
