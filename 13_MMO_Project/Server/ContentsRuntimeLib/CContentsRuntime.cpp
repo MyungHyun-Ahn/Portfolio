@@ -299,7 +299,7 @@ namespace ContentsRuntimeLib
 							// 예정 시각을 한 주기만 전진시키고, 남은 프레임은 다음 순회에서 처리한다.
 							entry.nextFrameTime += frameInterval;
 							workLock.unlock();
-							entry.upContents->OnFrame();
+							entry.upContents->OnUpdate();
 
 							// 1. workLock
 							workLock.lock();

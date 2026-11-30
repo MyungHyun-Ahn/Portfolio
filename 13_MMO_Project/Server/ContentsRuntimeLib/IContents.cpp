@@ -13,7 +13,7 @@ namespace ContentsRuntimeLib
 		return m_instanceId;
 	}
 
-	void IContents::OnFrame()
+	void IContents::OnUpdate()
 	{
 	}
 }

@@ -23,7 +23,7 @@ namespace ContentsRuntimeLib
 		explicit IContents(ContentsInstanceId instanceId) noexcept;
 
 		// 프레임을 등록한 인스턴스에서만 호출한다.
-		virtual void OnFrame();
+		virtual void OnUpdate();
 
 	private:
 		friend class CContentsRuntime;

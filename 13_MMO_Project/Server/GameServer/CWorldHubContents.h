@@ -23,7 +23,7 @@ namespace GameServer
 		bool AttachCharacter(PlayerId playerId, std::unique_ptr<CCharacter> upCharacter) noexcept;
 
 	private:
-		void OnFrame() override;
+		void OnUpdate() override;
 
 	private:
 		CGameServer &m_server;

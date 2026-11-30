@@ -139,7 +139,7 @@ namespace Chatting
 		}
 	}
 
-	void CChatContents::OnFrame() noexcept
+	void CChatContents::OnUpdate() noexcept
 	{
 		// 세션 하나의 요청이 다른 세션이나 heartbeat를 굶기지 않도록 프레임당 상한을 둔다.
 		constexpr int kMaxPacketsPerSession = 64;

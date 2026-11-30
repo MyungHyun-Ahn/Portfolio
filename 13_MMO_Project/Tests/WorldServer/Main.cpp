@@ -44,7 +44,7 @@ namespace WorldServer
 
 	protected:
 		// 첫 프레임에서만 워커를 멈춰 완료 콜백과의 경쟁을 재현한다.
-		void OnFrame() override
+		void OnUpdate() override
 		{
 			if (m_activeCount.fetch_add(1) != 0)
 			{

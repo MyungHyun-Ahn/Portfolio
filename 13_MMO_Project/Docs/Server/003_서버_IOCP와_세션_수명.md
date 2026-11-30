@@ -28,7 +28,7 @@ flowchart TD
 | `CSession` | 연결 하나의 소켓, `OVERLAPPED`, 수신 페이지와 미완성 프레임, 송수신 큐와 진행 중 송신 묶음을 관리한다. |
 | 콘텐츠 | 세션 ID로 수신 큐에서 패킷을 꺼내 처리하고, 응답 송신이나 연결 종료를 요청한다. 세션 객체를 직접 보관하거나 반환하지 않는다. |
 
-IOCP 워커는 `GetQueuedCompletionStatus()`에서 꺼낸 수락·수신·송신 완료를 처리한다. 채팅의 `OnAccept()`와 `OnClientLeave()`는 콘텐츠의 입장·퇴장 작업을 `PostCompletion()`으로 게시한다. 실제 입장·퇴장 작업과 `OnFrame()`의 패킷 처리는 콘텐츠 워커가 실행한다. 콘텐츠가 `SendPacket()`을 요청할 때 송신 큐 등록과 첫 `PostSend()` 시도는 호출한 스레드에서 할 수 있다. **모든 소켓 요청이 IOCP 워커에서만 시작되는 구조는 아니다.**
+IOCP 워커는 `GetQueuedCompletionStatus()`에서 꺼낸 수락·수신·송신 완료를 처리한다. 채팅의 `OnAccept()`와 `OnClientLeave()`는 콘텐츠의 입장·퇴장 작업을 `PostCompletion()`으로 게시한다. 실제 입장·퇴장 작업과 `OnUpdate()`의 패킷 처리는 콘텐츠 워커가 실행한다. 콘텐츠가 `SendPacket()`을 요청할 때 송신 큐 등록과 첫 `PostSend()` 시도는 호출한 스레드에서 할 수 있다. **모든 소켓 요청이 IOCP 워커에서만 시작되는 구조는 아니다.**
 
 ## 2. 수락 대기 → 세션 등록
 

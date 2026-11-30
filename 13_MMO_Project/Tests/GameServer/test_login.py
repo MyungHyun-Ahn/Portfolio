@@ -49,7 +49,7 @@ def check_login_packet_boundary():
 def check_contents_receive_boundary():
     source = ROOT / 'Server/GameServer'
     hub = (source / 'CWorldHubContents.cpp').read_text(encoding='utf-8')
-    frame = re.search(r'void CWorldHubContents::OnFrame\(\)\s*\{(.*?)^\t\}', hub, re.M | re.S)
+    frame = re.search(r'void CWorldHubContents::OnUpdate\(\)\s*\{(.*?)^\t\}', hub, re.M | re.S)
     assert frame and re.search(r'for \(const auto &\w+ : m_players\)', frame[1]), 'drain from the owning roster'
     assert re.search(r'\.DrainPlayerPackets\(\w+\.first\);', frame[1]), 'pass only PlayerId from the owning worker'
     adapter = (source / 'CGameServer.cpp').read_text(encoding='utf-8')

@@ -43,7 +43,7 @@ namespace GameServer
 			static_cast<unsigned long long>(playerId), hadCharacter);
 	}
 
-	void CWorldHubContents::OnFrame()
+	void CWorldHubContents::OnUpdate()
 	{
 		for (const auto &player : m_players)
 		{

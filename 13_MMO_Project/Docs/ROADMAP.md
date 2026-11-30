@@ -56,7 +56,7 @@
 
 ### ContentsRuntime
 - [x] **Phase 1 — ContentsRuntimeLib와 고정 워커 배정:** 테스트용 WorldServer에서 프레임·완료 콜백의 직렬 실행, 밀린 프레임 처리와 워커 종료를 검증했고 사용자 코드 확인을 마쳤다. [구현 및 검증 범위](Plan/Server/009_ContentsRuntime_1차_계획.md#phase-1--contentsruntimelib와-고정-워커-배정)
-- [x] **Phase 2 — 고정 배정 맵과 실제 수신 연결:** 두 고정 맵의 `OnFrame()`이 자기 소속 연결의 수신 패킷을 처리하는 것을 루프백에서 검증했고 사용자 코드 확인을 마쳤다. [구현 및 검증 범위](Plan/Server/009_ContentsRuntime_1차_계획.md#phase-2--고정-배정-맵과-실제-수신-연결)
+- [x] **Phase 2 — 고정 배정 맵과 실제 수신 연결:** 두 고정 맵의 `OnUpdate()`이 자기 소속 연결의 수신 패킷을 처리하는 것을 루프백에서 검증했고 사용자 코드 확인을 마쳤다. [구현 및 검증 범위](Plan/Server/009_ContentsRuntime_1차_계획.md#phase-2--고정-배정-맵과-실제-수신-연결)
 - [x] **Phase 3 — 캐릭터 맵 이동:** 공용 라이브러리 변경 없이 테스트 WorldServer에서 맵 이동, 목적지 수신 재개, 빈 맵 파괴 및 경합을 검증했고 사용자 확인을 마쳤다. [구현 및 검증 범위](Plan/Server/009_ContentsRuntime_1차_계획.md#phase-3--캐릭터-맵-이동)
 - [x] **Phase 4 — 수동 Delegate:** 같은 맵의 실행권 인계 구현·검증 및 독립 소스 검수 완료. [구현 및 검증 범위](Plan/Server/009_ContentsRuntime_1차_계획.md#phase-4--수동-delegate)
 - [x] **Phase 4 후속 — 완료 Handle 전환:** 완료 게시에서 전역 등록 락과 ID 조회를 제거했고, 검증 및 사용자 확인을 마쳤다. [검증 결과](Plan/Server/010_콘텐츠_완료_핸들_전환_계획.md#구현-및-검증-결과)

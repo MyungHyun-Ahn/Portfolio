@@ -361,7 +361,7 @@ namespace WorldServer
 		}
 
 	protected:
-		void OnFrame() override
+		void OnUpdate() override
 		{
 			if (!m_upMap)
 				return;

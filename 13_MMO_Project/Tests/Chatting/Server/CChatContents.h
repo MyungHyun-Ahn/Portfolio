@@ -16,7 +16,7 @@ namespace Chatting
 		void SendSector(UINT64 sessionId, WORD sectorY, WORD sectorX, const ServerNetworkLib::SendPacketPtr &spMessage) noexcept;
 
 	protected:
-		void OnFrame() noexcept override;
+		void OnUpdate() noexcept override;
 
 	private:
 		bool onRecv(UINT64 sessionId, NetworkCommonLib::CSerializableBufferView &message) noexcept;
