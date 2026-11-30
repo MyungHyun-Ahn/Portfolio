@@ -48,7 +48,36 @@ struct SServerNetworkSettings;
 		BOOL PostAcceptEx(INT index) noexcept;
 		BOOL AcceptExCompleted(CSession *pSession) noexcept;
 
+	protected:
+		// 콘텐츠에서 세션을 획득할 때 사용한다.
+		// - 생성자에서 세션의 참조를 획득하고 소멸자에서 반납
+		class CRecvSession
+		{
+		public:
+			~CRecvSession() noexcept;
+			CRecvSession(const CRecvSession &) = delete;
+			CRecvSession &operator=(const CRecvSession &) = delete;
+
+			// 획득에 실패했거나 큐가 비었으면 빈 핸들을 반환한다.
+			[[nodiscard]]
+			RecvPacketPtr PopRecvPacket() const noexcept;
+
+		private:
+			friend class CServer;
+			CRecvSession(CServer &server, CSession *pSession) noexcept;
+
+		private:
+			CServer &m_server;
+			CSession *m_pSession;
+		};
+
+		// 수신 루프 시작 시 한 번 획득하고 스코프를 벗어날 때 반납한다.
+		[[nodiscard]]
+		CRecvSession AcquireRecvSession(UINT64 sessionId) noexcept;
+
 	private:
+		void releaseRecvSession(CSession *pSession) noexcept;
+
 		inline static USHORT getIndex(UINT64 sessionId) noexcept
 		{
 			UINT64 mask64 = sessionId & kSessionIndexMask;

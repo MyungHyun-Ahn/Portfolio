@@ -128,9 +128,14 @@ namespace GameServer
 		}
 
 		constexpr int kMaxPacketsPerSession = 64;
-		ServerNetworkLib::RecvPacketPtr upPacket(nullptr, NetworkCommonLib::CSerializableBufferView::Free);
-		for (int count = 0; count < kMaxPacketsPerSession && TryPopRecvPacket(*sessionId, upPacket); ++count)
+		const auto recvSession = AcquireRecvSession(*sessionId);
+		for (int count = 0; count < kMaxPacketsPerSession; ++count)
 		{
+			auto upPacket = recvSession.PopRecvPacket();
+			if (!upPacket)
+			{
+				break;
+			}
 			if (!Game::DispatchServerPacket(*sessionId, *upPacket, *this))
 			{
 				// 단절 콜백을 기다리는 동안 다음 프레임에서 남은 패킷을 읽지 않는다.

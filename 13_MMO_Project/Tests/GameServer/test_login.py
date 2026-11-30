@@ -55,10 +55,16 @@ def check_contents_receive_boundary():
     adapter = (source / 'CGameServer.cpp').read_text(encoding='utf-8')
     drain = re.search(r'void CGameServer::DrainPlayerPackets\([^)]*\)\s*\{(.*?)^\t\}', adapter, re.M | re.S)
     assert drain and 'm_playerBySession' not in drain[1], 'no global session scan'
-    before_pop, found, _ = drain[1].partition('TryPopRecvPacket(')
+    body = drain[1]
+    before_loop, found, loop = body.partition('for (')
     route = re.search(r'const auto (\w+) = m_playerSessions\.GetSessionId\(playerId\);\s*'
-                      r'if \(!\1\)\s*\{\s*return;\s*\}', before_pop)
-    assert found and route, 'skip unmapped players before popping'
+                      r'if \(!\1\)\s*\{\s*return;\s*\}', before_loop)
+    assert found and route, 'skip unmapped players before acquiring the receive scope'
+    scope = re.search(rf'const auto (\w+) = AcquireRecvSession\(\*{route[1]}\);', before_loop[route.end():])
+    assert scope and body.count('AcquireRecvSession(') == 1, 'acquire one session reference outside the loop'
+    assert re.search(rf'{scope[1]}\.PopRecvPacket\(\);\s*if \(!\w+\)\s*\{{\s*break;\s*\}}\s*'
+                     r'if \(!Game::DispatchServerPacket\(', loop), 'pop and dispatch one packet at a time'
+    assert 'TryPopRecvPacket(' not in body, 'do not acquire a new session reference for each packet'
     assert re.search(r'if \(!Game::DispatchServerPacket\([^\n]+\)\)\s*\{\s*(?://[^\n]*\n\s*)?'
                      rf'releaseSession\(\*{route[1]}\);\s*Disconnect\(\*{route[1]}\);\s*break;', drain[1]), (
         'retire the receive route before requesting asynchronous disconnect')

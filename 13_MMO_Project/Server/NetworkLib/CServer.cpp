@@ -199,24 +199,49 @@ CServer *g_pServer = nullptr;
 	bool CServer::TryPopRecvPacket(UINT64 sessionId, RecvPacketPtr &outPacket) noexcept
 	{
 		outPacket.reset();
+		outPacket = AcquireRecvSession(sessionId).PopRecvPacket();
+		return outPacket != nullptr;
+	}
+	CServer::CRecvSession CServer::AcquireRecvSession(UINT64 sessionId) noexcept
+	{
 		const USHORT index = getIndex(sessionId);
-		if (m_pSessions == nullptr || index >= m_maxSessionCount)
-			return false;
+		if (index >= m_maxSessionCount || m_pSessions == nullptr)
+			return CRecvSession(*this, nullptr);
+
 		CSession *pSession = m_pSessions[index];
 		if (pSession == nullptr)
-			return false;
+			return CRecvSession(*this, nullptr);
 
 		const LONG ioCount = InterlockedIncrement(&pSession->m_ioCountAndRelease);
 		if ((ioCount & CSession::sm_releaseFlag) == 0 && pSession->m_sessionId == sessionId)
-		{
-			CSerializableBufferView *pView = nullptr;
-			if (pSession->m_recvMsgQueue.Dequeue(&pView))
-				outPacket = RecvPacketPtr(pView, CSerializableBufferView::Free);
-		}
+			return CRecvSession(*this, pSession);
 
+		releaseRecvSession(pSession);
+		return CRecvSession(*this, nullptr);
+	}
+	void CServer::releaseRecvSession(CSession *pSession) noexcept
+	{
 		if (InterlockedDecrement(&pSession->m_ioCountAndRelease) == 0)
 			ReleaseSession(pSession);
-		return outPacket != nullptr;
+	}
+
+	CServer::CRecvSession::CRecvSession(CServer &server, CSession *pSession) noexcept
+		: m_server(server)
+		, m_pSession(pSession)
+	{
+	}
+	CServer::CRecvSession::~CRecvSession() noexcept
+	{
+		if (m_pSession != nullptr)
+			m_server.releaseRecvSession(m_pSession);
+	}
+
+	RecvPacketPtr CServer::CRecvSession::PopRecvPacket() const noexcept
+	{
+		CSerializableBufferView *pView = nullptr;
+		if (m_pSession != nullptr && m_pSession->m_recvMsgQueue.Dequeue(&pView))
+			return RecvPacketPtr(pView, CSerializableBufferView::Free);
+		return RecvPacketPtr(nullptr, CSerializableBufferView::Free);
 	}
 
 	bool CServer::SendPacket(const UINT64 sessionId, CSerializableBuffer *pSBuffer) noexcept
