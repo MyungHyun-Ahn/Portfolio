@@ -17,7 +17,9 @@ namespace Game
 		{
 			if (m_state != EState::Waiting) return false;
 			const auto& data = packet.m_characterData;
-			if (packet.m_result == GameData::EResultCode::Rejected && !data.m_characterId && !data.m_lastLogoutMap)
+			using Result = GameData::EResultCode;
+			if ((packet.m_result == Result::Rejected || packet.m_result == Result::InvalidLoginId ||
+				packet.m_result == Result::DuplicateLogin) && !data.m_characterId && !data.m_lastLogoutMap)
 			{
 				m_state = EState::Rejected;
 				return true;

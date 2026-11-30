@@ -6,6 +6,20 @@ int main(void)
 {
 	using Game::CLoginResponse;
 	using State = CLoginResponse::EState;
+	// 서버의 결과 바이트를 직접 넣어 송신 코덱과 같은 오류를 공유하지 않게 한다.
+	for (const std::uint8_t code : { 1, 2, 3, 255 })
+	{
+		auto wire = NetworkCommonLib::CSerializableBuffer::MakeShared();
+		if (!wire) return 10;
+		*wire << code << std::uint64_t{0} << std::uint32_t{0};
+		Game::SResLogin decoded{};
+		const bool valid = decoded.Deserialize(*wire);
+		if (code == 255) { if (valid) return 11; continue; }
+		if (!valid || static_cast<std::uint8_t>(decoded.m_result) != code) return 12;
+		CLoginResponse attempt;
+		attempt.OnSubmitted();
+		if (!attempt.Apply(decoded) || attempt.GetState() != State::Rejected || !attempt.CanRequest()) return 13;
+	}
 	if (!Game::IsValidLoginId(L"00123") || Game::IsValidLoginId(L"12a")) return 1;
 	CLoginResponse login;
 	Game::SResLogin packet{};
