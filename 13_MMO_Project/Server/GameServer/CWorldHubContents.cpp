@@ -10,6 +10,9 @@
 #include "PlayerId.h"
 #include "CPlayerSessionRegistry.h"
 #include "CGameServer.h"
+#include "GameDataEnums.h"
+#include "SCoord2D.h"
+#include "CObject.h"
 #include "CCharacter.h"
 #include "CWorldHubContents.h"
 

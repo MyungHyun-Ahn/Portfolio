@@ -7,11 +7,11 @@ namespace Game
 
 namespace GameServer
 {
-	class CCharacter final
+	class CCharacter final : public CObject
 	{
 	public:
 		explicit CCharacter(Database::GameDB::Player::SDbCharacterUPtr upRecord) noexcept;
-		~CCharacter();
+		~CCharacter() override;
 
 		[[nodiscard]]
 		Game::SCharacterData GetCharacterData() const noexcept;

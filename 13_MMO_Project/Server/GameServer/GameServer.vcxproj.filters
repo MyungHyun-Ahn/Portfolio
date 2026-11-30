@@ -14,6 +14,9 @@
     <ClInclude Include="CWorldHubContents.h" />
     <ClInclude Include="PlayerId.h" />
     <ClCompile Include="CWorldHubContents.cpp" />
+    <ClInclude Include="SCoord2D.h" />
+    <ClInclude Include="CObject.h" />
+    <ClCompile Include="CObject.cpp" />
     <ClInclude Include="CCharacter.h" />
     <ClCompile Include="CCharacter.cpp" />
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketDispatch.g.cpp">

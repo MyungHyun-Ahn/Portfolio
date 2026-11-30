@@ -3,12 +3,16 @@
 #include "Player/PlayerPacketAll.g.h"
 #include "IncludeDbAll.h"
 #include "DbPacketConversions.h"
+#include "GameDataEnums.h"
+#include "SCoord2D.h"
+#include "CObject.h"
 #include "CCharacter.h"
 
 namespace GameServer
 {
 	CCharacter::CCharacter(Database::GameDB::Player::SDbCharacterUPtr upRecord) noexcept
-		: m_upRecord(std::move(upRecord))
+		: CObject(GameData::EObjectType::Character, {})
+		, m_upRecord(std::move(upRecord))
 	{
 	}
 

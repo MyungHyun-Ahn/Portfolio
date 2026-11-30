@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstdio>
+#include "../../Server/GameServer/SCoord2D.h"
 #include "../../Server/GameServer/MovementStep.h"
 
 namespace
@@ -7,9 +8,9 @@ namespace
 	struct SCase
 	{
 		const char *pName;
-		GameServer::SPositionCm start, target;
+		GameServer::SCoord2D start, target;
 		double speed, seconds;
-		GameServer::SPositionCm expected;
+		GameServer::SCoord2D expected;
 		bool arrived;
 	};
 }
@@ -31,7 +32,7 @@ int main(void)
 	for (const SCase &item : cases)
 	{
 		const auto step = GameServer::CalculateMovementStep(item.start, item.target, item.speed, item.seconds);
-		const double error = std::hypot(step.m_position.m_x - item.expected.m_x, step.m_position.m_y - item.expected.m_y);
+		const double error = std::hypot(step.m_position.m_xCm - item.expected.m_xCm, step.m_position.m_yCm - item.expected.m_yCm);
 		if (!(error <= (item.arrived ? 0.0 : 1e-12)) || step.m_isArrived != item.arrived)
 		{
 			std::fprintf(stderr, "FAIL %s\n", item.pName);

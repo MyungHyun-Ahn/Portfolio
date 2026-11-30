@@ -1,12 +1,13 @@
+#include "SCoord2D.h"
 #include "MovementStep.h"
 #include <cmath>
 
 namespace GameServer
 {
-	SMovementStep CalculateMovementStep(SPositionCm current, SPositionCm target, double speedCmPerSecond, double tickSeconds) noexcept
+	SMovementStep CalculateMovementStep(SCoord2D current, SCoord2D target, double speedCmPerSecond, double tickSeconds) noexcept
 	{
-		const double dx = target.m_x - current.m_x;
-		const double dy = target.m_y - current.m_y;
+		const double dx = target.m_xCm - current.m_xCm;
+		const double dy = target.m_yCm - current.m_yCm;
 		const double distanceCm = std::hypot(dx, dy);
 		const double stepCm = speedCmPerSecond * tickSeconds;
 		if (distanceCm <= stepCm)
@@ -14,6 +15,6 @@ namespace GameServer
 			return { target, true };
 		}
 		const double ratio = stepCm / distanceCm;
-		return { { current.m_x + dx * ratio, current.m_y + dy * ratio }, false };
+		return { { current.m_xCm + dx * ratio, current.m_yCm + dy * ratio }, false };
 	}
 }
