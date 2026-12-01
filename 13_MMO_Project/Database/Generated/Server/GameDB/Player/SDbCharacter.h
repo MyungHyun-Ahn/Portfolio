@@ -9,6 +9,11 @@ struct SDbCharacter
 	std::uint64_t m_characterId{};
 	std::uint64_t m_accountId{};
 	std::optional<std::uint32_t> m_lastLogoutMap{};
+	std::int64_t m_currentHp{};
+	std::int64_t m_maxHp{};
+	std::int64_t m_attack{};
+	std::int64_t m_defense{};
+	std::int64_t m_moveSpeedCmPerSecond{};
 };
 
 using SDbCharacterUPtr = std::unique_ptr<SDbCharacter>;

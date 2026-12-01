@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[2]
-WORKBOOK = Path(os.environ.get("GAME_DATA_TEST_WORKBOOK", ROOT / "GameData/Excel/Player.xlsx"))
+WORKBOOK = Path(os.environ.get("GAME_DATA_TEST_WORKBOOK", Path(__file__).with_name("Fixtures") / "Player.xlsx"))
 GENERATOR = ROOT / "Tools/GameDataGenerator/bin/Release/net10.0/GameDataGenerator.dll"
 SHEET = "xl/worksheets/sheet1.xml"
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"

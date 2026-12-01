@@ -41,7 +41,6 @@ namespace Chatting
 
 	void CChatContents::OnEnter(UINT64 sessionId) noexcept
 	{
-		g_pLogger->RegisterLogProducer();
 		CPlayer *pPlayer = CPlayer::Alloc();
 		m_umapSessions.emplace(sessionId, pPlayer);
 		m_umapNonLoginPlayer.emplace(sessionId, pPlayer);

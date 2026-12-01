@@ -4,8 +4,8 @@ namespace GameData::Server
 {
 	class CGameDataTables
 	{
+		friend class ::GameData::Server::Player::CCharacterBaseStatsTableBase;
 		friend class ::GameData::Server::World::CMapTableBase;
-		friend class ::GameData::Server::Player::CPlayerMovementTableBase;
 
 	public:
 		// 소유한 테이블이 사라지기 전에 정적 조회를 해제한다.
@@ -36,10 +36,10 @@ namespace GameData::Server
 			sm_pTables = pTables.get();
 			pTables->m_tables =
 			{{
+				{ "Player/CharacterBaseStats.sdat",
+					std::make_unique<::GameData::Server::Player::CCharacterBaseStatsTable>() },
 				{ "World/Map.sdat",
 					std::make_unique<::GameData::Server::World::CMapTable>() },
-				{ "Player/PlayerMovement.sdat",
-					std::make_unique<::GameData::Server::Player::CPlayerMovementTable>() },
 			}};
 
 			for (const auto& table : pTables->m_tables)
@@ -124,11 +124,11 @@ namespace GameData::Server
 	};
 }
 
-namespace GameData::Server::World
+namespace GameData::Server::Player
 {
-	inline const SMapRow* CMapTableBase::Find(std::uint32_t id)
+	inline const SCharacterBaseStatsRow* CCharacterBaseStatsTableBase::Find(std::uint32_t id)
 	{
-		const auto* pTable = static_cast<const CMapTableBase*>(
+		const auto* pTable = static_cast<const CCharacterBaseStatsTableBase*>(
 			::GameData::Server::CGameDataTables::getTable(0));
 		if (pTable == nullptr)
 		{
@@ -139,11 +139,11 @@ namespace GameData::Server::World
 	}
 }
 
-namespace GameData::Server::Player
+namespace GameData::Server::World
 {
-	inline const SPlayerMovementRow* CPlayerMovementTableBase::Find(std::uint32_t id)
+	inline const SMapRow* CMapTableBase::Find(std::uint32_t id)
 	{
-		const auto* pTable = static_cast<const CPlayerMovementTableBase*>(
+		const auto* pTable = static_cast<const CMapTableBase*>(
 			::GameData::Server::CGameDataTables::getTable(1));
 		if (pTable == nullptr)
 		{

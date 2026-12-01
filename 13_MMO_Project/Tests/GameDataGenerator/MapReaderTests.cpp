@@ -37,7 +37,13 @@ static int CheckAuthored(const std::filesystem::path& data)
 	{
 		return 2;
 	}
-	return Server::World::CMapTable::Find(2) || Client::World::CMapTable::Find(2) ? 3 : 0;
+	const auto* stats = Server::Player::CCharacterBaseStatsTable::FindDefault();
+	if (!stats || stats->GetCharacterBaseStatsId() != 1 || stats->GetMaxHp() != 100 || stats->GetAttack() != 10 ||
+		stats->GetDefense() != 5 || stats->GetMoveSpeedCmPerSecond() != 450 || Server::Player::CCharacterBaseStatsTable::Find(2))
+	{
+		return 3;
+	}
+	return Server::World::CMapTable::Find(2) || Client::World::CMapTable::Find(2) ? 8 : 0;
 }
 
 template<class Map, class Player, class Bundle>
@@ -49,11 +55,18 @@ static int CheckCandidate(const std::filesystem::path& root, const char* file, b
 		return 4;
 	}
 	auto bundle = Bundle::Load(root);
+	if constexpr (!std::is_void_v<Player>)
+	{
+		if ((Player::FindDefault() != nullptr) != valid || (Player::Find(1) != nullptr) != valid)
+		{
+			return 9;
+		}
+	}
 	if (valid)
 	{
-		return bundle && Map::Find(1) && Map::Find(2) && Player::Find(1) ? 0 : 5;
+		return bundle && Map::Find(1) && Map::Find(2) ? 0 : 5;
 	}
-	return !bundle && !Map::Find(1) && !Map::Find(2) && !Player::Find(1) ? 0 : 6;
+	return !bundle && !Map::Find(1) && !Map::Find(2) ? 0 : 6;
 }
 
 int main(int argc, char** argv)
@@ -69,9 +82,9 @@ int main(int argc, char** argv)
 	const bool valid = std::string_view(argv[3]) == "valid";
 	if (std::string_view(argv[2]) == "Server")
 	{
-		return CheckCandidate<Server::World::CMapTable, Server::Player::CPlayerMovementTable, Server::CGameDataTables>(
+		return CheckCandidate<Server::World::CMapTable, Server::Player::CCharacterBaseStatsTable, Server::CGameDataTables>(
 			argv[1], "World/Map.sdat", valid);
 	}
-	return CheckCandidate<Client::World::CMapTable, Client::Player::CPlayerMovementTable, Client::CGameDataTables>(
+	return CheckCandidate<Client::World::CMapTable, void, Client::CGameDataTables>(
 		argv[1], "World/Map.cdat", valid);
 }

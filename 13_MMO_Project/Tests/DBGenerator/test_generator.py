@@ -226,6 +226,18 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn(b'm_ownerId', after)
         self.assertNotIn(b'm_accountId', after)
 
+    def test_signed_int64_column_requires_signed_bigint(self):
+        prefix = b'  - {name: signed_value, field: m_signedValue, cpp_type: int64, mysql_type: '
+        valid = self.schema.replace(b'primary_key:', prefix + b'BIGINT, nullable: false}\nprimary_key:')
+        self.source.write_bytes(valid)
+        header = self.verify_success()
+        self.assertIn(b'std::int64_t m_signedValue{};', header)
+        self.source.write_bytes(valid.replace(prefix + b'BIGINT', prefix + b'BIGINT UNSIGNED'))
+        result = self.generate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('(signed_value).mysql_type: range mismatch; expected BIGINT', result.stderr)
+        self.assertEqual(self.output.read_bytes(), header)
+
     def test_crlf_header_remains_owned_and_regenerates_as_lf(self):
         before = self.verify_success()
         self.output.write_bytes(before.replace(b'\n', b'\r\n'))

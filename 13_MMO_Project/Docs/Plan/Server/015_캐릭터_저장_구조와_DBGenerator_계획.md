@@ -50,11 +50,11 @@ Database/
 
 | 타입 | 역할 | 포함하는 값 |
 |---|---|---|
-| `SDbCharacter` | MySQL 캐릭터 행을 C++ 값으로 표현하는 서버 전용 저장 구조체 | `CharacterId`, `AccountId`, `LastLogoutMap` 등 저장 필드 |
+| `SDbCharacter` | MySQL 캐릭터 행을 C++ 값으로 표현하는 서버 전용 저장 구조체 | `CharacterId`, `AccountId`, `LastLogoutMap`, 현재·최대 HP, 공격력, 방어력, 이동 속도 |
 | `CCharacter` | Hub 또는 맵이 소유하는 게임 실행 객체 | `SDbCharacter` 단독 소유, 실행 ID·현재 좌표·이동 의도 등 실행 상태 |
 | `Game::SCharacterData` | 서버·클라 공용 구조체. 후속 `ResLogin`에 값으로 담을 타입 | 현재 `CharacterId`, `LastLogoutMap`만 공개. DB 전용 값과 맵 실행 상태는 제외 |
 
-`CCharacter`는 `std::unique_ptr<SDbCharacter>`로 저장 데이터를 단독 소유한다. DB 조회 결과의 소유권을 로그인 성공 시 `CCharacter`로 넘기고, 이후 맵 전환은 같은 `CCharacter`를 인계한다. `LastLogoutMap` 등 저장값은 그 안의 `SDbCharacter`에만 보관한다. Hub나 `CCharacter`의 다른 멤버에 같은 값을 따로 유지하지 않는다. 비동기 저장을 붙일 때도 DB 작업에는 저장 시점의 값 복사본을 넘기고, 게임에서 수정 중인 객체를 공유하지 않는다.
+`CCharacter`는 `std::unique_ptr<SDbCharacter>`로 저장 데이터를 단독 소유한다. DB 조회 결과의 소유권을 로그인 성공 시 `CCharacter`로 넘기고, 이후 맵 전환은 같은 `CCharacter`를 인계한다. `LastLogoutMap`과 스탯은 그 안의 `SDbCharacter`에만 보관한다. 루프백에서 새 레코드를 만들 때만 `CharacterBaseStats`를 복사하고 현재 HP를 최대 HP로 채운다. 생성자는 넘겨받은 저장값을 다시 초기화하지 않는다. Hub나 `CCharacter`의 다른 멤버에 같은 값을 따로 유지하지 않는다. 비동기 저장을 붙일 때도 DB 작업에는 저장 시점의 값 복사본을 넘기고, 게임에서 수정 중인 객체를 공유하지 않는다.
 
 `ISerializable`은 `SCharacterData`의 패킷 직렬화에 사용한다. `SDbCharacter`를 통째로 전송하거나 패킷 바이트를 MySQL 행에 그대로 저장하지 않는다. 첫 조회는 필요한 컬럼을 직접 작성한 파라미터화 SQL로 읽는다. 필수 컬럼 누락, 예상하지 않은 `NULL`, 범위 초과는 조회 결과를 캐릭터로 만들기 전에 실패로 처리한다. 패킷 필드의 변경이 DB DDL을 자동으로 바꾸거나 DB 필드를 클라에 노출하지 않아야 한다.
 
@@ -69,7 +69,9 @@ flowchart TD
     R --> M[공용 MySQL 인스턴스의 GameDB 스키마에 캐릭터 테이블 생성]
     M -->|수기 조회와 결과 매핑| L[SDbCharacter 조회 결과]
     D --> L
-    L -->|로그인 성공 시 소유권 이동| C[CCharacter가 저장 데이터 단독 소유]
+    D --> U[루프백: 새 레코드에 CharacterBaseStats 복사]
+    U --> C[CCharacter가 저장 데이터 단독 소유]
+    L -->|로그인 성공 시 소유권 이동| C
     C -->|서버 전용 ToCharacterData로 공개 필드만 복사| S[SCharacterData]
     S --> N[ResLogin]
 ```
@@ -78,7 +80,7 @@ flowchart TD
 
 - **`PacketGenerator`:** 패킷 ID가 없는 `SCharacterData` 공용 타입을 생성하고, 같은 프로토콜의 패킷에서 값 멤버로 참조할 수 있다. 시험용 `ResLogin`에서 `ToCharacterData`의 반환값 왕복과 수신 `View`의 잘린 중첩 값 거절을 확인했다. 패킷 ID는 바깥 패킷에만 두며 공용 패킷 헤더는 DB 헤더를 참조하지 않는다. [중첩 사용법](../../../Tools/PacketGenerator/README.md#패킷에-공용-구조체-넣기)을 참고한다.
 - **`DBGenerator`:** 값 변환을 명시적으로 요청한 경우에만 저장 YAML과 `SCharacterData`를 선언한 패킷 YAML을 함께 읽는다. `SDb{이름}` → `S{이름}Data` 규칙은 타입을 짝짓는 데만 사용한다. 저장 YAML의 서버 전용 매핑 선언에서 복사할 원본·대상 필드와 필요한 변환을 지정한다. 두 YAML을 수정하거나 패킷 타입을 다시 생성하지 않는다. 생성하는 것은 `ToCharacterData(const SDbCharacter&)`처럼 원본을 읽어 `SCharacterData`를 값으로 돌려주는 서버 전용 함수뿐이다.
-- **첫 매핑:** `CharacterId`는 같은 타입으로 복사하고 `LastLogoutMap`은 저장값이 없을 때만 `0`으로 변환한다. `AccountId`는 복사하지 않는다. 이름이 같은 필드라도 명시된 매핑 없이는 내보내지 않는다. 선언되지 않은 필드, 빠지거나 중복된 대상 필드, 호환되지 않는 타입이나 미지정 `NULL` 변환은 생성 전에 거절한다. 매핑은 저장 YAML의 `projection`에 선언한다.
+- **첫 매핑:** `CharacterId`는 같은 타입으로 복사하고 `LastLogoutMap`은 저장값이 없을 때만 `0`으로 변환한다. `AccountId`와 스탯은 복사하지 않는다. 이름이 같은 필드라도 명시된 매핑 없이는 내보내지 않는다. 선언되지 않은 필드, 빠지거나 중복된 대상 필드, 호환되지 않는 타입이나 미지정 `NULL` 변환은 생성 전에 거절한다. 매핑은 저장 YAML의 `projection`에 선언한다.
 - **의존 범위:** 기본 저장 헤더 생성은 저장 YAML만 읽으며, 4차 초기 DDL 생성도 같은 범위를 따른다. `IncludeDbAll.h`에는 패킷이나 변환 헤더를 포함하지 않는다. 변환 단계는 등록 매핑을 모두 검증해 `DbPacketConversions.h` 한 파일을 생성한다. 변환 호출부만 저장 타입과 공용 타입을 함께 읽는다. 왕복 시험은 실제 DB 없이 시험용 저장값을 변환한 결과를 사용한다. 로그인 연동에서도 공개 값만 `ResLogin`에 담고, 저장 객체 자체는 패킷에 넣지 않는다.
 
 실행 명령과 C++ include 순서는 [DBGenerator 사용법](../../../Tools/DBGenerator/README.md#공개-값-변환-생성)을, 공용 타입 생성은 [PacketGenerator 사용법](../../../Tools/PacketGenerator/README.md#패킷-id-없는-공개-구조체)을 참고한다. 아래 점선은 후속 패킷 왕복 단계다.
@@ -110,6 +112,11 @@ columns:
   - { name: character_id, field: m_characterId, cpp_type: uint64, mysql_type: "BIGINT UNSIGNED", nullable: false }
   - { name: account_id, field: m_accountId, cpp_type: uint64, mysql_type: "BIGINT UNSIGNED", nullable: false }
   - { name: last_logout_map, field: m_lastLogoutMap, cpp_type: uint32, mysql_type: "INT UNSIGNED", nullable: true, default: null }
+  - { name: current_hp, field: m_currentHp, cpp_type: int64, mysql_type: "BIGINT", nullable: false }
+  - { name: max_hp, field: m_maxHp, cpp_type: int64, mysql_type: "BIGINT", nullable: false }
+  - { name: attack, field: m_attack, cpp_type: int64, mysql_type: "BIGINT", nullable: false }
+  - { name: defense, field: m_defense, cpp_type: int64, mysql_type: "BIGINT", nullable: false }
+  - { name: move_speed_cm_per_second, field: m_moveSpeedCmPerSecond, cpp_type: int64, mysql_type: "BIGINT", nullable: false }
 primary_key: [character_id]
 projection:
   schema: Game/Player/CharacterData.yaml

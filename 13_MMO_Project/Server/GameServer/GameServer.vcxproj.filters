@@ -2,6 +2,7 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Common\Packet\Game\Generated\Server" />
+    <Filter Include="Common\GameData" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
@@ -17,6 +18,9 @@
     <ClInclude Include="CObject.h" />
     <ClCompile Include="CObject.cpp" />
     <ClInclude Include="CCharacter.h" />
+    <ClCompile Include="..\..\Common\GameData\CGameDataReader.cpp">
+      <Filter>Common\GameData</Filter>
+    </ClCompile>
     <ClCompile Include="CCharacter.cpp" />
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketDispatch.g.cpp">
       <Filter>Common\Packet\Game\Generated\Server</Filter>

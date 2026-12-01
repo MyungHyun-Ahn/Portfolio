@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -179,6 +180,14 @@ def run(executable, workspace):
         assert result.returncode == 2 and b'event=login_endpoint_rejected' in result.stdout, result
         assert all(f'event={event}'.encode() not in result.stdout for event in (*STARTUP_STAGES[1:], 'game_server_ready'))
     (workspace / 'Config.conf').write_text(config, encoding='utf-16', newline='\r\n')
+    runtime = workspace / 'runtime'
+    runtime.mkdir()
+    isolated_executable = runtime / executable.name
+    shutil.copy2(executable, isolated_executable)
+    result = subprocess.run([str(isolated_executable)], cwd=workspace, input=b'/exit\n', capture_output=True, timeout=10)
+    assert result.returncode == 1 and b'event=game_data_start_failed' in result.stdout, result
+    assert b'event=contents_started' not in result.stdout and b'event=game_server_ready' not in result.stdout
+
     log_path = workspace / 'server.log'
     with log_path.open('wb') as log:
         server = subprocess.Popen([str(executable)], cwd=workspace, stdin=subprocess.PIPE,
@@ -219,7 +228,13 @@ def run(executable, workspace):
                 server.wait(timeout=5)
             server.stdin.close()
     check_startup_info(log_path, port)
-    print('PASS: startup Info, endpoint restrictions, invalid IDs, routing, duplicates, owner cleanup, reconnect, /exit')
+    text = log_path.read_text(encoding='utf-8', errors='replace')
+    initialized = re.findall(r'event=character_attached player_id=(\d+) current_hp=(\d+) max_hp=(\d+) '
+                             r'attack=(\d+) defense=(\d+) move_speed_cm_per_second=(\d+) \|', text)
+    assert [tuple(map(int, fields)) for fields in initialized] == [
+        (player_id, 100, 100, 10, 5, 450) for player_id in (first_id, first_id + 1, first_id + 2)
+    ], initialized
+    print('PASS: game data startup, character stats, endpoint restrictions, invalid IDs, routing, duplicates, cleanup, reconnect, /exit')
 
 
 if __name__ == '__main__':

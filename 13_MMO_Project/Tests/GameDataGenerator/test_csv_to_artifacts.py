@@ -3,12 +3,13 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
 import unittest
 
-from test_excel_to_csv import GENERATOR, ROOT, ROWS
+from test_excel_to_csv import GENERATOR, ROOT, ROWS, WORKBOOK
 
 
 def write_csv(path, rows):
@@ -33,7 +34,7 @@ class CsvToArtifactsTests(unittest.TestCase):
         self.output = self.root / 'Generated'
         self.tables = self.root / 'Tables'
         self.player = self.input / 'PlayerMovement.csv'
-        self.player.write_bytes((ROOT / 'GameData/Csv/PlayerMovement.csv').read_bytes())
+        write_csv(self.player, ROWS)
 
     def run_emit(self, *names, success=True):
         result = subprocess.run(['dotnet', str(GENERATOR), '--emit', str(self.input), str(self.output), *names],
@@ -178,8 +179,7 @@ class CsvToArtifactsTests(unittest.TestCase):
 
     def test_missing_and_corrupt_staged_binaries_preserve_outputs(self):
         project = Path(__file__).with_name('OutputBatchTests.csproj').resolve()
-        workbook = ROOT / 'GameData/Excel/Player.xlsx'
-        result = subprocess.run(['dotnet', 'run', '--project', str(project), '-c', 'Release', '--', str(self.root), str(workbook)],
+        result = subprocess.run(['dotnet', 'run', '--project', str(project), '-c', 'Release', '--', str(self.root), str(WORKBOOK)],
                                 cwd=self.root, capture_output=True, check=False, timeout=60)
         self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
 
@@ -297,7 +297,9 @@ class CsvToArtifactsTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get('GAME_DATA_TEST_MSVC') == '1', 'requires the MSVC x64 environment')
     def test_cpp_reader_loads_player_files_and_rejects_invalid_files(self):
-        generated = ROOT / 'GameData/Generated'
+        shutil.copytree(Path(__file__).with_name('Fixtures') / 'Tables', self.tables)
+        self.run_emit('PlayerMovement')
+        generated = self.output
         server_path = 'Data/Server/Player/PlayerMovement.sdat'
         client_path = 'Data/Client/Player/PlayerMovement.cdat'
         for relative in (server_path, client_path):
@@ -346,7 +348,7 @@ class CsvToArtifactsTests(unittest.TestCase):
         reader = common / 'GameData/CGameDataReader.cpp'
         result = subprocess.run(['cl.exe', '/nologo', '/std:c++20', '/EHsc', '/utf-8', '/W4', '/WX',
                                  '/DUNICODE', '/D_UNICODE', f'/external:I{ROOT / "Server/MHLib/includes"}', '/external:W3',
-                                 f'/Fe:{name}.exe', f'/I{generated}', f'/I{common}', f'/I{ROOT / "GameData"}',
+                                 f'/Fe:{name}.exe', f'/I{generated}', f'/I{common}', f'/I{self.root}', f'/I{ROOT / "GameData"}',
                                  str(fixture), str(reader)], cwd=self.root, capture_output=True, timeout=45)
         self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
         return self.root / f'{name}.exe'
@@ -361,7 +363,7 @@ class CsvToArtifactsTests(unittest.TestCase):
         exe = self.build_reader('MapReaderTests', generated)
         self.run_reader(exe, generated / 'Data')
 
-        for name in ('Map', 'Enum'):
+        for name in ('Map', 'Enum', 'CharacterBaseStats'):
             (self.input / f'{name}.csv').write_bytes((ROOT / f'GameData/Csv/{name}.csv').read_bytes())
         with (self.input / 'Map.csv').open(encoding='utf-8', newline='') as source:
             rows = list(csv.reader(source))
@@ -382,7 +384,7 @@ class CsvToArtifactsTests(unittest.TestCase):
                 for field, value in {'MapId': '2', **changes}.items():
                     second[fields.index(field)] = value
                 write_csv(self.input / 'Map.csv', [*rows, second])
-                self.run_emit('Enum', 'Map', 'PlayerMovement')
+                self.run_emit('Enum', 'Map', 'CharacterBaseStats')
                 self.run_reader(exe, self.output / 'Data' / target, target, 'valid' if valid else 'invalid')
 
     def test_array_enum_string_and_optional_values_have_explicit_encoding(self):

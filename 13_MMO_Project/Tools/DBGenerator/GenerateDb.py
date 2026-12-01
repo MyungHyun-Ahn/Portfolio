@@ -23,7 +23,7 @@ DEVICE_NAME = re.compile(r'CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]', re.IGNORECASE)
 SQL_NAME = re.compile(r'[a-z][a-z0-9_]{0,63}')
 FIELD_NAME = re.compile(r'm_[a-z][A-Za-z0-9]{0,61}')
 RECORD_NAME = re.compile(r'SDb[A-Z][A-Za-z0-9]{0,60}')
-INTEGER_TYPES = {'uint32': 'INT UNSIGNED', 'uint64': 'BIGINT UNSIGNED'}
+INTEGER_TYPES = {'uint32': 'INT UNSIGNED', 'uint64': 'BIGINT UNSIGNED', 'int64': 'BIGINT'}
 TABLE_OPTIONS = {'engine': 'InnoDB', 'charset': 'utf8mb4', 'collation': 'utf8mb4_bin'}
 GENERATED_MARKER = '// DBGenerator 생성 파일. 직접 수정하지 않는다.\n'
 
@@ -95,7 +95,7 @@ def read_schema(source):
 
         cpp_type = column['cpp_type']
         if not isinstance(cpp_type, str) or cpp_type not in INTEGER_TYPES:
-            raise SchemaError(f'{context}.cpp_type: expected uint32 or uint64')
+            raise SchemaError(f"{context}.cpp_type: expected one of {', '.join(INTEGER_TYPES)}")
         if column['mysql_type'] != INTEGER_TYPES[cpp_type]:
             raise SchemaError(f'{context}.mysql_type: range mismatch; expected {INTEGER_TYPES[cpp_type]}')
         nullable = column['nullable']

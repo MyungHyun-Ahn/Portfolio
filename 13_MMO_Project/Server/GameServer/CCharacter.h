@@ -15,6 +15,8 @@ namespace GameServer
 
 		[[nodiscard]]
 		Game::SCharacterData GetCharacterData() const noexcept;
+		[[nodiscard]]
+		const Database::GameDB::Player::SDbCharacter &GetRecord() const noexcept;
 
 	private:
 		Database::GameDB::Player::SDbCharacterUPtr m_upRecord;

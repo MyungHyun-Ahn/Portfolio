@@ -6,6 +6,37 @@
 #include <atomic>
 #include <semaphore>
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <strsafe.h>
+#include <share.h>
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <cwchar>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <new>
+#include <source_location>
+#include <stdexcept>
+#include <string>
+#include <type_traits>
+#include "MHLib/utils/CSingleton.h"
+#include "MHLib/utils/CLockGuard.h"
+#pragma warning(push)
+// 생산자 큐의 의도된 캐시 라인 정렬 패딩만 격리한다.
+#pragma warning(disable: 4324)
+#include "MHLib/containers/CLFSpscQueue.h"
+#include "MHLib/utils/CLogger.h"
+#pragma warning(pop)
+
 namespace ContentsRuntimeLib
 {
 	// 엔트리가 끝낸 방문의 시간과 횟수를 함께 보관한다.
@@ -144,7 +175,7 @@ namespace ContentsRuntimeLib
 		}
 
 		for (const auto &upWorker : m_workers)
-			upWorker->thread = std::thread(&CContentsRuntime::runWorker, this, std::ref(*upWorker));
+			upWorker->thread = std::thread(&CContentsRuntime::workerMain, this, std::ref(*upWorker));
 		m_state = EState::Running;
 		return true;
 	}
@@ -269,6 +300,14 @@ namespace ContentsRuntimeLib
 		return timings;
 	}
 
+	void CContentsRuntime::workerMain(SWorker &worker)
+	{
+		if (auto *pLogger = MHLib::utils::g_pLogger)
+		{
+			pLogger->RegisterLogProducer();
+		}
+		runWorker(worker);
+	}
 	void CContentsRuntime::runWorker(SWorker &worker)
 	{
 		using Clock = std::chrono::steady_clock;

@@ -40,7 +40,6 @@ namespace GameServer
 		}
 		const auto hadCharacter = static_cast<unsigned>(static_cast<bool>(player->second));
 		m_players.erase(player);
-		MHLib::utils::g_pLogger->RegisterLogProducer();
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=player_disconnected player_id=%llu had_character=%u | 허브의 플레이어 상태를 정리했습니다.",
 			static_cast<unsigned long long>(playerId), hadCharacter);
@@ -68,6 +67,13 @@ namespace GameServer
 			return false;
 		}
 		player->second = std::move(upCharacter);
+		const auto &record = player->second->GetRecord();
+		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+			L"event=character_attached player_id=%llu current_hp=%lld max_hp=%lld attack=%lld defense=%lld move_speed_cm_per_second=%lld"
+			L" | 허브가 초기 스탯을 복사한 캐릭터를 등록했습니다.",
+			static_cast<unsigned long long>(playerId), static_cast<long long>(record.m_currentHp), static_cast<long long>(record.m_maxHp),
+			static_cast<long long>(record.m_attack), static_cast<long long>(record.m_defense),
+			static_cast<long long>(record.m_moveSpeedCmPerSecond));
 		return true;
 	}
 }

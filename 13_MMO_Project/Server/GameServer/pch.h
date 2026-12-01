@@ -15,7 +15,9 @@ namespace ServerNetworkLib
 #include "CServer.h"
 #include "SServerNetworkSettings.h"
 #pragma warning(pop)
+#include <array>
 #include <chrono>
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <mutex>

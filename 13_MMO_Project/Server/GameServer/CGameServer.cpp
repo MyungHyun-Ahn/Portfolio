@@ -10,7 +10,7 @@
 #include "ServerPacketSend.g.h"
 #include "PlayerId.h"
 #include "CPlayerSessionRegistry.h"
-#include "GameDataEnums.h"
+#include "Server/GameDataAll.g.h"
 #include "SCoord2D.h"
 #include "CObject.h"
 #include "CCharacter.h"
@@ -177,9 +177,23 @@ namespace GameServer
 			return false;
 		}
 
-		// 루프백에서만 PlayerId를 임시 캐릭터 ID로 쓴다. DB 연결 후에는 저장 행의 ID를 사용한다.
+		// 임시 기본 스텟 등록
+		// - TODO : DB 연결 후에는 저장 행을 읽어와서 캐릭터를 만든다.
+		const auto *pBaseStats = GameData::Server::Player::CCharacterBaseStatsTable::FindDefault();
+		if (pBaseStats == nullptr)
+		{
+			(void)SendResLogin(*replySessionId, GameData::EResultCode::Rejected, {});
+			return false;
+		}
+
+		// 루프백에서만 임시 저장 행을 새로 만든다. DB에서 조회한 행은 초기 스탯으로 덮어쓰지 않는다.
 		auto upRecord = std::make_unique<Database::GameDB::Player::SDbCharacter>();
 		upRecord->m_characterId = static_cast<std::uint64_t>(*playerId);
+		upRecord->m_maxHp = pBaseStats->GetMaxHp();
+		upRecord->m_currentHp = upRecord->m_maxHp;
+		upRecord->m_attack = pBaseStats->GetAttack();
+		upRecord->m_defense = pBaseStats->GetDefense();
+		upRecord->m_moveSpeedCmPerSecond = pBaseStats->GetMoveSpeedCmPerSecond();
 		auto upCharacter = std::make_unique<CCharacter>(std::move(upRecord));
 		if (!SendResLogin(*replySessionId, GameData::EResultCode::Success, upCharacter->GetCharacterData()))
 		{

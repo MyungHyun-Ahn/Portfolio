@@ -9,6 +9,7 @@
 #include "PlayerId.h"
 #include "CPlayerSessionRegistry.h"
 #include "CGameServer.h"
+#include "Server/GameDataAll.g.h"
 
 int main(void)
 {
@@ -58,6 +59,25 @@ int main(void)
 	MHLib::utils::g_pProfileManager = MHLib::utils::CProfileManager::GetInstance();
 	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
 		L"event=profile_manager_initialized | 프로파일러를 초기화했습니다.");
+
+	constexpr DWORD kExecutablePathCapacity = 32768;
+	std::wstring executablePath(kExecutablePathCapacity, wchar_t{});
+	const auto pathLength = GetModuleFileNameW(nullptr, executablePath.data(), kExecutablePathCapacity);
+	if (pathLength == 0 || pathLength >= kExecutablePathCapacity)
+	{
+		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=game_data_start_failed | 게임 서버 실행 경로를 확인하지 못했습니다.");
+		g_pLogger->Stop();
+		return 1;
+	}
+	executablePath.resize(pathLength);
+	const auto executableDirectory = std::filesystem::path(executablePath).parent_path();
+	const auto upTables = GameData::Server::CGameDataTables::Load(executableDirectory / "Data" / "Server");
+	if (!upTables)
+	{
+		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=game_data_start_failed | 필수 서버 게임 데이터를 불러오지 못했습니다.");
+		g_pLogger->Stop();
+		return 1;
+	}
 
 	auto upServer = std::make_unique<GameServer::CGameServer>(contents.workerCount, contents.frameInterval);
 	if (!upServer->StartContents())

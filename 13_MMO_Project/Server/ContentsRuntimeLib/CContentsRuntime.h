@@ -77,6 +77,8 @@ namespace ContentsRuntimeLib
 			Stopped
 		};
 
+		// 워커의 스레드 진입점에서 로그 생산자를 등록한다.
+		void workerMain(SWorker &worker);
 		// 담당 인스턴스의 프레임과 완료를 순서대로 실행한다.
 		void runWorker(SWorker &worker);
 

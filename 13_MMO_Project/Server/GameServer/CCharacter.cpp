@@ -22,4 +22,9 @@ namespace GameServer
 	{
 		return Database::GameDB::Player::ToCharacterData(*m_upRecord);
 	}
+
+	const Database::GameDB::Player::SDbCharacter &CCharacter::GetRecord() const noexcept
+	{
+		return *m_upRecord;
+	}
 }
