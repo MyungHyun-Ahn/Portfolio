@@ -11,6 +11,7 @@ namespace ContentsRuntimeLib
 	{
 	private:
 		friend class CContentsRuntime;
+		friend class IContents;
 
 		std::weak_ptr<SCompletionMailbox> m_wpMailbox;
 	};

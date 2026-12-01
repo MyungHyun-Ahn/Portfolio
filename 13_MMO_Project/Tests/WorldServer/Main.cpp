@@ -98,9 +98,12 @@ namespace WorldServer
 		{
 			CContentsRuntime runtime(1, 1h);
 			const auto unknownHandle = runtime.GetContentsHandle(81);
-			if (!runtime.RegisterContents(std::make_unique<CTestContents>(81, false), false))
+			auto upContents = std::make_unique<CTestContents>(81, false);
+			auto &contents = *upContents;
+			const auto unregisteredHandle = contents.GetContentsHandle();
+			if (!runtime.RegisterContents(std::move(upContents), false))
 				return 82;
-			staleHandle = runtime.GetContentsHandle(81);
+			staleHandle = contents.GetContentsHandle();
 			const auto recordCompletion = [&completed]
 			{
 				++completed;
@@ -108,8 +111,9 @@ namespace WorldServer
 			if (runtime.PostCompletion(staleHandle, recordCompletion) || !runtime.Start())
 				return 83;
 			if (runtime.PostCompletion({}, recordCompletion) || runtime.PostCompletion(unknownHandle, recordCompletion)
-				|| runtime.PostCompletion(staleHandle, {}) || replacement.PostCompletion(staleHandle, recordCompletion)
-				|| !runtime.PostCompletion(staleHandle, recordCompletion))
+				|| runtime.PostCompletion(unregisteredHandle, recordCompletion) || runtime.PostCompletion(staleHandle, {})
+				|| replacement.PostCompletion(staleHandle, recordCompletion) || !runtime.PostCompletion(staleHandle, recordCompletion)
+				|| !runtime.PostCompletion(contents.GetContentsHandle(), NoOpCompletion))
 				return 84;
 			runtime.Stop();
 			if (runtime.PostCompletion(staleHandle, recordCompletion))

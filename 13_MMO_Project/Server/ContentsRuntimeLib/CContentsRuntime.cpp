@@ -219,7 +219,7 @@ namespace ContentsRuntimeLib
 		{
 			const auto route = m_routes.find(instanceId);
 			if (route != m_routes.end())
-				handle.m_wpMailbox = route->second.pEntry->upContents->m_spMailbox;
+				handle = route->second.pEntry->upContents->GetContentsHandle();
 		}
 		return handle;
 	}
