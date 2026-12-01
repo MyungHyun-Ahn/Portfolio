@@ -25,8 +25,10 @@ namespace GameServer
 		void DrainPlayerPackets(PlayerId playerId);
 
 	private:
-		[[nodiscard]]	// Contents의 실행권을 ContentsRuntime에 넘기고, InstanceId로 Contents를 찾을 수 있게 등록한다.
-		bool registerPlayerContents(std::unique_ptr<CPlayerContents> upContents);
+		// 소유 워커의 프레임이나 완료에서만 조회한 참조를 사용한다.
+		[[nodiscard]]
+		std::optional<std::reference_wrapper<CPlayerContents>> findPlayerContentsOnOwnerWorker(
+			ContentsRuntimeLib::ContentsInstanceId instanceId);
 
 		bool OnConnectionRequest(const WCHAR *pIp, USHORT port) noexcept override;
 		void OnAccept(UINT64 sessionId) noexcept override;
@@ -47,16 +49,14 @@ namespace GameServer
 	private:
 		enum class EStartupState { Starting, Ready, Failed };
 
-		ContentsRuntimeLib::CContentsRuntime m_runtime;
+		ContentsRuntimeLib::CContentsRuntime 	m_runtime;
+		CMapManager 							m_mapManager;
+
 		// 콘텐츠의 소유권은 런타임에 있다. 다른 워커의 명단에는 직접 접근하지 않는다.
 		std::optional<std::reference_wrapper<CWorldHubContents>> m_hub;
-		// 워커 시작 전에 등록하며 실행 중에는 변경하지 않는다.
-		std::unordered_map<ContentsRuntimeLib::ContentsInstanceId, std::reference_wrapper<CPlayerContents>> m_playerContents;
-		std::unordered_map<std::uint32_t, std::reference_wrapper<CMap>> m_mapsById;
-		std::uint32_t m_defaultTownMapId = 0;
 
-		// 세션 ID와 PlayerId를 매핑하는 레지스트리s
-		CPlayerSessionRegistry m_playerSessions;
-		std::atomic<EStartupState> m_startupState{EStartupState::Starting};
+		// 세션 ID와 PlayerId를 매핑하는 레지스트리
+		CPlayerSessionRegistry 		m_playerSessions;
+		std::atomic<EStartupState> 	m_startupState{EStartupState::Starting};
 	};
 }

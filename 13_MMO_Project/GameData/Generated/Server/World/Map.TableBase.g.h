@@ -73,6 +73,14 @@ namespace GameData::Server::World
 			{
 				return false;
 			}
+			if (!reader.ReadValue(outRow.m_maxUserCount))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_idleTimeoutSeconds))
+			{
+				return false;
+			}
 			return true;
 		}
 

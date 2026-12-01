@@ -55,6 +55,8 @@
     <ClCompile Include="CWorldHubContents.cpp" />
     <ClInclude Include="CMap.h" />
     <ClCompile Include="CMap.cpp" />
+    <ClInclude Include="CMapManager.h" />
+    <ClCompile Include="CMapManager.cpp" />
     <ClInclude Include="CObject.h" />
     <ClCompile Include="CObject.cpp" />
     <ClInclude Include="CCharacter.h" />

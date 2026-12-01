@@ -9,6 +9,7 @@
 #include "IncludeDbAll.h"
 #include "PlayerId.h"
 #include "CPlayerSessionRegistry.h"
+#include "CMapManager.h"
 #include "CGameServer.h"
 #include "GameDataEnums.h"
 #include "SCoord2D.h"
@@ -19,12 +20,21 @@
 
 namespace GameServer
 {
-	CWorldHubContents::CWorldHubContents(CGameServer &server) noexcept
+	CWorldHubContents::CWorldHubContents(CGameServer &server, CMapManager &mapManager) noexcept
 		: CPlayerContents(kInstanceId, server)
+		, m_mapManager(mapManager)
 	{
 	}
 
 	CWorldHubContents::~CWorldHubContents() = default;
+
+	void CWorldHubContents::OnUpdate()
+	{
+		CPlayerContents::OnUpdate();
+
+		// 체크된 맵을 정리한다.
+		m_mapManager.ReapRetiredMaps();
+	}
 
 	void CWorldHubContents::RegisterPlayer(PlayerId playerId)
 	{
@@ -38,6 +48,7 @@ namespace GameServer
 		{
 			return;
 		}
+
 		const auto hadCharacter = static_cast<unsigned>(static_cast<bool>(player->second));
 		m_players.erase(player);
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
@@ -58,6 +69,7 @@ namespace GameServer
 		{
 			return false;
 		}
+
 		player->second = std::move(upCharacter);
 		const auto &record = player->second->GetRecord();
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),

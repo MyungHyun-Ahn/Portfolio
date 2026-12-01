@@ -9,6 +9,7 @@
 #include "ServerPacketSend.g.h"
 #include "PlayerId.h"
 #include "CPlayerSessionRegistry.h"
+#include "CMapManager.h"
 #include "CGameServer.h"
 #include "IncludeDbAll.h"
 #include "GameDataEnums.h"
@@ -25,6 +26,7 @@ namespace GameServer
 		, m_server(server)
 	{
 	}
+	
 	CPlayerContents::~CPlayerContents() = default;
 
 	void CPlayerContents::OnUpdate()
@@ -42,16 +44,24 @@ namespace GameServer
 		return false;
 	}
 
+	bool CPlayerContents::CanMovePlayer(PlayerId playerId) const noexcept
+	{
+		const auto player = m_players.find(playerId);
+		return player != m_players.end() && player->second && !IsWorldMovePending(playerId);
+	}
+
 	bool CPlayerContents::MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve)
 	{
 		const auto player = m_players.find(playerId);
 		if (player == m_players.end() || !player->second || IsWorldMovePending(playerId))
 		{
+			target.CancelWorldMoveReservation();
 			return false;
 		}
 
 		if (!target.QueueWorldMove(playerId, std::move(player->second), std::move(approve)))
 		{
+			target.CancelWorldMoveReservation();
 			return false;
 		}
 

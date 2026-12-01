@@ -31,9 +31,8 @@ def check_login_packet_boundary():
         'only a missing mapping may request a hub retry')
     assert re.findall(r'\breturn\s+(\w+)\s*;', release[1]) == ['false', 'true'] and release[1].rstrip().endswith('return true;'), (
         'successful removal must not retry even if the cleanup mailbox is closed')
-    assert 'm_playerContents.find(ownerInstanceId)' in before_cleanup, 'route to the captured owner'
-    assert 'PostCompletion(owner->second.get().GetContentsHandle(),' in release[1]
-    assert 'contents.get().OnPlayerDisconnected(playerId);' in release[1]
+    assert 'PostCompletion(m_runtime.GetContentsHandle(ownerInstanceId),' in release[1], 'route to the captured owner'
+    assert 'findPlayerContentsOnOwnerWorker(ownerInstanceId)' in release[1], 'resolve cleanup only on the owner worker'
     for name in ('CWorldHubContents.h', 'CWorldHubContents.cpp', 'CCharacter.h', 'CCharacter.cpp'):
         text = (source / name).read_text(encoding='utf-8')
         assert not re.search(r'\b(?:HandleReqLogin|SReqLogin|SendResLogin)\b', text), name
@@ -92,7 +91,7 @@ def check_player_session_mapping_boundary():
     source = ROOT / 'Server/GameServer'
     adapter = (source / 'CGameServer.cpp').read_text(encoding='utf-8')
     header = (source / 'CGameServer.h').read_text(encoding='utf-8')
-    assert 'CPlayerSessionRegistry m_playerSessions;' in header, 'CGameServer owns the registry by value'
+    assert re.search(r'\bCPlayerSessionRegistry\s+m_playerSessions;', header), 'CGameServer owns the registry by value'
     assert not re.search(r'\b(?:m_playerBySession|m_sessionByPlayer|m_ownerByPlayer|m_playerSessionsRWLock)\b', adapter + header), (
         'keep the indexes and their lock inside the registry')
     assert 'm_playerSessions.RegisterSession(sessionId, CWorldHubContents::kInstanceId)' in adapter
@@ -108,14 +107,21 @@ def check_world_move_routing_boundary():
     assert 'thread_local' not in adapter + header, 'do not relay the decoded packet through hidden thread-local state'
     assert handler and 'PostCompletion' not in handler[1] and '.MovePlayerTo(*playerId,' in handler[1], (
         'call the current content directly from the move handler')
-    assert 'm_mapsById.find(packet.m_mapId)' in handler[1] and 'm_defaultTownMapId' not in handler[1], (
+    assert 'FindOrCreateMap(packet.m_mapId, packet.m_instanceId,' in handler[1] and 'm_defaultTownMapId' not in handler[1], (
         'the move handler validates the requested map rather than choosing a first-entry map')
     owner = (source / 'CPlayerContents.cpp').read_text(encoding='utf-8')
     transfer = re.search(r'bool CPlayerContents::MovePlayerTo\([^)]*\)\s*\{(.*?)^\t\}', owner, re.M | re.S)
-    assert transfer and re.search(r'if \(!target\.QueueWorldMove\([^\n]+\)\)\s*\{\s*return false;\s*\}'
+    assert transfer and re.search(r'if \(!target\.QueueWorldMove\([^\n]+\)\)\s*\{\s*target\.CancelWorldMoveReservation\(\);'
+                                  r'\s*return false;\s*\}'
                                   r'\s*m_players\.erase\(player\);', transfer[1]), (
         'failed enqueue leaves the source entry untouched; successful enqueue removes it without reinsertion')
     destination = (source / 'CMap.cpp').read_text(encoding='utf-8')
+    map_transfer = re.search(r'bool CMap::MovePlayerTo\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
+    assert map_transfer and re.fullmatch(
+        r'\s*if \(!CPlayerContents::MovePlayerTo\([^\n]+\)\)\s*(?:return false;|\{\s*return false;\s*\})\s*'
+        r'm_occupancy\.fetch_sub\(1\);\s*return true;\s*',
+        map_transfer[1]), (
+        'release one source map slot only after the base transfer succeeds')
     update = re.search(r'void CMap::OnUpdate\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert update and re.search(r'\{\s*std::lock_guard worldMoveQueueLock\(m_worldMoveQueueLock\);\s*'
                                 r'incoming\.swap\(m_worldMoveQueue\);\s*\}[^;]*'
@@ -126,12 +132,12 @@ def check_world_move_routing_boundary():
     assert 'm_worldMoveApprovalLock' not in adapter + header and 'm_isWorldMoveApprovalClosed' not in adapter + header, (
         'closing move queues must not prevent already-dequeued work from finishing')
     stop = re.search(r'void CGameServer::StopContents\(\)\s*\{(.*?)^\t\}', adapter, re.M | re.S)
-    assert stop and re.search(r'CloseWorldMoveQueue\(\);\s*\}[^;]*m_runtime\.Stop\(\);\s*'
+    assert stop and re.search(r'CloseWorldMoveQueues\(\);\s*m_runtime\.Stop\(\);\s*'
                               r'm_playerSessions\.Clear\(\);', stop[1]), (
         'discard queued moves, join in-flight workers, then clear the registry')
     close = re.search(r'void CMap::CloseWorldMoveQueue\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert close and re.search(r'WorldMoveQueue discarded;\s*\{\s*std::lock_guard worldMoveQueueLock\(m_worldMoveQueueLock\);'
-                               r'\s*m_isWorldMoveQueueClosed = true;\s*discarded\.swap\(m_worldMoveQueue\);\s*\}', close[1]), (
+                               r'\s*m_isWorldMoveQueueClosed = true;\s*discarded\.swap\(m_worldMoveQueue\);', close[1]), (
         'close and detach only submissions that remain in the shared queue')
     assert 'ApproveWorldMove' not in adapter + header + destination, 'the map must not call a GameServer approval method'
     adopt = re.search(r'void CMap::acceptWorldMove\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)

@@ -20,6 +20,7 @@
 #include "CPlayerContents.h"
 #include "CWorldHubContents.h"
 #include "CMap.h"
+#include "CMapManager.h"
 #include "CGameServer.h"
 
 namespace GameServer
@@ -30,60 +31,37 @@ namespace GameServer
 	CGameServer::CGameServer(std::size_t workerCount, std::chrono::milliseconds frameInterval)
 		: Game::CServerPacketSender(static_cast<ServerNetworkLib::CServer &>(*this))
 		, m_runtime(workerCount, frameInterval)
+		, m_mapManager(m_runtime, *this, CWorldHubContents::kInstanceId + 1)
 	{
 	}
 
 	bool CGameServer::StartContents()
 	{
-		// TODO : 이후 마을을 포함한 모든 맵을 동적 생성 삭제 되도록 수정한다.
-		const auto townMapId = GameData::Server::Global::CGlobalKeyTable::FindDefaultTownMapId();
-		if (!townMapId)
-		{
-			return false;
-		}
-		auto upHub = std::make_unique<CWorldHubContents>(*this);
+		auto upHub = std::make_unique<CWorldHubContents>(*this, m_mapManager);
 		const auto hub = std::ref(*upHub);
-		if (!registerPlayerContents(std::move(upHub)))
+		if (!m_runtime.RegisterContents(std::move(upHub), true))
 		{
 			return false;
 		}
 		m_hub = hub;
-
-		constexpr auto kTownInstanceId = CWorldHubContents::kInstanceId + 1;
-		auto upTown = std::make_unique<CMap>(kTownInstanceId, *townMapId, *this);
-		const auto town = std::ref(*upTown);
-		if (!registerPlayerContents(std::move(upTown)))
-		{
-			return false;
-		}
-		m_mapsById.emplace(*townMapId, town);
-		m_defaultTownMapId = *townMapId;
 		return m_runtime.Start();
 	}
 
-	bool CGameServer::registerPlayerContents(std::unique_ptr<CPlayerContents> upContents)
+	std::optional<std::reference_wrapper<CPlayerContents>> CGameServer::findPlayerContentsOnOwnerWorker(
+		ContentsRuntimeLib::ContentsInstanceId instanceId)
 	{
-		const auto contents = std::ref(*upContents);
-		const auto instanceId = contents.get().GetInstanceId();
-		if (!m_runtime.RegisterContents(std::move(upContents), true))
-		{
-			return false;
-		}
-		m_playerContents.emplace(instanceId, contents);
-		return true;
+		if (instanceId == CWorldHubContents::kInstanceId)
+			return std::ref(static_cast<CPlayerContents &>(m_hub->get()));
+		const auto map = m_mapManager.FindMapOnOwnerWorker(instanceId);
+		if (map)
+			return std::ref(static_cast<CPlayerContents &>(map->get()));
+		return std::nullopt;
 	}
 
 	void CGameServer::StopContents()
 	{
-		for (const auto &map : m_mapsById)
-		{
-			// WorldMove 큐에 더 이상 이동 요청이 못들어오게 막는다.
-			// - 큐에 남은 것은 버리고
-			// - 워커가 이미 꺼낸 건 그대로 처리한다.
-			map.second.get().CloseWorldMoveQueue();
-		}
-
 		// 큐에 남은 인계는 버리고, 워커가 이미 가져간 인계는 끝날 때까지 기다린다.
+		m_mapManager.CloseWorldMoveQueues();
 		m_runtime.Stop();
 		m_playerSessions.Clear();
 	}
@@ -163,14 +141,11 @@ namespace GameServer
 		}
 
 		// 2. 소유 콘텐츠의 워커에서 OnPlayerDisconnected를 호출한다.
-		const auto owner = m_playerContents.find(ownerInstanceId);
-		if (owner != m_playerContents.end())
-		{
-			(void)m_runtime.PostCompletion(owner->second.get().GetContentsHandle(), [contents = owner->second, playerId]()
-				{
-					contents.get().OnPlayerDisconnected(playerId);
-				});
-		}
+		(void)m_runtime.PostCompletion(m_runtime.GetContentsHandle(ownerInstanceId), [this, ownerInstanceId, playerId]()
+			{
+				if (const auto owner = findPlayerContentsOnOwnerWorker(ownerInstanceId))
+					owner->get().OnPlayerDisconnected(playerId);
+			});
 		return true;
 	}
 
@@ -263,7 +238,13 @@ namespace GameServer
 		if (!upCharacter->GetRecord().m_lastLogoutMap.has_value())
 		{
 			// 저장한 맵이 없는 경우에만 응답에 최초 입장할 마을을 넣는다.
-			characterData.m_lastLogoutMap = m_defaultTownMapId;
+			const auto townMapId = GameData::Server::Global::CGlobalKeyTable::FindDefaultTownMapId();
+			if (!townMapId)
+			{
+				(void)SendResLogin(*replySessionId, GameData::EResultCode::Rejected, {});
+				return false;
+			}
+			characterData.m_lastLogoutMap = *townMapId;
 		}
 
 		if (!SendResLogin(*replySessionId, GameData::EResultCode::Success, characterData))
@@ -287,8 +268,8 @@ namespace GameServer
 			return false;
 		}
 
-		const auto source = m_playerContents.find(*sourceId);
-		if (source == m_playerContents.end())
+		const auto source = findPlayerContentsOnOwnerWorker(*sourceId);
+		if (!source)
 		{
 			return false;
 		}
@@ -296,28 +277,18 @@ namespace GameServer
 		// 월드 이동 요청 처리. 실패 시 공통 실패 응답을 전송한다.
 		do
 		{
-			// TODO: instanceId를 통해 이동 대상 콘텐츠를 찾는 로직으로 교체한다.
-			// 1. mapId로 이동 대상 인스턴스를 찾는다. - 이후 instance 중 가장 유저가 많은 곳에 플레이어를 이동시킨다.
-			// 2. instance가 없는 경우 - 새 인스턴스를 만들고 그 인스턴스에 플레이어를 이동시킨다.
-			const auto target = m_mapsById.find(packet.m_mapId);
-			if (target == m_mapsById.end())
+			if (!source->get().CanMovePlayer(*playerId))
 			{
 				break;
 			}
 
-			auto &map = target->second.get();
-			const auto targetId = map.GetInstanceId();
-			if (targetId == *sourceId)
+			const auto target = m_mapManager.FindOrCreateMap(packet.m_mapId, packet.m_instanceId, *sourceId);
+			if (!target)
 			{
 				break;
 			}
 
-			if (packet.m_instanceId != 0 && packet.m_instanceId != targetId)
-			{
-				break;
-			}
-
-			if (source->second.get().MovePlayerTo(*playerId, map
+			if (source->get().MovePlayerTo(*playerId, target->get()
 				, [this, playerId = *playerId, sourceId = *sourceId](
 					std::uint32_t mapId, ContentsRuntimeLib::ContentsInstanceId instanceId) noexcept
 				{

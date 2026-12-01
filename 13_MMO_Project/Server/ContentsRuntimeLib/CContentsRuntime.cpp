@@ -91,15 +91,17 @@ namespace ContentsRuntimeLib
 		{
 		}
 
-		// 담당 워커가 없으면 닫힌 상태다. 같은 락으로 FIFO를 보호한다.
+		// 담당 워커가 없거나 해제 중이면 새 완료를 받지 않는다.
 		std::mutex 							completionLock;
 		std::deque<std::function<void()>> 	completionQueue;
 		const CContentsRuntime *const 		pRuntime;
 		CContentsRuntime::SWorker 			*pWorker = nullptr;
+		bool 								isRetiring = false;
 	};
 
 	CContentsRuntime::CContentsRuntime(std::size_t workerCount, std::chrono::milliseconds frameInterval)
 		: m_frameInterval(frameInterval)
+		, m_upRetiredEntries(std::make_unique<SWorker>())
 	{
 		m_workers.reserve(workerCount);
 		for (std::size_t i = 0; i < workerCount; ++i)
@@ -123,7 +125,7 @@ namespace ContentsRuntimeLib
 		// 1. registrationLock
 		std::lock_guard registrationLock(m_registrationLock);
 		// #1 : 등록 가능 여부 확인
-		if (m_state != EState::Registering || m_workers.empty())
+		if (m_state == EState::Stopped || m_workers.empty())
 			return false;
 
 		// #2 : 워커 선택
@@ -132,24 +134,103 @@ namespace ContentsRuntimeLib
 		if (m_routes.contains(instanceId) || (workerIndex && *workerIndex >= m_workers.size()))
 			return false;
 
-		// 	- 전달하지 않으면 entries가 가장 적은 워커로 배정
+		// 	- 전달하지 않으면 편입 대기를 포함한 등록 수가 가장 적은 워커로 배정
 		SWorker *pWorker = m_workers[workerIndex.value_or(0)].get();
 		if (!workerIndex)
 		{
+			std::size_t minEntryCount = std::numeric_limits<std::size_t>::max();
 			for (const auto &upWorker : m_workers)
 			{
-				if (upWorker->entries.size() < pWorker->entries.size())
+				std::lock_guard workLock(upWorker->workLock);
+				const auto entryCount = upWorker->entries.size() + upWorker->delegateQueue.size();
+				if (entryCount < minEntryCount)
+				{
 					pWorker = upWorker.get();
+					minEntryCount = entryCount;
+				}
 			}
 		}
 
+		const bool isRunning = m_state == EState::Running;
+		using Clock = std::chrono::steady_clock;
+		const auto now = Clock::now();
+		if (isRunning && m_frameInterval >= std::chrono::duration_cast<std::chrono::milliseconds>(Clock::time_point::max() - now))
+			return false;
+
 		// #3 : 노드와 경로 등록에 필요한 할당을 마친 뒤 실행 목록에 게시한다.
-		auto &entry = pWorker->entries.emplace_back();
+		std::list<SEntry> pending;
+		auto &entry = pending.emplace_back();
+		std::lock_guard workLock(pWorker->workLock);
 		m_routes.emplace(instanceId, SRoute{&entry, pWorker});
 		entry.upContents = std::move(upContents);
 		entry.usesFrame = usesFrame;
 
+		if (isRunning)
+		{
+			entry.nextFrameTime = now + m_frameInterval;
+			auto &mailbox = *entry.upContents->m_spMailbox;
+			std::lock_guard completionLock(mailbox.completionLock);
+			mailbox.pWorker = pWorker;
+		}
+		pWorker->entries.splice(pWorker->entries.end(), pending);
+		if (isRunning)
+			pWorker->SignalWork();
+
 		return true;
+	}
+
+	bool CContentsRuntime::ReqUnregisterContents(ContentsInstanceId instanceId)
+	{
+		std::lock_guard registrationLock(m_registrationLock);
+		const auto route = m_routes.find(instanceId);
+		if (m_state != EState::Running || route == m_routes.end() || route->second.isRetiring)
+			return false;
+
+		auto &mailbox = *route->second.pEntry->upContents->m_spMailbox;
+		std::lock_guard completionLock(mailbox.completionLock);
+		// 큐의 맨 뒤에 콜백을 넣는다.
+		// - 이미 큐에 들어간 작업을 처리하기 위함
+		mailbox.completionQueue.emplace_back([this, instanceId]()
+			{
+				std::lock_guard registrationLock(m_registrationLock);
+				if (m_state != EState::Running)
+					return;
+
+				const auto &route = m_routes.find(instanceId)->second;
+				std::lock_guard workLock(route.pWorker->workLock);
+				// 회수용 워커를 지정한다.
+				route.pEntry->pDelegateWorker = m_upRetiredEntries.get();
+			});
+
+		route->second.isRetiring = true;
+		mailbox.isRetiring = true;
+		mailbox.pWorker->SignalWork();
+		return true;
+	}
+
+	bool CContentsRuntime::TryFinishUnregister(ContentsInstanceId instanceId)
+	{
+		std::unique_ptr<IContents> upRetired;
+		{
+			std::lock_guard registrationLock(m_registrationLock);
+			const auto route = m_routes.find(instanceId);
+			if (m_state != EState::Running || route == m_routes.end() || route->second.pWorker != m_upRetiredEntries.get())
+				return false;
+
+			// 인계와 같은 등록 락에서 대기 목록을 읽는다. 이 목록을 순회하는 워커는 없다.
+			auto &retired = m_upRetiredEntries->delegateQueue;
+			for (auto entry = retired.begin(); entry != retired.end(); ++entry)
+			{
+				if (&*entry == route->second.pEntry)
+				{
+					upRetired = std::move(entry->upContents);
+					retired.erase(entry);
+					m_routes.erase(route);
+					break;
+				}
+			}
+		}
+		return upRetired != nullptr;
 	}
 
 	bool CContentsRuntime::Start() noexcept
@@ -209,16 +290,35 @@ namespace ContentsRuntimeLib
 
 		for (const auto &upWorker : m_workers)
 			upWorker->thread.join();
+
+		// 마지막 틱을 전제로 하지 않는다. 아직 마무리되지 않은 해제를 join 뒤 정리한다.
+		std::list<SEntry> retired;
+		{
+			std::lock_guard registrationLock(m_registrationLock);
+			retired.splice(retired.end(), m_upRetiredEntries->delegateQueue);
+			for (const auto &upWorker : m_workers)
+			{
+				for (auto next = upWorker->entries.begin(); next != upWorker->entries.end();)
+				{
+					const auto entry = next++;
+					if (m_routes.find(entry->upContents->GetInstanceId())->second.isRetiring)
+						retired.splice(retired.end(), upWorker->entries, entry);
+				}
+			}
+
+			for (const auto &entry : retired)
+				m_routes.erase(entry.upContents->GetInstanceId());
+		}
 	}
 
 	ContentsHandle CContentsRuntime::GetContentsHandle(ContentsInstanceId instanceId)
 	{
 		ContentsHandle handle;
 		std::lock_guard registrationLock(m_registrationLock);
-		if (m_state == EState::Registering)
+		if (m_state != EState::Stopped)
 		{
 			const auto route = m_routes.find(instanceId);
-			if (route != m_routes.end())
+			if (route != m_routes.end() && !route->second.isRetiring)
 				handle = route->second.pEntry->upContents->GetContentsHandle();
 		}
 		return handle;
@@ -235,7 +335,7 @@ namespace ContentsRuntimeLib
 
 		// 1. completionLock
 		std::lock_guard completionLock(spMailbox->completionLock);
-		if (spMailbox->pWorker == nullptr || spMailbox->pRuntime != this)
+		if (spMailbox->pWorker == nullptr || spMailbox->isRetiring || spMailbox->pRuntime != this)
 			return false;
 
 		spMailbox->completionQueue.emplace_back(std::move(completion));
@@ -252,7 +352,7 @@ namespace ContentsRuntimeLib
 			return false;
 
 		const auto route = m_routes.find(instanceId);
-		if (route == m_routes.end())
+		if (route == m_routes.end() || route->second.isRetiring)
 			return false;
 
 		const SRoute &target = route->second;

@@ -18,9 +18,11 @@ namespace GameServer
 
 		// 플레이어 상태는 이 콘텐츠의 담당 워커에서만 다룬다.
 		virtual void OnPlayerDisconnected(PlayerId playerId) = 0;
+		[[nodiscard]]
+		bool CanMovePlayer(PlayerId playerId) const noexcept;
 		// true는 큐 접수 성공이다. 승인은 인수한 대상 워커에서 실행한다.
 		[[nodiscard]]
-		bool MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve);
+		virtual bool MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve);
 
 	protected:
 		CPlayerContents(ContentsRuntimeLib::ContentsInstanceId instanceId, CGameServer &server) noexcept;

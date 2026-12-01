@@ -392,12 +392,26 @@ class CsvToArtifactsTests(unittest.TestCase):
         write_csv(self.input / 'Map.csv', [*rows, second])
         with (self.input / 'GlobalKey.csv').open(encoding='utf-8', newline='') as source:
             key_rows = list(csv.reader(source))
+        value_column = next(row for row in key_rows if row[0] == '#Field').index('Value')
         for map_id, expected in ((2, 2), (100, 0)):
             with self.subTest(default_town=map_id):
-                key_rows[-1][-1] = str(map_id)
+                key_rows[-1][value_column] = str(map_id)
                 write_csv(self.input / 'GlobalKey.csv', key_rows)
                 self.run_emit('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey')
                 self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', str(expected))
+
+        key_rows[-1][value_column] = '1'
+        write_csv(self.input / 'GlobalKey.csv', key_rows)
+        for field in ('MaxUserCount', 'IdleTimeoutSeconds'):
+            with self.subTest(invalid_runtime_map_field=field):
+                # 최소값 메타데이터만 완화해 레이아웃이 같은 잘못된 바이너리를 만든다.
+                candidate = [row.copy() for row in rows] + [second.copy()]
+                column = fields.index(field)
+                next(row for row in candidate if row[0] == '#Min')[column] = '0'
+                candidate[-1][column] = '0'
+                write_csv(self.input / 'Map.csv', candidate)
+                self.run_emit('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey')
+                self.run_reader(exe, self.output / 'Data' / 'Server', 'Server', 'invalid')
 
     def test_array_enum_string_and_optional_values_have_explicit_encoding(self):
         write_csv(self.input / 'Enum.csv', [['Type', 'Name', 'Value'], ['DamageType', 'Fire', '9'], ['DamageType', 'Ice', '2']])

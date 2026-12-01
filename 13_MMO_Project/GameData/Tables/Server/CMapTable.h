@@ -12,7 +12,7 @@ namespace GameData::Server::World
 			return true;
 		}
 
-		// 모든 맵의 경계와 스폰 위치를 확인한다.
+		// 모든 맵의 경계, 스폰 위치, 정원과 유휴 회수 시간을 확인한다.
 		[[nodiscard]]
 		bool Validate() const override
 		{
@@ -21,7 +21,8 @@ namespace GameData::Server::World
 				const auto& row = entry.second;
 				if (row.GetMinXCm() >= row.GetMaxXCm() || row.GetMinYCm() >= row.GetMaxYCm() ||
 					row.GetSpawnXCm() < row.GetMinXCm() || row.GetSpawnXCm() > row.GetMaxXCm() ||
-					row.GetSpawnYCm() < row.GetMinYCm() || row.GetSpawnYCm() > row.GetMaxYCm())
+					row.GetSpawnYCm() < row.GetMinYCm() || row.GetSpawnYCm() > row.GetMaxYCm() ||
+					row.GetMaxUserCount() == 0 || row.GetIdleTimeoutSeconds() == 0)
 				{
 					return false;
 				}
