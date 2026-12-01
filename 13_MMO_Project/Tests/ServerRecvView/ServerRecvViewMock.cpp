@@ -54,7 +54,7 @@ namespace
 
 	constexpr BYTE kPacketCode = 119;
 	constexpr int kHeaderBytes = sizeof(SPacketHeader);
-	constexpr int kChecksumOffset = offsetof(SPacketHeader, checkSum);
+	constexpr int kChecksumOffset = offsetof(SPacketHeader, m_checkSum);
 	constexpr int kMaxBodyBytes = static_cast<int>(CSerializableBuffer::EBufferDefine::PacketMaxSize) - kHeaderBytes;
 	constexpr int kFramesPerGroup = 4;
 	constexpr int kBenchmarkPasses = 12;
@@ -100,17 +100,17 @@ namespace
 		SPacketHeader header{ kPacketCode, static_cast<USHORT>(bodyBytes), 0, 0 };
 		if (mode == EPacketMode::Net)
 		{
-			header.randKey = static_cast<BYTE>(producer * 11 + sequence + 73);
-			header.checkSum = CEncryption::CalCheckSum(frame.m_body.data(), bodyBytes);
+			header.m_randKey = static_cast<BYTE>(producer * 11 + sequence + 73);
+			header.m_checkSum = CEncryption::CalCheckSum(frame.m_body.data(), bodyBytes);
 			// 암호화는 정상적으로 하되 평문의 체크섬만 틀리게 만든다.
 			if (hasBadChecksum)
-				header.checkSum ^= 1;
+				header.m_checkSum ^= 1;
 		}
 		frame.m_wire.resize(kHeaderBytes + bodyBytes);
 		std::memcpy(frame.m_wire.data(), &header, kHeaderBytes);
 		std::memcpy(frame.m_wire.data() + kHeaderBytes, frame.m_body.data(), bodyBytes);
 		if (mode == EPacketMode::Net)
-			CEncryption::Encoding(frame.m_wire.data() + kChecksumOffset, bodyBytes + 1, header.randKey);
+			CEncryption::Encoding(frame.m_wire.data() + kChecksumOffset, bodyBytes + 1, header.m_randKey);
 		return frame;
 	}
 
@@ -165,17 +165,17 @@ namespace
 			{
 				SPacketHeader header;
 				m_ring.Peek(reinterpret_cast<char *>(&header), kHeaderBytes);
-				if (header.code != kPacketCode || header.len > kMaxBodyBytes || header.len >= m_ring.GetCapacity())
+				if (header.m_code != kPacketCode || header.m_len > kMaxBodyBytes || header.m_len >= m_ring.GetCapacity())
 					return false;
-				if (m_ring.GetUseSize() < kHeaderBytes + header.len)
+				if (m_ring.GetUseSize() < kHeaderBytes + header.m_len)
 					break;
 				auto *pBuffer = CSerializableBuffer::Alloc();
 				m_ring.MoveFront(kHeaderBytes);
 				Require(pBuffer->EnqueueHeader(reinterpret_cast<char *>(&header), kHeaderBytes), "legacy header copy");
-				Require(m_ring.Dequeue(pBuffer->GetContentBufferPtr(), header.len) == header.len, "legacy body copy");
-				pBuffer->MoveWritePos(header.len);
+				Require(m_ring.Dequeue(pBuffer->GetContentBufferPtr(), header.m_len) == header.m_len, "legacy body copy");
+				pBuffer->MoveWritePos(header.m_len);
 				if (mode == EPacketMode::Net && !CEncryption::DecodeAndValidateChecksum(
-					pBuffer->GetBufferPtr() + kChecksumOffset, header.len + 1, header.randKey))
+					pBuffer->GetBufferPtr() + kChecksumOffset, header.m_len + 1, header.m_randKey))
 				{
 					CSerializableBuffer::Free(pBuffer);
 					return false;

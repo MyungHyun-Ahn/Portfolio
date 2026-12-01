@@ -7,8 +7,8 @@ namespace ContentsRuntimeLib
 
 	struct SDelegateCandidate
 	{
-		ContentsInstanceId 	instanceId;
-		std::size_t 		destinationWorkerIndex;
+		ContentsInstanceId 	m_instanceId;
+		std::size_t 		m_destinationWorkerIndex;
 	};
 
 	enum class EDelegateSubmitStatus
@@ -21,8 +21,8 @@ namespace ContentsRuntimeLib
 	// 직전 후보의 제출 결과는 편입 여부와 별개다.
 	struct SDelegateSubmitResult
 	{
-		SDelegateCandidate 		candidate;
-		EDelegateSubmitStatus 	status;
+		SDelegateCandidate 		m_candidate;
+		EDelegateSubmitStatus 	m_status;
 	};
 
 	class CContentsScheduler final : public IContents

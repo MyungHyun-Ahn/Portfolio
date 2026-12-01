@@ -300,12 +300,12 @@ namespace
 		if (mode == EPacketMode::Net)
 		{
 			constexpr BYTE kPayload = 42;
-			constexpr int kChecksumOffset = offsetof(SPacketHeader, checkSum);
+			constexpr int kChecksumOffset = offsetof(SPacketHeader, m_checkSum);
 			const SPacketHeader header{ kPacketCode, 1, 0, static_cast<BYTE>(kPayload + 1) };
 			std::array<char, kHeaderBytes + 1> frame{};
 			memcpy(frame.data(), &header, kHeaderBytes);
 			frame[kHeaderBytes] = kPayload;
-			MHLib::security::CEncryption::Encoding(frame.data() + kChecksumOffset, 2, header.randKey);
+			MHLib::security::CEncryption::Encoding(frame.data() + kChecksumOffset, 2, header.m_randKey);
 			sendBytes(frame.data(), static_cast<int>(frame.size()));
 			ExpectOnlyTerminal(client, sessionId, EClientEvent::Disconnected, ERROR_INVALID_DATA);
 			g_pLogger->WriteLogConsole(ELogLevel::Info, L"PASS: Net checksum rejection does not publish a packet");
@@ -475,11 +475,11 @@ namespace
 					L"peer receives each complete frame");
 				SPacketHeader header{};
 				memcpy(&header, frame.data(), sizeof(header));
-				Check(header.code == kPacketCode && header.len == 1, L"batch preserves each packet header");
+				Check(header.m_code == kPacketCode && header.m_len == 1, L"batch preserves each packet header");
 				if (mode == EPacketMode::Net)
-					MHLib::security::CEncryption::Decoding(frame.data() + 4, header.len + 1, header.randKey);
+					MHLib::security::CEncryption::Decoding(frame.data() + 4, header.m_len + 1, header.m_randKey);
 				else
-					Check(header.randKey == 0 && header.checkSum == 0, L"LAN does not write a checksum");
+					Check(header.m_randKey == 0 && header.m_checkSum == 0, L"LAN does not write a checksum");
 				Check(static_cast<BYTE>(frame.back()) == index, L"batch preserves packet FIFO on the wire");
 			}
 
@@ -598,7 +598,7 @@ namespace
 				if (received == 0)
 					peer.fd = INVALID_SOCKET;
 				else
-					hasPacket = received == sizeof(header) && header.code == kPacketCode && header.len == 1;
+					hasPacket = received == sizeof(header) && header.m_code == kPacketCode && header.m_len == 1;
 			}
 		}
 		Check(hasPacket, L"survivor sends real framed bytes");

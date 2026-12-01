@@ -38,8 +38,8 @@ namespace ContentsRuntimeLib
 		if (!loader.Load(kSection, L"CONTENTS_FPS", &fps) || fps < 1 || fps > 1000)
 			return false;
 
-		outSettings.workerCount = static_cast<std::size_t>(workerCount);
-		outSettings.frameInterval = std::chrono::milliseconds{1000 / fps};
+		outSettings.m_workerCount = static_cast<std::size_t>(workerCount);
+		outSettings.m_frameInterval = std::chrono::milliseconds{1000 / fps};
 		outError = nullptr;
 		return true;
 	}

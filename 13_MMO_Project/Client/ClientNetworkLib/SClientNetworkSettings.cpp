@@ -24,9 +24,9 @@ namespace ClientNetworkLib
 		if (!loader.Load(kSection, L"PACKET_MODE", &mode) || (mode != L"Net" && mode != L"Lan"))
 			return false;
 
-		outSettings.workerCount = static_cast<DWORD>(workerCount);
-		outSettings.recvBufferBytes = static_cast<int>(recvBufferBytes);
-		outSettings.packetMode = mode == L"Lan" ? NetworkCommonLib::EPacketMode::Lan : NetworkCommonLib::EPacketMode::Net;
+		outSettings.m_workerCount = static_cast<DWORD>(workerCount);
+		outSettings.m_recvBufferBytes = static_cast<int>(recvBufferBytes);
+		outSettings.m_packetMode = mode == L"Lan" ? NetworkCommonLib::EPacketMode::Lan : NetworkCommonLib::EPacketMode::Net;
 		outError = nullptr;
 		return true;
 	}

@@ -14,13 +14,13 @@ CServer *g_pServer = nullptr;
 
 	BOOL CServer::Start(const SServerNetworkSettings &settings) noexcept
 	{
-		if (settings.packetMode != EPacketMode::Net && settings.packetMode != EPacketMode::Lan)
+		if (settings.m_packetMode != EPacketMode::Net && settings.m_packetMode != EPacketMode::Lan)
 			return FALSE;
 
-		m_packetCode = settings.packetCode;
-		m_packetMode = settings.packetMode;
-		m_maxSessionCount = settings.maxSessionCount;
-		m_acceptExCount = settings.acceptExCount;
+		m_packetCode = settings.m_packetCode;
+		m_packetMode = settings.m_packetMode;
+		m_maxSessionCount = settings.m_maxSessionCount;
+		m_acceptExCount = settings.m_acceptExCount;
 		int retVal;
 		int errVal;
 		WSAData wsaData;
@@ -59,8 +59,8 @@ CServer *g_pServer = nullptr;
 		SOCKADDR_IN serverAddr;
 		ZeroMemory(&serverAddr, sizeof(serverAddr));
 		serverAddr.sin_family = AF_INET;
-		InetPtonA(AF_INET, settings.ip.c_str(), &serverAddr.sin_addr);
-		serverAddr.sin_port = htons(settings.port);
+		InetPtonA(AF_INET, settings.m_ip.c_str(), &serverAddr.sin_addr);
+		serverAddr.sin_port = htons(settings.m_port);
 
 		retVal = bind(m_listenSocket, (SOCKADDR *)&serverAddr, sizeof(serverAddr));
 		if (retVal == SOCKET_ERROR)
@@ -72,7 +72,7 @@ CServer *g_pServer = nullptr;
 		}
 
 		// 송신 버퍼를 0으로 만들어서 실직적인 I/O를 우리의 버퍼를 이용하도록 만듬
-		if (settings.useZeroCopy)
+		if (settings.m_useZeroCopy)
 		{
 			DWORD sendBufferSize = 0;
 			retVal = setsockopt(m_listenSocket, SOL_SOCKET, SO_SNDBUF, (char *)&sendBufferSize, sizeof(DWORD));
@@ -107,7 +107,7 @@ CServer *g_pServer = nullptr;
 		}
 
 		// CP 핸들 생성
-		m_iocpHandle = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, NULL, settings.iocpConcurrency);
+		m_iocpHandle = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, NULL, settings.m_iocpConcurrency);
 		if (m_iocpHandle == NULL)
 		{
 			errVal = WSAGetLastError();
@@ -145,7 +145,7 @@ CServer *g_pServer = nullptr;
 		m_hasStartedBackgroundWork = true;
 
 		// CreateWorkerThread
-		for (int i = 1; i <= settings.iocpWorkerCount; i++)
+		for (int i = 1; i <= settings.m_iocpWorkerCount; i++)
 		{
 			HANDLE hWorkerThread = (HANDLE)_beginthreadex(nullptr, 0, NetWorkerThreadFunc, nullptr, 0, nullptr);
 			if (hWorkerThread == 0)
@@ -162,7 +162,7 @@ CServer *g_pServer = nullptr;
 				L"event=worker_started worker_index=%d | 네트워크 워커를 시작했습니다.", i);
 		}
 
-		OnServerReady(settings.port);
+		OnServerReady(settings.m_port);
 
 		WaitForMultipleObjects((DWORD)m_arrWorkerThreads.size(), m_arrWorkerThreads.data(), TRUE, INFINITE);
 

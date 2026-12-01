@@ -39,9 +39,9 @@ namespace ContentsRuntimeLib
 		if (candidate)
 		{
 			auto status = EDelegateSubmitStatus::NotSubmitted;
-			if (candidate->instanceId != GetInstanceId())
+			if (candidate->m_instanceId != GetInstanceId())
 			{
-				const bool accepted = m_runtime.RequestDelegate(candidate->instanceId, candidate->destinationWorkerIndex);
+				const bool accepted = m_runtime.RequestDelegate(candidate->m_instanceId, candidate->m_destinationWorkerIndex);
 				status = accepted ? EDelegateSubmitStatus::Accepted : EDelegateSubmitStatus::Rejected;
 			}
 			m_lastSubmit = SDelegateSubmitResult{*candidate, status};

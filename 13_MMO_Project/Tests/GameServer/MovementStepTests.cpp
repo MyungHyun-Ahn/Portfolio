@@ -8,11 +8,11 @@ namespace
 {
 	struct SCase
 	{
-		const char *pName;
-		GameCoreLib::SCoord2D start, target;
-		double speed, seconds;
-		GameCoreLib::SCoord2D expected;
-		bool arrived;
+		const char *m_pName;
+		GameCoreLib::SCoord2D m_start, m_target;
+		double m_speed, m_seconds;
+		GameCoreLib::SCoord2D m_expected;
+		bool m_arrived;
 	};
 }
 
@@ -33,24 +33,24 @@ int main(void)
 	for (const SCase &item : cases)
 	{
 		GameCoreLib::CMovementComponent movement;
-		movement.SetDestination(item.target);
-		const auto step = movement.Update(item.start, item.speed, item.seconds);
+		movement.SetDestination(item.m_target);
+		const auto step = movement.Update(item.m_start, item.m_speed, item.m_seconds);
 		if (!step)
 		{
-			std::fprintf(stderr, "FAIL %s: missing step\n", item.pName);
+			std::fprintf(stderr, "FAIL %s: missing step\n", item.m_pName);
 			++failures;
 			continue;
 		}
-		const double error = std::hypot(step->m_xCm - item.expected.m_xCm, step->m_yCm - item.expected.m_yCm);
-		if (!(error <= (item.arrived ? 0.0 : 1e-12)))
+		const double error = std::hypot(step->m_xCm - item.m_expected.m_xCm, step->m_yCm - item.m_expected.m_yCm);
+		if (!(error <= (item.m_arrived ? 0.0 : 1e-12)))
 		{
-			std::fprintf(stderr, "FAIL %s: unexpected position\n", item.pName);
+			std::fprintf(stderr, "FAIL %s: unexpected position\n", item.m_pName);
 			++failures;
 		}
 		movement.OnPositionCommitted(*step);
-		if (movement.Update(*step, item.speed, item.seconds).has_value() != !item.arrived)
+		if (movement.Update(*step, item.m_speed, item.m_seconds).has_value() != !item.m_arrived)
 		{
-			std::fprintf(stderr, "FAIL %s: unexpected destination state after commit\n", item.pName);
+			std::fprintf(stderr, "FAIL %s: unexpected destination state after commit\n", item.m_pName);
 			++failures;
 		}
 	}

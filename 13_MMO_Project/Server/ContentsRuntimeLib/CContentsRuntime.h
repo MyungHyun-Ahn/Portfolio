@@ -7,20 +7,20 @@ namespace ContentsRuntimeLib
 	// TakeEntryTimings()가 반환하는 원본 계측값
 	struct SEntryTimingSnapshot
 	{
-		ContentsInstanceId 					instanceId;
-		std::size_t 						workerIndex;
-		std::chrono::steady_clock::duration totalTime;
-		std::size_t 						visitCount;
-		bool 								isDelegating;
+		ContentsInstanceId 					m_instanceId;
+		std::size_t 						m_workerIndex;
+		std::chrono::steady_clock::duration m_totalTime;
+		std::size_t 						m_visitCount;
+		bool 								m_isDelegating;
 		// 인계 요청부터 편입 뒤 첫 수집까지 전환 구간으로 표시한다.
-		bool didRequestDelegate;
+		bool m_didRequestDelegate;
 	};
 
 	// 전체 워커 수와 엔트리별 방문 표본을 같은 수집 결과에 담는다.
 	struct SEntryTimings
 	{
-		std::size_t 						workerCount;
-		std::vector<SEntryTimingSnapshot> 	entries;
+		std::size_t 						m_workerCount;
+		std::vector<SEntryTimingSnapshot> 	m_entries;
 	};
 
 	class CContentsRuntime final
@@ -72,9 +72,9 @@ namespace ContentsRuntimeLib
 		struct SEntry;
 		struct SRoute
 		{
-			SEntry *pEntry;
-			SWorker *pWorker;
-			bool isRetiring = false;
+			SEntry *m_pEntry;
+			SWorker *m_pWorker;
+			bool m_isRetiring = false;
 		};
 
 		enum class EState

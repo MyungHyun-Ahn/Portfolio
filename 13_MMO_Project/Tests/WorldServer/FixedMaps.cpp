@@ -112,14 +112,14 @@ namespace WorldServer
 			for (auto entry = m_characters.begin(); entry != m_characters.end();)
 			{
 				const auto &[sessionId, upCharacter] = *entry++;
-				if (upCharacter->pendingChange != 0 && !upCharacter->isChangePosted
+				if (upCharacter->m_pendingChange != 0 && !upCharacter->m_isChangePosted
 					&& (!m_usesTestControls || hasTestSignal(L"release-change")))
 				{
-					upCharacter->isChangePosted = postChange(sessionId);
+					upCharacter->m_isChangePosted = postChange(sessionId);
 				}
-				if (upCharacter->targetMapId != 0)
+				if (upCharacter->m_targetMapId != 0)
 				{
-					if (upCharacter->pendingChange == 0)
+					if (upCharacter->m_pendingChange == 0)
 						advanceMove(sessionId, *upCharacter);
 					continue;
 				}
@@ -138,7 +138,7 @@ namespace WorldServer
 						else
 							(void)SendResAdd(sessionId, GetInstanceId(), m_total, static_cast<std::uint16_t>(EAddResult::InvalidRequest));
 					}
-					if (upCharacter->targetMapId != 0)
+					if (upCharacter->m_targetMapId != 0)
 						break;
 				}
 			}
@@ -182,14 +182,14 @@ namespace WorldServer
 		void completeChange(UINT64 sessionId) noexcept
 		{
 			const auto entry = m_characters.find(sessionId);
-			if (entry == m_characters.end() || !entry->second->isChangePosted || !m_moveQueue.IsOnMap(sessionId, GetInstanceId()))
+			if (entry == m_characters.end() || !entry->second->m_isChangePosted || !m_moveQueue.IsOnMap(sessionId, GetInstanceId()))
 				return;
 			auto &character = *entry->second;
-			character.value += std::exchange(character.pendingChange, 0);
-			character.isChangePosted = false;
+			character.m_value += std::exchange(character.m_pendingChange, 0);
+			character.m_isChangePosted = false;
 			g_pLogger->WriteLogConsole(ELogLevel::Debug,
 				L"event=character_change_completed map=%llu thread_id=%lu session_id=%llu character_id=%llu value=%llu"
-				L" | 상태 변경을 완료했습니다.", GetInstanceId(), GetCurrentThreadId(), sessionId, character.characterId, character.value);
+				L" | 상태 변경을 완료했습니다.", GetInstanceId(), GetCurrentThreadId(), sessionId, character.m_characterId, character.m_value);
 			sendChangeResult(sessionId, character, EAddResult::Applied);
 		}
 
@@ -201,20 +201,20 @@ namespace WorldServer
 				sendChangeResult(sessionId, character, EAddResult::WrongMap);
 				return true;
 			}
-			if (character.pendingChange != 0 || packet.m_amount == 0 || packet.m_amount > UINT64_MAX - character.value)
+			if (character.m_pendingChange != 0 || packet.m_amount == 0 || packet.m_amount > UINT64_MAX - character.m_value)
 				return false;
-			character.pendingChange = packet.m_amount;
+			character.m_pendingChange = packet.m_amount;
 			return true;
 		}
 
 		void sendChangeResult(UINT64 sessionId, const SCharacter &character, EAddResult result) noexcept
 		{
-			(void)SendResChange(sessionId, GetInstanceId(), character.value, static_cast<std::uint16_t>(result));
+			(void)SendResChange(sessionId, GetInstanceId(), character.m_value, static_cast<std::uint16_t>(result));
 		}
 
 		void advanceMove(UINT64 sessionId, SCharacter &character)
 		{
-			const auto targetMapId = std::exchange(character.targetMapId, 0);
+			const auto targetMapId = std::exchange(character.m_targetMapId, 0);
 			const auto result = m_moveQueue.Reserve(sessionId, targetMapId);
 			if (result != EMoveResult::Moved)
 			{
@@ -237,7 +237,7 @@ namespace WorldServer
 			noteDeparture();
 			g_pLogger->WriteLogConsole(ELogLevel::Debug,
 				L"event=move_detached map=%llu thread_id=%lu session_id=%llu character_id=%llu | 캐릭터를 분리했습니다.",
-				GetInstanceId(), GetCurrentThreadId(), sessionId, character.characterId);
+				GetInstanceId(), GetCurrentThreadId(), sessionId, character.m_characterId);
 			m_moveQueue.Publish(targetMapId, {sessionId, std::move(entry.mapped())});
 			if (m_usesTestControls)
 				g_pLogger->WriteLogConsole(ELogLevel::Debug,
@@ -247,27 +247,27 @@ namespace WorldServer
 		void attachMove()
 		{
 			auto job = m_moveQueue.Take(GetInstanceId());
-			if (!job.upCharacter)
+			if (!job.m_upCharacter)
 				return;
-			if (!m_moveQueue.Finish(GetInstanceId(), job.sessionId))
+			if (!m_moveQueue.Finish(GetInstanceId(), job.m_sessionId))
 			{
 				g_pLogger->WriteLogConsole(ELogLevel::Debug,
 					L"event=move_discarded map=%llu thread_id=%lu session_id=%llu character_id=%llu | 끊어진 인계를 정리했습니다.",
-					GetInstanceId(), GetCurrentThreadId(), job.sessionId, job.upCharacter->characterId);
+					GetInstanceId(), GetCurrentThreadId(), job.m_sessionId, job.m_upCharacter->m_characterId);
 				return;
 			}
 
-			const auto entry = m_characters.emplace(job.sessionId, std::move(job.upCharacter)).first;
+			const auto entry = m_characters.emplace(job.m_sessionId, std::move(job.m_upCharacter)).first;
 			m_emptySince = {};
 			g_pLogger->WriteLogConsole(ELogLevel::Debug,
 				L"event=move_attached map=%llu thread_id=%lu session_id=%llu character_id=%llu | 캐릭터를 등록했습니다.",
-				GetInstanceId(), GetCurrentThreadId(), job.sessionId, entry->second->characterId);
-			sendMoveResult(job.sessionId, *entry->second, EMoveResult::Moved);
+				GetInstanceId(), GetCurrentThreadId(), job.m_sessionId, entry->second->m_characterId);
+			sendMoveResult(job.m_sessionId, *entry->second, EMoveResult::Moved);
 		}
 
 		void sendMoveResult(UINT64 sessionId, const SCharacter &character, EMoveResult result) noexcept
 		{
-			(void)SendResMove(sessionId, GetInstanceId(), character.value, static_cast<std::uint16_t>(result));
+			(void)SendResMove(sessionId, GetInstanceId(), character.m_value, static_cast<std::uint16_t>(result));
 		}
 
 		bool HandleReqMove(UINT64 sessionId, const SReqMove &packet) noexcept override
@@ -278,11 +278,11 @@ namespace WorldServer
 				sendMoveResult(sessionId, character, EMoveResult::InvalidTarget);
 			else
 			{
-				character.targetMapId = targetMapId;
-				if (character.pendingChange != 0)
+				character.m_targetMapId = targetMapId;
+				if (character.m_pendingChange != 0)
 					g_pLogger->WriteLogConsole(ELogLevel::Debug,
 						L"event=move_waiting_for_change map=%llu thread_id=%lu session_id=%llu character_id=%llu"
-						L" | 상태 변경 완료를 기다립니다.", GetInstanceId(), GetCurrentThreadId(), sessionId, character.characterId);
+						L" | 상태 변경 완료를 기다립니다.", GetInstanceId(), GetCurrentThreadId(), sessionId, character.m_characterId);
 			}
 			return true;
 		}
@@ -449,57 +449,57 @@ namespace WorldServer
 			const std::optional<ContentsRuntimeLib::SDelegateSubmitResult> &lastSubmit)
 		{
 			const auto now = Clock::now();
-			const auto previous = std::exchange(previousEvaluation, now);
+			const auto previous = std::exchange(m_previousEvaluation, now);
 			const auto elapsed = previous ? now - *previous : Clock::duration{};
-			const auto candidate = policy.EvaluateAt(snapshot, now, lastSubmit);
+			const auto candidate = m_policy.EvaluateAt(snapshot, now, lastSubmit);
 			Clock::duration sourceTime{};
-			std::size_t mapWorker = snapshot.workerCount;
+			std::size_t mapWorker = snapshot.m_workerCount;
 			bool isDelegating = false;
 			std::size_t mapVisits = 0;
-			for (const auto &entry : snapshot.entries)
+			for (const auto &entry : snapshot.m_entries)
 			{
-				if (entry.workerIndex == 0 && entry.visitCount != 0 && entry.totalTime >= Clock::duration{})
-					sourceTime += entry.totalTime;
-				if (entry.instanceId == kFirstMapId)
+				if (entry.m_workerIndex == 0 && entry.m_visitCount != 0 && entry.m_totalTime >= Clock::duration{})
+					sourceTime += entry.m_totalTime;
+				if (entry.m_instanceId == kFirstMapId)
 				{
-					mapWorker = entry.workerIndex;
-					isDelegating = entry.isDelegating;
-					mapVisits = entry.visitCount;
+					mapWorker = entry.m_workerIndex;
+					isDelegating = entry.m_isDelegating;
+					mapVisits = entry.m_visitCount;
 				}
 			}
-			++evaluationCount;
+			++m_evaluationCount;
 			g_pLogger->WriteLogConsole(ELogLevel::Debug,
 				L"event=auto_delegate_sample seq=%zu source_us=%lld elapsed_us=%lld map1_worker=%zu pending=%u map1_visits=%zu"
-				L" | 실제 맵 방문 표본을 평가했습니다.", evaluationCount,
+				L" | 실제 맵 방문 표본을 평가했습니다.", m_evaluationCount,
 				static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(sourceTime).count()),
 				static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()),
 				mapWorker, static_cast<unsigned>(isDelegating), mapVisits);
-			if (!didLogHigh && elapsed > Clock::duration{} && sourceTime * 5 >= elapsed * 4)
+			if (!m_didLogHigh && elapsed > Clock::duration{} && sourceTime * 5 >= elapsed * 4)
 			{
-				didLogHigh = true;
+				m_didLogHigh = true;
 				g_pLogger->WriteLogConsole(ELogLevel::Debug,
-					L"event=auto_delegate_pulse_high seq=%zu | 실제 표본에서 첫 과부하를 관측했습니다.", evaluationCount);
+					L"event=auto_delegate_pulse_high seq=%zu | 실제 표본에서 첫 과부하를 관측했습니다.", m_evaluationCount);
 			}
-			if (lastSubmit && lastSubmit->status == ContentsRuntimeLib::EDelegateSubmitStatus::Accepted)
+			if (lastSubmit && lastSubmit->m_status == ContentsRuntimeLib::EDelegateSubmitStatus::Accepted)
 			{
 				g_pLogger->WriteLogConsole(ELogLevel::Debug,
 					L"event=auto_delegate_accepted seq=%zu map=%llu destination=%zu | 런타임이 인계 요청을 접수했습니다.",
-					evaluationCount, lastSubmit->candidate.instanceId, lastSubmit->candidate.destinationWorkerIndex);
+					m_evaluationCount, lastSubmit->m_candidate.m_instanceId, lastSubmit->m_candidate.m_destinationWorkerIndex);
 			}
 			if (candidate)
 			{
 				g_pLogger->WriteLogConsole(ELogLevel::Debug,
 					L"event=auto_delegate_proposed seq=%zu map=%llu destination=%zu | 정책이 인계 후보를 반환했습니다.",
-					evaluationCount, candidate->instanceId, candidate->destinationWorkerIndex);
+					m_evaluationCount, candidate->m_instanceId, candidate->m_destinationWorkerIndex);
 			}
 			return candidate;
 		}
 
-		ContentsRuntimeLib::DelegatePolicies::CPersistentOverloadDelegatePolicy policy{
+		ContentsRuntimeLib::DelegatePolicies::CPersistentOverloadDelegatePolicy m_policy{
 			{kAutoDelegateObservationPeriod, 3}, {kFirstMapId}};
-		std::optional<Clock::time_point> previousEvaluation;
-		std::size_t evaluationCount = 0;
-		bool didLogHigh = false;
+		std::optional<Clock::time_point> m_previousEvaluation;
+		std::size_t m_evaluationCount = 0;
+		bool m_didLogHigh = false;
 	};
 
 	class CFixedMapServer final : public CServer
@@ -538,14 +538,14 @@ namespace WorldServer
 			if (!m_runtime.Start())
 				return false;
 			const SServerNetworkSettings networkSettings{
-				.ip = "127.0.0.1",
-				.port = port,
-				.packetMode = NetworkCommonLib::EPacketMode::Lan,
-				.maxSessionCount = 8,
-				.acceptExCount = 2,
-				.iocpWorkerCount = 2,
-				.iocpConcurrency = 2,
-				.packetCode = kFixedMapsPacketCode};
+				.m_ip = "127.0.0.1",
+				.m_port = port,
+				.m_packetMode = NetworkCommonLib::EPacketMode::Lan,
+				.m_maxSessionCount = 8,
+				.m_acceptExCount = 2,
+				.m_iocpWorkerCount = 2,
+				.m_iocpConcurrency = 2,
+				.m_packetCode = kFixedMapsPacketCode};
 			return Start(networkSettings) != FALSE;
 		}
 

@@ -43,13 +43,13 @@ namespace ServerNetworkLib
 		if (!loader.Load(kSection, L"IOCP_CONCURRENCY", &iocpConcurrency) || iocpConcurrency < 1 || iocpConcurrency > iocpWorkerCount)
 			return false;
 
-		outSettings.ip.assign(ip.begin(), ip.end());
-		outSettings.port = static_cast<USHORT>(port);
-		outSettings.packetMode = mode == L"Lan" ? NetworkCommonLib::EPacketMode::Lan : NetworkCommonLib::EPacketMode::Net;
-		outSettings.maxSessionCount = static_cast<INT>(maxSessionCount);
-		outSettings.acceptExCount = static_cast<INT>(acceptExCount);
-		outSettings.iocpWorkerCount = static_cast<INT>(iocpWorkerCount);
-		outSettings.iocpConcurrency = static_cast<INT>(iocpConcurrency);
+		outSettings.m_ip.assign(ip.begin(), ip.end());
+		outSettings.m_port = static_cast<USHORT>(port);
+		outSettings.m_packetMode = mode == L"Lan" ? NetworkCommonLib::EPacketMode::Lan : NetworkCommonLib::EPacketMode::Net;
+		outSettings.m_maxSessionCount = static_cast<INT>(maxSessionCount);
+		outSettings.m_acceptExCount = static_cast<INT>(acceptExCount);
+		outSettings.m_iocpWorkerCount = static_cast<INT>(iocpWorkerCount);
+		outSettings.m_iocpConcurrency = static_cast<INT>(iocpConcurrency);
 		outError = nullptr;
 		return true;
 	}

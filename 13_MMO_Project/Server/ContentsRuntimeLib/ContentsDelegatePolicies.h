@@ -13,9 +13,9 @@ namespace ContentsRuntimeLib
 		struct SPersistentOverloadSettings
 		{
 			// 관찰 시간
-			std::chrono::milliseconds observationPeriod{10000};
+			std::chrono::milliseconds m_observationPeriod{10000};
 			// 최소 관찰 구간 수
-			std::size_t minimumWindows = 5;
+			std::size_t m_minimumWindows = 5;
 		};
 
 		// 과부하가 지속되는 워커를 관찰하고 다른 워커로 인계할 후보를 선택하는 펑터
@@ -42,14 +42,14 @@ namespace ContentsRuntimeLib
 			// 정책이 유지하는 워커별 관찰 상태
 			struct SWorkerLoad
 			{
-				std::optional<double> latest;
-				Clock::duration latestTime{};
-				Clock::duration totalTime{};
-				Clock::duration elapsed{};
-				std::size_t highCount = 0;
-				std::size_t observedCount = 0;
-				std::size_t emptyCount = 0;
-				bool hasEntry = false;
+				std::optional<double> m_latest;
+				Clock::duration m_latestTime{};
+				Clock::duration m_totalTime{};
+				Clock::duration m_elapsed{};
+				std::size_t m_highCount = 0;
+				std::size_t m_observedCount = 0;
+				std::size_t m_emptyCount = 0;
+				bool m_hasEntry = false;
 			};
 
 			enum class EDelegateStage
@@ -61,15 +61,15 @@ namespace ContentsRuntimeLib
 
 			struct SDelegateMove
 			{
-				SDelegateCandidate candidate;
-				std::size_t source;
-				EDelegateStage stage;
+				SDelegateCandidate m_candidate;
+				std::size_t m_source;
+				EDelegateStage m_stage;
 			};
 
 			struct SEntryLoad
 			{
-				Clock::duration totalTime{};
-				std::size_t observedCount = 0;
+				Clock::duration m_totalTime{};
+				std::size_t m_observedCount = 0;
 			};
 
 			// 접수 결과와 엔트리 배정으로 이동 상태를 갱신한다. 대기 또는 전환 구간은 부하 계산에 쓰지 않는다.

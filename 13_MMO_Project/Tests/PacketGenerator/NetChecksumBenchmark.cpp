@@ -16,7 +16,7 @@ namespace
 	using Clock = std::chrono::steady_clock;
 
 	constexpr std::size_t kHeaderBytes = sizeof(SPacketHeader);
-	constexpr std::size_t kChecksumOffset = offsetof(SPacketHeader, checkSum);
+	constexpr std::size_t kChecksumOffset = offsetof(SPacketHeader, m_checkSum);
 	static_assert(kChecksumOffset + 1 == kHeaderBytes);
 	constexpr int kTrials = 21;
 	constexpr int kWarmups = 3;
@@ -64,24 +64,24 @@ namespace
 			SPacketHeader header;
 			std::memcpy(&header, batch.data() + offset, kHeaderBytes);
 			char *pChecksum = batch.data() + offset + kChecksumOffset;
-			const int bytes = header.len + 1;
+			const int bytes = header.m_len + 1;
 			if constexpr (kPath == EPath::Encode)
 			{
-				*pChecksum = static_cast<char>(CEncryption::CalCheckSum(pChecksum + 1, header.len));
-				CEncryption::Encoding(pChecksum, bytes, header.randKey);
+				*pChecksum = static_cast<char>(CEncryption::CalCheckSum(pChecksum + 1, header.m_len));
+				CEncryption::Encoding(pChecksum, bytes, header.m_randKey);
 			}
 			else if constexpr (kPath == EPath::Legacy)
 			{
-				CEncryption::Decoding(pChecksum, bytes, header.randKey);
-				if (CEncryption::CalCheckSum(pChecksum + 1, header.len) != static_cast<BYTE>(*pChecksum))
+				CEncryption::Decoding(pChecksum, bytes, header.m_randKey);
+				if (CEncryption::CalCheckSum(pChecksum + 1, header.m_len) != static_cast<BYTE>(*pChecksum))
 					break;
 			}
 			else
 			{
-				if (!CEncryption::DecodeAndValidateChecksum(pChecksum, bytes, header.randKey))
+				if (!CEncryption::DecodeAndValidateChecksum(pChecksum, bytes, header.m_randKey))
 					break;
 			}
-			offset += kHeaderBytes + header.len;
+			offset += kHeaderBytes + header.m_len;
 			++processed;
 		}
 		return processed;

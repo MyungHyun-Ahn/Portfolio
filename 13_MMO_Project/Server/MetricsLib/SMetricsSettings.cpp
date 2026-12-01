@@ -36,8 +36,8 @@ namespace MetricsLib
 			|| InetPtonW(AF_INET, bindAddress.c_str(), &address) != 1 || address.S_un.S_addr == INADDR_ANY)
 			return false;
 
-		outSettings.bindAddress.assign(bindAddress.begin(), bindAddress.end());
-		outSettings.port = static_cast<std::uint16_t>(port);
+		outSettings.m_bindAddress.assign(bindAddress.begin(), bindAddress.end());
+		outSettings.m_port = static_cast<std::uint16_t>(port);
 		outError = nullptr;
 		return true;
 	}

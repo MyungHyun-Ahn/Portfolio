@@ -323,7 +323,7 @@ namespace Chatting
 			<< ",\n  \"settings\": {\"ip\": \"" << m_config.m_ip << "\", \"port\": " << m_config.m_port
 			<< ", \"client_count\": " << m_config.m_clientCount << ", \"account_base\": " << m_config.m_accountBase
 			<< ", \"sector\": [" << m_config.m_sectorX << ", " << m_config.m_sectorY << "]"
-			<< ", \"workers\": " << networkSettings.workerCount << ", \"recv_buffer_bytes\": " << networkSettings.recvBufferBytes
+			<< ", \"workers\": " << networkSettings.m_workerCount << ", \"recv_buffer_bytes\": " << networkSettings.m_recvBufferBytes
 			<< ", \"app_worker_count\": " << m_config.m_appWorkerCount
 			<< ", \"connect_interval_ms\": " << m_config.m_connectIntervalMilliseconds
 			<< ", \"connect_attempts_per_interval\": " << m_config.m_connectAttemptsPerInterval

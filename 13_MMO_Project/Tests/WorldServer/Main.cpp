@@ -205,8 +205,8 @@ namespace WorldServer
 		const auto delegateDeadline = std::chrono::steady_clock::now() + kWaitTimeout;
 		while (didDelegate && !isPendingAtDestination && std::chrono::steady_clock::now() < delegateDeadline)
 		{
-			for (const auto &entry : runtime.TakeEntryTimings().entries)
-				isPendingAtDestination |= entry.instanceId == kTargetId && entry.workerIndex == 1 && entry.isDelegating;
+			for (const auto &entry : runtime.TakeEntryTimings().m_entries)
+				isPendingAtDestination |= entry.m_instanceId == kTargetId && entry.m_workerIndex == 1 && entry.m_isDelegating;
 			if (!isPendingAtDestination)
 				std::this_thread::sleep_for(1ms);
 		}
@@ -228,9 +228,9 @@ namespace WorldServer
 			while (!isDetached && std::chrono::steady_clock::now() < detachDeadline)
 			{
 				const auto timings = runtime.TakeEntryTimings();
-				isDetached = std::ranges::none_of(timings.entries, [](const auto &entry)
+				isDetached = std::ranges::none_of(timings.m_entries, [](const auto &entry)
 					{
-						return entry.instanceId == kTargetId;
+						return entry.m_instanceId == kTargetId;
 					});
 				if (!isDetached)
 					std::this_thread::sleep_for(1ms);
@@ -467,7 +467,7 @@ namespace WorldServer
 			});
 		const bool requested = runtime.RequestDelegate(31, 1);
 		const bool rejectedPending = !runtime.RequestDelegate(31, 1);
-		const auto pendingTimings = runtime.TakeEntryTimings().entries;
+		const auto pendingTimings = runtime.TakeEntryTimings().m_entries;
 		const bool postedWhilePending = runtime.PostCompletion(handle, [&contents, &queuedRan]
 			{
 				contents.RecordCompletion(2);
@@ -506,12 +506,12 @@ namespace WorldServer
 			if (thread != contents.m_completionThread)
 				return 35;
 		}
-		const auto timings = runtime.TakeEntryTimings().entries;
-		if (pendingTimings.size() != 1 || pendingTimings[0].instanceId != 31 || pendingTimings[0].workerIndex != 0
-			|| !pendingTimings[0].isDelegating || !pendingTimings[0].didRequestDelegate
-			|| timings.size() != 1 || timings[0].instanceId != 31 || timings[0].workerIndex != 1
-			|| timings[0].visitCount < 3 || timings[0].totalTime < 2 * kFrameInterval
-			|| timings[0].isDelegating || !timings[0].didRequestDelegate)
+		const auto timings = runtime.TakeEntryTimings().m_entries;
+		if (pendingTimings.size() != 1 || pendingTimings[0].m_instanceId != 31 || pendingTimings[0].m_workerIndex != 0
+			|| !pendingTimings[0].m_isDelegating || !pendingTimings[0].m_didRequestDelegate
+			|| timings.size() != 1 || timings[0].m_instanceId != 31 || timings[0].m_workerIndex != 1
+			|| timings[0].m_visitCount < 3 || timings[0].m_totalTime < 2 * kFrameInterval
+			|| timings[0].m_isDelegating || !timings[0].m_didRequestDelegate)
 			return 36;
 		return 0;
 	}
@@ -816,7 +816,7 @@ namespace WorldServer
 			return 120;
 		const bool started = framed.m_frameStarted.try_acquire_for(kWaitTimeout);
 		const auto baseline = runtime.TakeEntryTimings();
-		const auto duringFrame = runtime.TakeEntryTimings().entries;
+		const auto duringFrame = runtime.TakeEntryTimings().m_entries;
 		const auto start = Clock::now();
 		const bool posted = started && runtime.PostCompletion(handle, [&completed]
 			{
@@ -829,19 +829,19 @@ namespace WorldServer
 		framed.m_releaseFrame.release();
 		const bool ran = posted && completed.try_acquire_for(kWaitTimeout);
 		runtime.Stop();
-		const auto timings = runtime.TakeEntryTimings().entries;
-		const auto cleared = runtime.TakeEntryTimings().entries;
-		if (!ran || baseline.workerCount != 2 || baseline.entries.size() != 2
+		const auto timings = runtime.TakeEntryTimings().m_entries;
+		const auto cleared = runtime.TakeEntryTimings().m_entries;
+		if (!ran || baseline.m_workerCount != 2 || baseline.m_entries.size() != 2
 			|| duringFrame.size() != 2 || timings.size() != 2 || cleared.size() != 2)
 			return 121;
-		if (duringFrame[0].visitCount != 0 || duringFrame[1].visitCount != 0
-			|| timings[0].instanceId != 121 || timings[0].workerIndex != 0 || timings[0].totalTime < frameHoldTime
-			|| timings[1].instanceId != 122 || timings[1].workerIndex != 0 || timings[1].totalTime < 10ms
-			|| timings[0].visitCount == 0 || timings[1].visitCount == 0)
+		if (duringFrame[0].m_visitCount != 0 || duringFrame[1].m_visitCount != 0
+			|| timings[0].m_instanceId != 121 || timings[0].m_workerIndex != 0 || timings[0].m_totalTime < frameHoldTime
+			|| timings[1].m_instanceId != 122 || timings[1].m_workerIndex != 0 || timings[1].m_totalTime < 10ms
+			|| timings[0].m_visitCount == 0 || timings[1].m_visitCount == 0)
 			return 122;
 		for (const auto &timing : cleared)
 		{
-			if (timing.totalTime != Clock::duration::zero() || timing.visitCount != 0)
+			if (timing.m_totalTime != Clock::duration::zero() || timing.m_visitCount != 0)
 				return 123;
 		}
 		return 0;
@@ -854,47 +854,47 @@ namespace WorldServer
 			const std::optional<ContentsRuntimeLib::SDelegateSubmitResult> &lastSubmit)
 		{
 			const auto now = std::chrono::steady_clock::now();
-			for (const auto &timing : timings.entries)
+			for (const auto &timing : timings.m_entries)
 			{
-				if (timing.instanceId == 93 && timing.workerIndex == 2 && timing.visitCount != 0)
-					didReadTiming = true;
+				if (timing.m_instanceId == 93 && timing.m_workerIndex == 2 && timing.m_visitCount != 0)
+					m_didReadTiming = true;
 			}
-			if (evaluationCount != 0 && now - lastEvaluation < 20ms)
-				didEvaluateEarly = true;
-			lastEvaluation = now;
-			if (++evaluationCount == 2)
+			if (m_evaluationCount != 0 && now - m_lastEvaluation < 20ms)
+				m_didEvaluateEarly = true;
+			m_lastEvaluation = now;
+			if (++m_evaluationCount == 2)
 				return SDelegateCandidate{93, 1};
 			using ContentsRuntimeLib::EDelegateSubmitStatus;
-			if (evaluationCount == 3)
+			if (m_evaluationCount == 3)
 			{
-				didReadSubmitResults = lastSubmit && lastSubmit->candidate.instanceId == 93
-					&& lastSubmit->status == EDelegateSubmitStatus::NotSubmitted;
-				return SDelegateCandidate{91, timings.workerCount};
+				m_didReadSubmitResults = lastSubmit && lastSubmit->m_candidate.m_instanceId == 93
+					&& lastSubmit->m_status == EDelegateSubmitStatus::NotSubmitted;
+				return SDelegateCandidate{91, timings.m_workerCount};
 			}
-			if (evaluationCount == 4)
+			if (m_evaluationCount == 4)
 			{
-				didReadSubmitResults = didReadSubmitResults && lastSubmit && lastSubmit->candidate.instanceId == 91
-					&& lastSubmit->candidate.destinationWorkerIndex == timings.workerCount
-					&& lastSubmit->status == EDelegateSubmitStatus::Rejected;
+				m_didReadSubmitResults = m_didReadSubmitResults && lastSubmit && lastSubmit->m_candidate.m_instanceId == 91
+					&& lastSubmit->m_candidate.m_destinationWorkerIndex == timings.m_workerCount
+					&& lastSubmit->m_status == EDelegateSubmitStatus::Rejected;
 				return SDelegateCandidate{91, 1};
 			}
-			if (evaluationCount == 5)
-				didReadSubmitResults = didReadSubmitResults && lastSubmit && lastSubmit->candidate.instanceId == 91
-					&& lastSubmit->candidate.destinationWorkerIndex == 1 && lastSubmit->status == EDelegateSubmitStatus::Accepted;
-			if (evaluationCount == 6)
+			if (m_evaluationCount == 5)
+				m_didReadSubmitResults = m_didReadSubmitResults && lastSubmit && lastSubmit->m_candidate.m_instanceId == 91
+					&& lastSubmit->m_candidate.m_destinationWorkerIndex == 1 && lastSubmit->m_status == EDelegateSubmitStatus::Accepted;
+			if (m_evaluationCount == 6)
 			{
-				didReadSubmitResults = didReadSubmitResults && !lastSubmit;
-				didSubmit.release();
+				m_didReadSubmitResults = m_didReadSubmitResults && !lastSubmit;
+				m_didSubmit.release();
 			}
 			return std::nullopt;
 		}
 
-		std::binary_semaphore didSubmit{0};
-		std::chrono::steady_clock::time_point lastEvaluation{};
-		int evaluationCount = 0;
-		bool didReadSubmitResults = false;
-		bool didEvaluateEarly = false;
-		bool didReadTiming = false;
+		std::binary_semaphore m_didSubmit{0};
+		std::chrono::steady_clock::time_point m_lastEvaluation{};
+		int m_evaluationCount = 0;
+		bool m_didReadSubmitResults = false;
+		bool m_didEvaluateEarly = false;
+		bool m_didReadTiming = false;
 	};
 
 	// 같은 스케줄러 생성자에 정책을 주입해 기존 Delegate 경로를 확인한다.
@@ -920,7 +920,7 @@ namespace WorldServer
 		if (!runtime.Start())
 			return 91;
 
-		const bool submitted = policy.didSubmit.try_acquire_for(kWaitTimeout);
+		const bool submitted = policy.m_didSubmit.try_acquire_for(kWaitTimeout);
 		const bool posted = submitted && runtime.PostCompletion(sourceHandle, [&source, &completed]
 			{
 				source.RecordCompletion(1);
@@ -937,7 +937,7 @@ namespace WorldServer
 		const bool ran = posted && completed.try_acquire_for(kWaitTimeout) && completed.try_acquire_for(kWaitTimeout)
 			&& (useEmptyDestination || completed.try_acquire_for(kWaitTimeout));
 		runtime.Stop();
-		return ran && policy.didReadTiming && !policy.didEvaluateEarly && source.m_completionThread != schedulerThread
+		return ran && policy.m_didReadTiming && !policy.m_didEvaluateEarly && source.m_completionThread != schedulerThread
 			&& (useEmptyDestination || source.m_completionThread == destination.m_completionThread) ? 0 : 92;
 	}
 
@@ -947,12 +947,12 @@ namespace WorldServer
 		std::optional<SDelegateCandidate> Evaluate(ContentsRuntimeLib::DelegatePolicies::CPersistentOverloadDelegatePolicy &policy,
 			std::chrono::milliseconds sourceTime, bool didRequestDelegate = false)
 		{
-			now += 100ms;
+			m_now += 100ms;
 			return policy.EvaluateAt({3, {{90, 0, sourceTime - 20ms, 1, false, false}, {91, 0, 20ms, 1, false, didRequestDelegate},
-				{92, 1, 30ms, 1, false, false}, {93, 2, 10ms, 1, false, false}}}, now);
+				{92, 1, 30ms, 1, false, false}, {93, 2, 10ms, 1, false, false}}}, m_now);
 		}
 
-		std::chrono::steady_clock::time_point now{};
+		std::chrono::steady_clock::time_point m_now{};
 	};
 
 	// 과부하의 지속과 회복을 구분하고 근거 없는 인계는 하지 않는다.
@@ -967,16 +967,16 @@ namespace WorldServer
 				return 130;
 		}
 		const auto selected = fixture.Evaluate(policy, 90ms);
-		if (!selected || selected->instanceId != 91 || selected->destinationWorkerIndex != 2)
+		if (!selected || selected->m_instanceId != 91 || selected->m_destinationWorkerIndex != 2)
 			return 131;
 		const ContentsRuntimeLib::SEntryTimings pending{3, {{90, 0, 70ms, 1, false, false}, {91, 0, 20ms, 1, true, true},
 			{92, 1, 30ms, 1, false, false}, {93, 2, 10ms, 1, false, false}}};
 		const ContentsRuntimeLib::SDelegateSubmitResult accepted{*selected, ContentsRuntimeLib::EDelegateSubmitStatus::Accepted};
-		if (policy.EvaluateAt(pending, fixture.now += 100ms, accepted))
+		if (policy.EvaluateAt(pending, fixture.m_now += 100ms, accepted))
 			return 132;
 		for (int i = 0; i < 5; ++i)
 		{
-			if (policy.EvaluateAt(pending, fixture.now += 100ms))
+			if (policy.EvaluateAt(pending, fixture.m_now += 100ms))
 				return 132;
 		}
 
@@ -987,11 +987,11 @@ namespace WorldServer
 		CPersistentOverloadDelegatePolicy unknownDestination({200ms, 2}, {90, 91});
 		for (int i = 0; i < 6; ++i)
 		{
-			fixture.now += 100ms;
+			fixture.m_now += 100ms;
 			const std::vector<ContentsRuntimeLib::SEntryTimingSnapshot> timings{
 				{90, 0, 70ms, 1, false, false}, {91, 0, 20ms, 1, false, false}, {92, 1, {}, 0, false, false}};
-			if (noFacts.EvaluateAt({2, {{91, 0, 90ms, 1, false, false}, {92, 1, 30ms, 1, false, false}}}, fixture.now)
-				|| unknownDestination.EvaluateAt({2, timings}, fixture.now))
+			if (noFacts.EvaluateAt({2, {{91, 0, 90ms, 1, false, false}, {92, 1, 30ms, 1, false, false}}}, fixture.m_now)
+				|| unknownDestination.EvaluateAt({2, timings}, fixture.m_now))
 				return 133;
 		}
 		CPersistentOverloadDelegatePolicy mixedAssignment({200ms, 2}, {90, 91});
@@ -1022,16 +1022,16 @@ namespace WorldServer
 		CPersistentOverloadDelegatePolicy inbound({200ms, 2}, {91});
 		SEntryTimings timings{2, {{90, 0, 70ms, 1, false, false}, {91, 0, 20ms, 1, false, false}}};
 		auto zeroVisits = timings;
-		zeroVisits.entries.push_back({92, 1, {}, 0, false, false});
+		zeroVisits.m_entries.push_back({92, 1, {}, 0, false, false});
 		auto pending = timings;
-		pending.entries.push_back({92, 1, {}, 0, true, true});
+		pending.m_entries.push_back({92, 1, {}, 0, true, true});
 		for (int i = 0; i < 5; ++i)
 		{
 			const auto now = std::chrono::steady_clock::time_point{} + i * 100ms;
 			const auto candidate = empty.EvaluateAt(timings, now);
 			if (unmeasured.EvaluateAt(zeroVisits, now) || inbound.EvaluateAt(i == 3 ? pending : timings, now))
 				return 135;
-			if (i < 4 ? candidate.has_value() : !candidate || candidate->instanceId != 91 || candidate->destinationWorkerIndex != 1)
+			if (i < 4 ? candidate.has_value() : !candidate || candidate->m_instanceId != 91 || candidate->m_destinationWorkerIndex != 1)
 				return 136;
 		}
 		return 0;
@@ -1049,18 +1049,18 @@ namespace WorldServer
 		std::optional<SDelegateCandidate> candidate;
 		for (int i = 0; i < 5; ++i, now += 100ms)
 			candidate = policy.EvaluateAt(before, now);
-		if (!candidate || candidate->instanceId != 91 || candidate->destinationWorkerIndex != 1)
+		if (!candidate || candidate->m_instanceId != 91 || candidate->m_destinationWorkerIndex != 1)
 			return 137;
 		if (policy.EvaluateAt(before, now, SDelegateSubmitResult{*candidate, EDelegateSubmitStatus::Rejected}))
 			return 138;
 		for (int i = 0; i < 4; ++i)
 			candidate = policy.EvaluateAt(before, now += 100ms);
-		if (!candidate || candidate->instanceId != 91 || candidate->destinationWorkerIndex != 2)
+		if (!candidate || candidate->m_instanceId != 91 || candidate->m_destinationWorkerIndex != 2)
 			return 139;
 
 		auto pending = before;
-		pending.entries[1].isDelegating = true;
-		pending.entries[1].didRequestDelegate = true;
+		pending.m_entries[1].m_isDelegating = true;
+		pending.m_entries[1].m_didRequestDelegate = true;
 		if (policy.EvaluateAt(pending, now += 100ms, SDelegateSubmitResult{*candidate, EDelegateSubmitStatus::Accepted}))
 			return 140;
 		for (int i = 0; i < 8; ++i)
@@ -1068,10 +1068,10 @@ namespace WorldServer
 			if (policy.EvaluateAt(pending, now += 100ms))
 				return 140;
 		}
-		pending.entries[1].workerIndex = 2;
+		pending.m_entries[1].m_workerIndex = 2;
 		if (policy.EvaluateAt(pending, now += 100ms))
 			return 140;
-		pending.entries[1].isDelegating = false;
+		pending.m_entries[1].m_isDelegating = false;
 		if (policy.EvaluateAt(pending, now += 100ms))
 			return 141;
 
@@ -1085,7 +1085,7 @@ namespace WorldServer
 		}
 		for (int i = 0; i < 4; ++i)
 			candidate = policy.EvaluateAt(after, now += 100ms);
-		if (!candidate || candidate->instanceId != 91 || candidate->destinationWorkerIndex != 0)
+		if (!candidate || candidate->m_instanceId != 91 || candidate->m_destinationWorkerIndex != 0)
 			return 143;
 		return 0;
 	}
@@ -1106,13 +1106,13 @@ namespace WorldServer
 			first = missingResult.EvaluateAt(before, now);
 			second = missingTiming.EvaluateAt(before, now);
 		}
-		if (!first || !second || second->instanceId != 91 || second->destinationWorkerIndex != 1)
+		if (!first || !second || second->m_instanceId != 91 || second->m_destinationWorkerIndex != 1)
 			return 145;
 		SEntryTimings adopted{3, {{90, 0, 65ms, 1, false, false}, {91, 1, {}, 0, false, true}, {94, 0, 25ms, 1, false, false}}};
 		if (missingResult.EvaluateAt(before, now)
 			|| missingTiming.EvaluateAt(adopted, now, SDelegateSubmitResult{*second, EDelegateSubmitStatus::Accepted}))
 			return 146;
-		adopted.entries[1].didRequestDelegate = false;
+		adopted.m_entries[1].m_didRequestDelegate = false;
 		for (int i = 0; i < 4; ++i)
 		{
 			now += 100ms;
@@ -1125,7 +1125,7 @@ namespace WorldServer
 		if (missingTiming.EvaluateAt(adopted, now += 100ms))
 			return 149;
 		second = missingTiming.EvaluateAt(adopted, now += 100ms);
-		return second && second->instanceId == 94 && second->destinationWorkerIndex == 2 ? 0 : 150;
+		return second && second->m_instanceId == 94 && second->m_destinationWorkerIndex == 2 ? 0 : 150;
 	}
 
 	struct SPersistentSchedulerTestPolicy
@@ -1134,38 +1134,38 @@ namespace WorldServer
 		std::optional<SDelegateCandidate> operator()(const ContentsRuntimeLib::SEntryTimings &timings,
 			const std::optional<ContentsRuntimeLib::SDelegateSubmitResult> &lastSubmit)
 		{
-			for (const auto &timing : timings.entries)
+			for (const auto &timing : timings.m_entries)
 			{
-				if (timing.instanceId == 93 && timing.workerIndex == 2 && timing.visitCount != 0)
-					didReadTiming = true;
-				if (timing.instanceId == 91 && timing.workerIndex == 1 && !timing.isDelegating && !didSignal)
+				if (timing.m_instanceId == 93 && timing.m_workerIndex == 2 && timing.m_visitCount != 0)
+					m_didReadTiming = true;
+				if (timing.m_instanceId == 91 && timing.m_workerIndex == 1 && !timing.m_isDelegating && !m_didSignal)
 				{
-					didSignal = true;
+					m_didSignal = true;
 				}
 			}
 			auto input = timings;
-			for (auto &timing : input.entries)
+			for (auto &timing : input.m_entries)
 			{
-				timing.totalTime = timing.instanceId == 91 ? 20ms : 70ms;
-				timing.visitCount = 1;
+				timing.m_totalTime = timing.m_instanceId == 91 ? 20ms : 70ms;
+				timing.m_visitCount = 1;
 			}
-			const auto candidate = policy.EvaluateAt(input, fixture.now += 100ms, lastSubmit);
-			if (didSignal && !didNotify)
+			const auto candidate = m_policy.EvaluateAt(input, m_fixture.m_now += 100ms, lastSubmit);
+			if (m_didSignal && !m_didNotify)
 			{
-				didNotify = true;
-				didSubmit.release();
+				m_didNotify = true;
+				m_didSubmit.release();
 			}
 			return candidate;
 		}
 
-		SDelegatePolicyFixture fixture;
-		ContentsRuntimeLib::DelegatePolicies::CPersistentOverloadDelegatePolicy policy{
+		SDelegatePolicyFixture m_fixture;
+		ContentsRuntimeLib::DelegatePolicies::CPersistentOverloadDelegatePolicy m_policy{
 			{200ms, 2}, {91}};
-		std::binary_semaphore didSubmit{0};
-		bool didReadTiming = false;
-		bool didEvaluateEarly = false;
-		bool didSignal = false;
-		bool didNotify = false;
+		std::binary_semaphore m_didSubmit{0};
+		bool m_didReadTiming = false;
+		bool m_didEvaluateEarly = false;
+		bool m_didSignal = false;
+		bool m_didNotify = false;
 	};
 
 	// 인계 확정 전에 종료하면 접수된 완료를 출발 워커에서 비운다.
@@ -1266,7 +1266,7 @@ int main(void)
 	const int fixedResult = WorldServer::RunSchedulerTest(fixed);
 	if (fixedResult != 0)
 		return fixedResult;
-	if (!fixed.didReadSubmitResults)
+	if (!fixed.m_didReadSubmitResults)
 		return 144;
 	WorldServer::SPersistentSchedulerTestPolicy persistent;
 	return WorldServer::RunSchedulerTest(persistent, true);

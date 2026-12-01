@@ -37,19 +37,19 @@ int main(void)
 	}
 
 	// 비동기 로거가 시작되기 전이므로 설정 로드 결과는 콘솔에 남긴다.
-	if (logging.consoleLevel <= ELogLevel::Info)
+	if (logging.m_consoleLevel <= ELogLevel::Info)
 	{
 		g_pLogger->WriteLogConsole(ELogLevel::Info, L"event=config_loaded | Config.conf의 필수 설정을 불러왔습니다.");
 	}
 
 	// 로컬 검증 경로는 외부 주소나 다른 패킷 모드로 열지 않는다.
-	if (network.ip != "127.0.0.1" || network.packetMode != NetworkCommonLib::EPacketMode::Lan)
+	if (network.m_ip != "127.0.0.1" || network.m_packetMode != NetworkCommonLib::EPacketMode::Lan)
 	{
 		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=login_endpoint_rejected | IP는 127.0.0.1, PACKET_MODE는 Lan이어야 합니다.");
 		return 2;
 	}
-	network.packetCode = NetworkCommonLib::SPacketHeader{}.code;
-	if (!g_pLogger->Start(L"LogFile", logging.consoleLevel, logging.fileLevel, logging.pollInterval, logging.queueCapacity))
+	network.m_packetCode = NetworkCommonLib::SPacketHeader{}.m_code;
+	if (!g_pLogger->Start(L"LogFile", logging.m_consoleLevel, logging.m_fileLevel, logging.m_pollInterval, logging.m_queueCapacity))
 	{
 		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=logger_start_failed | 게임 서버 로거를 시작하지 못했습니다.");
 		return 2;
@@ -80,7 +80,7 @@ int main(void)
 		return 1;
 	}
 
-	auto upServer = std::make_unique<GameServer::CGameServer>(contents.workerCount, contents.frameInterval);
+	auto upServer = std::make_unique<GameServer::CGameServer>(contents.m_workerCount, contents.m_frameInterval);
 	if (!upServer->StartContents())
 	{
 		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=contents_start_failed | 허브 워커를 시작하지 못했습니다.");
@@ -89,7 +89,7 @@ int main(void)
 	}
 	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
 		L"event=contents_started worker_count=%zu frame_interval_ms=%lld | 허브를 등록하고 콘텐츠 런타임을 시작했습니다.",
-		contents.workerCount, static_cast<long long>(contents.frameInterval.count()));
+		contents.m_workerCount, static_cast<long long>(contents.m_frameInterval.count()));
 	ServerNetworkLib::g_pServer = upServer.get();
 	std::thread networkThread(&GameServer::CGameServer::RunNetwork, std::ref(*upServer), std::cref(network));
 	if (!upServer->WaitUntilReady())
