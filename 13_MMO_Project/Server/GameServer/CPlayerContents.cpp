@@ -26,7 +26,7 @@ namespace GameServer
 		, m_server(server)
 	{
 	}
-	
+
 	CPlayerContents::~CPlayerContents() = default;
 
 	void CPlayerContents::OnUpdate()

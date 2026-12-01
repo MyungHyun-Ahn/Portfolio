@@ -36,7 +36,7 @@ namespace ContentsRuntimeLib
 			std::optional<std::size_t> workerIndex = std::nullopt);
 		// 새 완료 접수를 닫고, 실행 목록에서 분리하도록 요청한다.
 		[[nodiscard]]
-		bool ReqUnregisterContents(ContentsInstanceId instanceId);
+		bool RequestUnregisterContents(ContentsInstanceId instanceId);
 		// 실행 목록에서 분리된 뒤에만 파괴한다. 실행 중인 워커를 기다리지 않는다.
 		[[nodiscard]]
 		bool TryFinishUnregister(ContentsInstanceId instanceId);

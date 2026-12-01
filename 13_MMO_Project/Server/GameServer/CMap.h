@@ -20,7 +20,7 @@ namespace GameServer
 		// 정원 미만일 때만 한 자리를 잡는다. 잡은 자리는 큐·인수·입주까지 이어지고 퇴장이나 취소에서 돌려준다.
 		// CMapManager의 m_mapsRWLock을 쓰기로 잡은 곳에서만 호출한다. 회수 재검사와 새 예약이 같은 락에서 직렬화된다.
 		[[nodiscard]]
-		bool TryReserveWorldMove() noexcept;
+		bool TryReserveWorldMoveLocked() noexcept;
 		void CancelWorldMoveReservation() noexcept;
 		// 담당 워커의 프레임에서만 호출한다.
 		[[nodiscard]]
@@ -40,7 +40,7 @@ namespace GameServer
 
 		// 월드 이동 큐를 소비한다.
 		void acceptWorldMove(PlayerId playerId, std::unique_ptr<CCharacter> upCharacter, const WorldMoveApproval &approve);
-		
+
 	private:
 		[[nodiscard]]
 		bool IsWorldMovePending(PlayerId playerId) const noexcept override;

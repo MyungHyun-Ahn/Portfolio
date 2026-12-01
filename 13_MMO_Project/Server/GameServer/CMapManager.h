@@ -20,7 +20,7 @@ namespace GameServer
 		std::optional<std::reference_wrapper<CMap>> FindMapOnOwnerWorker(ContentsRuntimeLib::ContentsInstanceId instanceId) const;
 
 		// 해당 맵의 담당 워커에서만 호출한다. 쓰기 락에서 유휴 여부를 다시 확인한 뒤 해제를 요청한다.
-		void ReqRetireMap(CMap &map);
+		void RequestRetireMap(CMap &map);
 		// 허브 워커에서만 호출한다. 실행 목록에서 분리된 맵만 파괴한다.
 		void ReapRetiredMaps();
 		// 서버 종료 시 제어 스레드에서 호출한다. 이후 배정과 회수를 받지 않는다.

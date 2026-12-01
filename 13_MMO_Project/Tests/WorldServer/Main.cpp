@@ -108,16 +108,16 @@ namespace WorldServer
 			return 151;
 		}
 		const auto handle = runtime.GetContentsHandle(202);
-		const bool started = contents.m_frameStarted.try_acquire_for(kWaitTimeout);
-		const bool posted = runtime.PostCompletion(handle, [&]()
+		const bool didStartFrame = contents.m_frameStarted.try_acquire_for(kWaitTimeout);
+		const bool didPost = runtime.PostCompletion(handle, [&]()
 			{
 				contents.RecordCompletion(1);
 				completed.release();
 			});
 		contents.m_releaseFrame.release();
-		const bool ran = posted && completed.try_acquire_for(kWaitTimeout);
+		const bool didRun = didPost && completed.try_acquire_for(kWaitTimeout);
 		runtime.Stop();
-		return started && ran && contents.m_frameThread == workerThread && contents.m_completionThread == workerThread
+		return didStartFrame && didRun && contents.m_frameThread == workerThread && contents.m_completionThread == workerThread
 			&& !runtime.RegisterContents(std::make_unique<CTestContents>(203, false), false) ? 0 : 152;
 	}
 
@@ -139,33 +139,33 @@ namespace WorldServer
 	};
 
 	// 실행 중인 콜백과 기접수 완료가 끝나기 전에는 해제할 수 없다.
-	int RunLiveRetirementTest(bool delegates)
+	int RunLiveRetirementTest(bool shouldDelegate)
 	{
 		constexpr ContentsInstanceId kTargetId = 204;
 		std::atomic<int> destroyed = 0;
 		std::atomic<int> completed = 0;
 		std::binary_semaphore started{0};
 		std::binary_semaphore release{0};
-		CContentsRuntime runtime(delegates ? 2 : 1, 10ms);
+		CContentsRuntime runtime(shouldDelegate ? 2 : 1, 10ms);
 		if (!runtime.RegisterContents(std::make_unique<CRetirementTestContents>(kTargetId, destroyed), false, 0) || !runtime.Start())
 			return 153;
 		const auto handle = runtime.GetContentsHandle(kTargetId);
-		const bool held = runtime.PostCompletion(handle, [&]()
+		const bool isHeld = runtime.PostCompletion(handle, [&]()
 			{
 				started.release();
 				release.acquire();
 				++completed;
 			}) && started.try_acquire_for(kWaitTimeout);
-		const bool queued = held && runtime.PostCompletion(handle, [&]()
+		const bool didQueue = isHeld && runtime.PostCompletion(handle, [&]()
 			{
 				++completed;
 			});
-		const bool delegated = !delegates || runtime.RequestDelegate(kTargetId, 1);
-		const bool requested = runtime.ReqUnregisterContents(kTargetId);
-		const bool closed = !runtime.PostCompletion(handle, NoOpCompletion) && !runtime.ReqUnregisterContents(kTargetId)
+		const bool didDelegate = !shouldDelegate || runtime.RequestDelegate(kTargetId, 1);
+		const bool didRequest = runtime.RequestUnregisterContents(kTargetId);
+		const bool isClosed = !runtime.PostCompletion(handle, NoOpCompletion) && !runtime.RequestUnregisterContents(kTargetId)
 			&& !runtime.TryFinishUnregister(kTargetId) && destroyed == 0;
 		release.release();
-		if (!queued || !delegated || !requested || !closed)
+		if (!didQueue || !didDelegate || !didRequest || !isClosed)
 			return 154;
 		const auto deadline = std::chrono::steady_clock::now() + kWaitTimeout;
 		while (!runtime.TryFinishUnregister(kTargetId))
@@ -174,14 +174,14 @@ namespace WorldServer
 				return 155;
 			std::this_thread::sleep_for(1ms);
 		}
-		const bool finished = destroyed == 1 && completed == 2 && !runtime.PostCompletion(handle, NoOpCompletion)
+		const bool didFinish = destroyed == 1 && completed == 2 && !runtime.PostCompletion(handle, NoOpCompletion)
 			&& !runtime.TryFinishUnregister(kTargetId);
 		runtime.Stop();
-		return finished && destroyed == 1 ? 0 : 156;
+		return didFinish && destroyed == 1 ? 0 : 156;
 	}
 
 	// 목적지 편입 대기 중이거나 분리 직후인 해제는 Stop에서 한 번만 파괴한다.
-	int RunRetirementStopTest(bool afterDetach)
+	int RunRetirementStopTest(bool isAfterDetach)
 	{
 		constexpr ContentsInstanceId kTargetId = 205;
 		constexpr ContentsInstanceId kGateId = 206;
@@ -195,53 +195,53 @@ namespace WorldServer
 			return 157;
 		const auto handle = runtime.GetContentsHandle(kTargetId);
 		const auto gate = runtime.GetContentsHandle(kGateId);
-		const bool gated = runtime.PostCompletion(gate, [&]()
+		const bool isGated = runtime.PostCompletion(gate, [&]()
 			{
 				gateEntered.release();
 				releaseGate.acquire();
 			}) && gateEntered.try_acquire_for(kWaitTimeout);
-		const bool delegated = gated && runtime.RequestDelegate(kTargetId, 1);
-		bool pendingAtDestination = false;
+		const bool didDelegate = isGated && runtime.RequestDelegate(kTargetId, 1);
+		bool isPendingAtDestination = false;
 		const auto delegateDeadline = std::chrono::steady_clock::now() + kWaitTimeout;
-		while (delegated && !pendingAtDestination && std::chrono::steady_clock::now() < delegateDeadline)
+		while (didDelegate && !isPendingAtDestination && std::chrono::steady_clock::now() < delegateDeadline)
 		{
 			for (const auto &entry : runtime.TakeEntryTimings().entries)
-				pendingAtDestination |= entry.instanceId == kTargetId && entry.workerIndex == 1 && entry.isDelegating;
-			if (!pendingAtDestination)
+				isPendingAtDestination |= entry.instanceId == kTargetId && entry.workerIndex == 1 && entry.isDelegating;
+			if (!isPendingAtDestination)
 				std::this_thread::sleep_for(1ms);
 		}
-		const bool requested = pendingAtDestination && runtime.PostCompletion(handle, [&]()
+		const bool didRequest = isPendingAtDestination && runtime.PostCompletion(handle, [&]()
 			{
 				++completed;
-			}) && runtime.ReqUnregisterContents(kTargetId);
-		if (!requested || runtime.PostCompletion(handle, NoOpCompletion) || runtime.TryFinishUnregister(kTargetId))
+			}) && runtime.RequestUnregisterContents(kTargetId);
+		if (!didRequest || runtime.PostCompletion(handle, NoOpCompletion) || runtime.TryFinishUnregister(kTargetId))
 		{
 			releaseGate.release();
 			return 158;
 		}
 
-		if (afterDetach)
+		if (isAfterDetach)
 		{
 			releaseGate.release();
 			const auto detachDeadline = std::chrono::steady_clock::now() + kWaitTimeout;
-			bool detached = false;
-			while (!detached && std::chrono::steady_clock::now() < detachDeadline)
+			bool isDetached = false;
+			while (!isDetached && std::chrono::steady_clock::now() < detachDeadline)
 			{
 				const auto timings = runtime.TakeEntryTimings();
-				detached = std::ranges::none_of(timings.entries, [](const auto &entry)
+				isDetached = std::ranges::none_of(timings.entries, [](const auto &entry)
 					{
 						return entry.instanceId == kTargetId;
 					});
-				if (!detached)
+				if (!isDetached)
 					std::this_thread::sleep_for(1ms);
 			}
-			if (!detached || completed != 1 || destroyed != 0)
+			if (!isDetached || completed != 1 || destroyed != 0)
 				return 159;
 			runtime.Stop();
 		}
 		else
 		{
-			bool closedBeforeRelease = false;
+			bool wasClosedBeforeRelease = false;
 			std::thread releaseThread([&]()
 				{
 					const auto stopDeadline = std::chrono::steady_clock::now() + kWaitTimeout;
@@ -249,7 +249,7 @@ namespace WorldServer
 					{
 						if (!runtime.PostCompletion(gate, NoOpCompletion))
 						{
-							closedBeforeRelease = completed == 0 && destroyed == 0;
+							wasClosedBeforeRelease = completed == 0 && destroyed == 0;
 							break;
 						}
 						std::this_thread::sleep_for(1ms);
@@ -258,7 +258,7 @@ namespace WorldServer
 				});
 			runtime.Stop();
 			releaseThread.join();
-			if (!closedBeforeRelease)
+			if (!wasClosedBeforeRelease)
 				return 160;
 		}
 		return completed == 1 && destroyed == 1 && !runtime.TryFinishUnregister(kTargetId) ? 0 : 161;
@@ -1205,15 +1205,15 @@ int main(void)
 	const int registrationResult = WorldServer::RunLiveRegistrationTest();
 	if (registrationResult != 0)
 		return registrationResult;
-	for (const bool delegates : {false, true})
+	for (const bool shouldDelegate : {false, true})
 	{
-		const int retirementResult = WorldServer::RunLiveRetirementTest(delegates);
+		const int retirementResult = WorldServer::RunLiveRetirementTest(shouldDelegate);
 		if (retirementResult != 0)
 			return retirementResult;
 	}
-	for (const bool afterDetach : {false, true})
+	for (const bool isAfterDetach : {false, true})
 	{
-		const int retirementResult = WorldServer::RunRetirementStopTest(afterDetach);
+		const int retirementResult = WorldServer::RunRetirementStopTest(isAfterDetach);
 		if (retirementResult != 0)
 			return retirementResult;
 	}

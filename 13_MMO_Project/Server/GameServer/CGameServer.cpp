@@ -51,10 +51,14 @@ namespace GameServer
 		ContentsRuntimeLib::ContentsInstanceId instanceId)
 	{
 		if (instanceId == CWorldHubContents::kInstanceId)
+		{
 			return std::ref(static_cast<CPlayerContents &>(m_hub->get()));
+		}
 		const auto map = m_mapManager.FindMapOnOwnerWorker(instanceId);
 		if (map)
+		{
 			return std::ref(static_cast<CPlayerContents &>(map->get()));
+		}
 		return std::nullopt;
 	}
 
@@ -108,7 +112,7 @@ namespace GameServer
 		}
 
 		// 접속 등록이 아직 대기 중이면 같은 허브 큐에서 등록 뒤에 다시 확인한다.
-		// - AmmitSession이 실행되지 않은 상태에 대비
+		// - admitSession이 실행되지 않은 상태에 대비
 		(void)m_runtime.PostCompletion(m_hub->get().GetContentsHandle(), [this, sessionId]()
 			{
 				(void)releaseSession(sessionId);
@@ -144,7 +148,9 @@ namespace GameServer
 		(void)m_runtime.PostCompletion(m_runtime.GetContentsHandle(ownerInstanceId), [this, ownerInstanceId, playerId]()
 			{
 				if (const auto owner = findPlayerContentsOnOwnerWorker(ownerInstanceId))
+				{
 					owner->get().OnPlayerDisconnected(playerId);
+				}
 			});
 		return true;
 	}
@@ -261,7 +267,7 @@ namespace GameServer
 		{
 			return false;
 		}
-		
+
 		const auto sourceId = m_playerSessions.GetOwner(*playerId);
 		if (!sourceId)
 		{

@@ -41,7 +41,6 @@ namespace GameServer
 		[[nodiscard]]
 		bool releaseSession(UINT64 sessionId);
 
-
 		// Handle 코드를 작성합니다.
 		bool HandleReqLogin(UINT64 sessionId, const Game::SReqLogin &packet) noexcept override;
 		bool HandleReqWorldMove(UINT64 sessionId, const Game::SReqWorldMove &packet) noexcept override;

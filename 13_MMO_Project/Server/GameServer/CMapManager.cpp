@@ -36,7 +36,7 @@ namespace GameServer
 		{
 			const auto target = m_mapsByInstanceId.find(requestedInstanceId);
 			if (requestedInstanceId == sourceId || target == m_mapsByInstanceId.end() ||
-				target->second.get().GetMapId() != mapId || !target->second.get().TryReserveWorldMove())
+				target->second.get().GetMapId() != mapId || !target->second.get().TryReserveWorldMoveLocked())
 			{
 				return std::nullopt;
 			}
@@ -67,21 +67,27 @@ namespace GameServer
 		}
 
 		if (target)
-			return target->get().TryReserveWorldMove() ? target : std::nullopt;
+		{
+			return target->get().TryReserveWorldMoveLocked() ? target : std::nullopt;
+		}
 
 		if (isCurrentMap || m_nextInstanceId == (std::numeric_limits<ContentsRuntimeLib::ContentsInstanceId>::max)())
+		{
 			return std::nullopt;
+		}
 
 		const auto *pMapData = GameData::Server::World::CMapTable::Find(mapId);
 		if (pMapData == nullptr)
+		{
 			return std::nullopt;
+		}
 
 		const auto instanceId = m_nextInstanceId++;
 		auto upMap = std::make_unique<CMap>(instanceId, mapId, pMapData->GetMaxUserCount(),
 			std::chrono::seconds(pMapData->GetIdleTimeoutSeconds()), m_server, *this);
 
 		const auto map = std::ref(*upMap);
-		if (!map.get().TryReserveWorldMove() || !m_runtime.RegisterContents(std::move(upMap), true))
+		if (!map.get().TryReserveWorldMoveLocked() || !m_runtime.RegisterContents(std::move(upMap), true))
 		{
 			return std::nullopt;
 		}
@@ -96,19 +102,23 @@ namespace GameServer
 		std::shared_lock mapsRWLock(m_mapsRWLock);
 		const auto map = m_mapsByInstanceId.find(instanceId);
 		if (map == m_mapsByInstanceId.end())
+		{
 			return std::nullopt;
+		}
 		return map->second;
 	}
 
-	void CMapManager::ReqRetireMap(CMap &map)
+	void CMapManager::RequestRetireMap(CMap &map)
 	{
 		const auto instanceId = map.GetInstanceId();
 		const auto mapId = map.GetMapId();
 		std::unique_lock mapsRWLock(m_mapsRWLock);
 		// 빈 맵 알림 뒤 예약이 들어왔으면 폐쇄하지 않는다.
 		if (m_isClosing || !m_mapsByInstanceId.contains(instanceId) || !map.IsIdle()
-			|| !m_runtime.ReqUnregisterContents(instanceId))
+			|| !m_runtime.RequestUnregisterContents(instanceId))
+		{
 			return;
+		}
 
 		// 배정은 이 락 안에서만 가능하다. 유휴 맵에는 소비되지 않은 예약이나 인계가 없다.
 		map.CloseWorldMoveQueue();
@@ -136,7 +146,9 @@ namespace GameServer
 		for (const auto instanceId : retiringInstances)
 		{
 			if (!m_runtime.TryFinishUnregister(instanceId))
+			{
 				continue;
+			}
 			{
 				std::unique_lock mapsRWLock(m_mapsRWLock);
 				std::erase(m_retiringInstances, instanceId);
@@ -151,6 +163,8 @@ namespace GameServer
 		std::unique_lock mapsRWLock(m_mapsRWLock);
 		m_isClosing = true;
 		for (const auto &[instanceId, map] : m_mapsByInstanceId)
+		{
 			map.get().CloseWorldMoveQueue();
+		}
 	}
 }

@@ -141,6 +141,7 @@ namespace ContentsRuntimeLib
 			std::size_t minEntryCount = std::numeric_limits<std::size_t>::max();
 			for (const auto &upWorker : m_workers)
 			{
+				// 2. workLock - 워커별로 잡았다 놓는다.
 				std::lock_guard workLock(upWorker->workLock);
 				const auto entryCount = upWorker->entries.size() + upWorker->delegateQueue.size();
 				if (entryCount < minEntryCount)
@@ -160,6 +161,7 @@ namespace ContentsRuntimeLib
 		// #3 : 노드와 경로 등록에 필요한 할당을 마친 뒤 실행 목록에 게시한다.
 		std::list<SEntry> pending;
 		auto &entry = pending.emplace_back();
+		// 2. workLock
 		std::lock_guard workLock(pWorker->workLock);
 		m_routes.emplace(instanceId, SRoute{&entry, pWorker});
 		entry.upContents = std::move(upContents);
@@ -169,6 +171,7 @@ namespace ContentsRuntimeLib
 		{
 			entry.nextFrameTime = now + m_frameInterval;
 			auto &mailbox = *entry.upContents->m_spMailbox;
+			// 3. completionLock
 			std::lock_guard completionLock(mailbox.completionLock);
 			mailbox.pWorker = pWorker;
 		}
@@ -179,24 +182,29 @@ namespace ContentsRuntimeLib
 		return true;
 	}
 
-	bool CContentsRuntime::ReqUnregisterContents(ContentsInstanceId instanceId)
+	bool CContentsRuntime::RequestUnregisterContents(ContentsInstanceId instanceId)
 	{
+		// 1. registrationLock
 		std::lock_guard registrationLock(m_registrationLock);
 		const auto route = m_routes.find(instanceId);
 		if (m_state != EState::Running || route == m_routes.end() || route->second.isRetiring)
 			return false;
 
 		auto &mailbox = *route->second.pEntry->upContents->m_spMailbox;
+		// 2. completionLock
 		std::lock_guard completionLock(mailbox.completionLock);
 		// 큐의 맨 뒤에 콜백을 넣는다.
 		// - 이미 큐에 들어간 작업을 처리하기 위함
 		mailbox.completionQueue.emplace_back([this, instanceId]()
 			{
+				// 워커가 작업 락을 놓고 실행하는 완료 콜백이므로 등록 락부터 잡는다.
+				// 1. registrationLock
 				std::lock_guard registrationLock(m_registrationLock);
 				if (m_state != EState::Running)
 					return;
 
 				const auto &route = m_routes.find(instanceId)->second;
+				// 2. workLock
 				std::lock_guard workLock(route.pWorker->workLock);
 				// 회수용 워커를 지정한다.
 				route.pEntry->pDelegateWorker = m_upRetiredEntries.get();
@@ -212,6 +220,7 @@ namespace ContentsRuntimeLib
 	{
 		std::unique_ptr<IContents> upRetired;
 		{
+			// 1. registrationLock
 			std::lock_guard registrationLock(m_registrationLock);
 			const auto route = m_routes.find(instanceId);
 			if (m_state != EState::Running || route == m_routes.end() || route->second.pWorker != m_upRetiredEntries.get())
@@ -294,6 +303,7 @@ namespace ContentsRuntimeLib
 		// 마지막 틱을 전제로 하지 않는다. 아직 마무리되지 않은 해제를 join 뒤 정리한다.
 		std::list<SEntry> retired;
 		{
+			// 1. m_registrationLock
 			std::lock_guard registrationLock(m_registrationLock);
 			retired.splice(retired.end(), m_upRetiredEntries->delegateQueue);
 			for (const auto &upWorker : m_workers)
@@ -388,7 +398,7 @@ namespace ContentsRuntimeLib
 				timings.entries.push_back({entry.upContents->GetInstanceId(), i, std::exchange(entry.timing.totalTime, {}),
 					std::exchange(entry.timing.visitCount, 0), isDelegating, didRequestDelegate});
 			}
-			
+
 			// 편입 대기 중인 엔트리도 인계 중으로 표시해 목적지를 빈 워커로 오인하지 않게 한다.
 			for (auto &entry : worker.delegateQueue)
 			{

@@ -39,18 +39,22 @@ namespace GameServer
 	{
 		const auto occupancy = m_occupancy.load();
 		if (occupancy >= m_maxUserCount)
+		{
 			return std::nullopt;
+		}
 		return occupancy;
 	}
 
-	bool CMap::TryReserveWorldMove() noexcept
+	bool CMap::TryReserveWorldMoveLocked() noexcept
 	{
 		// 정원 미만일 때만 한 자리를 늘린다. 경합에서 지면 갱신된 값으로 다시 확인한다.
 		auto occupancy = m_occupancy.load();
 		while (occupancy < m_maxUserCount)
 		{
 			if (m_occupancy.compare_exchange_weak(occupancy, occupancy + 1))
+			{
 				return true;
+			}
 		}
 		return false;
 	}
@@ -63,7 +67,9 @@ namespace GameServer
 	bool CMap::IsIdle()
 	{
 		if (m_occupancy.load() != 0 || std::chrono::steady_clock::now() - m_emptySince < m_idleTimeout)
+		{
 			return false;
+		}
 
 		std::lock_guard worldMoveQueueLock(m_worldMoveQueueLock);
 		return !m_isWorldMoveQueueClosed;
@@ -107,9 +113,13 @@ namespace GameServer
 
 		// 자리가 차 있는 동안에는 유휴 시작 시각을 미룬다.
 		if (m_occupancy.load() != 0)
+		{
 			m_emptySince = std::chrono::steady_clock::now();
+		}
 		else if (IsIdle())
-			m_mapManager.ReqRetireMap(*this);
+		{
+			m_mapManager.RequestRetireMap(*this);
+		}
 	}
 
 	void CMap::acceptWorldMove(PlayerId playerId, std::unique_ptr<CCharacter> upCharacter, const WorldMoveApproval &approve)
@@ -145,7 +155,9 @@ namespace GameServer
 	bool CMap::MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve)
 	{
 		if (!CPlayerContents::MovePlayerTo(playerId, target, std::move(approve)))
+		{
 			return false;
+		}
 
 		m_occupancy.fetch_sub(1);
 		return true;
