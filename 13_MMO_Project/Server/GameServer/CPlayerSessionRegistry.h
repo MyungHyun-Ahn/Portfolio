@@ -21,6 +21,8 @@ namespace GameServer
 		std::optional<PlayerId> GetPlayerId(std::uint64_t sessionId) const noexcept;
 		[[nodiscard]]
 		std::optional<std::uint64_t> GetSessionId(PlayerId playerId) const noexcept;
+		[[nodiscard]]
+		std::optional<ContentsRuntimeLib::ContentsInstanceId> GetOwner(PlayerId playerId) const noexcept;
 
 		// 이미 등록한 연결이면 기존 ID를 반환하고 소유자는 바꾸지 않는다.
 		// 할당 예외가 나면 부분 등록 상태에서 계속하지 않고 서버를 종료한다.

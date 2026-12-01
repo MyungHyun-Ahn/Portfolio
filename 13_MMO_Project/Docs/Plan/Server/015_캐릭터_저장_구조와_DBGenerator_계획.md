@@ -125,8 +125,8 @@ projection:
     - {column: last_logout_map, field: last_logout_map, null_to: 0}
 ```
 
-- `nullable: true`는 C++에서 `std::optional`로 대응한다. 저장 맵이 없으면 변환 함수가 공개 `SCharacterData`의 `LastLogoutMap`을 `0`으로 채운다. MySQL 컬럼의 기본값은 `NULL`이며 별도의 `0` 기본값을 넣지 않는다.
-- 캐릭터 ID 발급 방식은 별도로 정한다. 1차에는 `AccountId`만 보관하고 `AccountDB`를 직접 참조하는 스키마 간 FK는 추가하지 않는다. 계정과 캐릭터의 소유 관계는 실제 로그인·DB 연동 단계에서 검증한다. `LastLogoutMap`이 실제로 입장 가능한지는 DB 제약이 아니라 Hub가 게임 데이터 `Map`으로 판단한다.
+- `nullable: true`는 C++에서 `std::optional`로 대응한다. 저장 맵이 없으면 변환 함수가 공개 `SCharacterData`의 `LastLogoutMap`을 `0`으로 채운다. `GameServer`는 이 경우 성공 `ResLogin` 응답 복사본에만 대표 마을을 넣는다. MySQL 컬럼의 기본값은 `NULL`이며 별도의 `0` 기본값을 넣지 않는다.
+- 캐릭터 ID 발급 방식은 별도로 정한다. 1차에는 `AccountId`만 보관하고 `AccountDB`를 직접 참조하는 스키마 간 FK는 추가하지 않는다. 계정과 캐릭터의 소유 관계는 실제 로그인·DB 연동 단계에서 검증한다. 요청된 맵에 실제로 입장 가능한지는 DB 제약이 아니라 공통 월드 이동 처리에서 판단한다.
 - 중복 YAML 키·컬럼명·C++ 필드명, 알 수 없는 키나 지원하지 않는 타입, C++/MySQL 범위 불일치, 필수 키 누락, 존재하지 않거나 nullable인 PK 컬럼, 잘못된 기본값을 거절한다. MySQL 타입은 지원 목록으로 해석하며 YAML 값을 임의 SQL 조각으로 붙이지 않는다. 오류가 있으면 어느 산출물도 바꾸지 않고, 동일 입력의 재생성 결과는 같아야 한다.
 
 ## SQL 생성과 적용

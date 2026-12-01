@@ -5,6 +5,7 @@ namespace GameData::Server
 	class CGameDataTables
 	{
 		friend class ::GameData::Server::Player::CCharacterBaseStatsTableBase;
+		friend class ::GameData::Server::Global::CGlobalKeyTableBase;
 		friend class ::GameData::Server::World::CMapTableBase;
 
 	public:
@@ -38,6 +39,8 @@ namespace GameData::Server
 			{{
 				{ "Player/CharacterBaseStats.sdat",
 					std::make_unique<::GameData::Server::Player::CCharacterBaseStatsTable>() },
+				{ "Global/GlobalKey.sdat",
+					std::make_unique<::GameData::Server::Global::CGlobalKeyTable>() },
 				{ "World/Map.sdat",
 					std::make_unique<::GameData::Server::World::CMapTable>() },
 			}};
@@ -119,7 +122,7 @@ namespace GameData::Server
 		};
 
 		inline static const CGameDataTables* sm_pTables = nullptr;
-		std::array<STableEntry, 2> m_tables{};
+		std::array<STableEntry, 3> m_tables{};
 		bool m_hasLoadedTables = false;
 	};
 }
@@ -139,12 +142,27 @@ namespace GameData::Server::Player
 	}
 }
 
+namespace GameData::Server::Global
+{
+	inline const SGlobalKeyRow* CGlobalKeyTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = static_cast<const CGlobalKeyTableBase*>(
+			::GameData::Server::CGameDataTables::getTable(1));
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
 namespace GameData::Server::World
 {
 	inline const SMapRow* CMapTableBase::Find(std::uint32_t id)
 	{
 		const auto* pTable = static_cast<const CMapTableBase*>(
-			::GameData::Server::CGameDataTables::getTable(1));
+			::GameData::Server::CGameDataTables::getTable(2));
 		if (pTable == nullptr)
 		{
 			return nullptr;

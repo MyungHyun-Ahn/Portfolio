@@ -1,0 +1,15 @@
+#Table,GlobalKey,,
+#Target,Server,,
+#Workbook,Global,,
+#Key,Primary,,
+#Scope,Shared,Server,Ignore
+#Type,uint32,uint32,string
+#Required,true,true,false
+#Min,1,1,
+#Max,,,
+#Default,,,
+#Allowed,,,
+#Reference,,,
+#Description,설정 ID,설정값,행 설명
+#Field,KeyId,Value,Memo
+,1,1,최초 입장 시 사용할 대표 마을 MapId

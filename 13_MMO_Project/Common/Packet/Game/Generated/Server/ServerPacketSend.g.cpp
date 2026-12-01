@@ -31,4 +31,17 @@ namespace Game
 		packet.m_characterData = characterData;
 		return SendPacket(sessionId, MakePacket(packet));
 	}
+
+	bool CServerPacketSender::SendResWorldMove(
+		UINT64 sessionId,
+		::GameData::EResultCode result,
+		std::uint32_t mapId,
+		std::uint64_t instanceId) noexcept
+	{
+		SResWorldMove packet;
+		packet.m_result = result;
+		packet.m_mapId = mapId;
+		packet.m_instanceId = instanceId;
+		return SendPacket(sessionId, MakePacket(packet));
+	}
 }

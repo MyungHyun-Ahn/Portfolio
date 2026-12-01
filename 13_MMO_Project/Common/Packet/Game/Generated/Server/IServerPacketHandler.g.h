@@ -4,11 +4,13 @@
 namespace Game
 {
 	struct SReqLogin;
+	struct SReqWorldMove;
 
 	class IServerPacketHandler
 	{
 	public:
 		virtual bool HandleReqLogin(UINT64 sessionId, const SReqLogin &packet) noexcept = 0;
+		virtual bool HandleReqWorldMove(UINT64 sessionId, const SReqWorldMove &packet) noexcept = 0;
 
 	protected:
 		virtual ~IServerPacketHandler() = default;

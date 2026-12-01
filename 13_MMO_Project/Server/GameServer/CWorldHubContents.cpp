@@ -14,13 +14,13 @@
 #include "SCoord2D.h"
 #include "CObject.h"
 #include "CCharacter.h"
+#include "CPlayerContents.h"
 #include "CWorldHubContents.h"
 
 namespace GameServer
 {
 	CWorldHubContents::CWorldHubContents(CGameServer &server) noexcept
-		: IContents(kInstanceId)
-		, m_server(server)
+		: CPlayerContents(kInstanceId, server)
 	{
 	}
 
@@ -43,14 +43,6 @@ namespace GameServer
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=player_disconnected player_id=%llu had_character=%u | 허브의 플레이어 상태를 정리했습니다.",
 			static_cast<unsigned long long>(playerId), hadCharacter);
-	}
-
-	void CWorldHubContents::OnUpdate()
-	{
-		for (const auto &player : m_players)
-		{
-			m_server.DrainPlayerPackets(player.first);
-		}
 	}
 
 	bool CWorldHubContents::HasCharacter(PlayerId playerId) const noexcept

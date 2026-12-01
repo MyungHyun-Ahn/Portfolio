@@ -7,5 +7,7 @@ namespace Game
 	{
 		ReqLogin = 1,
 		ResLogin = 2,
+		ReqWorldMove = 3,
+		ResWorldMove = 4,
 	};
 }

@@ -87,7 +87,7 @@ int main(void)
 		return 1;
 	}
 	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
-		L"event=contents_started worker_count=%zu frame_interval_ms=%lld | 허브를 등록하고 콘텐츠 런타임을 시작했습니다.",
+		L"event=contents_started worker_count=%zu frame_interval_ms=%lld | 허브와 대표 마을을 등록하고 콘텐츠 런타임을 시작했습니다.",
 		contents.workerCount, static_cast<long long>(contents.frameInterval.count()));
 	ServerNetworkLib::g_pServer = upServer.get();
 	std::thread networkThread(&GameServer::CGameServer::RunNetwork, std::ref(*upServer), std::cref(network));

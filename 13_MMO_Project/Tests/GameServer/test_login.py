@@ -16,12 +16,24 @@ def check_login_packet_boundary():
     source = ROOT / 'Server/GameServer'
     adapter = (source / 'CGameServer.cpp').read_text(encoding='utf-8')
     header = (source / 'CGameServer.h').read_text(encoding='utf-8')
-    release = re.search(r'void CGameServer::releaseSession\([^)]*\)\s*\{(.*?)^\t\}', adapter, re.M | re.S)
+    leave = re.search(r'void CGameServer::OnClientLeave\([^)]*\)\s*noexcept\s*\{(.*?)^\t\}', adapter, re.M | re.S)
+    assert leave, 'check the network disconnect callback'
+    direct, found, fallback = leave[1].partition('m_runtime.PostCompletion(')
+    assert found and re.search(r'if \(releaseSession\(sessionId\)\)\s*\{\s*return;\s*\}', direct), (
+        'a registered disconnect must bypass the hub retry')
+    assert fallback.startswith('m_hub->get().GetContentsHandle(),') and 'releaseSession(sessionId);' in fallback, (
+        'only a missing registration is retried behind the pending hub admission')
+    release = re.search(r'bool CGameServer::releaseSession\([^)]*\)\s*\{(.*?)^\t\}', adapter, re.M | re.S)
     assert release, 'disconnect must retire the connection mapping'
     before_cleanup, found, _ = release[1].partition('PostCompletion(')
-    assert found and 'm_playerSessions.RemoveSession(sessionId, playerId, ownerInstanceId)' in before_cleanup
-    assert 'if (ownerInstanceId == CWorldHubContents::kInstanceId)' in before_cleanup, 'route to the captured owner'
-    assert 'PostCompletion(m_hubHandle,' in release[1] and 'hub.get().OnPlayerDisconnected(playerId);' in release[1]
+    assert found and re.search(r'if \(!m_playerSessions\.RemoveSession\(sessionId, playerId, ownerInstanceId\)\)'
+                               r'\s*\{\s*return false;\s*\}', before_cleanup), (
+        'only a missing mapping may request a hub retry')
+    assert re.findall(r'\breturn\s+(\w+)\s*;', release[1]) == ['false', 'true'] and release[1].rstrip().endswith('return true;'), (
+        'successful removal must not retry even if the cleanup mailbox is closed')
+    assert 'm_playerContents.find(ownerInstanceId)' in before_cleanup, 'route to the captured owner'
+    assert 'PostCompletion(owner->second.get().GetContentsHandle(),' in release[1]
+    assert 'contents.get().OnPlayerDisconnected(playerId);' in release[1]
     for name in ('CWorldHubContents.h', 'CWorldHubContents.cpp', 'CCharacter.h', 'CCharacter.cpp'):
         text = (source / name).read_text(encoding='utf-8')
         assert not re.search(r'\b(?:HandleReqLogin|SReqLogin|SendResLogin)\b', text), name
@@ -49,10 +61,11 @@ def check_login_packet_boundary():
 
 def check_contents_receive_boundary():
     source = ROOT / 'Server/GameServer'
-    hub = (source / 'CWorldHubContents.cpp').read_text(encoding='utf-8')
-    frame = re.search(r'void CWorldHubContents::OnUpdate\(\)\s*\{(.*?)^\t\}', hub, re.M | re.S)
-    assert frame and re.search(r'for \(const auto &\w+ : m_players\)', frame[1]), 'drain from the owning roster'
-    assert re.search(r'\.DrainPlayerPackets\(\w+\.first\);', frame[1]), 'pass only PlayerId from the owning worker'
+    player_contents = (source / 'CPlayerContents.cpp').read_text(encoding='utf-8')
+    frame = re.search(r'void CPlayerContents::OnUpdate\(\)\s*\{(.*?)^\t\}', player_contents, re.M | re.S)
+    assert frame and 'm_players.begin()' in frame[1], 'drain from the owning roster'
+    assert re.search(r'const auto playerId = \(player\+\+\)->first;\s*m_server\.DrainPlayerPackets\(playerId\);', frame[1]), (
+        'advance the owner roster before dispatch can remove the current player')
     adapter = (source / 'CGameServer.cpp').read_text(encoding='utf-8')
     drain = re.search(r'void CGameServer::DrainPlayerPackets\([^)]*\)\s*\{(.*?)^\t\}', adapter, re.M | re.S)
     assert drain and 'm_playerBySession' not in drain[1], 'no global session scan'
@@ -64,11 +77,14 @@ def check_contents_receive_boundary():
     scope = re.search(rf'const auto (\w+) = AcquireRecvSession\(\*{route[1]}\);', before_loop[route.end():])
     assert scope and body.count('AcquireRecvSession(') == 1, 'acquire one session reference outside the loop'
     assert re.search(rf'{scope[1]}\.PopRecvPacket\(\);\s*if \(!\w+\)\s*\{{\s*break;\s*\}}\s*'
+                     r'std::uint16_t opcode = 0;\s*'
                      r'if \(!Game::DispatchServerPacket\(', loop), 'pop and dispatch one packet at a time'
     assert 'TryPopRecvPacket(' not in body, 'do not acquire a new session reference for each packet'
     assert re.search(r'if \(!Game::DispatchServerPacket\([^\n]+\)\)\s*\{\s*(?://[^\n]*\n\s*)?'
-                     rf'releaseSession\(\*{route[1]}\);\s*Disconnect\(\*{route[1]}\);\s*break;', drain[1]), (
+                     rf'(?:\(void\))?releaseSession\(\*{route[1]}\);\s*Disconnect\(\*{route[1]}\);\s*return;', drain[1]), (
         'retire the receive route before requesting asynchronous disconnect')
+    assert re.search(r'if \(opcode == static_cast<std::uint16_t>\(Game::EPacketType::ReqWorldMove\)\)\s*'
+                     r'\{[^{}]*\breturn;', drain[1]), 'the old worker cannot pop any more packets after the move handler'
     assert 'ownerInstanceId' not in drain[1], 'the owning worker decides who can consume'
 
 
@@ -82,6 +98,46 @@ def check_player_session_mapping_boundary():
     assert 'm_playerSessions.RegisterSession(sessionId, CWorldHubContents::kInstanceId)' in adapter
     hub = (source / 'CWorldHubContents.h').read_text(encoding='utf-8')
     assert 'void RegisterPlayer(PlayerId playerId);' in hub and 'm_lastPlayerId' not in hub, 'the Hub receives only the issued ID'
+
+
+def check_world_move_routing_boundary():
+    source = ROOT / 'Server/GameServer'
+    adapter = (source / 'CGameServer.cpp').read_text(encoding='utf-8')
+    header = (source / 'CGameServer.h').read_text(encoding='utf-8')
+    handler = re.search(r'bool CGameServer::HandleReqWorldMove\([^)]*\)\s*noexcept\s*\{(.*?)^\t\}', adapter, re.M | re.S)
+    assert 'thread_local' not in adapter + header, 'do not relay the decoded packet through hidden thread-local state'
+    assert handler and 'PostCompletion' not in handler[1] and '.MovePlayerTo(*playerId,' in handler[1], (
+        'call the current content directly from the move handler')
+    assert 'm_mapsById.find(packet.m_mapId)' in handler[1] and 'm_defaultTownMapId' not in handler[1], (
+        'the move handler validates the requested map rather than choosing a first-entry map')
+    owner = (source / 'CPlayerContents.cpp').read_text(encoding='utf-8')
+    transfer = re.search(r'bool CPlayerContents::MovePlayerTo\([^)]*\)\s*\{(.*?)^\t\}', owner, re.M | re.S)
+    assert transfer and re.search(r'if \(!target\.QueueWorldMove\([^\n]+\)\)\s*\{\s*return false;\s*\}'
+                                  r'\s*m_players\.erase\(player\);', transfer[1]), (
+        'failed enqueue leaves the source entry untouched; successful enqueue removes it without reinsertion')
+    destination = (source / 'CMap.cpp').read_text(encoding='utf-8')
+    update = re.search(r'void CMap::OnUpdate\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
+    assert update and re.search(r'\{\s*std::lock_guard worldMoveQueueLock\(m_worldMoveQueueLock\);\s*'
+                                r'incoming\.swap\(m_worldMoveQueue\);\s*\}[^;]*'
+                                r'acceptWorldMove\(playerId, std::move\(upCharacter\), approve\);', update[1]), (
+        'the target frame releases the queue lock before adoption and approval')
+    assert 'm_worldMoveQueue.emplace_back(playerId, std::move(upCharacter), std::move(approve));' in destination, (
+        'the existing queue owns both the character and the callback')
+    assert 'm_worldMoveApprovalLock' not in adapter + header and 'm_isWorldMoveApprovalClosed' not in adapter + header, (
+        'closing move queues must not prevent already-dequeued work from finishing')
+    stop = re.search(r'void CGameServer::StopContents\(\)\s*\{(.*?)^\t\}', adapter, re.M | re.S)
+    assert stop and re.search(r'CloseWorldMoveQueue\(\);\s*\}[^;]*m_runtime\.Stop\(\);\s*'
+                              r'm_playerSessions\.Clear\(\);', stop[1]), (
+        'discard queued moves, join in-flight workers, then clear the registry')
+    close = re.search(r'void CMap::CloseWorldMoveQueue\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
+    assert close and re.search(r'WorldMoveQueue discarded;\s*\{\s*std::lock_guard worldMoveQueueLock\(m_worldMoveQueueLock\);'
+                               r'\s*m_isWorldMoveQueueClosed = true;\s*discarded\.swap\(m_worldMoveQueue\);\s*\}', close[1]), (
+        'close and detach only submissions that remain in the shared queue')
+    assert 'ApproveWorldMove' not in adapter + header + destination, 'the map must not call a GameServer approval method'
+    adopt = re.search(r'void CMap::acceptWorldMove\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
+    assert adopt and re.search(r'm_pendingPlayers\.insert\(playerId\);\s*if \(!approve\(m_mapId, GetInstanceId\(\)\)\)\s*'
+                               r'\{\s*m_pendingPlayers\.erase\(playerId\);\s*m_players\.erase\(playerId\);', adopt[1]), (
+        'approve after adoption and roll back the destination entries if approval fails')
 
 
 def read_exact(peer, size):
@@ -108,8 +164,20 @@ def read_login(peer):
     code, size, random_key, checksum = struct.unpack('<BHBB', read_exact(peer, 5))
     assert (code, size, random_key, checksum) == (0x77, 15, 0, 0)
     opcode, result, character_id, last_map = struct.unpack('<HBQI', read_exact(peer, size))
-    assert opcode == 2 and last_map == 0
-    return result, character_id
+    assert opcode == 2
+    return result, character_id, last_map
+
+
+def world_move_frame(map_id, instance_id=0):
+    body = struct.pack('<HIQ', 3, map_id, instance_id)
+    return struct.pack('<BHBB', 0x77, len(body), 0, 0) + body
+
+
+def read_world_move(peer):
+    assert struct.unpack('<BHBB', read_exact(peer, 5)) == (0x77, 15, 0, 0)
+    opcode, result, map_id, instance_id = struct.unpack('<HBIQ', read_exact(peer, 15))
+    assert opcode == 4
+    return result, map_id, instance_id
 
 
 def assert_rejected_and_closed(peer, result):
@@ -142,7 +210,7 @@ def connect(port, server):
 def read_disconnects(log_path):
     text = log_path.read_text(encoding='utf-8', errors='replace')
     return [(int(player), int(had_character)) for player, had_character in
-            re.findall(r'event=player_disconnected player_id=(\d+) had_character=([01]) \|', text)]
+            re.findall(r'event=player_disconnected player_id=(\d+) had_character=([01])(?: owner=map)? \|', text)]
 
 
 def wait_player_disconnected(server, log_path, player_id, had_character):
@@ -154,6 +222,20 @@ def wait_player_disconnected(server, log_path, player_id, had_character):
     raise AssertionError(f'owner did not remove player {player_id} (had_character={had_character})')
 
 
+def wait_world_move_rejections(server, log_path, player_id, expected_sources):
+    deadline = time.monotonic() + 5
+    sources = []
+    while server.poll() is None and time.monotonic() < deadline:
+        text = log_path.read_text(encoding='utf-8', errors='replace')
+        sources = [int(source) for source in re.findall(
+            rf'event=world_move_rejected player_id={player_id} source_instance_id=(\d+) \|', text)]
+        assert sources == expected_sources[:len(sources)], ('wrong world move owner', sources, expected_sources)
+        if sources == expected_sources:
+            return
+        time.sleep(0.025)
+    raise AssertionError(f'missing world move rejection: {sources}, expected {expected_sources}')
+
+
 def check_startup_info(log_path, port):
     text = log_path.read_text(encoding='utf-8', errors='replace')
     stages = tuple(event for event in re.findall(r'\bevent=(\w+)', text) if event in STARTUP_STAGES)
@@ -163,7 +245,7 @@ def check_startup_info(log_path, port):
     assert text.count(f'event=game_server_ready port={port} |') == 1
 
 
-def run(executable, workspace):
+def run(executable, workspace, worker_count=2):
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
@@ -171,6 +253,8 @@ def run(executable, workspace):
     config, replaced = re.subn(r'(?m)^(\s*- PORT = )\d+(;)', lambda m: f'{m[1]}{port}{m[2]}', config)
     assert replaced == 1
     config, replaced = re.subn(r'(?m)^(\s*- CONSOLE_LOG_LEVEL = )\w+(;)', r'\g<1>Debug\g<2>', config)
+    assert replaced == 1
+    config, replaced = re.subn(r'(?m)^(\s*- CONTENTS_WORKER_COUNT = )\d+(;)', lambda m: f'{m[1]}{worker_count}{m[2]}', config)
     assert replaced == 1
     for invalid_config in (config.replace('IP = 127.0.0.1;', 'IP = 0.0.0.0;'),
                            config.replace('PACKET_MODE = Lan;', 'PACKET_MODE = Net;')):
@@ -200,12 +284,13 @@ def run(executable, workspace):
                     assert_rejected_and_closed(peer, 2)
                 wait_player_disconnected(server, log_path, player_id, 0)
             first_id = len(invalid_ids) + 1
+            expected_town_map_id = 1
             with connect(port, server) as peer:
                 send_login(peer, '00123')
-                assert read_login(peer) == (0, first_id)
+                assert read_login(peer) == (0, first_id, expected_town_map_id)
                 with connect(port, server) as other:
                     send_login(other, '00123')
-                    assert read_login(other) == (0, first_id + 1)
+                    assert read_login(other) == (0, first_id + 1, expected_town_map_id)
                     send_login(other, '42')
                     assert_rejected_and_closed(other, 3)
                 wait_player_disconnected(server, log_path, first_id + 1, 1)
@@ -214,11 +299,49 @@ def run(executable, workspace):
             wait_player_disconnected(server, log_path, first_id, 1)
             with connect(port, server) as reconnected:
                 send_login(reconnected, '0')
-                assert read_login(reconnected) == (0, first_id + 2), 'reconnect must get a fresh PlayerId'
+                assert read_login(reconnected) == (0, first_id + 2, expected_town_map_id), 'reconnect must get a fresh PlayerId'
             wait_player_disconnected(server, log_path, first_id + 2, 1)
             assert read_disconnects(log_path) == (
                 [(player_id, 0) for player_id in range(1, first_id)] +
                 [(first_id + 1, 1), (first_id, 1), (first_id + 2, 1)])
+            moving_id = first_id + 3
+            hub_instance_id = 1
+            with connect(port, server) as moving:
+                moving.sendall(world_move_frame(expected_town_map_id))
+                assert read_world_move(moving) == (1, 0, 0), 'login is required'
+                wait_world_move_rejections(server, log_path, moving_id, [hub_instance_id])
+                send_login(moving, '123')
+                result, character_id, entry_map_id = read_login(moving)
+                assert (result, character_id, entry_map_id) == (0, moving_id, expected_town_map_id), 'login supplies the first map'
+                hub_rejections = [hub_instance_id]
+                for invalid_move in (world_move_frame(0), world_move_frame(0xFFFFFFFF), world_move_frame(entry_map_id, hub_instance_id)):
+                    moving.sendall(invalid_move)
+                    assert read_world_move(moving) == (1, 0, 0), 'do not substitute a destination for an invalid map or instance'
+                    hub_rejections.append(hub_instance_id)
+                    wait_world_move_rejections(server, log_path, moving_id, hub_rejections)
+                # 이어서 보낸 요청은 인수 후 맵에서 거절되어야 한다.
+                moving.sendall(world_move_frame(entry_map_id) + world_move_frame(entry_map_id) + login_frame('123'))
+                result, map_id, instance_id = read_world_move(moving)
+                assert result == 0 and map_id == entry_map_id and instance_id not in (0, hub_instance_id)
+                assert read_world_move(moving) == (1, 0, 0), 'a loading player cannot start another move'
+                wait_world_move_rejections(server, log_path, moving_id, hub_rejections + [instance_id])
+                assert read_login(moving) == (1, 0, 0), 'the map rejects login without touching the hub'
+                moving.sendall(world_move_frame(map_id, instance_id))
+                assert read_world_move(moving) == (1, 0, 0), 'the current map is not a new destination'
+                wait_world_move_rejections(server, log_path, moving_id, hub_rejections + [instance_id, instance_id])
+                moving.settimeout(0.25)
+                try:
+                    unexpected = moving.recv(1)
+                except TimeoutError:
+                    pass
+                else:
+                    raise AssertionError(f'loading connection closed or emitted an unexpected packet: {unexpected!r}')
+            wait_player_disconnected(server, log_path, moving_id, 1)
+            # 로그인 요청 없이 바로 끊긴 연결도 허브 명단에서 정리한다.
+            unlogged_id = moving_id + 1
+            with connect(port, server):
+                pass
+            wait_player_disconnected(server, log_path, unlogged_id, 0)
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0
@@ -229,25 +352,32 @@ def run(executable, workspace):
             server.stdin.close()
     check_startup_info(log_path, port)
     text = log_path.read_text(encoding='utf-8', errors='replace')
+    assert re.findall(rf'event=player_disconnected player_id={moving_id} had_character=([01])([^|]*) \|', text) == [
+        ('1', ' owner=map')], 'only the map may clean up after handoff, exactly once'
+    assert [entry for entry in read_disconnects(log_path) if entry[0] == unlogged_id] == [(unlogged_id, 0)]
+
     initialized = re.findall(r'event=character_attached player_id=(\d+) current_hp=(\d+) max_hp=(\d+) '
                              r'attack=(\d+) defense=(\d+) move_speed_cm_per_second=(\d+) \|', text)
     assert [tuple(map(int, fields)) for fields in initialized] == [
-        (player_id, 100, 100, 10, 5, 450) for player_id in (first_id, first_id + 1, first_id + 2)
+        (player_id, 100, 100, 10, 5, 450) for player_id in range(first_id, first_id + 4)
     ], initialized
-    print('PASS: game data startup, character stats, endpoint restrictions, invalid IDs, routing, duplicates, cleanup, reconnect, /exit')
+    print('PASS: game data startup, login, world move, exclusive receive handoff, cleanup, reconnect, /exit')
 
 
 if __name__ == '__main__':
-    configuration, = sys.argv[1:]
+    configuration = sys.argv[1]
     assert configuration in ('Debug', 'Release')
+    worker_count = int(sys.argv[2]) if len(sys.argv) > 2 else 2
+    assert worker_count in (1, 2)
     check_player_session_mapping_boundary()
     check_login_packet_boundary()
     check_contents_receive_boundary()
+    check_world_move_routing_boundary()
     executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
     with tempfile.TemporaryDirectory(prefix='game-server-login-') as temp:
         workspace = Path(temp)
         try:
-            run(executable, workspace)
+            run(executable, workspace, worker_count)
         except Exception:
             log = workspace / 'server.log'
             if log.is_file():

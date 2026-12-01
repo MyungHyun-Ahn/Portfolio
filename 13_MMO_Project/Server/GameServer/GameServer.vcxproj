@@ -48,9 +48,13 @@
     <ClCompile Include="CGameServer.cpp" />
     <ClInclude Include="CPlayerSessionRegistry.h" />
     <ClCompile Include="CPlayerSessionRegistry.cpp" />
+    <ClInclude Include="CPlayerContents.h" />
+    <ClCompile Include="CPlayerContents.cpp" />
     <ClInclude Include="CWorldHubContents.h" />
     <ClInclude Include="PlayerId.h" />
     <ClCompile Include="CWorldHubContents.cpp" />
+    <ClInclude Include="CMap.h" />
+    <ClCompile Include="CMap.cpp" />
     <ClInclude Include="CObject.h" />
     <ClCompile Include="CObject.cpp" />
     <ClInclude Include="CCharacter.h" />
@@ -78,7 +82,7 @@
   <Target Name="CopyGameServerConfig" AfterTargets="Build">
     <Copy SourceFiles="$(ProjectDir)Config.conf" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <ItemGroup>
-      <ServerGameData Include="Player\CharacterBaseStats.sdat;World\Map.sdat" />
+      <ServerGameData Include="Global\GlobalKey.sdat;Player\CharacterBaseStats.sdat;World\Map.sdat" />
     </ItemGroup>
     <Copy SourceFiles="@(ServerGameData->'$(MmoRoot)GameData\Generated\Data\Server\%(Identity)')"
           DestinationFiles="@(ServerGameData->'$(OutDir)Data\Server\%(Identity)')" SkipUnchangedFiles="true" />

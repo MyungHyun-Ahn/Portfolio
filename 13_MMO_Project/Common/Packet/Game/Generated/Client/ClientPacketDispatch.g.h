@@ -4,6 +4,7 @@
 namespace Game
 {
 	struct SResLogin;
+	struct SResWorldMove;
 
 	class IClientPacketHandler;
 

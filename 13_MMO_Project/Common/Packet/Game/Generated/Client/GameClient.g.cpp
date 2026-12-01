@@ -29,6 +29,22 @@ namespace Game
 		return spBuffer;
 	}
 
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqWorldMove(const SReqWorldMove &packet) noexcept
+	{
+		auto spBuffer = NetworkCommonLib::CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr)
+		{
+			return nullptr;
+		}
+
+		*spBuffer << static_cast<std::uint16_t>(EPacketType::ReqWorldMove) << packet;
+		if (!spBuffer->IsValid())
+		{
+			return nullptr;
+		}
+		return spBuffer;
+	}
+
 	bool GameClient::onRecv(NetworkCommonLib::CSerializableBuffer &message) noexcept
 	{
 		return DispatchClientPacket(message, *this);
@@ -47,5 +63,15 @@ namespace Game
 			return false;
 		}
 		return this->sendPacket(MakePacketReqLogin(packet));
+	}
+
+	bool GameClient::SendReqWorldMove(
+		std::uint32_t mapId,
+		std::uint64_t instanceId) noexcept
+	{
+		SReqWorldMove packet;
+		packet.m_mapId = mapId;
+		packet.m_instanceId = instanceId;
+		return this->sendPacket(MakePacketReqWorldMove(packet));
 	}
 }

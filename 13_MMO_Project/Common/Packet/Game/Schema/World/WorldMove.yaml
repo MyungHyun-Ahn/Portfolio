@@ -1,0 +1,14 @@
+packets:
+  - name: ReqWorldMove
+    kind: req
+    id: 3
+    fields:
+      - {name: map_id, type: uint32}
+      - {name: instance_id, type: uint64}
+  - name: ResWorldMove
+    kind: res
+    id: 4
+    fields:
+      - {name: result, type: 'enum:EResultCode', wire: uint8}
+      - {name: map_id, type: uint32}
+      - {name: instance_id, type: uint64}

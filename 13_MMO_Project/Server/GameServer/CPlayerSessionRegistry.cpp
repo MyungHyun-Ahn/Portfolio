@@ -35,6 +35,16 @@ namespace GameServer
 		}
 		return connection->second;
 	}
+	std::optional<ContentsRuntimeLib::ContentsInstanceId> CPlayerSessionRegistry::GetOwner(PlayerId playerId) const noexcept
+	{
+		std::shared_lock playerSessionsLock(m_playerSessionsRWLock);
+		const auto owner = m_ownerByPlayer.find(playerId);
+		if (owner == m_ownerByPlayer.end())
+		{
+			return std::nullopt;
+		}
+		return owner->second;
+	}
 
 	PlayerId CPlayerSessionRegistry::RegisterSession(std::uint64_t sessionId,
 		ContentsRuntimeLib::ContentsInstanceId ownerInstanceId) noexcept

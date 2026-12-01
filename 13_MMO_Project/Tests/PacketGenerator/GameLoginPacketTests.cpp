@@ -40,9 +40,17 @@ namespace
 			m_packet = packet;
 			return true;
 		}
+		bool HandleResWorldMove(const Game::SResWorldMove &packet) noexcept override
+		{
+			++m_worldMoveCalls;
+			m_worldMove = packet;
+			return true;
+		}
 
 		int m_calls = 0;
 		Game::SResLogin m_packet{};
+		int m_worldMoveCalls = 0;
+		Game::SResWorldMove m_worldMove{};
 	};
 
 	[[nodiscard]]
@@ -119,6 +127,23 @@ namespace
 		return opcode == 2 && !decoded.Deserialize(view) && view.GetDataSize() == 12 &&
 			!Game::DispatchClientPacket(*spBuffer, handler) && handler.m_calls == 0;
 	}
+
+	[[nodiscard]]
+	bool CheckWorldMoveResponse() noexcept
+	{
+		auto spBuffer = CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr)
+		{
+			return false;
+		}
+		constexpr std::uint32_t kMapId = 17;
+		constexpr std::uint64_t kInstanceId = 0x0102030405060708;
+		*spBuffer << std::uint16_t{4} << std::uint8_t{0} << kMapId << kInstanceId;
+		CLoginHandler handler;
+		return spBuffer->IsValid() && spBuffer->GetDataSize() == 15 && Game::DispatchClientPacket(*spBuffer, handler) &&
+			handler.m_calls == 0 && handler.m_worldMoveCalls == 1 && handler.m_worldMove.m_result == EResultCode::Success &&
+			handler.m_worldMove.m_mapId == kMapId && handler.m_worldMove.m_instanceId == kInstanceId;
+	}
 }
 
 int main(void)
@@ -127,5 +152,5 @@ int main(void)
 		CheckResponse(EResultCode::Success, ToCharacterData(SDbCharacter{1002, 92, std::nullopt})) &&
 		CheckResponse(EResultCode::Rejected, Game::SCharacterData{}) &&
 		CheckResponse(EResultCode::InvalidLoginId, Game::SCharacterData{}) &&
-		CheckResponse(EResultCode::DuplicateLogin, Game::SCharacterData{}) && CheckUndefinedResult() ? 0 : 1;
+		CheckResponse(EResultCode::DuplicateLogin, Game::SCharacterData{}) && CheckUndefinedResult() && CheckWorldMoveResponse() ? 0 : 1;
 }

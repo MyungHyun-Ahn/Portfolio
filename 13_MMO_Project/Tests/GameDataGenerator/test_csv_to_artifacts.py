@@ -363,7 +363,7 @@ class CsvToArtifactsTests(unittest.TestCase):
         exe = self.build_reader('MapReaderTests', generated)
         self.run_reader(exe, generated / 'Data')
 
-        for name in ('Map', 'Enum', 'CharacterBaseStats'):
+        for name in ('Map', 'Enum', 'CharacterBaseStats', 'GlobalKey'):
             (self.input / f'{name}.csv').write_bytes((ROOT / f'GameData/Csv/{name}.csv').read_bytes())
         with (self.input / 'Map.csv').open(encoding='utf-8', newline='') as source:
             rows = list(csv.reader(source))
@@ -384,8 +384,20 @@ class CsvToArtifactsTests(unittest.TestCase):
                 for field, value in {'MapId': '2', **changes}.items():
                     second[fields.index(field)] = value
                 write_csv(self.input / 'Map.csv', [*rows, second])
-                self.run_emit('Enum', 'Map', 'CharacterBaseStats')
+                self.run_emit('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey')
                 self.run_reader(exe, self.output / 'Data' / target, target, 'valid' if valid else 'invalid')
+
+        second = rows[-1].copy()
+        second[fields.index('MapId')] = '2'
+        write_csv(self.input / 'Map.csv', [*rows, second])
+        with (self.input / 'GlobalKey.csv').open(encoding='utf-8', newline='') as source:
+            key_rows = list(csv.reader(source))
+        for map_id, expected in ((2, 2), (100, 0)):
+            with self.subTest(default_town=map_id):
+                key_rows[-1][-1] = str(map_id)
+                write_csv(self.input / 'GlobalKey.csv', key_rows)
+                self.run_emit('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey')
+                self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', str(expected))
 
     def test_array_enum_string_and_optional_values_have_explicit_encoding(self):
         write_csv(self.input / 'Enum.csv', [['Type', 'Name', 'Value'], ['DamageType', 'Fire', '9'], ['DamageType', 'Ice', '2']])

@@ -10,10 +10,12 @@ namespace Game
 {
 	struct SCharacterData;
 	struct SResLogin;
+	struct SResWorldMove;
 
 	template<typename TPacket>
 		requires (
-			std::same_as<TPacket, SResLogin>)
+			std::same_as<TPacket, SResLogin> ||
+			std::same_as<TPacket, SResWorldMove>)
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacket(const TPacket &packet) noexcept
 	{
@@ -36,6 +38,11 @@ namespace Game
 			UINT64 sessionId,
 			::GameData::EResultCode result,
 			const SCharacterData &characterData) noexcept;
+		bool SendResWorldMove(
+			UINT64 sessionId,
+			::GameData::EResultCode result,
+			std::uint32_t mapId,
+			std::uint64_t instanceId) noexcept;
 
 	private:
 		ServerNetworkLib::CServer &m_server;
