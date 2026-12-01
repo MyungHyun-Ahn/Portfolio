@@ -2,7 +2,7 @@
 #include "MovementStep.h"
 #include <cmath>
 
-namespace GameServer
+namespace GameCoreLib
 {
 	SMovementStep CalculateMovementStep(SCoord2D current, SCoord2D target, double speedCmPerSecond, double tickSeconds) noexcept
 	{

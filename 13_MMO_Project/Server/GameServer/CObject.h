@@ -17,17 +17,17 @@ namespace GameServer
 		[[nodiscard]]
 		GameData::EObjectType GetObjectType() const noexcept;
 		[[nodiscard]]
-		SCoord2D GetPosition() const noexcept;
+		GameCoreLib::SCoord2D GetPosition() const noexcept;
 
 		// 맵 워커에서 활성 객체의 자기 상태만 갱신한다.
 		virtual void OnUpdate(double tickSeconds) noexcept;
 
 	protected:
-		CObject(GameData::EObjectType objectType, SCoord2D position) noexcept;
+		CObject(GameData::EObjectType objectType, GameCoreLib::SCoord2D position) noexcept;
 
 	private:
 		const NetEntityId m_netEntityId;
 		const GameData::EObjectType m_objectType;
-		SCoord2D m_position;
+		GameCoreLib::SCoord2D m_position;
 	};
 }

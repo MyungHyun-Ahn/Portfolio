@@ -1,21 +1,21 @@
 #include <cmath>
 #include <cstdio>
-#include "../../Server/GameServer/SCoord2D.h"
-#include "../../Server/GameServer/MovementStep.h"
+#include "SCoord2D.h"
+#include "MovementStep.h"
 
 namespace
 {
 	struct SCase
 	{
 		const char *pName;
-		GameServer::SCoord2D start, target;
+		GameCoreLib::SCoord2D start, target;
 		double speed, seconds;
-		GameServer::SCoord2D expected;
+		GameCoreLib::SCoord2D expected;
 		bool arrived;
 	};
 }
 
-// 각 입력의 한 틱 뒤 좌표와 도착 여부를 실제 서버 이동 함수와 대조한다.
+// 각 입력의 한 틱 뒤 좌표와 도착 여부를 공용 이동 함수와 대조한다.
 int main(void)
 {
 	const SCase cases[] = {
@@ -31,7 +31,7 @@ int main(void)
 	int failures = 0;
 	for (const SCase &item : cases)
 	{
-		const auto step = GameServer::CalculateMovementStep(item.start, item.target, item.speed, item.seconds);
+		const auto step = GameCoreLib::CalculateMovementStep(item.start, item.target, item.speed, item.seconds);
 		const double error = std::hypot(step.m_position.m_xCm - item.expected.m_xCm, step.m_position.m_yCm - item.expected.m_yCm);
 		if (!(error <= (item.arrived ? 0.0 : 1e-12)) || step.m_isArrived != item.arrived)
 		{

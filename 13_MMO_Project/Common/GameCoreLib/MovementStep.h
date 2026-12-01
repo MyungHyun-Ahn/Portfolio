@@ -1,6 +1,6 @@
 #pragma once
 
-namespace GameServer
+namespace GameCoreLib
 {
 	struct SMovementStep
 	{

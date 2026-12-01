@@ -28,7 +28,7 @@ namespace GameServer
 		}
 	}
 
-	CObject::CObject(GameData::EObjectType objectType, SCoord2D position) noexcept
+	CObject::CObject(GameData::EObjectType objectType, GameCoreLib::SCoord2D position) noexcept
 		: m_netEntityId(IssueNetEntityId())
 		, m_objectType(objectType)
 		, m_position(position)
@@ -47,7 +47,7 @@ namespace GameServer
 		return m_objectType;
 	}
 
-	SCoord2D CObject::GetPosition() const noexcept
+	GameCoreLib::SCoord2D CObject::GetPosition() const noexcept
 	{
 		return m_position;
 	}
