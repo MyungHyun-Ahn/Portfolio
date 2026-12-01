@@ -1,7 +1,8 @@
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include "SCoord2D.h"
-#include "MovementStep.h"
+#include "CMovementComponent.h"
 
 namespace
 {
@@ -15,7 +16,7 @@ namespace
 	};
 }
 
-// 각 입력의 한 틱 뒤 좌표와 도착 여부를 공용 이동 함수와 대조한다.
+// 각 입력의 후보 좌표와 확정 후 목적지 상태를 검증한다.
 int main(void)
 {
 	const SCase cases[] = {
@@ -31,13 +32,75 @@ int main(void)
 	int failures = 0;
 	for (const SCase &item : cases)
 	{
-		const auto step = GameCoreLib::CalculateMovementStep(item.start, item.target, item.speed, item.seconds);
-		const double error = std::hypot(step.m_position.m_xCm - item.expected.m_xCm, step.m_position.m_yCm - item.expected.m_yCm);
-		if (!(error <= (item.arrived ? 0.0 : 1e-12)) || step.m_isArrived != item.arrived)
+		GameCoreLib::CMovementComponent movement;
+		movement.SetDestination(item.target);
+		const auto step = movement.Update(item.start, item.speed, item.seconds);
+		if (!step)
 		{
-			std::fprintf(stderr, "FAIL %s\n", item.pName);
+			std::fprintf(stderr, "FAIL %s: missing step\n", item.pName);
+			++failures;
+			continue;
+		}
+		const double error = std::hypot(step->m_xCm - item.expected.m_xCm, step->m_yCm - item.expected.m_yCm);
+		if (!(error <= (item.arrived ? 0.0 : 1e-12)))
+		{
+			std::fprintf(stderr, "FAIL %s: unexpected position\n", item.pName);
 			++failures;
 		}
+		movement.OnPositionCommitted(*step);
+		if (movement.Update(*step, item.speed, item.seconds).has_value() != !item.arrived)
+		{
+			std::fprintf(stderr, "FAIL %s: unexpected destination state after commit\n", item.pName);
+			++failures;
+		}
+	}
+
+	GameCoreLib::CMovementComponent movement;
+	const GameCoreLib::SCoord2D current{1, 2};
+	const GameCoreLib::SCoord2D destination{4, 6};
+	const auto &movementView = movement;
+	if (movementView.IsAtDestination(destination) || movement.Update(current, 10, 0.5))
+	{
+		std::fprintf(stderr, "FAIL idle: unexpected step\n");
+		++failures;
+	}
+
+	movement.SetDestination(destination);
+	if (!movementView.IsAtDestination(destination))
+	{
+		std::fprintf(stderr, "FAIL exact destination: arrival not detected\n");
+		++failures;
+	}
+	const auto arrival = movement.Update(current, 10, 0.5);
+	const auto retry = movement.Update(current, 10, 0.5);
+	if (!arrival || arrival->m_xCm != destination.m_xCm || arrival->m_yCm != destination.m_yCm
+		|| !retry || retry->m_xCm != destination.m_xCm || retry->m_yCm != destination.m_yCm)
+	{
+		std::fprintf(stderr, "FAIL arrival candidate: destination was not retained\n");
+		++failures;
+	}
+	// 충돌로 한 축만 목적지에 닿은 확정 좌표는 도착이 아니다.
+	const GameCoreLib::SCoord2D clippedPositions[] = {{4, 5}, {3, 6}};
+	for (const auto clipped : clippedPositions)
+	{
+		if (movementView.IsAtDestination(clipped))
+		{
+			std::fprintf(stderr, "FAIL clipped position: unexpected arrival\n");
+			++failures;
+		}
+		movement.OnPositionCommitted(clipped);
+		const auto next = movement.Update(clipped, 10, 0.5);
+		if (!next || next->m_xCm != destination.m_xCm || next->m_yCm != destination.m_yCm)
+		{
+			std::fprintf(stderr, "FAIL clipped position: destination was not retained\n");
+			++failures;
+		}
+	}
+	movement.OnPositionCommitted(destination);
+	if (movementView.IsAtDestination(destination) || movement.Update(destination, 10, 0.5))
+	{
+		std::fprintf(stderr, "FAIL committed arrival: destination was not cleared\n");
+		++failures;
 	}
 	return failures == 0 ? 0 : 1;
 }

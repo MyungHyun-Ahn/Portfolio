@@ -38,8 +38,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="SCoord2D.h" />
-    <ClInclude Include="MovementStep.h" />
-    <ClCompile Include="MovementStep.cpp" />
+    <ClInclude Include="CMovementComponent.h" />
+    <ClCompile Include="CMovementComponent.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
