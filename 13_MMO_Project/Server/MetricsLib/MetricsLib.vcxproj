@@ -17,6 +17,7 @@
     <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
     <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
     <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
     <WholeProgramOptimization Condition="'$(Configuration)' == 'Release'">true</WholeProgramOptimization>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
@@ -30,6 +31,9 @@
       <TreatWarningAsError>true</TreatWarningAsError>
       <ExceptionHandling>Sync</ExceptionHandling>
       <ConformanceMode>true</ConformanceMode>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>MetricsLibPch.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)MetricsLibPch.pch</PrecompiledHeaderOutputFile>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
       <AdditionalIncludeDirectories>$(ProjectDir)..\..\third-party\cpp-httplib;$(ProjectDir)..\MHLib\includes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -37,10 +41,12 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="MetricsLibPch.h" />
     <ClInclude Include="CSystemMetrics.h" />
     <ClInclude Include="CMetricsExporter.h" />
     <ClInclude Include="MetricsSnapshot.h" />
     <ClInclude Include="SMetricsSettings.h" />
+    <ClCompile Include="MetricsLibPch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClCompile Include="CSystemMetrics.cpp" />
     <ClCompile Include="CMetricsExporter.cpp" />
     <ClCompile Include="MetricsSnapshot.cpp" />

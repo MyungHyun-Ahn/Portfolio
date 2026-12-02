@@ -7,7 +7,7 @@
 #include "CSerializableBufferView.h"
 #include "CServer.h"
 #include "IContents.h"
-#include "ContentsHandle.h"
+#include "CContentsHandle.h"
 #include "CContentsRuntime.h"
 #include "ChatMetrics.h"
 #include "CommonProtocol.h"

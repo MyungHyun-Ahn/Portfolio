@@ -2,7 +2,7 @@
 
 namespace ContentsRuntimeLib
 {
-	class ContentsHandle;
+	class CContentsHandle;
 
 	// TakeEntryTimings()가 반환하는 원본 계측값
 	struct SEntryTimingSnapshot
@@ -52,7 +52,7 @@ namespace ContentsRuntimeLib
 		// 외부 스레드에서 완료를 접수한다. true는 큐 삽입 성공이며 실행 완료가 아니다.
 		// 프레임과 완료 콜백에서 빠져나온 예외는 복구하지 않는다.
 		[[nodiscard]]
-		bool 		PostCompletion(const ContentsHandle &handle, std::function<void()> completion);
+		bool 		PostCompletion(const CContentsHandle &handle, std::function<void()> completion);
 
 		// true는 접수만 뜻한다. 담당 워커가 실행 경계에서 인계하며, Stop이 먼저면 취소한다.
 		[[nodiscard]]
@@ -60,7 +60,7 @@ namespace ContentsRuntimeLib
 
 		// 등록된 인스턴스의 Handle을 얻는다. 해제 중이거나 없으면 빈 Handle을 반환한다.
 		[[nodiscard]]
-		ContentsHandle 	GetContentsHandle(ContentsInstanceId instanceId);
+		CContentsHandle 	GetContentsHandle(ContentsInstanceId instanceId);
 
 		// 엔트리별 완료 방문 누계와 배정을 가져오고 누계를 초기화한다.
 		[[nodiscard]]
@@ -97,7 +97,7 @@ namespace ContentsRuntimeLib
 		EState 											m_state = EState::Registering;
 		std::vector<std::unique_ptr<SWorker>> 			m_workers;
 		// 기존 워커 인계 경계에서 옮겨진 해제 대기 엔트리를 보관한다. 실행 스레드는 없다.
-		// SRoute와 메일박스의 pWorker가 이 값이면 실행 목록에서 분리가 끝난 상태다.
+		// SRoute와 메일박스의 m_pWorker가 이 값이면 실행 목록에서 분리가 끝난 상태다.
 		std::unique_ptr<SWorker> 						m_upRetiredEntries;
 	};
 }

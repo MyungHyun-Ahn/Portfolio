@@ -61,7 +61,8 @@ namespace MHLib::utils
 		// 로그 스레드를 시작한다.
 		// 1. 파일을 연다. (동기)
 		// 2. 로그 스레드를 시작한다.
-		[[nodiscard]] bool Start(const std::filesystem::path &directory, ELogLevel consoleLevel, ELogLevel fileLevel,
+		[[nodiscard]]
+		bool Start(const std::filesystem::path &directory, ELogLevel consoleLevel, ELogLevel fileLevel,
 			std::chrono::milliseconds pollInterval = kDefaultPollInterval, std::size_t capacity = 1024)
 		{
 			if (m_isAsync || pollInterval.count() <= 0 || capacity == 0 || capacity == (std::numeric_limits<std::size_t>::max)())
@@ -76,9 +77,9 @@ namespace MHLib::utils
 			m_fileLevel = fileLevel;
 			m_queueCapacity = capacity;
 			m_outputThread = std::thread([this, pollInterval, file = std::move(file)]() mutable
-			{
-				runOutput(file, pollInterval);
-			});
+				{
+					runOutput(file, pollInterval);
+				});
 			m_isAsync = true;
 			return true;
 		}
@@ -528,7 +529,7 @@ namespace MHLib::utils
 			{
 				const int errorCode = errno;
 				ReleaseSRWLockExclusive(pSrwLock);
-				WriteLogConsole(ELogLevel::Error, L"log file open failed, errno=%d", errorCode);
+				WriteLogConsole(ELogLevel::Error, L"event=log_file_open_failed errno=%d | 로그 파일을 열지 못했습니다.", errorCode);
 				return;
 			}
 			fwrite(pLine, 1, wcslen(pLine) * sizeof(WCHAR), pFile);

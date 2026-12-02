@@ -13,7 +13,8 @@ namespace GameServer
 
 		CGameServer(std::size_t workerCount, std::chrono::milliseconds frameInterval);
 
-		[[nodiscard]] 	// 게임 서버 시작 시 등록되는 콘텐츠를 초기화하고 런타임을 시작한다.
+		// 게임 서버 시작 시 등록되는 콘텐츠를 초기화하고 런타임을 시작한다.
+		[[nodiscard]]
 		bool StartContents();
 		void StopContents();	// 런타임에 등록된 모든 콘텐츠의 실행을 멈춘다.
 		void RunNetwork(const ServerNetworkLib::SServerNetworkSettings &settings) noexcept;
@@ -46,7 +47,12 @@ namespace GameServer
 		bool HandleReqWorldMove(UINT64 sessionId, const Game::SReqWorldMove &packet) noexcept override;
 
 	private:
-		enum class EStartupState { Starting, Ready, Failed };
+		enum class EStartupState
+		{
+			Starting,
+			Ready,
+			Failed
+		};
 
 		ContentsRuntimeLib::CContentsRuntime 	m_runtime;
 		CMapManager 							m_mapManager;

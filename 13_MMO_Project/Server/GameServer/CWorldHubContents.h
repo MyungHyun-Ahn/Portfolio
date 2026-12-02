@@ -18,9 +18,11 @@ namespace GameServer
 		void RegisterPlayer(PlayerId playerId);
 		void OnPlayerDisconnected(PlayerId playerId) override;
 
-		[[nodiscard]]	// 캐릭터가 이미 존재하는지 확인한다.
+		// 캐릭터가 이미 존재하는지 확인한다.
+		[[nodiscard]]
 		bool HasCharacter(PlayerId playerId) const noexcept;
-		[[nodiscard]]	// 로그인 성공 시 캐릭터 객체를 만들고 playerId에 캐릭터를 연결한다.
+		// 로그인 성공 시 캐릭터 객체를 만들고 playerId에 캐릭터를 연결한다.
+		[[nodiscard]]
 		bool AttachCharacter(PlayerId playerId, std::unique_ptr<CCharacter> upCharacter) noexcept;
 
 	private:

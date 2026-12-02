@@ -1,10 +1,8 @@
 #include "pch.h"
-#include "MHLib/serialization/ISerializable.h"
 #include "Player/PlayerPacketAll.g.h"
 #include "IncludeDbAll.h"
 #include "DbPacketConversions.h"
 #include "GameDataEnums.h"
-#include "SCoord2D.h"
 #include "CObject.h"
 #include "CCharacter.h"
 

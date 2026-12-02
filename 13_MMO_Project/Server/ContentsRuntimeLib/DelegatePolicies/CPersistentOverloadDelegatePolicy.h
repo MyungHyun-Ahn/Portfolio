@@ -25,7 +25,7 @@ namespace ContentsRuntimeLib
 			using Clock = std::chrono::steady_clock;
 
 			// 자동 인계가 허용된 콘텐츠 ID를 지정한다.
-			CPersistentOverloadDelegatePolicy(SPersistentOverloadSettings settings,
+			explicit CPersistentOverloadDelegatePolicy(SPersistentOverloadSettings settings,
 				std::vector<ContentsInstanceId> eligibleInstances = {});
 
 			// 평가마다 이동 없음 또는 인계 후보 한 건을 반환한다.

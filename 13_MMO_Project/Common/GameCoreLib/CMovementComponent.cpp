@@ -1,7 +1,6 @@
-#include <optional>
+#include "GameCoreLibPch.h"
 #include "SCoord2D.h"
 #include "CMovementComponent.h"
-#include <cmath>
 
 namespace GameCoreLib
 {
@@ -22,16 +21,16 @@ namespace GameCoreLib
 		}
 
 		const SCoord2D target = *m_destination;
-		const double dx = target.m_xCm - current.m_xCm;
-		const double dy = target.m_yCm - current.m_yCm;
-		const double distanceCm = std::hypot(dx, dy);
+		const double deltaXCm = target.m_xCm - current.m_xCm;
+		const double deltaYCm = target.m_yCm - current.m_yCm;
+		const double distanceCm = std::hypot(deltaXCm, deltaYCm);
 		const double stepCm = speedCmPerSecond * tickSeconds;
 		if (distanceCm <= stepCm)
 		{
 			return target;
 		}
 		const double ratio = stepCm / distanceCm;
-		return SCoord2D{ current.m_xCm + dx * ratio, current.m_yCm + dy * ratio };
+		return SCoord2D{ current.m_xCm + deltaXCm * ratio, current.m_yCm + deltaYCm * ratio };
 	}
 
 	bool CMovementComponent::IsAtDestination(SCoord2D position) const noexcept

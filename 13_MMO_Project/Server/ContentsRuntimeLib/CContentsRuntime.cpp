@@ -1,41 +1,7 @@
 #include "ContentsRuntimeLibPch.h"
 #include "IContents.h"
-#include "ContentsHandle.h"
+#include "CContentsHandle.h"
 #include "CContentsRuntime.h"
-#include "MHLib/utils/CScopedExecutionTimer.h"
-#include <atomic>
-#include <semaphore>
-
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#include <strsafe.h>
-#include <share.h>
-#include <cerrno>
-#include <cstdio>
-#include <cstdlib>
-#include <ctime>
-#include <cwchar>
-#include <filesystem>
-#include <fstream>
-#include <limits>
-#include <new>
-#include <source_location>
-#include <stdexcept>
-#include <string>
-#include <type_traits>
-#include "MHLib/utils/CSingleton.h"
-#include "MHLib/utils/CLockGuard.h"
-#pragma warning(push)
-// 생산자 큐의 의도된 캐시 라인 정렬 패딩만 격리한다.
-#pragma warning(disable: 4324)
-#include "MHLib/containers/CLFSpscQueue.h"
-#include "MHLib/utils/CLogger.h"
-#pragma warning(pop)
 
 namespace ContentsRuntimeLib
 {
@@ -321,9 +287,9 @@ namespace ContentsRuntimeLib
 		}
 	}
 
-	ContentsHandle CContentsRuntime::GetContentsHandle(ContentsInstanceId instanceId)
+	CContentsHandle CContentsRuntime::GetContentsHandle(ContentsInstanceId instanceId)
 	{
-		ContentsHandle handle;
+		CContentsHandle handle;
 		std::lock_guard registrationLock(m_registrationLock);
 		if (m_state != EState::Stopped)
 		{
@@ -334,7 +300,7 @@ namespace ContentsRuntimeLib
 		return handle;
 	}
 
-	bool CContentsRuntime::PostCompletion(const ContentsHandle &handle, std::function<void()> completion)
+	bool CContentsRuntime::PostCompletion(const CContentsHandle &handle, std::function<void()> completion)
 	{
 		if (!completion)
 			return false;

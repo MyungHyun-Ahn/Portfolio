@@ -1,14 +1,4 @@
-#include <httplib.h>
-#include <atomic>
-#include <chrono>
-#include <cstdint>
-#include <functional>
-#include <memory>
-#include <string>
-#include <system_error>
-#include <thread>
-#include <utility>
-#include <vector>
+#include "MetricsLibPch.h"
 #include "MetricsSnapshot.h"
 #include "CMetricsExporter.h"
 

@@ -18,8 +18,8 @@ namespace ServerNetworkLib
 #include "IContents.h"
 #include "CContentsRuntime.h"
 #include "CContentsScheduler.h"
-#include "ContentsDelegatePolicies.h"
-#include "ContentsHandle.h"
+#include "DelegatePolicies/CPersistentOverloadDelegatePolicy.h"
+#include "CContentsHandle.h"
 #include "FixedMapsProtocol.h"
 #include "FixedMapsMoveQueue.h"
 #include "MHLib/serialization/ISerializable.h"
@@ -38,7 +38,7 @@ namespace WorldServer
 	using MHLib::utils::g_pLogger;
 	using ContentsRuntimeLib::CContentsRuntime;
 	using ContentsRuntimeLib::CContentsScheduler;
-	using ContentsRuntimeLib::ContentsHandle;
+	using ContentsRuntimeLib::CContentsHandle;
 	using ContentsRuntimeLib::IContents;
 
 	constexpr auto kAutoDelegateFrameInterval = 200ms;
@@ -330,7 +330,7 @@ namespace WorldServer
 		}
 
 		// 워커와 네트워크를 시작하기 전에 한 번만 설정한다.
-		void SetCompletionHandle(const ContentsHandle &handle) noexcept
+		void SetCompletionHandle(const CContentsHandle &handle) noexcept
 		{
 			m_completionHandle = handle;
 		}
@@ -426,7 +426,7 @@ namespace WorldServer
 	private:
 		CMoveQueue &m_moveQueue;
 		CContentsRuntime &m_runtime;
-		ContentsHandle m_completionHandle;
+		CContentsHandle m_completionHandle;
 		const std::chrono::milliseconds m_idleGrace;
 		const bool m_usesAutoDelegate;
 		std::unique_ptr<CMapInstance> m_upMap;
@@ -615,7 +615,7 @@ namespace WorldServer
 		std::optional<SAutoDelegateTestPolicy> m_autoDelegatePolicy;
 		CContentsRuntime m_runtime;
 		std::array<CMapHost *, 2> m_mapHosts{};
-		std::array<ContentsHandle, 2> m_completionHandles;
+		std::array<CContentsHandle, 2> m_completionHandles;
 	};
 
 

@@ -14,7 +14,8 @@ public:
 		m_releasePage(m_pQueue);
 	}
 
-	[[nodiscard]] static std::shared_ptr<CRecvBuffer> MakeShared() noexcept
+	[[nodiscard]]
+	static std::shared_ptr<CRecvBuffer> MakeShared() noexcept
 	{
 		try
 		{
@@ -169,6 +170,7 @@ private:
 	static void freePooled(CRecvBuffer *pBuffer) noexcept;
 	static void freePooledPage(char *pPage) noexcept;
 
+private:
 	char *m_pQueue;
 	BufferRelease m_releaseBuffer;
 	PageRelease m_releasePage;

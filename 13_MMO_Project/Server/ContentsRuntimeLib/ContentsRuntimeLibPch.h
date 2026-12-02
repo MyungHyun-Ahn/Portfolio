@@ -1,16 +1,22 @@
 #pragma once
 
-#include <chrono>
+// windows.h의 min/max 매크로를 막는다.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+// 기존 MHLib 헤더의 미사용 인자·정렬 패딩 경고와 로더의 경고 억제가 이 프로젝트 코드로 퍼지지 않게 격리한다.
+#pragma warning(push)
+#pragma warning(disable: 4100 4324)
+#include "MHLib/MHLibPch.h"
+#include "MHLib/utils/CScopedExecutionTimer.h"
+#pragma warning(pop)
+
+#include <cmath>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
-#include <deque>
-#include <functional>
 #include <list>
 #include <memory>
 #include <mutex>
-#include <optional>
-#include <thread>
-#include <unordered_map>
+#include <semaphore>
 #include <utility>
-#include <vector>

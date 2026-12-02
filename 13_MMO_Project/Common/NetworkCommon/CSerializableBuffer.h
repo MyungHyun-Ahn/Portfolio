@@ -24,7 +24,8 @@ public:
 		m_releasePage(m_pBuffer);
 	}
 
-	[[nodiscard]] static std::shared_ptr<CSerializableBuffer> MakeShared() noexcept
+	[[nodiscard]]
+	static std::shared_ptr<CSerializableBuffer> MakeShared() noexcept
 	{
 		try
 		{
@@ -37,7 +38,8 @@ public:
 		}
 	}
 
-	[[nodiscard]] bool IsHeapAllocated() const noexcept
+	[[nodiscard]]
+	bool IsHeapAllocated() const noexcept
 	{
 		return m_releaseBuffer == freeHeapBuffer;
 	}
@@ -56,7 +58,8 @@ public:
 	bool Enqueue(char *pBuffer, int size) noexcept;
 	bool Dequeue(char *outBuffer, int size) noexcept;
 	// 실패 후 직렬화 연산은 Clear() 호출 전까지 버퍼를 변경하지 않는다.
-	[[nodiscard]] bool IsValid() const noexcept
+	[[nodiscard]]
+	bool IsValid() const noexcept
 	{
 		return m_isValid;
 	}
@@ -112,24 +115,24 @@ public:
 private:
 	static_assert(std::endian::native == std::endian::little);
 	static_assert(sizeof(wchar_t) == 2);
-	inline static constexpr std::size_t sm_utf16PrefixBytes = sizeof(std::uint32_t);
+	inline static constexpr std::size_t kUtf16PrefixBytes = sizeof(std::uint32_t);
 
 	template<typename TValue>
-	inline static constexpr bool sm_isScalar = std::is_same_v<TValue, char> || std::is_same_v<TValue, signed char>
+	inline static constexpr bool kIsScalar = std::is_same_v<TValue, char> || std::is_same_v<TValue, signed char>
 		|| std::is_same_v<TValue, unsigned char> || std::is_same_v<TValue, short> || std::is_same_v<TValue, unsigned short>
 		|| std::is_same_v<TValue, int> || std::is_same_v<TValue, unsigned int> || std::is_same_v<TValue, long>
 		|| std::is_same_v<TValue, unsigned long> || std::is_same_v<TValue, long long> || std::is_same_v<TValue, unsigned long long>
 		|| std::is_same_v<TValue, float> || std::is_same_v<TValue, double>;
 
 public:
-	template<typename TValue> requires sm_isScalar<TValue>
+	template<typename TValue> requires kIsScalar<TValue>
 	CSerializableBuffer &operator<<(TValue value) noexcept
 	{
 		writeBytes(&value, sizeof(value));
 		return *this;
 	}
 
-	template<typename TValue> requires sm_isScalar<TValue>
+	template<typename TValue> requires kIsScalar<TValue>
 	CSerializableBuffer &operator>>(TValue &outValue) noexcept
 	{
 		readBytes(&outValue, sizeof(outValue));
@@ -171,36 +174,36 @@ public:
 	CSerializableBuffer &operator<<(const std::wstring &value) noexcept
 	{
 		const auto remainingBytes = static_cast<std::size_t>(m_maxSize - m_rear);
-		if (!canWrite(sm_utf16PrefixBytes) || value.size() > (remainingBytes - sm_utf16PrefixBytes) / sizeof(wchar_t))
+		if (!canWrite(kUtf16PrefixBytes) || value.size() > (remainingBytes - kUtf16PrefixBytes) / sizeof(wchar_t))
 		{
 			fail();
 			return *this;
 		}
 
 		const auto codeUnitCount = static_cast<std::uint32_t>(value.size());
-		writeBytes(&codeUnitCount, sm_utf16PrefixBytes);
+		writeBytes(&codeUnitCount, kUtf16PrefixBytes);
 		writeBytes(value.data(), value.size() * sizeof(wchar_t));
 		return *this;
 	}
 
 	CSerializableBuffer &operator>>(std::wstring &outValue) noexcept
 	{
-		if (!canRead(sm_utf16PrefixBytes))
+		if (!canRead(kUtf16PrefixBytes))
 		{
 			fail();
 			return *this;
 		}
 
 		std::uint32_t codeUnitCount = 0;
-		std::memcpy(&codeUnitCount, m_pBuffer + m_front, sm_utf16PrefixBytes);
-		const auto remainingBytes = static_cast<std::size_t>(GetDataSize()) - sm_utf16PrefixBytes;
+		std::memcpy(&codeUnitCount, m_pBuffer + m_front, kUtf16PrefixBytes);
+		const auto remainingBytes = static_cast<std::size_t>(GetDataSize()) - kUtf16PrefixBytes;
 		if (codeUnitCount > remainingBytes / sizeof(wchar_t))
 		{
 			fail();
 			return *this;
 		}
 
-		const char *pText = m_pBuffer + m_front + sm_utf16PrefixBytes;
+		const char *pText = m_pBuffer + m_front + kUtf16PrefixBytes;
 
 		const std::size_t textBytes = codeUnitCount * sizeof(wchar_t);
 		try
@@ -208,7 +211,7 @@ public:
 			std::wstring value(codeUnitCount, L'\0');
 			std::memcpy(value.data(), pText, textBytes);
 			outValue.swap(value);
-			m_front += static_cast<int>(sm_utf16PrefixBytes + textBytes);
+			m_front += static_cast<int>(kUtf16PrefixBytes + textBytes);
 		}
 		catch (const std::bad_alloc &)
 		{
@@ -303,6 +306,7 @@ private:
 		return true;
 	}
 
+private:
 	bool m_isValid = true;
 	char *m_pBuffer;
 	// 마지막 참조를 놓는 스레드와 관계없이 원래 할당 경로로 반환한다.

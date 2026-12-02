@@ -1,8 +1,4 @@
 #include "pch.h"
-#include <limits>
-#include "IContents.h"
-#include "ContentsHandle.h"
-#include "CContentsRuntime.h"
 #include "IServerPacketHandler.g.h"
 #include "ServerPacketSend.g.h"
 
@@ -12,7 +8,6 @@
 #include "CMapManager.h"
 #include "CGameServer.h"
 #include "GameDataEnums.h"
-#include "SCoord2D.h"
 #include "CObject.h"
 #include "CCharacter.h"
 #include "CPlayerContents.h"

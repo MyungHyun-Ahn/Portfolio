@@ -1,10 +1,10 @@
 #include "pch.h"
 #include <algorithm>
 #include "IContents.h"
-#include "ContentsHandle.h"
+#include "CContentsHandle.h"
 #include "CContentsRuntime.h"
 #include "CContentsScheduler.h"
-#include "ContentsDelegatePolicies.h"
+#include "DelegatePolicies/CPersistentOverloadDelegatePolicy.h"
 
 namespace WorldServer
 {
@@ -12,7 +12,7 @@ namespace WorldServer
 	using ContentsRuntimeLib::CContentsRuntime;
 	using ContentsRuntimeLib::CContentsScheduler;
 	using ContentsRuntimeLib::SDelegateCandidate;
-	using ContentsRuntimeLib::ContentsHandle;
+	using ContentsRuntimeLib::CContentsHandle;
 	using ContentsRuntimeLib::ContentsInstanceId;
 	using ContentsRuntimeLib::IContents;
 	constexpr auto kWaitTimeout = 3s;
@@ -267,7 +267,7 @@ namespace WorldServer
 	// 같은 ID를 다시 등록해도 이전 런타임의 Handle에는 완료를 접수하지 않는다.
 	int RunCompletionHandleTest()
 	{
-		ContentsHandle staleHandle;
+		CContentsHandle staleHandle;
 		int completed = 0;
 		CContentsRuntime replacement(1, 1h);
 		if (!replacement.RegisterContents(std::make_unique<CTestContents>(81, false), false))
@@ -307,7 +307,7 @@ namespace WorldServer
 	}
 
 	// 종료가 새 완료를 거절할 때까지 첫 프레임을 붙잡아 큐를 남긴다.
-	void ReleaseFrameAfterStop(CContentsRuntime &runtime, ContentsHandle handle, CTestContents &contents, bool &outDidClose,
+	void ReleaseFrameAfterStop(CContentsRuntime &runtime, CContentsHandle handle, CTestContents &contents, bool &outDidClose,
 		int &outAccepted, int &outExecuted)
 	{
 		const auto deadline = std::chrono::steady_clock::now() + kWaitTimeout;

@@ -2,9 +2,7 @@
 #include "IContents.h"
 #include "CContentsRuntime.h"
 #include "CContentsScheduler.h"
-#include "ContentsDelegatePolicies.h"
-#include <algorithm>
-#include <cmath>
+#include "CPersistentOverloadDelegatePolicy.h"
 
 namespace ContentsRuntimeLib::DelegatePolicies
 {
@@ -297,11 +295,11 @@ namespace ContentsRuntimeLib::DelegatePolicies
 				const double gain = (std::max)(sourceLoad, load) - (std::max)(sourceLoad - candidateLoad, load + candidateLoad);
 				if (gain + kLoadEpsilon < kMinimumGain)
 					continue;
-					
+
 				const bool tied = std::abs(gain - bestGain) <= kLoadEpsilon;
-				const bool betterTie = best && tied && (load < bestDestinationLoad || (load == bestDestinationLoad
+				const bool isBetterTie = best && tied && (load < bestDestinationLoad || (load == bestDestinationLoad
 					&& std::pair{candidate.m_instanceId, i} < std::pair{best->m_instanceId, best->m_destinationWorkerIndex}));
-				if (!best || gain > bestGain + kLoadEpsilon || betterTie)
+				if (!best || gain > bestGain + kLoadEpsilon || isBetterTie)
 				{
 					best = SDelegateCandidate{candidate.m_instanceId, i};
 					bestGain = gain;

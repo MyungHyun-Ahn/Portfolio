@@ -10,6 +10,8 @@ namespace MHLib::utils
 		std::size_t m_queueCapacity;
 
 		// Logging 섹션을 검증한다. 로그 경로와 시작 시점은 호출자가 정한다.
+		// - 성공: outSettings에 값을 쓰고 outError는 nullptr이다.
+		// - 실패: outSettings는 바꾸지 않고 outError는 정적 문자열을 가리킨다.
 		[[nodiscard]]
 		static bool Load(CFileLoader &loader, SLoggingSettings &outSettings, const wchar_t *&outError)
 		{

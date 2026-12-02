@@ -51,7 +51,8 @@ private:
 		initStorage(new char[size], size);
 	}
 
-	[[nodiscard]] bool tryInitHeapStorage(int size) noexcept
+	[[nodiscard]]
+	bool tryInitHeapStorage(int size) noexcept
 	{
 		m_upFragmentStorage.reset(new (std::nothrow) char[size]);
 		if (m_upFragmentStorage == nullptr)
@@ -211,7 +212,7 @@ public:
 
 private:
 	// 범위를 벗어난 읽기는 복사와 커서 이동 없이 실패한다.
-	void readBytes(void *pOut, std::size_t size) noexcept
+	void readBytes(void *outBytes, std::size_t size) noexcept
 	{
 		if (!m_isValid)
 			return;
@@ -224,11 +225,12 @@ private:
 		}
 		if (size != 0)
 		{
-			std::memcpy(pOut, m_pBuffer + m_front, size);
+			std::memcpy(outBytes, m_pBuffer + m_front, size);
 			moveReadPos(static_cast<int>(size));
 		}
 	}
 
+private:
 	char *m_pBuffer = nullptr;
 	int m_bufferSize = 0;
 	int m_headerFront = 0;

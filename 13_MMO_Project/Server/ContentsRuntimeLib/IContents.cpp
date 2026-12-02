@@ -1,6 +1,6 @@
 #include "ContentsRuntimeLibPch.h"
 #include "IContents.h"
-#include "ContentsHandle.h"
+#include "CContentsHandle.h"
 
 namespace ContentsRuntimeLib
 {
@@ -13,9 +13,9 @@ namespace ContentsRuntimeLib
 	{
 		return m_instanceId;
 	}
-	ContentsHandle IContents::GetContentsHandle() const noexcept
+	CContentsHandle IContents::GetContentsHandle() const noexcept
 	{
-		ContentsHandle handle;
+		CContentsHandle handle;
 		handle.m_wpMailbox = m_spMailbox;
 		return handle;
 	}

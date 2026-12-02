@@ -35,23 +35,23 @@
       <PrecompiledHeaderFile>ContentsRuntimeLibPch.h</PrecompiledHeaderFile>
       <PrecompiledHeaderOutputFile>$(IntDir)ContentsRuntimeLibPch.pch</PrecompiledHeaderOutputFile>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\MHLib\includes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)..\MHLib\includes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="ContentsRuntimeLibPch.h" />
     <ClInclude Include="IContents.h" />
-    <ClInclude Include="ContentsHandle.h" />
+    <ClInclude Include="CContentsHandle.h" />
     <ClInclude Include="CContentsRuntime.h" />
     <ClInclude Include="CContentsScheduler.h" />
-    <ClInclude Include="ContentsDelegatePolicies.h" />
+    <ClInclude Include="DelegatePolicies\CPersistentOverloadDelegatePolicy.h" />
     <ClInclude Include="SContentsRuntimeSettings.h" />
     <ClCompile Include="ContentsRuntimeLibPch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClCompile Include="IContents.cpp" />
     <ClCompile Include="CContentsRuntime.cpp" />
     <ClCompile Include="SContentsRuntimeSettings.cpp" />
     <ClCompile Include="CContentsScheduler.cpp" />
-    <ClCompile Include="ContentsDelegatePolicies.cpp" />
+    <ClCompile Include="DelegatePolicies\CPersistentOverloadDelegatePolicy.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

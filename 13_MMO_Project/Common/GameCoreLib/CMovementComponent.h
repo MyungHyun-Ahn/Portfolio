@@ -8,7 +8,8 @@ namespace GameCoreLib
 		void SetDestination(SCoord2D destination) noexcept;
 		void ClearDestination() noexcept;
 
-		[[nodiscard]]	// 이동 후의 목적지 좌표를 반환한다.
+		// 이동 후의 목적지 좌표를 반환한다.
+		[[nodiscard]]
 		std::optional<SCoord2D> Update(SCoord2D current, double speedCmPerSecond, double tickSeconds) const noexcept;
 
 		[[nodiscard]]

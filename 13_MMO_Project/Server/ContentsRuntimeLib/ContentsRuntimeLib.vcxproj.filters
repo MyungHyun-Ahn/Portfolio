@@ -3,16 +3,16 @@
   <ItemGroup>
     <ClInclude Include="ContentsRuntimeLibPch.h" />
     <ClInclude Include="IContents.h" />
-    <ClInclude Include="ContentsHandle.h" />
+    <ClInclude Include="CContentsHandle.h" />
     <ClInclude Include="CContentsRuntime.h" />
     <ClInclude Include="CContentsScheduler.h" />
-    <ClInclude Include="ContentsDelegatePolicies.h" />
+    <ClInclude Include="DelegatePolicies\CPersistentOverloadDelegatePolicy.h" />
     <ClInclude Include="SContentsRuntimeSettings.h" />
     <ClCompile Include="ContentsRuntimeLibPch.cpp" />
     <ClCompile Include="IContents.cpp" />
     <ClCompile Include="CContentsRuntime.cpp" />
     <ClCompile Include="SContentsRuntimeSettings.cpp" />
     <ClCompile Include="CContentsScheduler.cpp" />
-    <ClCompile Include="ContentsDelegatePolicies.cpp" />
+    <ClCompile Include="DelegatePolicies\CPersistentOverloadDelegatePolicy.cpp" />
   </ItemGroup>
 </Project>

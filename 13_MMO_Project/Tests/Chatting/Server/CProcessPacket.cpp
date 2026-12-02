@@ -10,7 +10,7 @@
 #include "ChatMetrics.h"
 #include "CServer.h"
 #include "IContents.h"
-#include "ContentsHandle.h"
+#include "CContentsHandle.h"
 #include "CContentsRuntime.h"
 #include "CommonProtocol.h"
 #include "CPlayer.h"

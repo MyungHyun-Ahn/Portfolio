@@ -20,6 +20,8 @@ namespace ServerNetworkLib
 		bool m_useZeroCopy = false;
 
 		// Server 섹션을 검증한다. 파일에 없는 프로토콜·내부 값은 변경하지 않는다.
+		// - 성공: outSettings에 값을 쓰고 outError는 nullptr이다.
+		// - 실패: outSettings는 바꾸지 않고 outError는 정적 문자열을 가리킨다.
 		[[nodiscard]]
 		static bool Load(MHLib::utils::CFileLoader &loader, SServerNetworkSettings &outSettings, const wchar_t *&outError);
 	};
