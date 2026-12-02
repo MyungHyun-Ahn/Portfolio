@@ -3,3 +3,4 @@
 
 #include "GameDataEnums.h"
 #include "WorldMove.g.h"
+#include "WorldMoveCompletion.g.h"

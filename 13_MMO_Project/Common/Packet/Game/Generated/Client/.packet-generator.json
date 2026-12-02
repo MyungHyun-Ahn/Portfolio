@@ -1,10 +1,10 @@
 {
   "files": {
-    "ClientPacketDispatch.g.cpp": "1608859740de79d205a1b3e80358445d95088726f3b7623a9e2792488789fd3b",
-    "ClientPacketDispatch.g.h": "9f74cbfb7c060cee41773267dded685331897315bb10fabe69f49d2ca7839e03",
-    "GameClient.g.cpp": "1fe99df1a996274f0649137de07732d4f49167ddbe097de11644b64b3a602486",
-    "GameClient.g.h": "7af030291d61b68614d288cb0891736d5df57a8d55a7d3c2bcc52ea7c858463f",
-    "IClientPacketHandler.g.h": "99539acfe6631039e888a8a6527bc38a00a8c9bc5ae1036030442123bd0dea9b"
+    "ClientPacketDispatch.g.cpp": "02f47d402ad736d55a0c2ba0a1817ae0f1d03276551eb62bb253156f32176ba2",
+    "ClientPacketDispatch.g.h": "6d89bd80ca20429ad5c8bd19ccf8e768352c6ec3198ceac20c3151129230c5ee",
+    "GameClient.g.cpp": "7d0ce0af6a1446e13651abfabfb5c3b65661e60f85bbd11ca2527deb5505c7ff",
+    "GameClient.g.h": "46434cd1cd7ac4bc25936f7f9d483d66644f13b55cd0ee744034071f64a3fb3d",
+    "IClientPacketHandler.g.h": "017642184eebed91affb7c9224b5220004c76f005039be07394ad0e1feff1ab6"
   },
   "role": "Client",
   "version": 1

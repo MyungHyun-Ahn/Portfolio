@@ -44,4 +44,19 @@ namespace Game
 		packet.m_instanceId = instanceId;
 		return SendPacket(sessionId, MakePacket(packet));
 	}
+
+	bool CServerPacketSender::SendResWorldMoveCompletion(
+		UINT64 sessionId,
+		::GameData::EResultCode result,
+		std::uint64_t netEntityId,
+		std::int32_t spawnXCm,
+		std::int32_t spawnYCm) noexcept
+	{
+		SResWorldMoveCompletion packet;
+		packet.m_result = result;
+		packet.m_netEntityId = netEntityId;
+		packet.m_spawnXCm = spawnXCm;
+		packet.m_spawnYCm = spawnYCm;
+		return SendPacket(sessionId, MakePacket(packet));
+	}
 }

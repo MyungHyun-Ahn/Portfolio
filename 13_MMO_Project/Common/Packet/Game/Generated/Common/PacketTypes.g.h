@@ -9,5 +9,7 @@ namespace Game
 		ResLogin = 2,
 		ReqWorldMove = 3,
 		ResWorldMove = 4,
+		ReqWorldMoveCompletion = 5,
+		ResWorldMoveCompletion = 6,
 	};
 }

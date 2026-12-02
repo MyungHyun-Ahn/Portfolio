@@ -1,0 +1,13 @@
+packets:
+  - name: ReqWorldMoveCompletion
+    kind: req
+    id: 5
+    fields: []
+  - name: ResWorldMoveCompletion
+    kind: res
+    id: 6
+    fields:
+      - {name: result, type: 'enum:EResultCode', wire: uint8}
+      - {name: net_entity_id, type: uint64}
+      - {name: spawn_x_cm, type: int32}
+      - {name: spawn_y_cm, type: int32}
