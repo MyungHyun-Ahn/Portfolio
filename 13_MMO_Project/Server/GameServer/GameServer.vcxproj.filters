@@ -21,6 +21,8 @@
     <ClCompile Include="CMap.cpp" />
     <ClInclude Include="CMapManager.h" />
     <ClCompile Include="CMapManager.cpp" />
+    <ClInclude Include="CSector.h" />
+    <ClCompile Include="CSector.cpp" />
     <ClInclude Include="CObject.h" />
     <ClCompile Include="CObject.cpp" />
     <ClInclude Include="CCharacter.h" />

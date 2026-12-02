@@ -8,13 +8,19 @@
 
 namespace GameServer
 {
-	CCharacter::CCharacter(Database::GameDB::Player::SDbCharacterUPtr upRecord) noexcept
+	CCharacter::CCharacter(PlayerId playerId, Database::GameDB::Player::SDbCharacterUPtr upRecord) noexcept
 		: CObject(GameData::EObjectType::Character, {})
+		, m_playerId(playerId)
 		, m_upRecord(std::move(upRecord))
 	{
 	}
 
 	CCharacter::~CCharacter() = default;
+
+	PlayerId CCharacter::GetPlayerId() const noexcept
+	{
+		return m_playerId;
+	}
 
 	Game::SCharacterData CCharacter::GetCharacterData() const noexcept
 	{

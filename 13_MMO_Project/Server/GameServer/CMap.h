@@ -35,7 +35,8 @@ namespace GameServer
 	private:
 		void OnUpdate() override;
 
-		// 월드 이동 큐를 소비한다.
+		// 틱 시작에 받은 인계만 입장 대기로 등록한다. 이후 도착한 인계는 다음 틱에서 처리한다.
+		void acceptIncomingPlayers();
 		void acceptWorldMove(PlayerId playerId, CCharacterPtr spCharacter, const WorldMoveApproval &approve);
 
 	private:
@@ -43,22 +44,22 @@ namespace GameServer
 		bool IsWorldMovePending(PlayerId playerId) const noexcept override;
 
 	private:
-		const uint32 m_mapId;
-		const uint32 m_maxUserCount;
-		const std::chrono::seconds m_idleTimeout;
-		CMapManager &m_mapManager;
+		const uint32 				m_mapId;
+		const uint32 				m_maxUserCount;
+		const std::chrono::seconds 	m_idleTimeout;
+		CMapManager 				&m_mapManager;
 
 		// 승인만 받은 플레이어는 수신하되 새 이동을 시작하지 않는다.
-		PlayerIdUSet m_pendingPlayers;
+		PlayerIdUSet 				m_pendingPlayers;
 
 		// 월드 이동 큐와 닫힘 여부를 보호한다.
-		std::mutex m_worldMoveQueueLock;
-		WorldMoveVec m_worldMoveQueue;
-		bool m_isWorldMoveQueueClosed = false;
+		std::mutex 					m_worldMoveQueueLock;
+		WorldMoveVec 				m_worldMoveQueue;
+		bool 						m_isWorldMoveQueueClosed = false;
 
 		// 예약부터 큐·인수 중 배치·로딩·입주까지 같은 한 자리로 센다.
-		std::atomic<uint32> m_occupancy{0};
+		std::atomic<uint32> 					m_occupancy{0};
 		// 담당 워커만 다룬다. 프레임에서 자리가 차 있던 마지막 시각이다.
-		std::chrono::steady_clock::time_point m_emptySince;
+		std::chrono::steady_clock::time_point 	m_emptySince;
 	};
 }

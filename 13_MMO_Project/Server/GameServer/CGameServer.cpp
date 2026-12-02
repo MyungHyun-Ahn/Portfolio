@@ -229,7 +229,7 @@ namespace GameServer
 		upRecord->m_attack = pBaseStats->GetAttack();
 		upRecord->m_defense = pBaseStats->GetDefense();
 		upRecord->m_moveSpeedCmPerSecond = pBaseStats->GetMoveSpeedCmPerSecond();
-		auto spCharacter = std::make_shared<CCharacter>(std::move(upRecord));
+		auto spCharacter = std::make_shared<CCharacter>(*playerId, std::move(upRecord));
 		auto characterData = spCharacter->GetCharacterData();
 
 		if (!spCharacter->GetRecord().m_lastLogoutMap.has_value())
@@ -249,12 +249,6 @@ namespace GameServer
 			return false;
 		}
 		return hub.AttachCharacter(*playerId, std::move(spCharacter));
-	}
-
-	bool CGameServer::HandleReqWorldMoveCompletion(uint64, const Game::SReqWorldMoveCompletion &) noexcept
-	{
-		// 월드 입장 확정을 구현하기 전에는 완료 요청을 처리하지 않는다. false를 반환하면 호출부가 이 세션의 연결을 끊는다.
-		return false;
 	}
 
 	bool CGameServer::HandleReqWorldMove(uint64 sessionId, const Game::SReqWorldMove &packet) noexcept
@@ -321,6 +315,12 @@ namespace GameServer
 			L"event=world_move_rejected player_id=%llu source_instance_id=%llu | 출발 콘텐츠에서 월드 이동을 거절했습니다.",
 			static_cast<uint64>(*playerId), static_cast<uint64>(*sourceId));
 		return isQueued;
+	}
+
+	bool CGameServer::HandleReqWorldMoveCompletion(uint64, const Game::SReqWorldMoveCompletion &) noexcept
+	{
+		// 월드 입장 확정을 구현하기 전에는 완료 요청을 처리하지 않는다. false를 반환하면 호출부가 이 세션의 연결을 끊는다.
+		return false;
 	}
 
 	void CGameServer::OnError(int32 errorCode, WCHAR *) noexcept

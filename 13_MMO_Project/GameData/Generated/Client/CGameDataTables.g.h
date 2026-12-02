@@ -123,10 +123,14 @@ namespace GameData::Client
 
 namespace GameData::Client::World
 {
+	inline const CMapTableBase* CMapTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CMapTableBase*>(::GameData::Client::CGameDataTables::getTable(0));
+	}
+
 	inline const SMapRow* CMapTableBase::Find(std::uint32_t id)
 	{
-		const auto* pTable = static_cast<const CMapTableBase*>(
-			::GameData::Client::CGameDataTables::getTable(0));
+		const auto* pTable = GetCurrentTable();
 		if (pTable == nullptr)
 		{
 			return nullptr;

@@ -32,6 +32,8 @@ namespace GameData::Server::World
 
 	protected:
 		[[nodiscard]]
+		static const CMapTableBase* GetCurrentTable() noexcept;
+		[[nodiscard]]
 		const auto& GetRows() const noexcept
 		{
 			return m_rows;
@@ -78,6 +80,10 @@ namespace GameData::Server::World
 				return false;
 			}
 			if (!reader.ReadValue(outRow.m_idleTimeoutSeconds))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_sectorSizeCm))
 			{
 				return false;
 			}

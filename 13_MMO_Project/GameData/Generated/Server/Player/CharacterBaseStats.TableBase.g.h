@@ -32,6 +32,8 @@ namespace GameData::Server::Player
 
 	protected:
 		[[nodiscard]]
+		static const CCharacterBaseStatsTableBase* GetCurrentTable() noexcept;
+		[[nodiscard]]
 		const auto& GetRows() const noexcept
 		{
 			return m_rows;

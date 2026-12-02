@@ -123,9 +123,12 @@ def check_world_move_routing_boundary():
         map_transfer[1]), (
         'release one source map slot only after the base transfer succeeds')
     update = re.search(r'void CMap::OnUpdate\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
-    assert update and re.search(r'\{\s*std::lock_guard worldMoveQueueLock\(m_worldMoveQueueLock\);\s*'
+    assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*CPlayerContents::OnUpdate\(\);', re.sub(r'//[^\n]*', '', update[1])), (
+        'adopt the captured batch before reading player packets')
+    batch = re.search(r'void CMap::acceptIncomingPlayers\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
+    assert batch and re.search(r'\{\s*std::lock_guard worldMoveQueueLock\(m_worldMoveQueueLock\);\s*'
                                 r'incoming\.swap\(m_worldMoveQueue\);\s*\}[^;]*'
-                                r'acceptWorldMove\(playerId, std::move\(spCharacter\), approve\);', update[1]), (
+                                r'acceptWorldMove\(playerId, std::move\(spCharacter\), approve\);', batch[1]), (
         'the target frame releases the queue lock before adoption and approval')
     assert 'm_worldMoveQueue.emplace_back(playerId, std::move(spCharacter), std::move(approve));' in destination, (
         'the existing queue owns both the character and the callback')

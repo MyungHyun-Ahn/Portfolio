@@ -10,15 +10,18 @@ namespace GameServer
 	class CCharacter final : public CObject
 	{
 	public:
-		explicit CCharacter(Database::GameDB::Player::SDbCharacterUPtr upRecord) noexcept;
+		CCharacter(PlayerId playerId, Database::GameDB::Player::SDbCharacterUPtr upRecord) noexcept;
 		~CCharacter() override;
 
+		[[nodiscard]]
+		PlayerId GetPlayerId() const noexcept;
 		[[nodiscard]]
 		Game::SCharacterData GetCharacterData() const noexcept;
 		[[nodiscard]]
 		const Database::GameDB::Player::SDbCharacter &GetRecord() const noexcept;
 
 	private:
-		Database::GameDB::Player::SDbCharacterUPtr m_upRecord;
+		const PlayerId 								m_playerId;
+		Database::GameDB::Player::SDbCharacterUPtr 	m_upRecord;
 	};
 }

@@ -129,10 +129,14 @@ namespace GameData::Server
 
 namespace GameData::Server::Player
 {
+	inline const CCharacterBaseStatsTableBase* CCharacterBaseStatsTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CCharacterBaseStatsTableBase*>(::GameData::Server::CGameDataTables::getTable(0));
+	}
+
 	inline const SCharacterBaseStatsRow* CCharacterBaseStatsTableBase::Find(std::uint32_t id)
 	{
-		const auto* pTable = static_cast<const CCharacterBaseStatsTableBase*>(
-			::GameData::Server::CGameDataTables::getTable(0));
+		const auto* pTable = GetCurrentTable();
 		if (pTable == nullptr)
 		{
 			return nullptr;
@@ -144,10 +148,14 @@ namespace GameData::Server::Player
 
 namespace GameData::Server::Global
 {
+	inline const CGlobalKeyTableBase* CGlobalKeyTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CGlobalKeyTableBase*>(::GameData::Server::CGameDataTables::getTable(1));
+	}
+
 	inline const SGlobalKeyRow* CGlobalKeyTableBase::Find(std::uint32_t id)
 	{
-		const auto* pTable = static_cast<const CGlobalKeyTableBase*>(
-			::GameData::Server::CGameDataTables::getTable(1));
+		const auto* pTable = GetCurrentTable();
 		if (pTable == nullptr)
 		{
 			return nullptr;
@@ -159,10 +167,14 @@ namespace GameData::Server::Global
 
 namespace GameData::Server::World
 {
+	inline const CMapTableBase* CMapTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CMapTableBase*>(::GameData::Server::CGameDataTables::getTable(2));
+	}
+
 	inline const SMapRow* CMapTableBase::Find(std::uint32_t id)
 	{
-		const auto* pTable = static_cast<const CMapTableBase*>(
-			::GameData::Server::CGameDataTables::getTable(2));
+		const auto* pTable = GetCurrentTable();
 		if (pTable == nullptr)
 		{
 			return nullptr;

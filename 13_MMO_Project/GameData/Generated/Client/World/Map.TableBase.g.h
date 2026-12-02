@@ -32,6 +32,8 @@ namespace GameData::Client::World
 
 	protected:
 		[[nodiscard]]
+		static const CMapTableBase* GetCurrentTable() noexcept;
+		[[nodiscard]]
 		const auto& GetRows() const noexcept
 		{
 			return m_rows;

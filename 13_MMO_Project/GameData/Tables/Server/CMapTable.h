@@ -2,13 +2,73 @@
 
 namespace GameData::Server::World
 {
+	struct SMapSectorLayout
+	{
+		std::int32_t m_minX{};
+		std::int32_t m_minY{};
+		std::int32_t m_maxX{};
+		std::int32_t m_maxY{};
+		std::uint32_t m_sectorSizeCm{};
+		std::uint32_t m_columns{};
+		std::uint32_t m_rows{};
+
+		[[nodiscard]]
+		static SMapSectorLayout FromRow(const SMapRow &row) noexcept
+		{
+			SMapSectorLayout layout{row.GetMinXCm(), row.GetMinYCm(), row.GetMaxXCm(), row.GetMaxYCm(), row.GetSectorSizeCm()};
+			layout.m_columns = countCells(layout.m_minX, layout.m_maxX, layout.m_sectorSizeCm);
+			layout.m_rows = countCells(layout.m_minY, layout.m_maxY, layout.m_sectorSizeCm);
+			return layout;
+		}
+
+		[[nodiscard]]
+		bool IsValid() const noexcept
+		{
+			const auto cells = static_cast<std::uint64_t>(m_columns) * m_rows;
+			return cells > 0 && cells <= kMaxSectorCells;
+		}
+
+	private:
+		[[nodiscard]]
+		static std::uint32_t countCells(std::int32_t low, std::int32_t high, std::uint32_t size) noexcept
+		{
+			// Init은 Validate보다 먼저 실행된다. 잘못된 축은 0으로 남겨 검증에서 거절한다.
+			if (size == 0 || high <= low)
+			{
+				return 0;
+			}
+			return static_cast<std::uint32_t>(1 + (static_cast<std::int64_t>(high) - low - 1) / size);
+		}
+
+	private:
+		static constexpr std::uint32_t kMaxSectorCells = 4096;
+	};
+
 	class CMapTable final : public CMapTableBase
 	{
 	public:
+		[[nodiscard]]
+		static const SMapSectorLayout *FindSectorLayout(std::uint32_t mapId) noexcept
+		{
+			const auto *pTable = static_cast<const CMapTable *>(GetCurrentTable());
+			if (pTable == nullptr)
+			{
+				return nullptr;
+			}
+			const auto &layouts = pTable->m_sectorLayouts;
+			const auto iter = layouts.find(mapId);
+			return iter == layouts.end() ? nullptr : &iter->second;
+		}
+
 		// 모든 테이블을 읽은 뒤 필요한 파생 데이터를 준비한다.
 		[[nodiscard]]
 		bool Init() override
 		{
+			m_sectorLayouts.clear();
+			for (const auto &[id, row] : GetRows())
+			{
+				m_sectorLayouts.emplace(id, SMapSectorLayout::FromRow(row));
+			}
 			return true;
 		}
 
@@ -19,7 +79,8 @@ namespace GameData::Server::World
 			for (const auto& entry : GetRows())
 			{
 				const auto& row = entry.second;
-				if (row.GetMinXCm() >= row.GetMaxXCm() || row.GetMinYCm() >= row.GetMaxYCm() ||
+				const auto layout = m_sectorLayouts.find(entry.first);
+				if (layout == m_sectorLayouts.end() || !layout->second.IsValid() ||
 					row.GetSpawnXCm() < row.GetMinXCm() || row.GetSpawnXCm() > row.GetMaxXCm() ||
 					row.GetSpawnYCm() < row.GetMinYCm() || row.GetSpawnYCm() > row.GetMaxYCm() ||
 					row.GetMaxUserCount() == 0 || row.GetIdleTimeoutSeconds() == 0)
@@ -29,5 +90,7 @@ namespace GameData::Server::World
 			}
 			return true;
 		}
+	private:
+		std::unordered_map<std::uint32_t, SMapSectorLayout> m_sectorLayouts;
 	};
 }

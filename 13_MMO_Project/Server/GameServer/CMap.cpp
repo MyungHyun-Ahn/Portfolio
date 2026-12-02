@@ -92,15 +92,10 @@ namespace GameServer
 
 	void CMap::OnUpdate()
 	{
-		WorldMoveVec incoming;
-		{
-			std::lock_guard worldMoveQueueLock(m_worldMoveQueueLock);
-			incoming.swap(m_worldMoveQueue);
-		}
-		for (auto &[playerId, spCharacter, approve] : incoming)
-		{
-			acceptWorldMove(playerId, std::move(spCharacter), approve);
-		}
+		// 1. MoveQueue에 있는 플레이어를 받는다.
+		acceptIncomingPlayers();
+
+		// 2. Player의 패킷을 소비한다.
 		CPlayerContents::OnUpdate();
 
 		// 자리가 차 있는 동안에는 유휴 시작 시각을 미룬다.
@@ -111,6 +106,19 @@ namespace GameServer
 		else if (IsIdle())
 		{
 			m_mapManager.RequestRetireMap(*this);
+		}
+	}
+
+	void CMap::acceptIncomingPlayers()
+	{
+		WorldMoveVec incoming;
+		{
+			std::lock_guard worldMoveQueueLock(m_worldMoveQueueLock);
+			incoming.swap(m_worldMoveQueue);
+		}
+		for (auto &[playerId, spCharacter, approve] : incoming)
+		{
+			acceptWorldMove(playerId, std::move(spCharacter), approve);
 		}
 	}
 

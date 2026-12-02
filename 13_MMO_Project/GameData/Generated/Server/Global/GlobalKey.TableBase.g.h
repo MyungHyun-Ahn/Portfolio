@@ -32,6 +32,8 @@ namespace GameData::Server::Global
 
 	protected:
 		[[nodiscard]]
+		static const CGlobalKeyTableBase* GetCurrentTable() noexcept;
+		[[nodiscard]]
 		const auto& GetRows() const noexcept
 		{
 			return m_rows;

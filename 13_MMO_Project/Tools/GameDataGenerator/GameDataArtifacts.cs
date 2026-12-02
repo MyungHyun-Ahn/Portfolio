@@ -95,7 +95,8 @@ internal static class GameDataArtifacts
         text.Append("\t\t[[nodiscard]]\n\t\tEGameDataReadResult GetLastReadResult() const noexcept\n\t\t{\n\t\t\treturn m_lastReadResult;\n\t\t}\n\n");
         text.Append("\t\t// 현재 묶음에서 PK에 해당하는 읽기 전용 행을 찾는다.\n");
         text.Append($"\t\t[[nodiscard]]\n\t\tstatic const {row}* Find(std::uint32_t id);\n\n");
-        text.Append("\tprotected:\n\t\t[[nodiscard]]\n\t\tconst auto& GetRows() const noexcept\n\t\t{\n\t\t\treturn m_rows;\n\t\t}\n\n");
+        text.Append($"\tprotected:\n\t\t[[nodiscard]]\n\t\tstatic const {tableBase}* GetCurrentTable() noexcept;\n");
+        text.Append("\t\t[[nodiscard]]\n\t\tconst auto& GetRows() const noexcept\n\t\t{\n\t\t\treturn m_rows;\n\t\t}\n\n");
         text.Append($"\tprivate:\n\t\t[[nodiscard]]\n\t\tstatic bool readRow(CGameDataReader& reader, {row}& outRow)\n\t\t{{\n");
         foreach (int index in projection)
         {
@@ -204,9 +205,10 @@ internal static class GameDataArtifacts
             DataTable table = projected[index];
             string tableBase = $"C{table.Name}TableBase";
             text.Append($"\nnamespace GameData::{target}::{table.WorkbookName}\n{{\n");
+            text.Append($"\tinline const {tableBase}* {tableBase}::GetCurrentTable() noexcept\n\t{{\n");
+            text.Append($"\t\treturn static_cast<const {tableBase}*>(::GameData::{target}::CGameDataTables::getTable({index}));\n\t}}\n\n");
             text.Append($"\tinline const S{table.Name}Row* {tableBase}::Find(std::uint32_t id)\n\t{{\n");
-            text.Append($"\t\tconst auto* pTable = static_cast<const {tableBase}*>(\n");
-            text.Append($"\t\t\t::GameData::{target}::CGameDataTables::getTable({index}));\n");
+            text.Append("\t\tconst auto* pTable = GetCurrentTable();\n");
             text.Append("\t\tif (pTable == nullptr)\n\t\t{\n\t\t\treturn nullptr;\n\t\t}\n");
             text.Append("\t\tconst auto iter = pTable->m_rows.find(id);\n");
             text.Append("\t\treturn iter == pTable->m_rows.end() ? nullptr : &iter->second;\n\t}\n}\n");

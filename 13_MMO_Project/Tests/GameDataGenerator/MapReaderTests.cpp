@@ -43,7 +43,25 @@ static int CheckAuthored(const std::filesystem::path& data)
 	{
 		return 3;
 	}
-	return Server::World::CMapTable::Find(2) || Client::World::CMapTable::Find(2) ? 8 : 0;
+	using Map = Server::World::CMapTable;
+	const auto *pLayout = Map::FindSectorLayout(1);
+	if (!pLayout || pLayout->m_columns != 10 || pLayout->m_rows != 10 || Map::FindSectorLayout(2))
+	{
+		return 11;
+	}
+	{
+		Map independent;
+		if (!independent.Load(data / "Server/World/Map.sdat") || !independent.Init() || Map::FindSectorLayout(1) != pLayout)
+		{
+			return 12;
+		}
+	}
+	if (Map::FindSectorLayout(1) != pLayout || Map::Find(2) || Client::World::CMapTable::Find(2))
+	{
+		return 8;
+	}
+	server.reset();
+	return Map::FindSectorLayout(1) == nullptr ? 0 : 13;
 }
 
 template<class Map, class Player, class Bundle>
