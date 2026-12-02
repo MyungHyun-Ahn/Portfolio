@@ -6,7 +6,7 @@ namespace GameServer
 	{
 	public:
 		CMapManager(ContentsRuntimeLib::CContentsRuntime &runtime, CGameServer &server,
-			ContentsRuntimeLib::ContentsInstanceId firstInstanceId) noexcept;
+			ContentsRuntimeLib::ContentsInstanceId firstInstanceId, uint32 sectorViewRadius) noexcept;
 
 		// 반환된 맵에는 입장 자리 하나가 예약되어 있다. MovePlayerTo가 이 예약을 반드시 소비하거나 취소한다.
 		[[nodiscard]]
@@ -26,6 +26,8 @@ namespace GameServer
 	private:
 		ContentsRuntimeLib::CContentsRuntime 	&m_runtime;
 		CGameServer 							&m_server;
+		// 새로 만드는 모든 맵에 같은 조회 반경을 넘긴다.
+		const uint32 							m_sectorViewRadius;
 
 		// 인스턴스 목록과 배정·회수 전환을 보호한다. 이 락을 쥔 채 아래 순서로만 더 잡는다.
 		// - m_mapsRWLock → CMap의 이동 큐 락

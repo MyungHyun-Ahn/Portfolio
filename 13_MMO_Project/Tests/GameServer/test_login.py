@@ -118,10 +118,12 @@ def check_world_move_routing_boundary():
     destination = (source / 'CMap.cpp').read_text(encoding='utf-8')
     map_transfer = re.search(r'bool CMap::MovePlayerTo\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert map_transfer and re.fullmatch(
-        r'\s*if \(!CPlayerContents::MovePlayerTo\([^\n]+\)\)\s*(?:return false;|\{\s*return false;\s*\})\s*'
+        r'\s*const auto player = m_players\.find\(playerId\);\s*const auto netEntityId = [^\n]+;\s*'
+        r'if \(!CPlayerContents::MovePlayerTo\([^\n]+\)\)\s*(?:return false;|\{\s*return false;\s*\})\s*'
+        r'\(void\)m_sectorGrid\.LeaveObject\(netEntityId\);\s*'
         r'm_occupancy\.fetch_sub\(1\);\s*return true;\s*',
-        map_transfer[1]), (
-        'release one source map slot only after the base transfer succeeds')
+        re.sub(r'//[^\n]*', '', map_transfer[1])), (
+        'capture the entity ID before the handoff; leave the sector and release one slot only after it succeeds')
     update = re.search(r'void CMap::OnUpdate\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*CPlayerContents::OnUpdate\(\);', re.sub(r'//[^\n]*', '', update[1])), (
         'adopt the captured batch before reading player packets')
@@ -187,6 +189,18 @@ def read_world_move(peer):
     opcode, result, map_id, instance_id = struct.unpack('<HBIQ', read_exact(peer, 15))
     assert opcode == 4
     return result, map_id, instance_id
+
+
+def completion_frame():
+    body = struct.pack('<H', 5)
+    return struct.pack('<BHBB', 0x77, len(body), 0, 0) + body
+
+
+def read_completion(peer):
+    assert struct.unpack('<BHBB', read_exact(peer, 5)) == (0x77, 19, 0, 0)
+    opcode, result, net_entity_id, spawn_x_cm, spawn_y_cm = struct.unpack('<HBQii', read_exact(peer, 19))
+    assert opcode == 6
+    return result, net_entity_id, spawn_x_cm, spawn_y_cm
 
 
 def assert_rejected_and_closed(peer, result):
@@ -322,6 +336,8 @@ def run(executable, workspace, worker_count=2):
                 send_login(moving, '123')
                 result, character_id, entry_map_id = read_login(moving)
                 assert (result, character_id, entry_map_id) == (0, moving_id, expected_town_map_id), 'login supplies the first map'
+                moving.sendall(completion_frame())
+                assert read_completion(moving) == (1, 0, 0, 0), 'the hub has no pending entry to complete'
                 hub_rejections = [hub_instance_id]
                 for invalid_move in (world_move_frame(0), world_move_frame(0xFFFFFFFF), world_move_frame(entry_map_id, hub_instance_id)):
                     moving.sendall(invalid_move)
@@ -338,6 +354,13 @@ def run(executable, workspace, worker_count=2):
                 moving.sendall(world_move_frame(map_id, instance_id))
                 assert read_world_move(moving) == (1, 0, 0), 'the current map is not a new destination'
                 wait_world_move_rejections(server, log_path, moving_id, hub_rejections + [instance_id, instance_id])
+                # 완료 요청은 대기 중인 플레이어를 Map 데이터의 스폰 좌표(0, 0)에 한 번만 입장시킨다.
+                moving.sendall(completion_frame() + completion_frame() + world_move_frame(map_id, instance_id))
+                result, net_entity_id, spawn_x_cm, spawn_y_cm = read_completion(moving)
+                assert result == 0 and net_entity_id != 0 and (spawn_x_cm, spawn_y_cm) == (0, 0)
+                assert read_completion(moving) == (1, 0, 0, 0), 'an entered player has nothing left to complete'
+                assert read_world_move(moving) == (1, 0, 0), 'the current map is still not a new destination after entry'
+                wait_world_move_rejections(server, log_path, moving_id, hub_rejections + [instance_id] * 3)
                 moving.settimeout(0.25)
                 try:
                     unexpected = moving.recv(1)
@@ -346,8 +369,17 @@ def run(executable, workspace, worker_count=2):
                 else:
                     raise AssertionError(f'loading connection closed or emitted an unexpected packet: {unexpected!r}')
             wait_player_disconnected(server, log_path, moving_id, 1)
+            # 이동 승인만 받고 완료 요청 없이 끊긴 연결은 맵이 입장 대기 상태에서 정리한다.
+            loading_id = moving_id + 1
+            with connect(port, server) as loading:
+                send_login(loading, '456')
+                assert read_login(loading) == (0, loading_id, expected_town_map_id)
+                loading.sendall(world_move_frame(expected_town_map_id))
+                result, map_id, loading_instance_id = read_world_move(loading)
+                assert result == 0 and map_id == expected_town_map_id and loading_instance_id not in (0, hub_instance_id)
+            wait_player_disconnected(server, log_path, loading_id, 1)
             # 로그인 요청 없이 바로 끊긴 연결도 허브 명단에서 정리한다.
-            unlogged_id = moving_id + 1
+            unlogged_id = loading_id + 1
             with connect(port, server):
                 pass
             wait_player_disconnected(server, log_path, unlogged_id, 0)
@@ -363,14 +395,21 @@ def run(executable, workspace, worker_count=2):
     text = log_path.read_text(encoding='utf-8', errors='replace')
     assert re.findall(rf'event=player_disconnected player_id={moving_id} had_character=([01])([^|]*) \|', text) == [
         ('1', ' owner=map')], 'only the map may clean up after handoff, exactly once'
+    assert re.findall(rf'event=player_disconnected player_id={loading_id} had_character=([01])([^|]*) \|', text) == [
+        ('1', ' owner=map')], 'the map cleans up a player that disconnects while loading, exactly once'
     assert [entry for entry in read_disconnects(log_path) if entry[0] == unlogged_id] == [(unlogged_id, 0)]
+
+    assert re.findall(r'event=world_entered player_id=(\d+) instance_id=(\d+) net_entity_id=(\d+) '
+                      r'spawn_x_cm=(-?\d+) spawn_y_cm=(-?\d+) \|', text) == [
+        (str(moving_id), str(instance_id), str(net_entity_id), '0', '0')], (
+        'exactly one confirmed entry with the replied values; a player that never completed must not enter')
 
     initialized = re.findall(r'event=character_attached player_id=(\d+) current_hp=(\d+) max_hp=(\d+) '
                              r'attack=(\d+) defense=(\d+) move_speed_cm_per_second=(\d+) \|', text)
     assert [tuple(map(int, fields)) for fields in initialized] == [
-        (player_id, 100, 100, 10, 5, 450) for player_id in range(first_id, first_id + 4)
+        (player_id, 100, 100, 10, 5, 450) for player_id in range(first_id, first_id + 5)
     ], initialized
-    print('PASS: game data startup, login, world move, exclusive receive handoff, cleanup, reconnect, /exit')
+    print('PASS: game data startup, login, world move, world entry, loading disconnect, exclusive receive handoff, cleanup, reconnect, /exit')
 
 
 if __name__ == '__main__':

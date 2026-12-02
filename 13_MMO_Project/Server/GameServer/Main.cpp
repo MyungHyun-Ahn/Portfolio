@@ -102,7 +102,7 @@ int main(void)
 		return 1;
 	}
 
-	auto upServer = std::make_unique<GameServer::CGameServer>(contents.m_workerCount, contents.m_frameInterval);
+	auto upServer = std::make_unique<GameServer::CGameServer>(contents.m_workerCount, contents.m_frameInterval, world.m_sectorViewRadius);
 	if (!upServer->StartContents())
 	{
 		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=contents_start_failed | 허브 워커를 시작하지 못했습니다.");

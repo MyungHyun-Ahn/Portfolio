@@ -9,7 +9,12 @@ import sys
 import tempfile
 import time
 
-from test_login import ROOT, connect, read_login, read_world_move, send_login, wait_player_disconnected, world_move_frame
+from test_login import (ROOT, completion_frame, connect, read_completion, read_login, read_world_move, send_login,
+                        wait_player_disconnected, world_move_frame)
+
+# 원점 고정과 X/Y 뒤바뀜을 구분하도록 맵마다 두 축이 다른 스폰 좌표를 쓴다.
+TOWN_SPAWN = (125, -250)
+SECOND_SPAWN = (-375, 500)
 
 
 def create_fixture(workspace):
@@ -24,6 +29,9 @@ def create_fixture(workspace):
     town[fields.index('IdleTimeoutSeconds')] = '1'
     second = town.copy()
     second[fields.index('MapId')] = '2'
+    for row, (spawn_x_cm, spawn_y_cm) in ((town, TOWN_SPAWN), (second, SECOND_SPAWN)):
+        row[fields.index('SpawnXCm')] = str(spawn_x_cm)
+        row[fields.index('SpawnYCm')] = str(spawn_y_cm)
     with map_csv.open('w', encoding='utf-8', newline='') as file:
         csv.writer(file).writerows([*rows, second])
     generated = workspace / 'Generated'
@@ -101,7 +109,24 @@ def run(executable, workspace, worker_count, data):
                 other = move(sixth, map_id=2)
                 assert other not in (channel_a, channel_b)
 
-                for peer, player_id in ((first, first_id), (second, second_id), (fourth, fourth_id), (fifth, fifth_id), (sixth, sixth_id)):
+                # 입장 완료는 그 맵의 테이블 스폰 좌표를 회신한다.
+                first.sendall(completion_frame())
+                result, net_entity_id, spawn_x_cm, spawn_y_cm = read_completion(first)
+                assert result == 0 and net_entity_id != 0 and (spawn_x_cm, spawn_y_cm) == TOWN_SPAWN, (
+                    'entry must use the spawn of map 1', result, net_entity_id, spawn_x_cm, spawn_y_cm)
+                # 입장을 마친 플레이어가 다른 맵으로 옮기면 출발 채널의 자리가 바로 반환된다.
+                seventh, seventh_id = login(108)
+                move(seventh, instance_id=channel_a, accepted=False)
+                assert move(first, map_id=2) == other, 'an entered player moves into the open channel of map 2'
+                assert move(seventh, instance_id=channel_a) == channel_a, 'the source channel slot is reusable after the handoff'
+                # 옮겨 간 맵에서 같은 객체가 그 맵의 스폰 좌표로 다시 입장한다.
+                first.sendall(completion_frame())
+                assert read_completion(first) == (0, net_entity_id, *SECOND_SPAWN), 'the same entity enters map 2 at its spawn'
+                first.sendall(completion_frame())
+                assert read_completion(first) == (1, 0, 0, 0), 'entry is confirmed once per map'
+
+                for peer, player_id in ((first, first_id), (second, second_id), (fourth, fourth_id), (fifth, fifth_id), (sixth, sixth_id),
+                                        (seventh, seventh_id)):
                     peer.close()
                     wait_player_disconnected(server, log_path, player_id, 1)
                 wait_retired(server, log_path, (channel_a, channel_b, other))
@@ -119,7 +144,8 @@ def run(executable, workspace, worker_count, data):
                 server.kill()
                 server.wait(timeout=5)
             server.stdin.close()
-    print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: shared creation, full/explicit/packed allocation, idle retirement, recreation')
+    print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: shared creation, full/explicit/packed allocation, '
+          'table spawn on entry, map-to-map handoff after entry, idle retirement, recreation')
 
 
 if __name__ == '__main__':

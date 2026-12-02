@@ -1,21 +1,27 @@
 #include "pch.h"
 #include "IncludeDbAll.h"
 #include "GameDataEnums.h"
+#include "Server/GameDataAll.g.h"
 #include "CObject.h"
 #include "CCharacter.h"
+#include "CSector.h"
+#include "CSectorGrid.h"
 #include "CPlayerContents.h"
 #include "CMap.h"
 #include "CMapManager.h"
 
 namespace GameServer
 {
-	CMap::CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, uint32 mapId, uint32 maxUserCount,
-		std::chrono::seconds idleTimeout, CGameServer &server, CMapManager &mapManager) noexcept
+	CMap::CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, const GameData::Server::World::SMapRow &mapData,
+		const GameData::Server::World::SMapSectorLayout &sectorLayout, uint32 sectorViewRadius,
+		CGameServer &server, CMapManager &mapManager)
 		: CPlayerContents(instanceId, server)
-		, m_mapId(mapId)
-		, m_maxUserCount(maxUserCount)
-		, m_idleTimeout(idleTimeout)
+		, m_mapId(mapData.GetMapId())
+		, m_maxUserCount(mapData.GetMaxUserCount())
+		, m_idleTimeout(mapData.GetIdleTimeoutSeconds())
+		, m_spawnPosition{static_cast<double>(mapData.GetSpawnXCm()), static_cast<double>(mapData.GetSpawnYCm())}
 		, m_mapManager(mapManager)
+		, m_sectorGrid(sectorLayout, sectorViewRadius)
 		, m_emptySince(std::chrono::steady_clock::now())
 	{
 	}
@@ -92,13 +98,21 @@ namespace GameServer
 
 	void CMap::OnUpdate()
 	{
-		// 1. MoveQueue에 있는 플레이어를 받는다.
+		// 1. 인계 큐 수령: 틱 시작에 받은 캐릭터를 명단에 넣고 입장 대기로 둔다.
 		acceptIncomingPlayers();
 
-		// 2. Player의 패킷을 소비한다.
+		// 2. 플레이어 패킷 처리: 입장 확정(스폰, 섹터 등록)과 맵 인계(섹터 제거)는 처리하는 그 자리에서 반영한다.
 		CPlayerContents::OnUpdate();
 
-		// 자리가 차 있는 동안에는 유휴 시작 시각을 미룬다.
+		// 3. 플레이어 Update: 이동 한 스텝과 섹터 이동. (미구현)
+
+		// 4. 활성 섹터의 몬스터 AI와 이동. (미구현)
+
+		// 5. 몬스터 생성과 소멸 반영. (미구현)
+
+		// 6. 최종 명단으로 주변 조회와 통지 발행. (미구현)
+
+		// 유휴 판정: 자리가 차 있는 동안에는 유휴 시작 시각을 미룬다.
 		if (m_occupancy.load() != 0)
 		{
 			m_emptySince = std::chrono::steady_clock::now();
@@ -140,8 +154,49 @@ namespace GameServer
 		}
 	}
 
+	CCharacterPtr CMap::SpawnPendingPlayer(PlayerId playerId)
+	{
+		if (!m_pendingPlayers.contains(playerId))
+		{
+			return {};
+		}
+
+		const auto player = m_players.find(playerId);
+		if (player == m_players.end() || !player->second)
+		{
+			return {};
+		}
+
+		player->second->SetPosition(m_spawnPosition);
+		return player->second;
+	}
+
+	bool CMap::ActivatePlayer(PlayerId playerId)
+	{
+		const auto player = m_players.find(playerId);
+		if (player == m_players.end() || !player->second || !m_pendingPlayers.contains(playerId))
+		{
+			return false;
+		}
+
+		if (!m_sectorGrid.EnterObject(player->second, player->second->GetPosition()))
+		{
+			return false;
+		}
+
+		m_pendingPlayers.erase(playerId);
+		return true;
+	}
+
 	void CMap::OnPlayerDisconnected(PlayerId playerId)
 	{
+		const auto player = m_players.find(playerId);
+		if (player != m_players.end() && player->second)
+		{
+			// 입장 대기 중이었다면 섹터에 등록된 적이 없으므로 false가 정상이다.
+			(void)m_sectorGrid.LeaveObject(player->second->GetNetEntityId());
+		}
+
 		m_pendingPlayers.erase(playerId);
 		if (m_players.erase(playerId) != 0)
 		{
@@ -154,11 +209,15 @@ namespace GameServer
 
 	bool CMap::MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve)
 	{
+		// 접수 뒤에는 캐릭터가 대상 워커의 것이다. 섹터에서 지울 ID를 접수 전에 잡아 둔다.
+		const auto player = m_players.find(playerId);
+		const auto netEntityId = player != m_players.end() && player->second ? player->second->GetNetEntityId() : NetEntityId{};
 		if (!CPlayerContents::MovePlayerTo(playerId, target, std::move(approve)))
 		{
 			return false;
 		}
 
+		(void)m_sectorGrid.LeaveObject(netEntityId);
 		m_occupancy.fetch_sub(1);
 		return true;
 	}

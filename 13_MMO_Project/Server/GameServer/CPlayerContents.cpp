@@ -8,6 +8,9 @@
 #include "GameDataEnums.h"
 #include "CObject.h"
 #include "CCharacter.h"
+#include "Server/GameDataAll.g.h"
+#include "CSector.h"
+#include "CSectorGrid.h"
 #include "CPlayerContents.h"
 #include "CMap.h"
 

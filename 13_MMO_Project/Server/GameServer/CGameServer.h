@@ -7,7 +7,7 @@ namespace GameServer
 	public:
 		using ServerNetworkLib::CServer::SendPacket;
 
-		CGameServer(std::size_t workerCount, std::chrono::milliseconds frameInterval);
+		CGameServer(std::size_t workerCount, std::chrono::milliseconds frameInterval, uint32 sectorViewRadius);
 
 		// 게임 서버 시작 시 등록되는 콘텐츠를 초기화하고 런타임을 시작한다.
 		[[nodiscard]]

@@ -8,6 +8,8 @@
 #include "Server/GameDataAll.g.h"
 #include "CObject.h"
 #include "CCharacter.h"
+#include "CSector.h"
+#include "CSectorGrid.h"
 #include "CPlayerContents.h"
 #include "CWorldHubContents.h"
 #include "CMap.h"
@@ -19,10 +21,10 @@ namespace GameServer
 	using MHLib::utils::ELogLevel;
 	using MHLib::utils::g_pLogger;
 
-	CGameServer::CGameServer(std::size_t workerCount, std::chrono::milliseconds frameInterval)
+	CGameServer::CGameServer(std::size_t workerCount, std::chrono::milliseconds frameInterval, uint32 sectorViewRadius)
 		: Game::CServerPacketSender(static_cast<ServerNetworkLib::CServer &>(*this))
 		, m_runtime(workerCount, frameInterval)
-		, m_mapManager(m_runtime, *this, CWorldHubContents::kInstanceId + 1)
+		, m_mapManager(m_runtime, *this, CWorldHubContents::kInstanceId + 1, sectorViewRadius)
 	{
 	}
 
@@ -317,10 +319,60 @@ namespace GameServer
 		return isQueued;
 	}
 
-	bool CGameServer::HandleReqWorldMoveCompletion(uint64, const Game::SReqWorldMoveCompletion &) noexcept
+	bool CGameServer::HandleReqWorldMoveCompletion(uint64 sessionId, const Game::SReqWorldMoveCompletion &) noexcept
 	{
-		// 월드 입장 확정을 구현하기 전에는 완료 요청을 처리하지 않는다. false를 반환하면 호출부가 이 세션의 연결을 끊는다.
-		return false;
+		const auto playerId = m_playerSessions.GetPlayerId(sessionId);
+		if (!playerId)
+		{
+			return false;
+		}
+
+		const auto ownerId = m_playerSessions.GetOwner(*playerId);
+		if (!ownerId)
+		{
+			return false;
+		}
+
+		// 허브 소속이면 확정할 입장이 없다.
+		const auto ownerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
+		if (!ownerMap)
+		{
+			return SendResWorldMoveCompletion(sessionId, GameData::EResultCode::Rejected, 0, 0, 0);
+		}
+
+		// 입장 대기 중인 플레이어만 스폰한다. 이미 입장한 플레이어의 요청은 거절한다.
+		auto &map = ownerMap->get();
+		const auto spCharacter = map.SpawnPendingPlayer(*playerId);
+		if (!spCharacter)
+		{
+			return SendResWorldMoveCompletion(sessionId, GameData::EResultCode::Rejected, 0, 0, 0);
+		}
+
+		const auto netEntityId = static_cast<uint64>(spCharacter->GetNetEntityId());
+		const auto position = spCharacter->GetPosition();
+		const auto spawnXCm = static_cast<int32>(position.m_xCm);
+		const auto spawnYCm = static_cast<int32>(position.m_yCm);
+
+		// 1. 내가 입장했음을 주변의 다른 유저에게 보낸다. (미구현)
+
+		// 2. 주변에 있는 다른 유저의 정보를 나에게 보낸다. (미구현)
+
+		// 3. 나에게 완료 응답을 보낸다. 지금은 본인의 NetEntityId와 스폰 좌표만 담는다.
+		if (!SendResWorldMoveCompletion(sessionId, GameData::EResultCode::Success, netEntityId, spawnXCm, spawnYCm))
+		{
+			return false;
+		}
+
+		// 응답이 송신 큐에 접수된 뒤에만 섹터에 등록하고 일반 요청을 허용한다.
+		if (!map.ActivatePlayer(*playerId))
+		{
+			return false;
+		}
+
+		g_pLogger->WriteLog(ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+			L"event=world_entered player_id=%llu instance_id=%llu net_entity_id=%llu spawn_x_cm=%d spawn_y_cm=%d | 맵 입장을 확정했습니다.",
+			static_cast<uint64>(*playerId), static_cast<uint64>(*ownerId), netEntityId, spawnXCm, spawnYCm);
+		return true;
 	}
 
 	void CGameServer::OnError(int32 errorCode, WCHAR *) noexcept

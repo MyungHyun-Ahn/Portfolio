@@ -49,6 +49,11 @@ namespace GameServer
 		return m_position;
 	}
 
+	void CObject::SetPosition(GameCoreLib::SCoord2D position) noexcept
+	{
+		m_position = position;
+	}
+
 	void CObject::OnUpdate(double) noexcept
 	{
 	}

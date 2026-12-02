@@ -5,8 +5,10 @@ namespace GameServer
 	class CMap final : public CPlayerContents
 	{
 	public:
-		CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, uint32 mapId, uint32 maxUserCount,
-			std::chrono::seconds idleTimeout, CGameServer &server, CMapManager &mapManager) noexcept;
+		// 테이블에서 검증한 맵 행과 섹터 레이아웃, 서버 설정의 조회 반경으로 생성한다.
+		CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, const GameData::Server::World::SMapRow &mapData,
+			const GameData::Server::World::SMapSectorLayout &sectorLayout, uint32 sectorViewRadius,
+			CGameServer &server, CMapManager &mapManager);
 		~CMap() override;
 
 		[[nodiscard]]
@@ -28,6 +30,14 @@ namespace GameServer
 		bool QueueWorldMove(PlayerId playerId, CCharacterPtr &&spCharacter, WorldMoveApproval &&approve);
 		void CloseWorldMoveQueue();
 
+		// 아래 두 함수는 완료 요청 처리에서 차례로 호출한다. 담당 워커에서만 호출한다.
+		// - 입장 대기 중인 플레이어를 스폰 좌표에 놓고 그 캐릭터를 반환한다. 대기 중이 아니면 빈 값을 반환한다.
+		[[nodiscard]]
+		CCharacterPtr SpawnPendingPlayer(PlayerId playerId);
+		// - 완료 응답이 송신 큐에 접수된 뒤 호출한다. 스폰 좌표의 섹터에 등록하고 입장 대기를 끝낸다.
+		[[nodiscard]]
+		bool ActivatePlayer(PlayerId playerId);
+
 		void OnPlayerDisconnected(PlayerId playerId) override;
 		[[nodiscard]]
 		bool MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve) override;
@@ -47,9 +57,13 @@ namespace GameServer
 		const uint32 				m_mapId;
 		const uint32 				m_maxUserCount;
 		const std::chrono::seconds 	m_idleTimeout;
+		const GameCoreLib::SCoord2D 	m_spawnPosition;
 		CMapManager 				&m_mapManager;
 
-		// 승인만 받은 플레이어는 수신하되 새 이동을 시작하지 않는다.
+		// 입장이 확정된 객체만 등록한다. 담당 워커만 다룬다.
+		CSectorGrid 				m_sectorGrid;
+
+		// 승인만 받은 플레이어는 수신하되 새 이동을 시작하지 않는다. 완료 요청으로 입장이 확정되면 뺀다.
 		PlayerIdUSet 				m_pendingPlayers;
 
 		// 월드 이동 큐와 닫힘 여부를 보호한다.

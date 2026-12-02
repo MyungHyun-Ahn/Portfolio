@@ -1,15 +1,18 @@
 #include "pch.h"
+#include "Server/GameDataAll.g.h"
+#include "CSector.h"
+#include "CSectorGrid.h"
 #include "CPlayerContents.h"
 #include "CMap.h"
 #include "CMapManager.h"
-#include "Server/GameDataAll.g.h"
 
 namespace GameServer
 {
 	CMapManager::CMapManager(ContentsRuntimeLib::CContentsRuntime &runtime, CGameServer &server,
-		ContentsRuntimeLib::ContentsInstanceId firstInstanceId) noexcept
+		ContentsRuntimeLib::ContentsInstanceId firstInstanceId, uint32 sectorViewRadius) noexcept
 		: m_runtime(runtime)
 		, m_server(server)
+		, m_sectorViewRadius(sectorViewRadius)
 		, m_nextInstanceId(firstInstanceId)
 	{
 	}
@@ -69,14 +72,14 @@ namespace GameServer
 		}
 
 		const auto *pMapData = GameData::Server::World::CMapTable::Find(mapId);
-		if (pMapData == nullptr)
+		const auto *pSectorLayout = GameData::Server::World::CMapTable::FindSectorLayout(mapId);
+		if (pMapData == nullptr || pSectorLayout == nullptr)
 		{
 			return std::nullopt;
 		}
 
 		const auto instanceId = m_nextInstanceId++;
-		auto upMap = std::make_unique<CMap>(instanceId, mapId, pMapData->GetMaxUserCount(),
-			std::chrono::seconds(pMapData->GetIdleTimeoutSeconds()), m_server, *this);
+		auto upMap = std::make_unique<CMap>(instanceId, *pMapData, *pSectorLayout, m_sectorViewRadius, m_server, *this);
 
 		const auto map = std::ref(*upMap);
 		if (!map.get().TryReserveWorldMoveLocked() || !m_runtime.RegisterContents(std::move(upMap), true))
