@@ -25,7 +25,7 @@ namespace GameServer
 
 		// 성공하면 예약을 큐로 이어받는다. 실패하면 호출자가 예약을 취소한다.
 		[[nodiscard]]
-		bool QueueWorldMove(PlayerId playerId, CCharacterUPtr &&upCharacter, WorldMoveApproval &&approve);
+		bool QueueWorldMove(PlayerId playerId, CCharacterPtr &&spCharacter, WorldMoveApproval &&approve);
 		void CloseWorldMoveQueue();
 
 		void OnPlayerDisconnected(PlayerId playerId) override;
@@ -36,7 +36,7 @@ namespace GameServer
 		void OnUpdate() override;
 
 		// 월드 이동 큐를 소비한다.
-		void acceptWorldMove(PlayerId playerId, CCharacterUPtr upCharacter, const WorldMoveApproval &approve);
+		void acceptWorldMove(PlayerId playerId, CCharacterPtr spCharacter, const WorldMoveApproval &approve);
 
 	private:
 		[[nodiscard]]

@@ -19,7 +19,7 @@ namespace GameServer
 		bool HasCharacter(PlayerId playerId) const noexcept;
 		// 로그인 성공 시 캐릭터 객체를 만들고 playerId에 캐릭터를 연결한다.
 		[[nodiscard]]
-		bool AttachCharacter(PlayerId playerId, CCharacterUPtr upCharacter) noexcept;
+		bool AttachCharacter(PlayerId playerId, CCharacterPtr spCharacter) noexcept;
 
 	private:
 		void OnUpdate() override;

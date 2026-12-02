@@ -56,15 +56,15 @@ namespace GameServer
 		return player != m_players.end() && player->second != nullptr;
 	}
 
-	bool CWorldHubContents::AttachCharacter(PlayerId playerId, CCharacterUPtr upCharacter) noexcept
+	bool CWorldHubContents::AttachCharacter(PlayerId playerId, CCharacterPtr spCharacter) noexcept
 	{
 		const auto player = m_players.find(playerId);
-		if (player == m_players.end() || player->second || !upCharacter)
+		if (player == m_players.end() || player->second || !spCharacter)
 		{
 			return false;
 		}
 
-		player->second = std::move(upCharacter);
+		player->second = std::move(spCharacter);
 		const auto &record = player->second->GetRecord();
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=character_attached player_id=%llu current_hp=%lld max_hp=%lld attack=%lld defense=%lld move_speed_cm_per_second=%lld"

@@ -41,6 +41,7 @@ namespace GameServer
 		// Handle 코드를 작성합니다.
 		bool HandleReqLogin(uint64 sessionId, const Game::SReqLogin &packet) noexcept override;
 		bool HandleReqWorldMove(uint64 sessionId, const Game::SReqWorldMove &packet) noexcept override;
+		bool HandleReqWorldMoveCompletion(uint64 sessionId, const Game::SReqWorldMoveCompletion &packet) noexcept override;
 
 	private:
 		enum class EStartupState

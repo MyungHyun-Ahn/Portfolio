@@ -76,9 +76,9 @@ namespace GameServer
 	// 컨테이너와 콜백. 이름은 목적 + 컨테이너 종류(UMap·UMultiMap·USet·Vec·List·Deque·Queue)다.
 	// - 대상 맵 ID와 인스턴스 ID를 받아 월드 이동을 승인한다.
 	using WorldMoveApproval = std::function<bool(uint32, ContentsRuntimeLib::ContentsInstanceId)>;
-	using PlayerUMap = std::unordered_map<PlayerId, CCharacterUPtr>;
+	using PlayerUMap = std::unordered_map<PlayerId, CCharacterPtr>;
 	using PlayerIdUSet = std::unordered_set<PlayerId>;
-	using WorldMoveVec = std::vector<std::tuple<PlayerId, CCharacterUPtr, WorldMoveApproval>>;
+	using WorldMoveVec = std::vector<std::tuple<PlayerId, CCharacterPtr, WorldMoveApproval>>;
 	using MapRefUMultiMap = std::unordered_multimap<uint32, std::reference_wrapper<CMap>>;
 	using MapRefUMap = std::unordered_map<ContentsRuntimeLib::ContentsInstanceId, std::reference_wrapper<CMap>>;
 	using InstanceIdVec = std::vector<ContentsRuntimeLib::ContentsInstanceId>;

@@ -76,13 +76,13 @@ def check_contents_receive_boundary():
     scope = re.search(rf'const auto (\w+) = AcquireRecvSession\(\*{route[1]}\);', before_loop[route.end():])
     assert scope and body.count('AcquireRecvSession(') == 1, 'acquire one session reference outside the loop'
     assert re.search(rf'{scope[1]}\.PopRecvPacket\(\);\s*if \(!\w+\)\s*\{{\s*break;\s*\}}\s*'
-                     r'std::uint16_t opcode = 0;\s*'
+                     r'uint16 opcode = 0;\s*'
                      r'if \(!Game::DispatchServerPacket\(', loop), 'pop and dispatch one packet at a time'
     assert 'TryPopRecvPacket(' not in body, 'do not acquire a new session reference for each packet'
     assert re.search(r'if \(!Game::DispatchServerPacket\([^\n]+\)\)\s*\{\s*(?://[^\n]*\n\s*)?'
                      rf'(?:\(void\))?releaseSession\(\*{route[1]}\);\s*Disconnect\(\*{route[1]}\);\s*return;', drain[1]), (
         'retire the receive route before requesting asynchronous disconnect')
-    assert re.search(r'if \(opcode == static_cast<std::uint16_t>\(Game::EPacketType::ReqWorldMove\)\)\s*'
+    assert re.search(r'if \(opcode == static_cast<uint16>\(Game::EPacketType::ReqWorldMove\)\)\s*'
                      r'\{[^{}]*\breturn;', drain[1]), 'the old worker cannot pop any more packets after the move handler'
     assert 'ownerInstanceId' not in drain[1], 'the owning worker decides who can consume'
 
@@ -125,9 +125,9 @@ def check_world_move_routing_boundary():
     update = re.search(r'void CMap::OnUpdate\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert update and re.search(r'\{\s*std::lock_guard worldMoveQueueLock\(m_worldMoveQueueLock\);\s*'
                                 r'incoming\.swap\(m_worldMoveQueue\);\s*\}[^;]*'
-                                r'acceptWorldMove\(playerId, std::move\(upCharacter\), approve\);', update[1]), (
+                                r'acceptWorldMove\(playerId, std::move\(spCharacter\), approve\);', update[1]), (
         'the target frame releases the queue lock before adoption and approval')
-    assert 'm_worldMoveQueue.emplace_back(playerId, std::move(upCharacter), std::move(approve));' in destination, (
+    assert 'm_worldMoveQueue.emplace_back(playerId, std::move(spCharacter), std::move(approve));' in destination, (
         'the existing queue owns both the character and the callback')
     assert 'm_worldMoveApprovalLock' not in adapter + header and 'm_isWorldMoveApprovalClosed' not in adapter + header, (
         'closing move queues must not prevent already-dequeued work from finishing')
@@ -136,7 +136,7 @@ def check_world_move_routing_boundary():
                               r'm_playerSessions\.Clear\(\);', stop[1]), (
         'discard queued moves, join in-flight workers, then clear the registry')
     close = re.search(r'void CMap::CloseWorldMoveQueue\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
-    assert close and re.search(r'WorldMoveQueue discarded;\s*\{\s*std::lock_guard worldMoveQueueLock\(m_worldMoveQueueLock\);'
+    assert close and re.search(r'WorldMoveVec discarded;\s*\{\s*std::lock_guard worldMoveQueueLock\(m_worldMoveQueueLock\);'
                                r'\s*m_isWorldMoveQueueClosed = true;\s*discarded\.swap\(m_worldMoveQueue\);', close[1]), (
         'close and detach only submissions that remain in the shared queue')
     assert 'ApproveWorldMove' not in adapter + header + destination, 'the map must not call a GameServer approval method'

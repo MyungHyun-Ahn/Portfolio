@@ -67,14 +67,14 @@ namespace GameServer
 		return !m_isWorldMoveQueueClosed;
 	}
 
-	bool CMap::QueueWorldMove(PlayerId playerId, CCharacterUPtr &&upCharacter, WorldMoveApproval &&approve)
+	bool CMap::QueueWorldMove(PlayerId playerId, CCharacterPtr &&spCharacter, WorldMoveApproval &&approve)
 	{
 		std::lock_guard worldMoveQueueLock(m_worldMoveQueueLock);
 		if (m_isWorldMoveQueueClosed || !approve)
 		{
 			return false;
 		}
-		m_worldMoveQueue.emplace_back(playerId, std::move(upCharacter), std::move(approve));
+		m_worldMoveQueue.emplace_back(playerId, std::move(spCharacter), std::move(approve));
 		return true;
 	}
 
@@ -97,9 +97,9 @@ namespace GameServer
 			std::lock_guard worldMoveQueueLock(m_worldMoveQueueLock);
 			incoming.swap(m_worldMoveQueue);
 		}
-		for (auto &[playerId, upCharacter, approve] : incoming)
+		for (auto &[playerId, spCharacter, approve] : incoming)
 		{
-			acceptWorldMove(playerId, std::move(upCharacter), approve);
+			acceptWorldMove(playerId, std::move(spCharacter), approve);
 		}
 		CPlayerContents::OnUpdate();
 
@@ -114,10 +114,10 @@ namespace GameServer
 		}
 	}
 
-	void CMap::acceptWorldMove(PlayerId playerId, CCharacterUPtr upCharacter, const WorldMoveApproval &approve)
+	void CMap::acceptWorldMove(PlayerId playerId, CCharacterPtr spCharacter, const WorldMoveApproval &approve)
 	{
 		// 대기 명단 등록과 캐릭터 인수를 같은 맵 워커에서 처리한다.
-		if (!m_players.try_emplace(playerId, std::move(upCharacter)).second)
+		if (!m_players.try_emplace(playerId, std::move(spCharacter)).second)
 		{
 			m_occupancy.fetch_sub(1);
 			return;

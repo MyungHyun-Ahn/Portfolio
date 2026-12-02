@@ -229,10 +229,10 @@ namespace GameServer
 		upRecord->m_attack = pBaseStats->GetAttack();
 		upRecord->m_defense = pBaseStats->GetDefense();
 		upRecord->m_moveSpeedCmPerSecond = pBaseStats->GetMoveSpeedCmPerSecond();
-		auto upCharacter = std::make_unique<CCharacter>(std::move(upRecord));
-		auto characterData = upCharacter->GetCharacterData();
+		auto spCharacter = std::make_shared<CCharacter>(std::move(upRecord));
+		auto characterData = spCharacter->GetCharacterData();
 
-		if (!upCharacter->GetRecord().m_lastLogoutMap.has_value())
+		if (!spCharacter->GetRecord().m_lastLogoutMap.has_value())
 		{
 			// 저장한 맵이 없는 경우에만 응답에 최초 입장할 마을을 넣는다.
 			const auto townMapId = GameData::Server::Global::CGlobalKeyTable::FindDefaultTownMapId();
@@ -248,7 +248,13 @@ namespace GameServer
 		{
 			return false;
 		}
-		return hub.AttachCharacter(*playerId, std::move(upCharacter));
+		return hub.AttachCharacter(*playerId, std::move(spCharacter));
+	}
+
+	bool CGameServer::HandleReqWorldMoveCompletion(uint64, const Game::SReqWorldMoveCompletion &) noexcept
+	{
+		// 월드 입장 확정을 구현하기 전에는 완료 요청을 처리하지 않는다. false를 반환하면 호출부가 이 세션의 연결을 끊는다.
+		return false;
 	}
 
 	bool CGameServer::HandleReqWorldMove(uint64 sessionId, const Game::SReqWorldMove &packet) noexcept
