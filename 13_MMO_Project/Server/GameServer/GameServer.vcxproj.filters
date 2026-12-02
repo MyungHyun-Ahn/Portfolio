@@ -23,6 +23,8 @@
     <ClCompile Include="CMapManager.cpp" />
     <ClInclude Include="CSector.h" />
     <ClCompile Include="CSector.cpp" />
+    <ClInclude Include="CSectorGrid.h" />
+    <ClCompile Include="CSectorGrid.cpp" />
     <ClInclude Include="CObject.h" />
     <ClCompile Include="CObject.cpp" />
     <ClInclude Include="CCharacter.h" />

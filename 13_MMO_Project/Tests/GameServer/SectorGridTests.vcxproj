@@ -20,6 +20,9 @@
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
+    <MmoRoot>$(ProjectDir)..\..\</MmoRoot>
+    <GameServerDir>$(MmoRoot)Server\GameServer\</GameServerDir>
+    <GamePackets>$(MmoRoot)Common\Packet\Game\Generated\</GamePackets>
     <OutDir>$(ProjectDir)..\..\Build\Tests\$(Configuration)\$(ProjectName)\</OutDir>
     <IntDir>$(OutDir)obj\</IntDir>
   </PropertyGroup>
@@ -27,19 +30,25 @@
     <ClCompile>
       <WarningLevel>Level4</WarningLevel>
       <ExternalWarningLevel>Level3</ExternalWarningLevel>
-      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <TreatWarningAsError>true</TreatWarningAsError>
       <ExceptionHandling>Sync</ExceptionHandling>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <AdditionalOptions>/utf-8 /external:I"$(ProjectDir)..\..\Server\MHLib\includes" %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\Common;$(ProjectDir)..\..\GameData;$(ProjectDir)..\..\GameData\Generated;$(ProjectDir)..\..\Server\ContentsRuntimeLib;$(ProjectDir)..\..\Server\GameServer;$(ProjectDir)..\..\Common\GameCoreLib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(GameServerDir);$(MmoRoot)Server\NetworkLib;$(MmoRoot)Server\ContentsRuntimeLib;$(MmoRoot)Server\MHLib\includes;$(MmoRoot)Common\NetworkCommon;$(MmoRoot)Common\GameCoreLib;$(GamePackets)Common;$(GamePackets)Server;$(MmoRoot)GameData\Generated\Common;$(MmoRoot)GameData\Generated;$(MmoRoot)GameData;$(MmoRoot)Common;$(MmoRoot)Database\Generated\Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link><SubSystem>Console</SubSystem><LinkTimeCodeGeneration Condition="'$(Configuration)' == 'Release'">UseLinkTimeCodeGeneration</LinkTimeCodeGeneration></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <!-- GameServer의 섹터 관련 소스를 그대로 컴파일한다. GameServer 프로젝트 파일은 참조하지 않는다. -->
+    <ClCompile Include="$(GameServerDir)pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(GameServerDir)CObject.cpp" />
+    <ClCompile Include="$(GameServerDir)CCharacter.cpp" />
+    <ClCompile Include="$(GameServerDir)CSector.cpp" />
+    <ClCompile Include="$(GameServerDir)CSectorGrid.cpp" />
     <ClCompile Include="SectorGridTests.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

@@ -38,6 +38,7 @@ namespace GameServer
 	class CPlayerSessionRegistry;
 	class CSequentialPlayerIdGenerator;
 	class CWorldHubContents;
+	struct SSectorCell;
 
 	using CCharacterPtr = std::shared_ptr<CCharacter>;
 	using CCharacterUPtr = std::unique_ptr<CCharacter>;
@@ -87,6 +88,8 @@ namespace GameServer
 	// - 대상 맵 ID와 인스턴스 ID를 받아 월드 이동을 승인한다.
 	using WorldMoveApproval = std::function<bool(uint32, ContentsRuntimeLib::ContentsInstanceId)>;
 	using SectorObjectUMap = std::unordered_map<NetEntityId, CObjectPtr>;
+	using SectorVec = std::vector<CSector>;
+	using EntityCellUMap = std::unordered_map<NetEntityId, SSectorCell>;
 	using PlayerUMap = std::unordered_map<PlayerId, CCharacterPtr>;
 	using PlayerIdUSet = std::unordered_set<PlayerId>;
 	using WorldMoveVec = std::vector<std::tuple<PlayerId, CCharacterPtr, WorldMoveApproval>>;

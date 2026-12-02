@@ -12,11 +12,8 @@ namespace GameServer
 	class CSectorGrid
 	{
 	public:
-		// 테이블에서 검증한 값으로만 생성한다.
-		explicit CSectorGrid(const GameData::Server::World::SMapSectorLayout &layout) noexcept
-			: m_layout(layout)
-		{
-		}
+		// 테이블과 서버 설정에서 검증한 값으로만 생성한다.
+		CSectorGrid(const GameData::Server::World::SMapSectorLayout &layout, uint32 viewRadius);
 
 		[[nodiscard]]
 		std::optional<SSectorCell> FindCell(GameCoreLib::SCoord2D position) const noexcept
@@ -30,7 +27,19 @@ namespace GameServer
 			return SSectorCell{getSectorX(position.m_xCm), getSectorY(position.m_yCm)};
 		}
 
+		// 좌표가 속한 섹터에 객체를 등록한다. 플레이어면 조회 범위의 섹터를 활성으로 센다. 맵 밖 좌표면 등록하지 않고 false를 반환한다.
+		[[nodiscard]]
+		bool EnterObject(const CObjectPtr &spObject, GameCoreLib::SCoord2D position);
+		// 등록된 객체를 섹터에서 제거한다. 등록되지 않은 ID면 false를 반환한다.
+		// 인계 뒤에도 호출할 수 있도록 객체에서는 생성 때 고정된 값(객체 종류)만 읽는다.
+		[[nodiscard]]
+		bool LeaveObject(NetEntityId netEntityId);
+
+		[[nodiscard]]
+		const CSector &GetSector(SSectorCell cell) const noexcept;
+
 	private:
+		// 좌표로 섹터의 인덱스를 찾는 함수
 		[[nodiscard]]
 		uint32 getSectorX(double xCm) const noexcept
 		{
@@ -51,8 +60,23 @@ namespace GameServer
 			return (std::min)(static_cast<uint32>(offset / m_layout.m_sectorSizeCm), count - 1);
 		}
 
+		// 섹터 번호를 m_sectors의 위치로 바꾼다. 행 우선(Y행, X열) 배치다.
+		[[nodiscard]]
+		std::size_t getSectorSlot(SSectorCell cell) const noexcept
+		{
+			return static_cast<std::size_t>(cell.m_y) * m_layout.m_columns + cell.m_x;
+		}
+
+		[[nodiscard]]
+		CSector &getSector(SSectorCell cell) noexcept;
+		// 중심 섹터에서 조회 반경 안에 있는 섹터들의 조회자 수를 올리거나 내린다. 맵 가장자리에서는 유효한 섹터 번호로 자른다.
+		void updateViewerCounts(SSectorCell center, bool isEntering) noexcept;
+
 	private:
 		GameData::Server::World::SMapSectorLayout 	m_layout;
-
+		uint32 										m_viewRadius;
+		SectorVec 									m_sectors;
+		// 제거할 때 좌표를 다시 계산하지 않도록 객체가 현재 속한 섹터를 기억한다.
+		EntityCellUMap 								m_cellsByEntity;
 	};
 }

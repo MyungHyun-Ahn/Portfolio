@@ -52,4 +52,19 @@ namespace GameServer
 	{
 		return m_playerIds;
 	}
+
+	void CSector::AddViewer() noexcept
+	{
+		++m_viewerCount;
+	}
+
+	void CSector::RemoveViewer() noexcept
+	{
+		--m_viewerCount;
+	}
+
+	bool CSector::IsActive() const noexcept
+	{
+		return m_viewerCount > 0;
+	}
 }
