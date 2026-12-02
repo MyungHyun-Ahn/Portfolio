@@ -10,3 +10,4 @@
 #include "MHLib/serialization/ISerializable.h"
 #include "IncludePacketAll.g.h"
 #include "CLoginResponse.h"
+#include "CWorldMoveResponse.h"

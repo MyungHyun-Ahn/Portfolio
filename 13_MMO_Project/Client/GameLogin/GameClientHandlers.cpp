@@ -19,12 +19,35 @@ namespace Game
 
 	bool GameClient::HandleResLogin(const SResLogin& packet) noexcept
 	{
-		return m_login.Apply(packet);
+		if (!m_login.Apply(packet)) return false;
+		if (m_login.GetState() != ELoginState::Accepted) return true;
+		const auto mapId = m_login.GetData().m_lastLogoutMap;
+		if (!SendReqWorldMove(mapId, 0)) return false;
+		m_worldMove.OnSubmitted(mapId);
+		return true;
+	}
+
+	bool GameClient::HandleResWorldMove(const SResWorldMove& packet) noexcept
+	{
+		return m_worldMove.Apply(packet);
+	}
+
+	bool GameClient::ReqWorldMoveCompletion() noexcept
+	{
+		if (!IsConnected() || m_worldMove.GetState() != CWorldMoveResponse::EState::Loading || !SendReqWorldMoveCompletion()) return false;
+		m_worldMove.OnCompletionSubmitted();
+		return true;
+	}
+
+	bool GameClient::HandleResWorldMoveCompletion(const SResWorldMoveCompletion& packet) noexcept
+	{
+		return m_worldMove.ApplyCompletion(packet);
 	}
 
 	void GameClient::onDisconnect(bool wasConnected, DWORD error) noexcept
 	{
 		m_login = {};
+		m_worldMove = {};
 		onGameDisconnected(wasConnected, error);
 	}
 }

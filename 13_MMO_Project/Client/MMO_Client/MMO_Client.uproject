@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "{B35EBA76-4BD6-5F83-E33C-BC8C9BE1ECA4}",
+	"EngineAssociation": "5.8",
 	"Category": "",
 	"Description": "",
 	"Modules": [
@@ -8,7 +8,9 @@
 			"Name": "MMOClientNetwork",
 			"Type": "Runtime",
 			"LoadingPhase": "Default",
-			"PlatformAllowList": ["Win64"]
+			"PlatformAllowList": [
+				"Win64"
+			]
 		},
 		{
 			"Name": "MMO_Client",
@@ -20,19 +22,20 @@
 			]
 		}
 	],
-	"PreBuildSteps": {
-		"Win64": ["call \"$(ProjectDir)/Source/MMOClientNetwork/BuildNative.cmd\" || exit /b 1"]
-	},
 	"Plugins": [
 		{
 			"Name": "ModelContextProtocol",
 			"Enabled": true,
-			"TargetAllowList": ["Editor"]
+			"TargetAllowList": [
+				"Editor"
+			]
 		},
 		{
 			"Name": "EditorToolset",
 			"Enabled": true,
-			"TargetAllowList": ["Editor"]
+			"TargetAllowList": [
+				"Editor"
+			]
 		},
 		{
 			"Name": "ModelingToolsEditorMode",
@@ -49,5 +52,11 @@
 			"Name": "GameplayStateTree",
 			"Enabled": true
 		}
-	]
+	],
+	"PreBuildSteps":
+	{
+		"Win64": [
+			"call \"$(ProjectDir)/Source/MMOClientNetwork/BuildNative.cmd\" || exit /b 1"
+		]
+	}
 }

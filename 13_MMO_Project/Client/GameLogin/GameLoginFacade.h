@@ -11,9 +11,12 @@ namespace GameLoginBridge
 		virtual ~ILogin() = default;
 		virtual bool Submit(const wchar_t* pId) noexcept = 0;
 		virtual void Tick() noexcept = 0;
+		virtual bool GetApprovedWorld(unsigned int& mapId, unsigned long long& instanceId) const noexcept = 0;
+		virtual bool RequestCompletion() noexcept = 0;
 		virtual Phase GetPhase() const noexcept = 0;
 		virtual unsigned long long GetCharacterId() const noexcept = 0;
 		virtual unsigned int GetLastLogoutMap() const noexcept = 0;
+		virtual bool GetSelfSpawn(unsigned long long& id, int& x, int& y) const noexcept = 0;
 	};
 
 	[[nodiscard]]

@@ -20,8 +20,7 @@ class FMMOClientModule final : public FDefaultGameModuleImpl
 	{
 		TSharedPtr<SGameLogin> Screen;
 		TWeakObjectPtr<UGameViewportClient> Viewport;
-		TWeakObjectPtr<APlayerController> Controller;
-		bool bPreviousCursor = false;
+
 	};
 
 public:
@@ -45,11 +44,7 @@ private:
 	{
 		if (!View.Screen) return;
 		if (View.Viewport.IsValid()) View.Viewport->RemoveViewportWidgetContent(View.Screen.ToSharedRef());
-		if (View.Controller.IsValid() && FSlateApplication::IsInitialized())
-		{
-			View.Controller->SetInputMode(FInputModeGameOnly());
-			View.Controller->bShowMouseCursor = View.bPreviousCursor;
-		}
+
 		View.Screen.Reset();
 	}
 
@@ -64,7 +59,7 @@ private:
 			if (View->Screen && Instance->GetSubsystem<UGameLoginSubsystem>()->GetLoginPhase() == EGameLoginPhase::Accepted)
 			{
 				RemoveScreen(*View);
-				UE_LOG(LogMMO_Client, Log, TEXT("event=game_screen_entered | 로그인 화면을 닫고 로컬 게임 입력을 복구했습니다."));
+				UE_LOG(LogMMO_Client, Log, TEXT("event=game_screen_entered | 로그인 화면을 닫았습니다."));
 			}
 			return;
 		}
@@ -73,10 +68,14 @@ private:
 		auto* Session = Instance->GetSubsystem<UGameLoginSubsystem>();
 		if (!Controller || !Viewport || !Session || !Viewport->GetGameViewportWidget().IsValid()) return;
 		auto& View = Presentations.Add(World);
-		if (Session->GetLoginPhase() == EGameLoginPhase::Accepted) return;
-		View.Controller = Controller;
+		if (World->URL.HasOption(TEXT("MMOEntry")) || Session->GetLoginPhase() == EGameLoginPhase::Accepted)
+		{
+			// The entry game mode owns input across completion and disconnect.
+			if (!World->URL.HasOption(TEXT("MMOEntry"))) Controller->SetInputMode(FInputModeUIOnly());
+			return;
+		}
 		View.Viewport = Viewport;
-		View.bPreviousCursor = Controller->bShowMouseCursor;
+
 		View.Screen = SNew(SGameLogin).Session(Session);
 		Viewport->AddViewportWidgetContent(View.Screen.ToSharedRef(), 1000);
 		FInputModeUIOnly Mode;

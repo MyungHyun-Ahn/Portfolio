@@ -1,5 +1,10 @@
 #include "GameLoginSubsystem.h"
 #include "GameLoginFacade.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/PackageName.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
@@ -37,16 +42,65 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id)
 		{
 			return false;
 		}
+		GEngine->OnTravelFailure().AddWeakLambda(this, [this](UWorld* FailedWorld, ETravelFailure::Type, const FString&)
+		{
+			if (FailedWorld && FailedWorld == GetGameInstance()->GetWorld())
+			{
+				TravelTicket.Reset();
+				CompletionWorld.Reset();
+			}
+		});
 		TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UGameLoginSubsystem::TickSession));
 	}
-	return Session->Submit(*Id);
+	if (!Session->Submit(*Id)) return false;
+	CompletionWorld.Reset();
+	return true;
 }
 
 bool UGameLoginSubsystem::TickSession(float)
 {
 	check(IsInGameThread());
-	Session->Tick();
+	Session->Tick(); // 먼저 단절 이벤트를 소비한다.
+	unsigned int MapId = 0;
+	unsigned long long InstanceId = 0;
+	if (!Session->GetApprovedWorld(MapId, InstanceId))
+	{
+		bTravelStarted = false;
+		TravelTicket.Reset();
+		return true;
+	}
+	static const FString Target(TEXT("/Game/Maps/Lvl_FlatTest"));
+	UWorld* World = GetGameInstance()->GetWorld();
+	if (!World || World->GetGameInstance() != GetGameInstance() || !World->IsGameWorld() || World->bIsTearingDown) return true;
+	if (!bTravelStarted)
+	{
+		bTravelStarted = true;
+		CompletionWorld.Reset();
+		if (!FPackageName::DoesPackageExist(Target))
+		{
+			UE_LOG(LogTemp, Error, TEXT("event=world_package_missing package=%s"), *Target);
+			return true;
+		}
+		TravelTicket = FGuid::NewGuid().ToString();
+		UE_LOG(LogTemp, Log, TEXT("event=world_travel_requested map=%u instance=%llu package=%s"), MapId, InstanceId, *Target);
+		UGameplayStatics::OpenLevel(World, FName(*Target), true, TEXT("game=/Script/MMO_Client.MMOEntryGameMode?MMOEntry=") + TravelTicket);
+	}
+	else if (!TravelTicket.IsEmpty() && World->HasBegunPlay() && UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) == Target &&
+		TravelTicket == World->URL.GetOption(TEXT("MMOEntry="), TEXT("")))
+	{
+		TravelTicket.Reset(); // 접수 실패도 자동 재시도하지 않는다.
+		const bool bSubmitted = Session->RequestCompletion();
+		if (bSubmitted) CompletionWorld = World;
+		UE_LOG(LogTemp, Log, TEXT("event=world_ready map=%u instance=%llu submitted=%d"), MapId, InstanceId, bSubmitted);
+	}
 	return true;
+}
+
+bool UGameLoginSubsystem::GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const
+{
+	return World && CompletionWorld.Get() == World && GetGameInstance()->GetWorld() == World &&
+		!World->bIsTearingDown && Session && Session->GetPhase() == GameLoginBridge::Phase::Accepted &&
+		Session->GetSelfSpawn(Id, X, Y);
 }
 
 EGameLoginPhase UGameLoginSubsystem::GetLoginPhase() const
@@ -69,6 +123,7 @@ EGameLoginPhase UGameLoginSubsystem::GetLoginPhase() const
 
 void UGameLoginSubsystem::Deinitialize()
 {
+	if (GEngine) GEngine->OnTravelFailure().RemoveAll(this);
 	FTSTicker::RemoveTicker(TickHandle);
 	TickHandle.Reset();
 	if (Session)
