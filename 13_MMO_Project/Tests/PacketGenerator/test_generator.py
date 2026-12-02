@@ -114,6 +114,38 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn('struct SCharacterData;', sender)
         self.assertIn('const SCharacterData &characterData', sender)
 
+    def test_pointer_field_delegates_to_handwritten_base_type(self):
+        self.source.write_text('''packets:
+  - name: SpawnNoti
+    kind: noti
+    id: 7
+    direction: server_to_client
+    fields:
+      - {name: object, type: 'ptr:ObjectData', header: '../Custom/ObjectData.h'}
+''', encoding='utf-8')
+        self.assert_generated(self.generate())
+        header = (self.common / 'System/Pulse.g.h').read_text(encoding='utf-8')
+        self.assertIn('std::unique_ptr<SObjectData> m_upObject{};', header)
+        self.assertNotIn('#include', header)
+        self.assertRegex(header, r'if \(m_upObject == nullptr\)\s*\{\s*return false;\s*\}\s*buffer\s*<< \*m_upObject;')
+        for source in ('buffer', 'view'):
+            self.assertRegex(header, rf'm_upObject = SObjectData::ReadFrom\({source}\);\s*if \(m_upObject == nullptr\)')
+        aggregate = (self.common / 'System/SystemPacketAll.g.h').read_text(encoding='utf-8')
+        self.assertLess(aggregate.index('"../Custom/ObjectData.h"'), aggregate.index('"Pulse.g.h"'))
+        sender = (self.server / 'ServerPacketSend.g.h').read_text(encoding='utf-8')
+        self.assertIn('struct SObjectData;', sender)
+        self.assertIn('std::unique_ptr<SObjectData> upObject', sender)
+        self.assertIn('packet.m_upObject = std::move(upObject);', (self.server / 'ServerPacketSend.g.cpp').read_text(encoding='utf-8'))
+        for header_path in ('C:/Custom/ObjectData.h', '../Custom/ObjectData.hpp', 'Custom\\\\ObjectData.h'):
+            with self.subTest(header=header_path):
+                self.source.write_text(self.source.read_text(encoding='utf-8').replace(
+                    "header: '../Custom/ObjectData.h'", f"header: '{header_path}'"), encoding='utf-8')
+                result = self.generate()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('header must be a relative .h path', result.stderr)
+                self.source.write_text(self.source.read_text(encoding='utf-8').replace(
+                    f"header: '{header_path}'", "header: '../Custom/ObjectData.h'"), encoding='utf-8')
+
     def test_packet_result_is_a_registered_enum(self):
         self.generate_nested_login(typed_result=True)
         header = (self.common / 'Login/Login.g.h').read_text(encoding='utf-8')
@@ -163,7 +195,9 @@ class GeneratorTests(unittest.TestCase):
         self.assertTrue(library.is_file(), f'build x64 Release NetworkCommonLib first: {library}')
         (self.root / 'pch.h').write_text('#pragma once\n', encoding='utf-8')
         includes = [self.root, ROOT / 'Server/MHLib/includes', ROOT / 'Common/NetworkCommon',
-                    ROOT / 'GameData/Generated/Common', ROOT / 'Server/NetworkLib', self.common, self.client, self.server]
+                    ROOT / 'GameData/Generated/Common', ROOT / 'Server/NetworkLib', self.common, self.client, self.server,
+                    # 손으로 쓴 패킷 타입은 실제 공용 출력 루트 기준의 상대 경로로 찾는다.
+                    ROOT / 'Common/Packet/Game/Generated/Common']
         compiler = ['cl.exe', '/nologo', '/std:c++20', '/permissive-', '/utf-8', '/W3', '/WX', '/EHsc',
                     '/MD', '/DNDEBUG', '/DUNICODE', '/D_UNICODE', *(f'/I{path}' for path in includes)]
         executable = self.root / f'{name}.exe'

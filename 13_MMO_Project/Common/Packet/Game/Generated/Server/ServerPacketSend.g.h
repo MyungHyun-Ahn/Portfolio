@@ -9,13 +9,18 @@ namespace GameData
 namespace Game
 {
 	struct SCharacterData;
+	struct SObjectData;
 	struct SResLogin;
+	struct SNotiDespawn;
+	struct SNotiSpawn;
 	struct SResWorldMove;
 	struct SResWorldMoveCompletion;
 
 	template<typename TPacket>
 		requires (
 			std::same_as<TPacket, SResLogin> ||
+			std::same_as<TPacket, SNotiDespawn> ||
+			std::same_as<TPacket, SNotiSpawn> ||
 			std::same_as<TPacket, SResWorldMove> ||
 			std::same_as<TPacket, SResWorldMoveCompletion>)
 	[[nodiscard]]
@@ -40,6 +45,12 @@ namespace Game
 			UINT64 sessionId,
 			::GameData::EResultCode result,
 			const SCharacterData &characterData) noexcept;
+		bool SendNotiDespawn(
+			UINT64 sessionId,
+			std::uint64_t netEntityId) noexcept;
+		bool SendNotiSpawn(
+			UINT64 sessionId,
+			std::unique_ptr<SObjectData> upObject) noexcept;
 		bool SendResWorldMove(
 			UINT64 sessionId,
 			::GameData::EResultCode result,

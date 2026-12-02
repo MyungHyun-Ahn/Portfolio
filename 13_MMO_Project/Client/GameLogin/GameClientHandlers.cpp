@@ -44,6 +44,19 @@ namespace Game
 		return m_worldMove.ApplyCompletion(packet);
 	}
 
+	// TODO: 주변 오브젝트 표시는 아직 없다. 서버가 보내도 연결이 끊기지 않도록 받아서 버린다.
+	bool GameClient::HandleNotiSpawn(const SNotiSpawn& packet) noexcept
+	{
+		(void)packet;
+		return true;
+	}
+
+	bool GameClient::HandleNotiDespawn(const SNotiDespawn& packet) noexcept
+	{
+		(void)packet;
+		return true;
+	}
+
 	void GameClient::onDisconnect(bool wasConnected, DWORD error) noexcept
 	{
 		m_login = {};

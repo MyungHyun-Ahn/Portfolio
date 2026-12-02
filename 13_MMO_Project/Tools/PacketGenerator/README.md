@@ -75,6 +75,23 @@ set "PACKET_GENERATOR_NATIVE_TESTS="
 
 `EResultCode`는 [GameDataGenerator](../GameDataGenerator/README.md#enum)로 `Enum.xlsx`에서 먼저 생성한다. 패킷 YAML은 `{name: result, type: 'enum:EResultCode', wire: uint8}`처럼 타입만 참조한다. 생성 집계 헤더가 `GameDataEnums.h`를 읽도록 소비 프로젝트의 추가 포함 경로에 `GameData/Generated/Common`을 지정한다. C++ enum은 기존 `uint32` 기반 타입이고, 이 패킷의 전송 결과 필드는 1바이트다.
 
+### 종류에 따라 내용이 달라지는 필드
+
+객체 종류마다 뒤따르는 내용이 다른 값은 손으로 쓴 `ISerializable` 기반 타입의 포인터로 담는다. `ptr:<이름>`은 `std::unique_ptr<S<이름>>` 멤버가 되고, `header`는 그 타입을 정의한 헤더다.
+
+```yaml
+fields:
+  - {name: object, type: 'ptr:ObjectData', header: '../../Custom/ObjectData.h'}
+```
+
+- `header`는 공용 출력 루트(`Generated/Common`, 소비 프로젝트의 포함 경로) 기준의 상대 경로다. 집계 헤더가 패킷 정의보다 먼저 이 헤더를 포함한다. 생성기는 이 헤더를 만들거나 고치지 않는다.
+- 보낼 때는 `buffer << *포인터`로 기반 타입의 가상 `Serialize()`를 부른다. 빈 포인터는 직렬화에 실패한다.
+- 받을 때는 기반 타입의 정적 함수 `ReadFrom(입력)`을 부른다. 이 함수가 맨 앞의 종류를 읽어 파생 타입을 만들고 나머지를 읽으며, 실패하면 빈 포인터를 반환한다. 입력은 `CSerializableBuffer`와 `CSerializableBufferView` 두 가지를 모두 받아야 한다.
+- 생성된 송신 함수는 `std::unique_ptr`를 값으로 받아 패킷으로 옮긴다. 이 필드가 있는 패킷 구조체는 복사할 수 없다.
+- 핸들러는 기반 타입의 종류 값을 보고 파생 타입으로 `static_cast`해 쓴다.
+
+[Game의 `ObjectData.h`](../../Common/Packet/Game/Custom/ObjectData.h)가 예시다. 종류를 추가할 때는 파생 타입과 `ReadFrom()`의 분기를 함께 추가한다. 파생 타입의 이름은 `S<종류>ObjectData`로 통일한다(`SCharacterObjectData`, `SMonsterObjectData`, `SPropObjectData`). `<종류>`는 `EObjectType`의 값 이름과 같게 쓴다.
+
 ## 생성된 송신 함수
 
 - `CChatNetClient::SendReqMessage(accountNo, text)`처럼 패킷 필드만 받는다. 생성된 `CChatNetClient`는 `CNetClient`를 상속해 현재 연결을 사용하고, `IClientPacketHandler`는 비공개로 상속해 수신을 디스패치한다. 송신의 `bool`은 접수 결과이지 상대의 수신 확인이 아니다.

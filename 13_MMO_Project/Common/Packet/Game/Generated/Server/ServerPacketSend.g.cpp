@@ -32,6 +32,24 @@ namespace Game
 		return SendPacket(sessionId, MakePacket(packet));
 	}
 
+	bool CServerPacketSender::SendNotiDespawn(
+		UINT64 sessionId,
+		std::uint64_t netEntityId) noexcept
+	{
+		SNotiDespawn packet;
+		packet.m_netEntityId = netEntityId;
+		return SendPacket(sessionId, MakePacket(packet));
+	}
+
+	bool CServerPacketSender::SendNotiSpawn(
+		UINT64 sessionId,
+		std::unique_ptr<SObjectData> upObject) noexcept
+	{
+		SNotiSpawn packet;
+		packet.m_upObject = std::move(upObject);
+		return SendPacket(sessionId, MakePacket(packet));
+	}
+
 	bool CServerPacketSender::SendResWorldMove(
 		UINT64 sessionId,
 		::GameData::EResultCode result,

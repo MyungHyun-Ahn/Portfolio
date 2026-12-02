@@ -42,6 +42,8 @@ class PacketLoader(yaml.SafeLoader):
 
 NAME = re.compile(r'[A-Za-z][A-Za-z0-9]{0,79}')
 FIELD_NAME = re.compile(r'[a-z][a-z0-9]*(?:_[a-z][a-z0-9]*)*')
+# 손으로 쓴 헤더는 공용 출력 루트(소비 프로젝트의 포함 경로) 기준의 상대 경로로만 받는다.
+CUSTOM_HEADER = re.compile(r'(?:\.\./)*(?:[A-Za-z][A-Za-z0-9]*/)*[A-Za-z][A-Za-z0-9]*\.h')
 DEVICE = re.compile(r'CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]', re.I)
 MANIFEST = '.packet-generator.json'
 GENERATED_MARKER = b'// PacketGenerator generated file. Do not edit.\n'
@@ -90,7 +92,8 @@ def set_send_parameters(fields):
             used.add(name)
         cpp_type = field['cpp_type']
         field['parameter'] = f'const {cpp_type} &{name}' if field['copy_by_ref'] else f'{cpp_type} {name}'
-        field['argument'] = name
+        # 기반 포인터 필드는 소유권을 패킷으로 옮긴다.
+        field['argument'] = f'std::move({name})' if 'pointee' in field else name
 
 
 def check_name(name, context):
@@ -149,7 +152,7 @@ def read_enum_values(path, name):
 
 
 def parse_field(value, struct_headers, enum_csv):
-    value = mapping(value, ('name', 'type'), ('bytes', 'code_units', 'wire'))
+    value = mapping(value, ('name', 'type'), ('bytes', 'code_units', 'wire', 'header'))
     name, field_type = value['name'], value['type']
     if not isinstance(name, str) or not FIELD_NAME.fullmatch(name) or len(name) > 80:
         raise GenerationError(f'invalid field name: {name!r}')
@@ -165,6 +168,17 @@ def parse_field(value, struct_headers, enum_csv):
             raise GenerationError(f'{name}.wire must be uint8')
         return dict(member=member, cpp_type=f'::GameData::{enum_name}', copy_by_ref=False, field_type=field_type,
                     enum_name=enum_name, enum_values=read_enum_values(enum_csv, enum_name))
+    if field_type.startswith('ptr:'):
+        # 손으로 쓴 ISerializable 기반 타입을 unique_ptr로 담는다. 파생 타입의 선택과 직렬화는 그 타입이 맡는다.
+        mapping(value, ('name', 'type', 'header'))
+        base = field_type.removeprefix('ptr:')
+        check_name(base, 'pointer base type')
+        header = value['header']
+        if not isinstance(header, str) or not CUSTOM_HEADER.fullmatch(header):
+            raise GenerationError(f'{name}.header must be a relative .h path')
+        member = 'm_up' + ''.join(word.capitalize() for word in (first, *words))
+        return dict(member=member, cpp_type=f'std::unique_ptr<S{base}>', copy_by_ref=False, field_type=field_type,
+                    pointee=f'S{base}', custom_header=header)
     if field_type in FIXED_TYPES:
         scalar, size_key = FIXED_TYPES[field_type]
         mapping(value, ('name', 'type', size_key))
@@ -337,6 +351,9 @@ def render_protocol(contents, packets, reserved, namespace, client_class, member
         dependencies = [field['struct_header'] for field in fields if 'struct_header' in field]
         ordered = dict.fromkeys([*dependencies, *headers])
         local_includes = [name.split('/')[1] if name.startswith(f'{group}/') else f'../{name}' for name in ordered]
+        custom = dict.fromkeys(field['custom_header'] for field in fields if 'custom_header' in field)
+        # 집계 헤더의 위치가 아니라 포함 경로에서 찾도록 적힌 그대로 넣는다.
+        local_includes[:0] = custom
         if any('enum_name' in field for field in fields):
             local_includes.insert(0, 'GameDataEnums.h')
         common[aggregator] = render('includes.j2', includes=local_includes)
@@ -349,7 +366,8 @@ def render_protocol(contents, packets, reserved, namespace, client_class, member
         send = [packet for packet in packets if packet['direction'] == send_direction]
         receive = [packet for packet in packets if packet['direction'] != send_direction]
         send_stem = client_class if side == 'Client' else 'ServerPacketSend'
-        struct_types = dict.fromkeys(field['cpp_type'] for packet in send for field in packet['fields'] if 'struct_header' in field)
+        struct_types = dict.fromkeys(field.get('pointee', field['cpp_type']) for packet in send for field in packet['fields']
+                                     if 'struct_header' in field or 'pointee' in field)
         enum_types = dict.fromkeys(field['enum_name'] for packet in send for field in packet['fields'] if 'enum_name' in field)
         sides.append({f'{send_stem}.g.{ext}': render(f'send_{ext}.j2', side=side, packets=send,
                                                    receive=receive, send_stem=send_stem,

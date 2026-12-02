@@ -1,0 +1,7 @@
+packets:
+  - name: NotiDespawn
+    kind: noti
+    id: 8
+    direction: server_to_client
+    fields:
+      - {name: net_entity_id, type: uint64}

@@ -1,0 +1,7 @@
+packets:
+  - name: NotiSpawn
+    kind: noti
+    id: 7
+    direction: server_to_client
+    fields:
+      - {name: object, type: 'ptr:ObjectData', header: '../../Custom/ObjectData.h'}

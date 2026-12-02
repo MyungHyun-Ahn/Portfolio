@@ -17,6 +17,13 @@
 				{{ field.member }} = decoded;
 			}
 {% endmacro %}
+{% macro read_pointer(field, input) %}
+			{{ field.member }} = {{ field.pointee }}::ReadFrom({{ input }});
+			if ({{ field.member }} == nullptr)
+			{
+				return false;
+			}
+{% endmacro %}
 
 namespace {{ namespace }}
 {
@@ -50,9 +57,15 @@ namespace {{ namespace }}
 				return false;
 			}
 {% endfor %}
+{% for field in packet.fields if field.pointee is defined %}
+			if ({{ field.member }} == nullptr)
+			{
+				return false;
+			}
+{% endfor %}
 			buffer
 {% for field in packet.fields %}
-				<< {{ 'static_cast<std::uint8_t>(' + field.member + ')' if field.enum_name is defined else field.member }}{{ ';' if loop.last else '' }}{{ '\n' -}}
+				<< {{ 'static_cast<std::uint8_t>(' + field.member + ')' if field.enum_name is defined else ('*' + field.member if field.pointee is defined else field.member) }}{{ ';' if loop.last else '' }}{{ '\n' -}}
 {% endfor %}
 {% endif %}
 			return buffer.IsValid();
@@ -65,10 +78,13 @@ namespace {{ namespace }}
 		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 {% endif %}
 		{
-{% if packet.fields | selectattr('enum_name', 'defined') | list %}
+{% if (packet.fields | selectattr('enum_name', 'defined') | list) or
+      (packet.fields | selectattr('pointee', 'defined') | list) %}
 {% for field in packet.fields %}
 {% if field.enum_name is defined %}
 {{ decode_enum(field, 'buffer') -}}
+{% elif field.pointee is defined %}
+{{ read_pointer(field, 'buffer') -}}
 {% else %}
 			buffer >> {{ field.member }};
 {% endif %}
@@ -87,10 +103,13 @@ namespace {{ namespace }}
 		bool Deserialize(NetworkCommonLib::CSerializableBufferView &view) noexcept
 		{
 {% if (packet.fields | selectattr('struct_header', 'defined') | list) or
-      (packet.fields | selectattr('enum_name', 'defined') | list) %}
+      (packet.fields | selectattr('enum_name', 'defined') | list) or
+      (packet.fields | selectattr('pointee', 'defined') | list) %}
 {% for field in packet.fields %}
 {% if field.enum_name is defined %}
 {{ decode_enum(field, 'view') -}}
+{% elif field.pointee is defined %}
+{{ read_pointer(field, 'view') -}}
 {% elif field.struct_header is defined %}
 			if (!view.IsValid() || !{{ field.member }}.Deserialize(view))
 			{
