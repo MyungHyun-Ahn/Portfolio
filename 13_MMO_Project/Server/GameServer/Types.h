@@ -92,6 +92,8 @@ namespace GameServer
 	using EntityCellUMap = std::unordered_map<NetEntityId, SSectorCell>;
 	using PlayerUMap = std::unordered_map<PlayerId, CCharacterPtr>;
 	using PlayerIdUSet = std::unordered_set<PlayerId>;
+	// - 입장 대기 중인 플레이어와 그 대기가 만료되는 시각.
+	using PendingPlayerUMap = std::unordered_map<PlayerId, std::chrono::steady_clock::time_point>;
 	using WorldMoveVec = std::vector<std::tuple<PlayerId, CCharacterPtr, WorldMoveApproval>>;
 	using MapRefUMultiMap = std::unordered_multimap<uint32, std::reference_wrapper<CMap>>;
 	using MapRefUMap = std::unordered_map<ContentsRuntimeLib::ContentsInstanceId, std::reference_wrapper<CMap>>;

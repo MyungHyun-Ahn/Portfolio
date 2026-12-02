@@ -392,15 +392,18 @@ class CsvToArtifactsTests(unittest.TestCase):
         write_csv(self.input / 'Map.csv', [*rows, second])
         with (self.input / 'GlobalKey.csv').open(encoding='utf-8', newline='') as source:
             key_rows = list(csv.reader(source))
-        value_column = next(row for row in key_rows if row[0] == '#Field').index('Value')
+        key_fields = next(row for row in key_rows if row[0] == '#Field')
+        value_column = key_fields.index('Value')
+        # KeyId 1이 대표 마을이다. 다른 키의 값은 건드리지 않는다.
+        town_key = next(row for row in key_rows if row[0] == '' and row[key_fields.index('KeyId')] == '1')
         for map_id, expected in ((2, 2), (100, 0)):
             with self.subTest(default_town=map_id):
-                key_rows[-1][value_column] = str(map_id)
+                town_key[value_column] = str(map_id)
                 write_csv(self.input / 'GlobalKey.csv', key_rows)
                 self.run_emit('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey')
                 self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', str(expected))
 
-        key_rows[-1][value_column] = '1'
+        town_key[value_column] = '1'
         write_csv(self.input / 'GlobalKey.csv', key_rows)
         for field in ('MaxUserCount', 'IdleTimeoutSeconds'):
             with self.subTest(invalid_runtime_map_field=field):

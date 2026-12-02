@@ -181,6 +181,19 @@ namespace GameServer
 		}
 	}
 
+	bool CGameServer::DisconnectPlayer(PlayerId playerId)
+	{
+		const auto sessionId = m_playerSessions.GetSessionId(playerId);
+		if (!sessionId)
+		{
+			return false;
+		}
+
+		(void)releaseSession(*sessionId);
+		Disconnect(*sessionId);
+		return true;
+	}
+
 	bool CGameServer::HandleReqLogin(uint64 sessionId, const Game::SReqLogin &packet) noexcept
 	{
 		const auto playerId = m_playerSessions.GetPlayerId(sessionId);

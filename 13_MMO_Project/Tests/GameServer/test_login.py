@@ -125,7 +125,8 @@ def check_world_move_routing_boundary():
         re.sub(r'//[^\n]*', '', map_transfer[1])), (
         'capture the entity ID before the handoff; leave the sector and release one slot only after it succeeds')
     update = re.search(r'void CMap::OnUpdate\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
-    assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*CPlayerContents::OnUpdate\(\);', re.sub(r'//[^\n]*', '', update[1])), (
+    assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*disconnectExpiredPendingPlayers\(\);\s*CPlayerContents::OnUpdate\(\);',
+                               re.sub(r'//[^\n]*', '', update[1])), (
         'adopt the captured batch before reading player packets')
     batch = re.search(r'void CMap::acceptIncomingPlayers\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert batch and re.search(r'\{\s*std::lock_guard worldMoveQueueLock\(m_worldMoveQueueLock\);\s*'
@@ -146,7 +147,7 @@ def check_world_move_routing_boundary():
         'close and detach only submissions that remain in the shared queue')
     assert 'ApproveWorldMove' not in adapter + header + destination, 'the map must not call a GameServer approval method'
     adopt = re.search(r'void CMap::acceptWorldMove\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
-    assert adopt and re.search(r'm_pendingPlayers\.insert\(playerId\);\s*if \(!approve\(m_mapId, GetInstanceId\(\)\)\)\s*'
+    assert adopt and re.search(r'm_pendingPlayers\.emplace\(playerId, [^\n]+\);\s*if \(!approve\(m_mapId, GetInstanceId\(\)\)\)\s*'
                                r'\{\s*m_pendingPlayers\.erase\(playerId\);\s*m_players\.erase\(playerId\);', adopt[1]), (
         'approve after adoption and roll back the destination entries if approval fails')
 

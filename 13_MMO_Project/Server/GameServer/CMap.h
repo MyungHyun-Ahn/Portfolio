@@ -47,6 +47,8 @@ namespace GameServer
 
 		// 틱 시작에 받은 인계만 입장 대기로 등록한다. 이후 도착한 인계는 다음 틱에서 처리한다.
 		void acceptIncomingPlayers();
+		// 입장 대기 기한이 지난 플레이어의 연결을 끊는다. 명단은 뒤따르는 단절 콜백이 정리한다.
+		void disconnectExpiredPendingPlayers();
 		void acceptWorldMove(PlayerId playerId, CCharacterPtr spCharacter, const WorldMoveApproval &approve);
 
 	private:
@@ -64,7 +66,8 @@ namespace GameServer
 		CSectorGrid 				m_sectorGrid;
 
 		// 승인만 받은 플레이어는 수신하되 새 이동을 시작하지 않는다. 완료 요청으로 입장이 확정되면 뺀다.
-		PlayerIdUSet 				m_pendingPlayers;
+		// 값은 대기가 만료되는 시각이다. 그때까지 완료 요청이 없으면 연결을 끊어 자리를 돌려받는다.
+		PendingPlayerUMap 			m_pendingPlayers;
 
 		// 월드 이동 큐와 닫힘 여부를 보호한다.
 		std::mutex 					m_worldMoveQueueLock;

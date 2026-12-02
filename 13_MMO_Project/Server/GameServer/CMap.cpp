@@ -1,4 +1,9 @@
 #include "pch.h"
+#include "IServerPacketHandler.g.h"
+#include "ServerPacketSend.g.h"
+#include "CPlayerSessionRegistry.h"
+#include "CMapManager.h"
+#include "CGameServer.h"
 #include "IncludeDbAll.h"
 #include "GameDataEnums.h"
 #include "Server/GameDataAll.g.h"
@@ -8,7 +13,6 @@
 #include "CSectorGrid.h"
 #include "CPlayerContents.h"
 #include "CMap.h"
-#include "CMapManager.h"
 
 namespace GameServer
 {
@@ -98,8 +102,9 @@ namespace GameServer
 
 	void CMap::OnUpdate()
 	{
-		// 1. 인계 큐 수령: 틱 시작에 받은 캐릭터를 명단에 넣고 입장 대기로 둔다.
+		// 1. 인계 큐 수령: 틱 시작에 받은 캐릭터를 명단에 넣고 입장 대기로 둔다. 대기 기한이 지난 플레이어는 연결을 끊는다.
 		acceptIncomingPlayers();
+		disconnectExpiredPendingPlayers();
 
 		// 2. 플레이어 패킷 처리: 입장 확정(스폰, 섹터 등록)과 맵 인계(섹터 제거)는 처리하는 그 자리에서 반영한다.
 		CPlayerContents::OnUpdate();
@@ -136,6 +141,27 @@ namespace GameServer
 		}
 	}
 
+	void CMap::disconnectExpiredPendingPlayers()
+	{
+		const auto now = std::chrono::steady_clock::now();
+		for (const auto &[playerId, deadline] : m_pendingPlayers)
+		{
+			if (now < deadline)
+			{
+				continue;
+			}
+
+			// 여기서 명단을 고치지 않는다. 연결을 끊으면 단절 콜백이 프레임 사이에 대기 표시·캐릭터·점유를 정리한다.
+			// 콜백이 실행되기 전에 다시 검사되면 세션이 이미 없어 false가 나오고 로그는 한 번만 남는다.
+			if (m_server.DisconnectPlayer(playerId))
+			{
+				MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
+					L"event=world_entry_timed_out player_id=%llu instance_id=%llu | 입장 대기 기한이 지나 연결을 끊습니다.",
+					static_cast<uint64>(playerId), static_cast<uint64>(GetInstanceId()));
+			}
+		}
+	}
+
 	void CMap::acceptWorldMove(PlayerId playerId, CCharacterPtr spCharacter, const WorldMoveApproval &approve)
 	{
 		// 대기 명단 등록과 캐릭터 인수를 같은 맵 워커에서 처리한다.
@@ -145,7 +171,9 @@ namespace GameServer
 			return;
 		}
 
-		m_pendingPlayers.insert(playerId);
+		// 입장 대기 기한은 서버 시작 때 CGlobalKeyTable::Validate()가 존재를 확인한 값이다.
+		const std::chrono::seconds worldEntryTimeout(*GameData::Server::Global::CGlobalKeyTable::FindWorldEntryTimeoutSeconds());
+		m_pendingPlayers.emplace(playerId, std::chrono::steady_clock::now() + worldEntryTimeout);
 		if (!approve(m_mapId, GetInstanceId()))
 		{
 			m_pendingPlayers.erase(playerId);

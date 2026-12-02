@@ -20,6 +20,10 @@ namespace GameServer
 
 		// 소유 콘텐츠의 워커에서 자기 플레이어에 대해서만 호출한다.
 		void DrainPlayerPackets(PlayerId playerId);
+		// 소유 콘텐츠의 워커에서 자기 플레이어에 대해서만 호출한다. 연결을 끊기 시작했으면 true를 반환한다.
+		// 플레이어 상태는 뒤따르는 단절 콜백(OnPlayerDisconnected)이 정리한다.
+		[[nodiscard]]
+		bool DisconnectPlayer(PlayerId playerId);
 
 	private:
 		// 소유 워커의 프레임이나 완료에서만 조회한 참조를 사용한다.
