@@ -18,4 +18,5 @@ struct SDbCharacter
 
 using SDbCharacterUPtr = std::unique_ptr<SDbCharacter>;
 using SDbCharacterPtr = std::shared_ptr<SDbCharacter>;
+using SDbCharacterWPtr = std::weak_ptr<SDbCharacter>;
 }

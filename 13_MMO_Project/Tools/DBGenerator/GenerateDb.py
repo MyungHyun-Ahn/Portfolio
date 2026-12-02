@@ -72,7 +72,7 @@ def read_schema(source):
     require_name(schema['table'], SQL_NAME, 'table')
     require_name(schema['record'], RECORD_NAME, 'record')
     if schema['record'].endswith('Ptr'):
-        raise SchemaError('record: reserved pointer suffix (UPtr or Ptr)')
+        raise SchemaError('record: reserved pointer suffix (Ptr, UPtr or WPtr)')
     if schema['options'] != TABLE_OPTIONS:
         raise SchemaError('options: expected InnoDB, utf8mb4 and utf8mb4_bin')
 
@@ -124,7 +124,8 @@ def render_header(schema, namespace, origin):
             cpp_type = f'std::optional<{cpp_type}>'
         lines.append(f"\t{cpp_type} {column['field']}{{}};")
     lines.extend(('};', '', f'using {record}UPtr = std::unique_ptr<{record}>;',
-                  f'using {record}Ptr = std::shared_ptr<{record}>;', '}', ''))
+                  f'using {record}Ptr = std::shared_ptr<{record}>;',
+                  f'using {record}WPtr = std::weak_ptr<{record}>;', '}', ''))
     return '\n'.join(lines).encode('utf-8')
 
 

@@ -1,19 +1,18 @@
 #include "pch.h"
-#include "PlayerId.h"
 #include "CPlayerSessionRegistry.h"
 
 namespace GameServer
 {
 	PlayerId CSequentialPlayerIdGenerator::operator()() noexcept
 	{
-		if (m_lastPlayerId == (std::numeric_limits<std::uint64_t>::max)())
+		if (m_lastPlayerId == (std::numeric_limits<uint64>::max)())
 		{
 			return PlayerId::Invalid;
 		}
 		return static_cast<PlayerId>(++m_lastPlayerId);
 	}
 
-	std::optional<PlayerId> CPlayerSessionRegistry::GetPlayerId(std::uint64_t sessionId) const noexcept
+	std::optional<PlayerId> CPlayerSessionRegistry::GetPlayerId(uint64 sessionId) const noexcept
 	{
 		std::shared_lock playerSessionsLock(m_playerSessionsRWLock);
 		const auto connection = m_playerBySession.find(sessionId);
@@ -23,7 +22,7 @@ namespace GameServer
 		}
 		return connection->second;
 	}
-	std::optional<std::uint64_t> CPlayerSessionRegistry::GetSessionId(PlayerId playerId) const noexcept
+	std::optional<uint64> CPlayerSessionRegistry::GetSessionId(PlayerId playerId) const noexcept
 	{
 		std::shared_lock playerSessionsLock(m_playerSessionsRWLock);
 		const auto connection = m_sessionByPlayer.find(playerId);
@@ -44,7 +43,7 @@ namespace GameServer
 		return owner->second;
 	}
 
-	PlayerId CPlayerSessionRegistry::RegisterSession(std::uint64_t sessionId,
+	PlayerId CPlayerSessionRegistry::RegisterSession(uint64 sessionId,
 		ContentsRuntimeLib::ContentsInstanceId ownerInstanceId) noexcept
 	{
 		std::unique_lock playerSessionsLock(m_playerSessionsRWLock);
@@ -66,7 +65,7 @@ namespace GameServer
 		return playerId;
 	}
 
-	bool CPlayerSessionRegistry::RemoveSession(std::uint64_t sessionId, PlayerId &outPlayerId,
+	bool CPlayerSessionRegistry::RemoveSession(uint64 sessionId, PlayerId &outPlayerId,
 		ContentsRuntimeLib::ContentsInstanceId &outOwnerInstanceId) noexcept
 	{
 		std::unique_lock playerSessionsLock(m_playerSessionsRWLock);

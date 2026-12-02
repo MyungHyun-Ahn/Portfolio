@@ -6,6 +6,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
+    <ClInclude Include="Types.h" />
     <ClCompile Include="pch.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClInclude Include="CGameServer.h" />
@@ -15,7 +16,6 @@
     <ClInclude Include="CPlayerContents.h" />
     <ClCompile Include="CPlayerContents.cpp" />
     <ClInclude Include="CWorldHubContents.h" />
-    <ClInclude Include="PlayerId.h" />
     <ClCompile Include="CWorldHubContents.cpp" />
     <ClInclude Include="CMap.h" />
     <ClCompile Include="CMap.cpp" />

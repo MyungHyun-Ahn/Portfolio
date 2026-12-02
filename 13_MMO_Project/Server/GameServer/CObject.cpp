@@ -9,9 +9,9 @@ namespace GameServer
 		NetEntityId IssueNetEntityId() noexcept
 		{
 			// 허브와 맵이 같은 발급 공간을 쓰며, 고갈되면 0으로 돌아가지 않는다.
-			static std::atomic<std::uint64_t> lastId{};
+			static std::atomic<uint64> lastId{};
 			auto issued = lastId.load();
-			while (issued < (std::numeric_limits<std::uint64_t>::max)())
+			while (issued < (std::numeric_limits<uint64>::max)())
 			{
 				const auto nextId = issued + 1;
 				if (lastId.compare_exchange_weak(issued, nextId))

@@ -3,7 +3,6 @@
 #include "ServerPacketSend.g.h"
 
 #include "IncludeDbAll.h"
-#include "PlayerId.h"
 #include "CPlayerSessionRegistry.h"
 #include "CMapManager.h"
 #include "CGameServer.h"
@@ -44,11 +43,11 @@ namespace GameServer
 			return;
 		}
 
-		const auto hadCharacter = static_cast<unsigned>(static_cast<bool>(player->second));
+		const auto hadCharacter = static_cast<uint32>(static_cast<bool>(player->second));
 		m_players.erase(player);
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=player_disconnected player_id=%llu had_character=%u | 허브의 플레이어 상태를 정리했습니다.",
-			static_cast<unsigned long long>(playerId), hadCharacter);
+			static_cast<uint64>(playerId), hadCharacter);
 	}
 
 	bool CWorldHubContents::HasCharacter(PlayerId playerId) const noexcept
@@ -57,7 +56,7 @@ namespace GameServer
 		return player != m_players.end() && player->second != nullptr;
 	}
 
-	bool CWorldHubContents::AttachCharacter(PlayerId playerId, std::unique_ptr<CCharacter> upCharacter) noexcept
+	bool CWorldHubContents::AttachCharacter(PlayerId playerId, CCharacterUPtr upCharacter) noexcept
 	{
 		const auto player = m_players.find(playerId);
 		if (player == m_players.end() || player->second || !upCharacter)
@@ -70,9 +69,9 @@ namespace GameServer
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=character_attached player_id=%llu current_hp=%lld max_hp=%lld attack=%lld defense=%lld move_speed_cm_per_second=%lld"
 			L" | 허브가 초기 스탯을 복사한 캐릭터를 등록했습니다.",
-			static_cast<unsigned long long>(playerId), static_cast<long long>(record.m_currentHp), static_cast<long long>(record.m_maxHp),
-			static_cast<long long>(record.m_attack), static_cast<long long>(record.m_defense),
-			static_cast<long long>(record.m_moveSpeedCmPerSecond));
+			static_cast<uint64>(playerId), static_cast<int64>(record.m_currentHp), static_cast<int64>(record.m_maxHp),
+			static_cast<int64>(record.m_attack), static_cast<int64>(record.m_defense),
+			static_cast<int64>(record.m_moveSpeedCmPerSecond));
 		return true;
 	}
 }

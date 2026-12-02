@@ -4,7 +4,6 @@
 #include "IServerPacketHandler.g.h"
 #include "ServerPacketDispatch.g.h"
 #include "ServerPacketSend.g.h"
-#include "PlayerId.h"
 #include "CPlayerSessionRegistry.h"
 #include "Server/GameDataAll.g.h"
 #include "CObject.h"
@@ -78,12 +77,12 @@ namespace GameServer
 		return m_startupState.load() == EStartupState::Ready;
 	}
 
-	bool CGameServer::OnConnectionRequest(const WCHAR *pIp, USHORT) noexcept
+	bool CGameServer::OnConnectionRequest(const WCHAR *pIp, uint16) noexcept
 	{
 		return std::wcscmp(pIp, L"127.0.0.1") == 0;
 	}
 
-	void CGameServer::OnAccept(UINT64 sessionId) noexcept
+	void CGameServer::OnAccept(uint64 sessionId) noexcept
 	{
 		// 접속에 성공하면 세션을 허브 콘텐츠에 등록한다.
 		if (!m_runtime.PostCompletion(m_hub->get().GetContentsHandle(), [this, sessionId]()
@@ -95,7 +94,7 @@ namespace GameServer
 		}
 	}
 
-	void CGameServer::OnClientLeave(UINT64 sessionId) noexcept
+	void CGameServer::OnClientLeave(uint64 sessionId) noexcept
 	{
 		// 이 세션이 속한 콘텐츠에 OnPlayerDisconnected를 호출한다.
 		if (releaseSession(sessionId))
@@ -111,7 +110,7 @@ namespace GameServer
 			});
 	}
 
-	void CGameServer::admitSession(UINT64 sessionId)
+	void CGameServer::admitSession(uint64 sessionId)
 	{
 		// 접속 등록과 허브 명단 등록은 같은 허브 워커에서 실행한다.
 		if (m_playerSessions.GetPlayerId(sessionId))
@@ -126,7 +125,7 @@ namespace GameServer
 		}
 		m_hub->get().RegisterPlayer(playerId);
 	}
-	bool CGameServer::releaseSession(UINT64 sessionId)
+	bool CGameServer::releaseSession(uint64 sessionId)
 	{
 		// 1. PlayerSessionRegistry에서 세션 ID를 제거하고 PlayerId와 소유자 ID를 얻는다.
 		PlayerId playerId;
@@ -155,16 +154,16 @@ namespace GameServer
 			return;
 		}
 
-		constexpr int kMaxPacketsPerSession = 64;
+		constexpr int32 kMaxPacketsPerSession = 64;
 		const auto recvSession = AcquireRecvSession(*sessionId);
-		for (int count = 0; count < kMaxPacketsPerSession; ++count)
+		for (int32 count = 0; count < kMaxPacketsPerSession; ++count)
 		{
 			auto upPacket = recvSession.PopRecvPacket();
 			if (!upPacket)
 			{
 				break;
 			}
-			std::uint16_t opcode = 0;
+			uint16 opcode = 0;
 			if (!Game::DispatchServerPacket(*sessionId, *upPacket, *this, &opcode))
 			{
 				// 단절 콜백을 기다리는 동안 다음 프레임에서 남은 패킷을 읽지 않는다.
@@ -172,7 +171,7 @@ namespace GameServer
 				Disconnect(*sessionId);
 				return;
 			}
-			if (opcode == static_cast<std::uint16_t>(Game::EPacketType::ReqWorldMove))
+			if (opcode == static_cast<uint16>(Game::EPacketType::ReqWorldMove))
 			{
 				// 이동 처리 뒤에는 출발 워커가 다음 패킷을 꺼내지 않는다.
 				return;
@@ -180,7 +179,7 @@ namespace GameServer
 		}
 	}
 
-	bool CGameServer::HandleReqLogin(UINT64 sessionId, const Game::SReqLogin &packet) noexcept
+	bool CGameServer::HandleReqLogin(uint64 sessionId, const Game::SReqLogin &packet) noexcept
 	{
 		const auto playerId = m_playerSessions.GetPlayerId(sessionId);
 		if (!playerId)
@@ -224,7 +223,7 @@ namespace GameServer
 
 		// 루프백에서만 임시 저장 행을 새로 만든다. DB에서 조회한 행은 초기 스탯으로 덮어쓰지 않는다.
 		auto upRecord = std::make_unique<Database::GameDB::Player::SDbCharacter>();
-		upRecord->m_characterId = static_cast<std::uint64_t>(*playerId);
+		upRecord->m_characterId = static_cast<uint64>(*playerId);
 		upRecord->m_maxHp = pBaseStats->GetMaxHp();
 		upRecord->m_currentHp = upRecord->m_maxHp;
 		upRecord->m_attack = pBaseStats->GetAttack();
@@ -252,7 +251,7 @@ namespace GameServer
 		return hub.AttachCharacter(*playerId, std::move(upCharacter));
 	}
 
-	bool CGameServer::HandleReqWorldMove(UINT64 sessionId, const Game::SReqWorldMove &packet) noexcept
+	bool CGameServer::HandleReqWorldMove(uint64 sessionId, const Game::SReqWorldMove &packet) noexcept
 	{
 		const auto playerId = m_playerSessions.GetPlayerId(sessionId);
 		if (!playerId)
@@ -288,7 +287,7 @@ namespace GameServer
 
 			if (source->get().MovePlayerTo(*playerId, target->get()
 				, [this, playerId = *playerId, sourceId = *sourceId](
-					std::uint32_t mapId, ContentsRuntimeLib::ContentsInstanceId instanceId) noexcept
+					uint32 mapId, ContentsRuntimeLib::ContentsInstanceId instanceId) noexcept
 				{
 					// 이 콜백은 이동 타켓 콘텐츠의 워커에서 이동 성공 후 호출된다.
 					const auto replySessionId = m_playerSessions.GetSessionId(playerId);
@@ -314,20 +313,20 @@ namespace GameServer
 		const bool isQueued = SendResWorldMove(sessionId, GameData::EResultCode::Rejected, 0, 0);
 		g_pLogger->WriteLog(ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=world_move_rejected player_id=%llu source_instance_id=%llu | 출발 콘텐츠에서 월드 이동을 거절했습니다.",
-			static_cast<unsigned long long>(*playerId), static_cast<unsigned long long>(*sourceId));
+			static_cast<uint64>(*playerId), static_cast<uint64>(*sourceId));
 		return isQueued;
 	}
 
-	void CGameServer::OnError(int errorCode, WCHAR *) noexcept
+	void CGameServer::OnError(int32 errorCode, WCHAR *) noexcept
 	{
 		g_pLogger->WriteLog(ELogLevel::Error, L"GameServer", 0, std::source_location::current(),
 			L"event=network_error error_code=%d | 게임 서버 네트워크 오류가 발생했습니다.", errorCode);
 	}
 
-	void CGameServer::OnServerReady(USHORT port) noexcept
+	void CGameServer::OnServerReady(uint16 port) noexcept
 	{
 		g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
-			L"event=game_server_ready port=%u | 루프백 게임 로그인 서버가 준비됐습니다.", static_cast<unsigned>(port));
+			L"event=game_server_ready port=%u | 루프백 게임 로그인 서버가 준비됐습니다.", static_cast<uint32>(port));
 		m_startupState.store(EStartupState::Ready);
 		m_startupState.notify_one();
 	}

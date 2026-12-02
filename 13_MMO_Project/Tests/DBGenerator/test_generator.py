@@ -124,6 +124,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn(b'struct SDbCharacter\n', original)
         self.assertIn(b'using SDbCharacterUPtr = std::unique_ptr<SDbCharacter>;', original)
         self.assertIn(b'using SDbCharacterPtr = std::shared_ptr<SDbCharacter>;', original)
+        self.assertIn(b'using SDbCharacterWPtr = std::weak_ptr<SDbCharacter>;', original)
         self.assertNotIn(b'#include', original)
         self.assertEqual(self.verify_success(), original)
         self.assertEqual(self.source.read_bytes(), self.schema)
@@ -216,6 +217,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn(b'struct SDbAccountFixture', header.read_bytes())
         self.assertIn(b'using SDbAccountFixtureUPtr = std::unique_ptr<SDbAccountFixture>;', header.read_bytes())
         self.assertIn(b'using SDbAccountFixturePtr = std::shared_ptr<SDbAccountFixture>;', header.read_bytes())
+        self.assertIn(b'using SDbAccountFixtureWPtr = std::weak_ptr<SDbAccountFixture>;', header.read_bytes())
         self.assertEqual(self.output.read_bytes(), before)
 
     def test_valid_edit_replaces_owned_header(self):
@@ -266,6 +268,7 @@ class GeneratorTests(unittest.TestCase):
             (b'record: SDbCharacter', b'record: SDb../Bad', 'record'),
             (b'record: SDbCharacter', b'record: SDbCharacterPtr', 'reserved pointer suffix'),
             (b'record: SDbCharacter', b'record: SDbCharacterUPtr', 'reserved pointer suffix'),
+            (b'record: SDbCharacter', b'record: SDbCharacterWPtr', 'reserved pointer suffix'),
             (b'field: m_accountId', b'field: m_characterId', 'duplicate field'),
             (b'name: account_id', b'name: character_id', 'duplicate column'),
             (b'cpp_type: uint32', b'cpp_type: string', 'cpp_type'),

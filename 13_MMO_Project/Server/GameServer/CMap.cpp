@@ -1,5 +1,4 @@
 #include "pch.h"
-#include "PlayerId.h"
 #include "IncludeDbAll.h"
 #include "GameDataEnums.h"
 #include "CObject.h"
@@ -10,7 +9,7 @@
 
 namespace GameServer
 {
-	CMap::CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, std::uint32_t mapId, std::uint32_t maxUserCount,
+	CMap::CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, uint32 mapId, uint32 maxUserCount,
 		std::chrono::seconds idleTimeout, CGameServer &server, CMapManager &mapManager) noexcept
 		: CPlayerContents(instanceId, server)
 		, m_mapId(mapId)
@@ -23,12 +22,12 @@ namespace GameServer
 
 	CMap::~CMap() = default;
 
-	std::uint32_t CMap::GetMapId() const noexcept
+	uint32 CMap::GetMapId() const noexcept
 	{
 		return m_mapId;
 	}
 
-	std::optional<std::uint32_t> CMap::GetOccupancyIfNotFull() const noexcept
+	std::optional<uint32> CMap::GetOccupancyIfNotFull() const noexcept
 	{
 		const auto occupancy = m_occupancy.load();
 		if (occupancy >= m_maxUserCount)
@@ -68,7 +67,7 @@ namespace GameServer
 		return !m_isWorldMoveQueueClosed;
 	}
 
-	bool CMap::QueueWorldMove(PlayerId playerId, std::unique_ptr<CCharacter> &&upCharacter, WorldMoveApproval &&approve)
+	bool CMap::QueueWorldMove(PlayerId playerId, CCharacterUPtr &&upCharacter, WorldMoveApproval &&approve)
 	{
 		std::lock_guard worldMoveQueueLock(m_worldMoveQueueLock);
 		if (m_isWorldMoveQueueClosed || !approve)
@@ -81,19 +80,19 @@ namespace GameServer
 
 	void CMap::CloseWorldMoveQueue()
 	{
-		WorldMoveQueue discarded;
+		WorldMoveVec discarded;
 		{
 			std::lock_guard worldMoveQueueLock(m_worldMoveQueueLock);
 			m_isWorldMoveQueueClosed = true;
 			discarded.swap(m_worldMoveQueue);
 		}
 		// 버린 인계가 차지하던 자리를 돌려준다.
-		m_occupancy.fetch_sub(static_cast<std::uint32_t>(discarded.size()));
+		m_occupancy.fetch_sub(static_cast<uint32>(discarded.size()));
 	}
 
 	void CMap::OnUpdate()
 	{
-		WorldMoveQueue incoming;
+		WorldMoveVec incoming;
 		{
 			std::lock_guard worldMoveQueueLock(m_worldMoveQueueLock);
 			incoming.swap(m_worldMoveQueue);
@@ -115,7 +114,7 @@ namespace GameServer
 		}
 	}
 
-	void CMap::acceptWorldMove(PlayerId playerId, std::unique_ptr<CCharacter> upCharacter, const WorldMoveApproval &approve)
+	void CMap::acceptWorldMove(PlayerId playerId, CCharacterUPtr upCharacter, const WorldMoveApproval &approve)
 	{
 		// 대기 명단 등록과 캐릭터 인수를 같은 맵 워커에서 처리한다.
 		if (!m_players.try_emplace(playerId, std::move(upCharacter)).second)
@@ -141,7 +140,7 @@ namespace GameServer
 			m_occupancy.fetch_sub(1);
 			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 				L"event=player_disconnected player_id=%llu had_character=1 owner=map | 맵 플레이어 상태를 정리했습니다.",
-				static_cast<unsigned long long>(playerId));
+				static_cast<uint64>(playerId));
 		}
 	}
 

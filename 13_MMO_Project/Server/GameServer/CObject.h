@@ -2,9 +2,6 @@
 
 namespace GameServer
 {
-	// 0은 발급하지 않는다. 접속 ID나 저장 캐릭터 ID와 다른 타입이다.
-	enum class NetEntityId : std::uint64_t;
-
 	class CObject
 	{
 	public:

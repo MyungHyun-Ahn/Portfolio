@@ -3,7 +3,6 @@
 #include "MHLib/utils/SLoggingSettings.h"
 #include "IServerPacketHandler.g.h"
 #include "ServerPacketSend.g.h"
-#include "PlayerId.h"
 #include "CPlayerSessionRegistry.h"
 #include "CMapManager.h"
 #include "CGameServer.h"
@@ -58,7 +57,7 @@ int main(void)
 	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
 		L"event=profile_manager_initialized | 프로파일러를 초기화했습니다.");
 
-	constexpr DWORD kExecutablePathCapacity = 32768;
+	constexpr uint32 kExecutablePathCapacity = 32768;
 	std::wstring executablePath(kExecutablePathCapacity, wchar_t{});
 	const auto pathLength = GetModuleFileNameW(nullptr, executablePath.data(), kExecutablePathCapacity);
 	if (pathLength == 0 || pathLength >= kExecutablePathCapacity)
@@ -86,7 +85,7 @@ int main(void)
 	}
 	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
 		L"event=contents_started worker_count=%zu frame_interval_ms=%lld | 허브를 등록하고 콘텐츠 런타임을 시작했습니다.",
-		contents.m_workerCount, static_cast<long long>(contents.m_frameInterval.count()));
+		contents.m_workerCount, static_cast<int64>(contents.m_frameInterval.count()));
 	ServerNetworkLib::g_pServer = upServer.get();
 	std::thread networkThread(&GameServer::CGameServer::RunNetwork, std::ref(*upServer), std::cref(network));
 	if (!upServer->WaitUntilReady())

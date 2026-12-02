@@ -2,18 +2,11 @@
 
 namespace GameServer
 {
-	class CCharacter;
-	class CGameServer;
-	class CMap;
-
 	// 플레이어를 소유하는 콘텐츠만 사용하는 게임 서버 공통 기반이다.
 	// - Map 과 Hub 두 가지
 	class CPlayerContents : public ContentsRuntimeLib::IContents
 	{
 	public:
-		using PlayerUMap = std::unordered_map<PlayerId, std::unique_ptr<CCharacter>>;
-		using WorldMoveApproval = std::function<bool(std::uint32_t, ContentsRuntimeLib::ContentsInstanceId)>;
-
 		~CPlayerContents() override;
 
 		// 플레이어 상태는 이 콘텐츠의 담당 워커에서만 다룬다.

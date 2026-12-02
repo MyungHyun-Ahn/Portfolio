@@ -1,5 +1,4 @@
 #include "pch.h"
-#include "PlayerId.h"
 #include "CPlayerContents.h"
 #include "CMap.h"
 #include "CMapManager.h"
@@ -15,7 +14,7 @@ namespace GameServer
 	{
 	}
 
-	std::optional<std::reference_wrapper<CMap>> CMapManager::FindOrCreateMap(std::uint32_t mapId,
+	std::optional<std::reference_wrapper<CMap>> CMapManager::FindOrCreateMap(uint32 mapId,
 		ContentsRuntimeLib::ContentsInstanceId requestedInstanceId, ContentsRuntimeLib::ContentsInstanceId sourceId)
 	{
 		// 배정도 상태 변경이다. 조회부터 예약 또는 등록까지 한 쓰기 락에서 끝낸다.
@@ -38,7 +37,7 @@ namespace GameServer
 		}
 
 		std::optional<std::reference_wrapper<CMap>> target;
-		std::uint32_t maxOccupancy = 0;
+		uint32 maxOccupancy = 0;
 		bool isCurrentMap = false;
 		const auto [first, last] = m_mapsById.equal_range(mapId);
 		for (auto entry = first; entry != last; ++entry)
@@ -131,7 +130,7 @@ namespace GameServer
 	void CMapManager::ReapRetiredMaps()
 	{
 		// 허브 워커 하나만 마무리한다. 런타임이 파괴할 때 매니저 락을 잡고 있지 않는다.
-		std::vector<ContentsRuntimeLib::ContentsInstanceId> retiringInstances;
+		InstanceIdVec retiringInstances;
 		{
 			std::shared_lock mapsRWLock(m_mapsRWLock);
 			retiringInstances = m_retiringInstances;
@@ -147,7 +146,7 @@ namespace GameServer
 				std::erase(m_retiringInstances, instanceId);
 			}
 			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
-				L"event=map_instance_retired instance_id=%llu | 빈 맵 인스턴스를 회수했습니다.", static_cast<unsigned long long>(instanceId));
+				L"event=map_instance_retired instance_id=%llu | 빈 맵 인스턴스를 회수했습니다.", static_cast<uint64>(instanceId));
 		}
 	}
 

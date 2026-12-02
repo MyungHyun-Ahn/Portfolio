@@ -1,0 +1,88 @@
+#pragma once
+
+// GameServer 수기 코드가 함께 쓰는 타입 이름을 한곳에 모은다. pch.h가 포함하므로 헤더와 .cpp 어디서나 쓸 수 있다.
+// - 클래스를 추가하면 전방 선언과 Ptr·UPtr·WPtr 별칭을 여기에 추가한다.
+// - 생성물(DB·패킷·게임 데이터)의 별칭은 각 생성 헤더에 그대로 둔다.
+// - 표준 라이브러리와 ContentsRuntimeLib::ContentsInstanceId(IContents.h)가 먼저 들어와 있어야 한다.
+
+// 정수
+using int8 = std::int8_t;
+using int16 = std::int16_t;
+using int32 = std::int32_t;
+using int64 = std::int64_t;
+using uint8 = std::uint8_t;
+using uint16 = std::uint16_t;
+using uint32 = std::uint32_t;
+using uint64 = std::uint64_t;
+
+namespace GameServer
+{
+	// 식별자. 서로 섞어 쓰지 못하도록 별칭이 아닌 강타입으로 둔다.
+	// - PlayerId: 플레이어 세션 등록부가 발급하는 런타임 식별자다. 네트워크 세션이나 영속 캐릭터 ID와 다른 타입이다.
+	enum class PlayerId : uint64
+	{
+		Invalid = 0,
+	};
+	// - NetEntityId: 월드 객체 식별자다. 0은 발급하지 않는다. 접속 ID나 저장 캐릭터 ID와 다른 타입이다.
+	enum class NetEntityId : uint64;
+
+	// 전방 선언
+	class CCharacter;
+	class CGameServer;
+	class CMap;
+	class CMapManager;
+	class CObject;
+	class CPlayerContents;
+	class CPlayerSessionRegistry;
+	class CSequentialPlayerIdGenerator;
+	class CWorldHubContents;
+
+	using CCharacterPtr = std::shared_ptr<CCharacter>;
+	using CCharacterUPtr = std::unique_ptr<CCharacter>;
+	using CCharacterWPtr = std::weak_ptr<CCharacter>;
+
+	using CGameServerPtr = std::shared_ptr<CGameServer>;
+	using CGameServerUPtr = std::unique_ptr<CGameServer>;
+	using CGameServerWPtr = std::weak_ptr<CGameServer>;
+
+	using CMapPtr = std::shared_ptr<CMap>;
+	using CMapUPtr = std::unique_ptr<CMap>;
+	using CMapWPtr = std::weak_ptr<CMap>;
+
+	using CMapManagerPtr = std::shared_ptr<CMapManager>;
+	using CMapManagerUPtr = std::unique_ptr<CMapManager>;
+	using CMapManagerWPtr = std::weak_ptr<CMapManager>;
+
+	using CObjectPtr = std::shared_ptr<CObject>;
+	using CObjectUPtr = std::unique_ptr<CObject>;
+	using CObjectWPtr = std::weak_ptr<CObject>;
+
+	using CPlayerContentsPtr = std::shared_ptr<CPlayerContents>;
+	using CPlayerContentsUPtr = std::unique_ptr<CPlayerContents>;
+	using CPlayerContentsWPtr = std::weak_ptr<CPlayerContents>;
+
+	using CPlayerSessionRegistryPtr = std::shared_ptr<CPlayerSessionRegistry>;
+	using CPlayerSessionRegistryUPtr = std::unique_ptr<CPlayerSessionRegistry>;
+	using CPlayerSessionRegistryWPtr = std::weak_ptr<CPlayerSessionRegistry>;
+
+	using CSequentialPlayerIdGeneratorPtr = std::shared_ptr<CSequentialPlayerIdGenerator>;
+	using CSequentialPlayerIdGeneratorUPtr = std::unique_ptr<CSequentialPlayerIdGenerator>;
+	using CSequentialPlayerIdGeneratorWPtr = std::weak_ptr<CSequentialPlayerIdGenerator>;
+
+	using CWorldHubContentsPtr = std::shared_ptr<CWorldHubContents>;
+	using CWorldHubContentsUPtr = std::unique_ptr<CWorldHubContents>;
+	using CWorldHubContentsWPtr = std::weak_ptr<CWorldHubContents>;
+
+	// 컨테이너와 콜백. 이름은 목적 + 컨테이너 종류(UMap·UMultiMap·USet·Vec·List·Deque·Queue)다.
+	// - 대상 맵 ID와 인스턴스 ID를 받아 월드 이동을 승인한다.
+	using WorldMoveApproval = std::function<bool(uint32, ContentsRuntimeLib::ContentsInstanceId)>;
+	using PlayerUMap = std::unordered_map<PlayerId, CCharacterUPtr>;
+	using PlayerIdUSet = std::unordered_set<PlayerId>;
+	using WorldMoveVec = std::vector<std::tuple<PlayerId, CCharacterUPtr, WorldMoveApproval>>;
+	using MapRefUMultiMap = std::unordered_multimap<uint32, std::reference_wrapper<CMap>>;
+	using MapRefUMap = std::unordered_map<ContentsRuntimeLib::ContentsInstanceId, std::reference_wrapper<CMap>>;
+	using InstanceIdVec = std::vector<ContentsRuntimeLib::ContentsInstanceId>;
+	using SessionPlayerUMap = std::unordered_map<uint64, PlayerId>;
+	using PlayerSessionUMap = std::unordered_map<PlayerId, uint64>;
+	using PlayerOwnerUMap = std::unordered_map<PlayerId, ContentsRuntimeLib::ContentsInstanceId>;
+}

@@ -2,10 +2,6 @@
 
 namespace GameServer
 {
-	class CMap;
-	class CPlayerContents;
-	class CWorldHubContents;
-
 	class CGameServer final : public ServerNetworkLib::CServer, private Game::IServerPacketHandler, private Game::CServerPacketSender
 	{
 	public:
@@ -31,20 +27,20 @@ namespace GameServer
 		std::optional<std::reference_wrapper<CPlayerContents>> findPlayerContentsOnOwnerWorker(
 			ContentsRuntimeLib::ContentsInstanceId instanceId);
 
-		bool OnConnectionRequest(const WCHAR *pIp, USHORT port) noexcept override;
-		void OnAccept(UINT64 sessionId) noexcept override;
-		void OnClientLeave(UINT64 sessionId) noexcept override;
-		void OnError(int errorCode, WCHAR *pMessage) noexcept override;
-		void OnServerReady(USHORT port) noexcept override;
+		bool OnConnectionRequest(const WCHAR *pIp, uint16 port) noexcept override;
+		void OnAccept(uint64 sessionId) noexcept override;
+		void OnClientLeave(uint64 sessionId) noexcept override;
+		void OnError(int32 errorCode, WCHAR *pMessage) noexcept override;
+		void OnServerReady(uint16 port) noexcept override;
 
-		void admitSession(UINT64 sessionId);
+		void admitSession(uint64 sessionId);
 		// 정리 콜백의 게시 여부가 아니라 세션 매핑 제거 여부를 반환한다.
 		[[nodiscard]]
-		bool releaseSession(UINT64 sessionId);
+		bool releaseSession(uint64 sessionId);
 
 		// Handle 코드를 작성합니다.
-		bool HandleReqLogin(UINT64 sessionId, const Game::SReqLogin &packet) noexcept override;
-		bool HandleReqWorldMove(UINT64 sessionId, const Game::SReqWorldMove &packet) noexcept override;
+		bool HandleReqLogin(uint64 sessionId, const Game::SReqLogin &packet) noexcept override;
+		bool HandleReqWorldMove(uint64 sessionId, const Game::SReqWorldMove &packet) noexcept override;
 
 	private:
 		enum class EStartupState

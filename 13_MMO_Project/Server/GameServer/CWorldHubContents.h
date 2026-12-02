@@ -2,10 +2,6 @@
 
 namespace GameServer
 {
-	class CCharacter;
-	class CGameServer;
-	class CMapManager;
-
 	class CWorldHubContents final : public CPlayerContents
 	{
 	public:
@@ -23,7 +19,7 @@ namespace GameServer
 		bool HasCharacter(PlayerId playerId) const noexcept;
 		// 로그인 성공 시 캐릭터 객체를 만들고 playerId에 캐릭터를 연결한다.
 		[[nodiscard]]
-		bool AttachCharacter(PlayerId playerId, std::unique_ptr<CCharacter> upCharacter) noexcept;
+		bool AttachCharacter(PlayerId playerId, CCharacterUPtr upCharacter) noexcept;
 
 	private:
 		void OnUpdate() override;

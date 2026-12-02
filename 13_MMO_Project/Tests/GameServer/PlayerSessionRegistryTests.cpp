@@ -7,7 +7,7 @@
 #include <thread>
 #include <unordered_map>
 #include "IContents.h"
-#include "PlayerId.h"
+#include "Types.h"
 #include "CPlayerSessionRegistry.h"
 
 #ifdef NDEBUG
