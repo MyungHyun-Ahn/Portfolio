@@ -29,8 +29,15 @@ namespace
 	{
 		Controller.SetIgnoreMoveInput(!bPlaying);
 		Controller.SetIgnoreLookInput(!bPlaying);
-		Controller.bShowMouseCursor = !bPlaying;
-		if (bPlaying) Controller.SetInputMode(FInputModeGameOnly());
+		// 마우스로 목적지를 지정하는 게임이므로 플레이 중에도 커서를 보이고 뷰포트에 가두지 않는다.
+		Controller.bShowMouseCursor = true;
+		if (bPlaying)
+		{
+			FInputModeGameAndUI Mode;
+			Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+			Mode.SetHideCursorDuringCapture(false);
+			Controller.SetInputMode(Mode);
+		}
 		else Controller.SetInputMode(FInputModeUIOnly());
 	}
 }
