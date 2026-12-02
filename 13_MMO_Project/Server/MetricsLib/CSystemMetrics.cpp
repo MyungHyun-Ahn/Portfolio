@@ -1,14 +1,4 @@
-#include <windows.h>
-#include <pdh.h>
-#include <pdhmsg.h>
-#include <psapi.h>
-#include <cmath>
-#include <cstdint>
-#include <optional>
-#include <string>
-#include <string_view>
-#include <utility>
-#include <vector>
+#include "MetricsLibPch.h"
 #include "MetricsSnapshot.h"
 #include "CSystemMetrics.h"
 

@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <ClInclude Include="MetricsLibPch.h" />
     <ClInclude Include="CSystemMetrics.h" />
     <ClInclude Include="CMetricsExporter.h" />
     <ClInclude Include="MetricsSnapshot.h" />
     <ClInclude Include="SMetricsSettings.h" />
+    <ClCompile Include="MetricsLibPch.cpp" />
     <ClCompile Include="CSystemMetrics.cpp" />
     <ClCompile Include="CMetricsExporter.cpp" />
     <ClCompile Include="MetricsSnapshot.cpp" />

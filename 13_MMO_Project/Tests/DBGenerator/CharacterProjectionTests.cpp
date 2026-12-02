@@ -47,7 +47,7 @@ static_assert(!HasPacketType<SCharacterData>);
 
 int main(void)
 {
-	const SDbCharacter saved{0x123456789ABCDEF0ULL, 71, 0xFEDCBA98U};
+	const SDbCharacter saved{0x123456789ABCDEF0ULL, 71, 0xFEDCBA98U, 37, 100, 10, 5, 450};
 	const SDbCharacter withoutMap{91, 73, std::nullopt};
 	const SCharacterData present = ToCharacterData(saved);
 	const SCharacterData absent = ToCharacterData(withoutMap);

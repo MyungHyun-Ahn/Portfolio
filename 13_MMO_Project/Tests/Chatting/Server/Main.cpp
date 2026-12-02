@@ -15,7 +15,7 @@
 #include "ServerConfig.h"
 #include "Console.h"
 #include "IContents.h"
-#include "ContentsHandle.h"
+#include "CContentsHandle.h"
 #include "CContentsRuntime.h"
 #include "CChatServer.h"
 #include "CMetricsExporter.h"
@@ -36,8 +36,8 @@ int main(void)
 	MetricsLib::SMetricsSettings metricsConfig{};
 	if (!Chatting::LoadServerConfig(L"ServerConfig.conf", networkSettings, contentsConfig, loggingConfig, metricsConfig))
 		return 2;
-	if (!g_pLogger->Start(L"LogFile", loggingConfig.consoleLevel, loggingConfig.fileLevel,
-		loggingConfig.pollInterval, loggingConfig.queueCapacity))
+	if (!g_pLogger->Start(L"LogFile", loggingConfig.m_consoleLevel, loggingConfig.m_fileLevel,
+		loggingConfig.m_pollInterval, loggingConfig.m_queueCapacity))
 	{
 		g_pLogger->WriteLogConsole(ELogLevel::Error, L"CLogger: cannot open the async log file");
 		return 2;
@@ -48,10 +48,10 @@ int main(void)
 	std::optional<MetricsLib::CSystemMetrics> systemMetrics;
 	ServerMetrics::CServerMetrics serverMetrics;
 	Chatting::CChatMetrics chatMetrics;
-	if (metricsConfig.port != 0)
+	if (metricsConfig.m_port != 0)
 	{
 		uint16_t boundPort = 0;
-		if (metricsExporter.Start(metricsConfig.bindAddress, metricsConfig.port, boundPort))
+		if (metricsExporter.Start(metricsConfig.m_bindAddress, metricsConfig.m_port, boundPort))
 		{
 			systemMetrics.emplace();
 			g_pLogger->WriteLog(ELogLevel::Info, L"ChatServer", 0, std::source_location::current(),
@@ -61,7 +61,7 @@ int main(void)
 		{
 			g_pLogger->WriteLog(ELogLevel::Error, L"ChatServer", 0, std::source_location::current(),
 				L"event=metrics_start_failed port=%u | 메트릭 리스너를 시작하지 못했습니다. 채팅 서버는 계속 시작합니다.",
-				static_cast<unsigned>(metricsConfig.port));
+				static_cast<unsigned>(metricsConfig.m_port));
 		}
 	}
 	const auto stopMetrics = [&metricsExporter, &systemMetrics]
@@ -75,10 +75,10 @@ int main(void)
 	MHLib::utils::g_pProfileManager = MHLib::utils::CProfileManager::GetInstance();
 	g_pLogger->WriteLog(ELogLevel::Info, L"ChatServer", 0, std::source_location::current(),
 		L"event=server_config acceptex_count=%d iocp_worker_count=%d iocp_concurrency=%d contents_worker_count=%zu log_queue_capacity=%zu"
-		L" | 서버 시작 설정을 적용했습니다.", networkSettings.acceptExCount, networkSettings.iocpWorkerCount,
-		networkSettings.iocpConcurrency, contentsConfig.workerCount, loggingConfig.queueCapacity);
+		L" | 서버 시작 설정을 적용했습니다.", networkSettings.m_acceptExCount, networkSettings.m_iocpWorkerCount,
+		networkSettings.m_iocpConcurrency, contentsConfig.m_workerCount, loggingConfig.m_queueCapacity);
 
-	auto *pServer = new Chatting::CChatServer(contentsConfig.workerCount, contentsConfig.frameInterval);
+	auto *pServer = new Chatting::CChatServer(contentsConfig.m_workerCount, contentsConfig.m_frameInterval);
 	if (!pServer->StartContents())
 	{
 		g_pLogger->WriteLog(ELogLevel::Error, L"ChatServer", 0, std::source_location::current(),

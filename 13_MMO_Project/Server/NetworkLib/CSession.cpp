@@ -9,7 +9,7 @@ namespace ServerNetworkLib
 	{
 		constexpr int kRecvHeaderBytes = sizeof(SPacketHeader);
 		constexpr int kMaxFrameBytes = static_cast<int>(CSerializableBuffer::EBufferDefine::PacketMaxSize);
-		constexpr int kChecksumOffset = offsetof(SPacketHeader, checkSum);
+		constexpr int kChecksumOffset = offsetof(SPacketHeader, m_checkSum);
 		const BYTE packetCode = g_pServer->GetPacketCode();
 		const EPacketMode mode = g_pServer->GetPacketMode();
 		if (size <= 0 || size > m_pRecvBuffer->GetCapacity())
@@ -48,7 +48,7 @@ namespace ServerNetworkLib
 				}
 
 				pView->getDelayedHeader(reinterpret_cast<char *>(&header), kRecvHeaderBytes);
-				if (header.code != packetCode || header.len > kMaxFrameBytes - kRecvHeaderBytes)
+				if (header.m_code != packetCode || header.m_len > kMaxFrameBytes - kRecvHeaderBytes)
 				{
 					if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)
 						CRecvBuffer::Free(m_pRecvBuffer);
@@ -62,7 +62,7 @@ namespace ServerNetworkLib
 					return false;
 				}
 
-				const int frameBytes = kRecvHeaderBytes + header.len;
+				const int frameBytes = kRecvHeaderBytes + header.m_len;
 				char *pBuffer = new (std::nothrow) char[frameBytes];
 				if (pBuffer == nullptr)
 				{
@@ -85,10 +85,10 @@ namespace ServerNetworkLib
 				pView->getHeader(reinterpret_cast<char *>(&header), kRecvHeaderBytes);
 			}
 
-			const int bodyBytes = (std::min)(header.len - pView->GetDataSize(), m_pRecvBuffer->GetUseSize());
+			const int bodyBytes = (std::min)(header.m_len - pView->GetDataSize(), m_pRecvBuffer->GetUseSize());
 			pView->copy(m_pRecvBuffer->GetFrontPtr(), bodyBytes);
 			m_pRecvBuffer->MoveFront(bodyBytes);
-			if (pView->GetDataSize() < header.len)
+			if (pView->GetDataSize() < header.m_len)
 			{
 				if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)
 					CRecvBuffer::Free(m_pRecvBuffer);
@@ -97,7 +97,7 @@ namespace ServerNetworkLib
 			}
 
 			if (mode == EPacketMode::Net && !MHLib::security::CEncryption::DecodeAndValidateChecksum(
-				pView->getBufferPtr() + kChecksumOffset, pView->getFullSize() - kChecksumOffset, header.randKey))
+				pView->getBufferPtr() + kChecksumOffset, pView->getFullSize() - kChecksumOffset, header.m_randKey))
 			{
 				if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)
 					CRecvBuffer::Free(m_pRecvBuffer);
@@ -128,7 +128,7 @@ namespace ServerNetworkLib
 
 			SPacketHeader header;
 			m_pRecvBuffer->Peek(reinterpret_cast<char *>(&header), kRecvHeaderBytes);
-			if (header.code != packetCode || header.len > kMaxFrameBytes - kRecvHeaderBytes)
+			if (header.m_code != packetCode || header.m_len > kMaxFrameBytes - kRecvHeaderBytes)
 			{
 				if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)
 					CRecvBuffer::Free(m_pRecvBuffer);
@@ -142,7 +142,7 @@ namespace ServerNetworkLib
 				return false;
 			}
 
-			const int frameBytes = kRecvHeaderBytes + header.len;
+			const int frameBytes = kRecvHeaderBytes + header.m_len;
 			auto *pView = CSerializableBufferView::alloc();
 			if (useSize < frameBytes)
 			{
@@ -172,7 +172,7 @@ namespace ServerNetworkLib
 			pView->init(MHLib::utils::CSmartPtr<CRecvBuffer>(m_pRecvBuffer), offsetStart, offsetStart + frameBytes);
 			m_pRecvBuffer->MoveFront(frameBytes);
 			if (mode == EPacketMode::Net && !MHLib::security::CEncryption::DecodeAndValidateChecksum(
-				pView->getBufferPtr() + kChecksumOffset, pView->getFullSize() - kChecksumOffset, header.randKey))
+				pView->getBufferPtr() + kChecksumOffset, pView->getFullSize() - kChecksumOffset, header.m_randKey))
 			{
 				CSerializableBufferView::Free(pView);
 				if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)

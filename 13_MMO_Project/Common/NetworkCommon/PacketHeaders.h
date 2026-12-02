@@ -11,10 +11,10 @@ enum class EPacketMode
 #pragma pack(push, 1)
 struct SPacketHeader
 {
-	BYTE code = 119;
-	USHORT len;
-	BYTE randKey;
-	BYTE checkSum;
+	BYTE m_code = 119;
+	USHORT m_len;
+	BYTE m_randKey;
+	BYTE m_checkSum;
 };
 #pragma pack(pop)
 }

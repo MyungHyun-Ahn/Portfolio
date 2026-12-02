@@ -5,6 +5,14 @@ VisualStudioVersion = 18.0.0.0
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "GameServer", "GameServer\GameServer.vcxproj", "{09B04317-0D9A-4825-B2AE-3ECEA3DF0CD0}"
 EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "ServerNetworkLib", "NetworkLib\ServerNetworkLib.vcxproj", "{BABB7C61-118C-407C-A3D8-5C628A1C1B5D}"
+EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "NetworkCommonLib", "..\Common\NetworkCommon\NetworkCommonLib.vcxproj", "{71D436B7-5958-42E7-A5D6-117397ACE88B}"
+EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "ContentsRuntimeLib", "ContentsRuntimeLib\ContentsRuntimeLib.vcxproj", "{A8ABC43B-4934-4E64-BEBE-DA29D29080BB}"
+EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "GameCoreLib", "..\Common\GameCoreLib\GameCoreLib.vcxproj", "{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -15,6 +23,22 @@ Global
 		{09B04317-0D9A-4825-B2AE-3ECEA3DF0CD0}.Debug|x64.Build.0 = Debug|x64
 		{09B04317-0D9A-4825-B2AE-3ECEA3DF0CD0}.Release|x64.ActiveCfg = Release|x64
 		{09B04317-0D9A-4825-B2AE-3ECEA3DF0CD0}.Release|x64.Build.0 = Release|x64
+		{BABB7C61-118C-407C-A3D8-5C628A1C1B5D}.Debug|x64.ActiveCfg = Debug|x64
+		{BABB7C61-118C-407C-A3D8-5C628A1C1B5D}.Debug|x64.Build.0 = Debug|x64
+		{BABB7C61-118C-407C-A3D8-5C628A1C1B5D}.Release|x64.ActiveCfg = Release|x64
+		{BABB7C61-118C-407C-A3D8-5C628A1C1B5D}.Release|x64.Build.0 = Release|x64
+		{71D436B7-5958-42E7-A5D6-117397ACE88B}.Debug|x64.ActiveCfg = Debug|x64
+		{71D436B7-5958-42E7-A5D6-117397ACE88B}.Debug|x64.Build.0 = Debug|x64
+		{71D436B7-5958-42E7-A5D6-117397ACE88B}.Release|x64.ActiveCfg = Release|x64
+		{71D436B7-5958-42E7-A5D6-117397ACE88B}.Release|x64.Build.0 = Release|x64
+		{A8ABC43B-4934-4E64-BEBE-DA29D29080BB}.Debug|x64.ActiveCfg = Debug|x64
+		{A8ABC43B-4934-4E64-BEBE-DA29D29080BB}.Debug|x64.Build.0 = Debug|x64
+		{A8ABC43B-4934-4E64-BEBE-DA29D29080BB}.Release|x64.ActiveCfg = Release|x64
+		{A8ABC43B-4934-4E64-BEBE-DA29D29080BB}.Release|x64.Build.0 = Release|x64
+		{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}.Debug|x64.ActiveCfg = Debug|x64
+		{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}.Debug|x64.Build.0 = Debug|x64
+		{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}.Release|x64.ActiveCfg = Release|x64
+		{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

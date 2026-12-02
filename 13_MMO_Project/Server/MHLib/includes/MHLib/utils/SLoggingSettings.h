@@ -4,12 +4,14 @@ namespace MHLib::utils
 {
 	struct SLoggingSettings
 	{
-		ELogLevel consoleLevel;
-		ELogLevel fileLevel;
-		std::chrono::milliseconds pollInterval;
-		std::size_t queueCapacity;
+		ELogLevel m_consoleLevel;
+		ELogLevel m_fileLevel;
+		std::chrono::milliseconds m_pollInterval;
+		std::size_t m_queueCapacity;
 
 		// Logging 섹션을 검증한다. 로그 경로와 시작 시점은 호출자가 정한다.
+		// - 성공: outSettings에 값을 쓰고 outError는 nullptr이다.
+		// - 실패: outSettings는 바꾸지 않고 outError는 정적 문자열을 가리킨다.
 		[[nodiscard]]
 		static bool Load(CFileLoader &loader, SLoggingSettings &outSettings, const wchar_t *&outError)
 		{
@@ -48,10 +50,10 @@ namespace MHLib::utils
 			if (!loader.Load(kSection, L"LOG_POLL_INTERVAL_MS", &pollMilliseconds) || pollMilliseconds < 1 || pollMilliseconds > 1000)
 				return false;
 
-			outSettings.consoleLevel = consoleLevel;
-			outSettings.fileLevel = fileLevel;
-			outSettings.pollInterval = std::chrono::milliseconds{pollMilliseconds};
-			outSettings.queueCapacity = static_cast<std::size_t>(queueCapacity);
+			outSettings.m_consoleLevel = consoleLevel;
+			outSettings.m_fileLevel = fileLevel;
+			outSettings.m_pollInterval = std::chrono::milliseconds{pollMilliseconds};
+			outSettings.m_queueCapacity = static_cast<std::size_t>(queueCapacity);
 			outError = nullptr;
 			return true;
 		}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClInclude Include="GameCoreLibPch.h" />
+    <ClInclude Include="SCoord2D.h" />
+    <ClInclude Include="CMovementComponent.h" />
+    <ClCompile Include="GameCoreLibPch.cpp" />
+    <ClCompile Include="CMovementComponent.cpp" />
+  </ItemGroup>
+</Project>

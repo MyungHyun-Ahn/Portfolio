@@ -9,17 +9,19 @@ namespace ServerNetworkLib
 {
 	struct SServerNetworkSettings
 	{
-		std::string ip;
-		USHORT port;
-		NetworkCommonLib::EPacketMode packetMode;
-		INT maxSessionCount;
-		INT acceptExCount;
-		INT iocpWorkerCount;
-		INT iocpConcurrency;
-		BYTE packetCode;
-		bool useZeroCopy = false;
+		std::string m_ip;
+		USHORT m_port;
+		NetworkCommonLib::EPacketMode m_packetMode;
+		INT m_maxSessionCount;
+		INT m_acceptExCount;
+		INT m_iocpWorkerCount;
+		INT m_iocpConcurrency;
+		BYTE m_packetCode;
+		bool m_useZeroCopy = false;
 
 		// Server 섹션을 검증한다. 파일에 없는 프로토콜·내부 값은 변경하지 않는다.
+		// - 성공: outSettings에 값을 쓰고 outError는 nullptr이다.
+		// - 실패: outSettings는 바꾸지 않고 outError는 정적 문자열을 가리킨다.
 		[[nodiscard]]
 		static bool Load(MHLib::utils::CFileLoader &loader, SServerNetworkSettings &outSettings, const wchar_t *&outError);
 	};

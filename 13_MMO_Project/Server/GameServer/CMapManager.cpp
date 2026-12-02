@@ -1,0 +1,163 @@
+#include "pch.h"
+#include "PlayerId.h"
+#include "CPlayerContents.h"
+#include "CMap.h"
+#include "CMapManager.h"
+#include "Server/GameDataAll.g.h"
+
+namespace GameServer
+{
+	CMapManager::CMapManager(ContentsRuntimeLib::CContentsRuntime &runtime, CGameServer &server,
+		ContentsRuntimeLib::ContentsInstanceId firstInstanceId) noexcept
+		: m_runtime(runtime)
+		, m_server(server)
+		, m_nextInstanceId(firstInstanceId)
+	{
+	}
+
+	std::optional<std::reference_wrapper<CMap>> CMapManager::FindOrCreateMap(std::uint32_t mapId,
+		ContentsRuntimeLib::ContentsInstanceId requestedInstanceId, ContentsRuntimeLib::ContentsInstanceId sourceId)
+	{
+		// 배정도 상태 변경이다. 조회부터 예약 또는 등록까지 한 쓰기 락에서 끝낸다.
+		std::unique_lock mapsRWLock(m_mapsRWLock);
+		if (m_isClosing)
+		{
+			return std::nullopt;
+		}
+
+		if (requestedInstanceId != 0)
+		{
+			const auto target = m_mapsByInstanceId.find(requestedInstanceId);
+			if (requestedInstanceId == sourceId || target == m_mapsByInstanceId.end() ||
+				target->second.get().GetMapId() != mapId || !target->second.get().TryReserveWorldMoveLocked())
+			{
+				return std::nullopt;
+			}
+
+			return target->second;
+		}
+
+		std::optional<std::reference_wrapper<CMap>> target;
+		std::uint32_t maxOccupancy = 0;
+		bool isCurrentMap = false;
+		const auto [first, last] = m_mapsById.equal_range(mapId);
+		for (auto entry = first; entry != last; ++entry)
+		{
+			auto &map = entry->second.get();
+			if (map.GetInstanceId() == sourceId)
+			{
+				isCurrentMap = true;
+				continue;
+			}
+
+			const auto occupancy = map.GetOccupancyIfNotFull();
+			if (occupancy && (!target || *occupancy > maxOccupancy
+				|| (*occupancy == maxOccupancy && map.GetInstanceId() < target->get().GetInstanceId())))
+			{
+				target = map;
+				maxOccupancy = *occupancy;
+			}
+		}
+
+		if (target)
+		{
+			return target->get().TryReserveWorldMoveLocked() ? target : std::nullopt;
+		}
+
+		if (isCurrentMap || m_nextInstanceId == (std::numeric_limits<ContentsRuntimeLib::ContentsInstanceId>::max)())
+		{
+			return std::nullopt;
+		}
+
+		const auto *pMapData = GameData::Server::World::CMapTable::Find(mapId);
+		if (pMapData == nullptr)
+		{
+			return std::nullopt;
+		}
+
+		const auto instanceId = m_nextInstanceId++;
+		auto upMap = std::make_unique<CMap>(instanceId, mapId, pMapData->GetMaxUserCount(),
+			std::chrono::seconds(pMapData->GetIdleTimeoutSeconds()), m_server, *this);
+
+		const auto map = std::ref(*upMap);
+		if (!map.get().TryReserveWorldMoveLocked() || !m_runtime.RegisterContents(std::move(upMap), true))
+		{
+			return std::nullopt;
+		}
+
+		m_mapsById.emplace(mapId, map);
+		m_mapsByInstanceId.emplace(instanceId, map);
+		return map;
+	}
+
+	std::optional<std::reference_wrapper<CMap>> CMapManager::FindMapOnOwnerWorker(ContentsRuntimeLib::ContentsInstanceId instanceId) const
+	{
+		std::shared_lock mapsRWLock(m_mapsRWLock);
+		const auto map = m_mapsByInstanceId.find(instanceId);
+		if (map == m_mapsByInstanceId.end())
+		{
+			return std::nullopt;
+		}
+		return map->second;
+	}
+
+	void CMapManager::RequestRetireMap(CMap &map)
+	{
+		const auto instanceId = map.GetInstanceId();
+		const auto mapId = map.GetMapId();
+		std::unique_lock mapsRWLock(m_mapsRWLock);
+		// 빈 맵 알림 뒤 예약이 들어왔으면 폐쇄하지 않는다.
+		if (m_isClosing || !m_mapsByInstanceId.contains(instanceId) || !map.IsIdle()
+			|| !m_runtime.RequestUnregisterContents(instanceId))
+		{
+			return;
+		}
+
+		// 배정은 이 락 안에서만 가능하다. 유휴 맵에는 소비되지 않은 예약이나 인계가 없다.
+		map.CloseWorldMoveQueue();
+		const auto [first, last] = m_mapsById.equal_range(mapId);
+		for (auto entry = first; entry != last; ++entry)
+		{
+			if (entry->second.get().GetInstanceId() == instanceId)
+			{
+				m_mapsById.erase(entry);
+				break;
+			}
+		}
+		m_mapsByInstanceId.erase(instanceId);
+		m_retiringInstances.push_back(instanceId);
+	}
+
+	void CMapManager::ReapRetiredMaps()
+	{
+		// 허브 워커 하나만 마무리한다. 런타임이 파괴할 때 매니저 락을 잡고 있지 않는다.
+		std::vector<ContentsRuntimeLib::ContentsInstanceId> retiringInstances;
+		{
+			std::shared_lock mapsRWLock(m_mapsRWLock);
+			retiringInstances = m_retiringInstances;
+		}
+		for (const auto instanceId : retiringInstances)
+		{
+			if (!m_runtime.TryFinishUnregister(instanceId))
+			{
+				continue;
+			}
+			{
+				std::unique_lock mapsRWLock(m_mapsRWLock);
+				std::erase(m_retiringInstances, instanceId);
+			}
+			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+				L"event=map_instance_retired instance_id=%llu | 빈 맵 인스턴스를 회수했습니다.", static_cast<unsigned long long>(instanceId));
+		}
+	}
+
+	void CMapManager::CloseWorldMoveQueues()
+	{
+		std::unique_lock mapsRWLock(m_mapsRWLock);
+		m_isClosing = true;
+		for (const auto &[instanceId, map] : m_mapsByInstanceId)
+		{
+			map.get().CloseWorldMoveQueue();
+		}
+	}
+}

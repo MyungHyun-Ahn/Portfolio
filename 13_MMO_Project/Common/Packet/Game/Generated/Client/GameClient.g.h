@@ -6,15 +6,21 @@
 namespace Game
 {
 	struct SReqLogin;
+	struct SReqWorldMove;
 
 	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqLogin(
 		const SReqLogin &packet) noexcept;
+	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqWorldMove(
+		const SReqWorldMove &packet) noexcept;
 
 	class GameClient : public ClientNetworkLib::CClient, private IClientPacketHandler
 	{
 	public:
 		[[nodiscard]] bool SendReqLogin(
 			const std::wstring &loginId) noexcept;
+		[[nodiscard]] bool SendReqWorldMove(
+			std::uint32_t mapId,
+			std::uint64_t instanceId) noexcept;
 
 	protected:
 		using ClientNetworkLib::CClient::CClient;
@@ -22,6 +28,7 @@ namespace Game
 	private:
 		bool onRecv(NetworkCommonLib::CSerializableBuffer &message) noexcept override final;
 		bool HandleResLogin(const SResLogin &packet) noexcept override final;
+		bool HandleResWorldMove(const SResWorldMove &packet) noexcept override final;
 
 #include "GameClientMembers.inc"
 	};

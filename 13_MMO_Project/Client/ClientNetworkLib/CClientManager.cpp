@@ -13,9 +13,9 @@ namespace ClientNetworkLib
 	// ClientManager 초기화
 	bool CClientManager::Init(const SClientNetworkSettings &settings) noexcept
 	{
-		const DWORD workerCount = settings.workerCount;
-		const int recvBufferBytes = settings.recvBufferBytes;
-		const EPacketMode packetMode = settings.packetMode;
+		const DWORD workerCount = settings.m_workerCount;
+		const int recvBufferBytes = settings.m_recvBufferBytes;
+		const EPacketMode packetMode = settings.m_packetMode;
 		std::lock_guard lifecycleLock(m_lifecycleLock);
 		constexpr int kMinRecvBufferBytes = static_cast<int>(CSerializableBuffer::EBufferDefine::PacketMaxSize);
 		if (workerCount == 0 || m_iocpHandle != nullptr || recvBufferBytes < kMinRecvBufferBytes

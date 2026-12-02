@@ -177,10 +177,10 @@ namespace ClientNetworkLib
 		{
 			SPacketHeader header;
 			m_recvBuffer.Peek(reinterpret_cast<char *>(&header), kHeaderBytes);
-			if (header.code != m_packetCode || header.len > kMaxPacketBytes - kHeaderBytes)
+			if (header.m_code != m_packetCode || header.m_len > kMaxPacketBytes - kHeaderBytes)
 				return ERROR_INVALID_DATA;
 
-			const int packetBytes = kHeaderBytes + header.len;
+			const int packetBytes = kHeaderBytes + header.m_len;
 			if (m_recvBuffer.GetUseSize() < packetBytes)
 				break;
 
@@ -189,12 +189,12 @@ namespace ClientNetworkLib
 				return ERROR_NOT_ENOUGH_MEMORY;
 
 			m_recvBuffer.Dequeue(spMessage->GetBufferPtr(), packetBytes);
-			spMessage->MoveWritePos(header.len);
+			spMessage->MoveWritePos(header.m_len);
 			if (m_packetMode == EPacketMode::Net)
 			{
-				constexpr int kChecksumOffset = offsetof(SPacketHeader, checkSum);
+				constexpr int kChecksumOffset = offsetof(SPacketHeader, m_checkSum);
 				if (!CEncryption::DecodeAndValidateChecksum(spMessage->GetBufferPtr() + kChecksumOffset,
-					packetBytes - kChecksumOffset, header.randKey))
+					packetBytes - kChecksumOffset, header.m_randKey))
 					return ERROR_INVALID_DATA;
 			}
 

@@ -27,12 +27,14 @@ namespace MHLib::containers
 
 		// 한 생산자만 호출한다. 실패 시 value는 이동하지 않는다.
 		// - return value 확인 필수
-		[[nodiscard]] bool TryEnqueue(TObject &&value) noexcept
+		[[nodiscard]]
+		bool TryEnqueue(TObject &&value) noexcept
 		{
 			return tryEnqueue(std::move(value));
 		}
 
-		[[nodiscard]] bool TryEnqueue(const TObject &value) noexcept
+		[[nodiscard]]
+		bool TryEnqueue(const TObject &value) noexcept
 			requires std::is_nothrow_copy_constructible_v<TObject>
 		{
 			return tryEnqueue(value);
@@ -40,8 +42,11 @@ namespace MHLib::containers
 
 		// 한 소비자만 호출한다. 비어 있으면 outValue는 바뀌지 않는다.
 		// - return value 확인 필수
-		[[nodiscard]] bool TryDequeue(TObject &outValue) noexcept
+		[[nodiscard]]
+		bool TryDequeue(TObject &outValue) noexcept
 		{
+			// m_readIndex는 소비자만 쓰므로 자기 값은 relaxed로 읽는다.
+			// m_writeIndex는 생산자의 release store와 짝을 맞춰 acquire로 읽어야 슬롯 내용이 보인다.
 			const std::size_t readIndex = m_readIndex.load(std::memory_order_relaxed);
 			if (readIndex == m_writeIndex.load(std::memory_order_acquire))
 				return false;
@@ -74,6 +79,8 @@ namespace MHLib::containers
 		template <typename TValue>
 		bool tryEnqueue(TValue &&value) noexcept
 		{
+			// m_writeIndex는 생산자만 쓰므로 자기 값은 relaxed로 읽는다.
+			// m_readIndex는 소비자의 release store와 짝을 맞춰 acquire로 읽어야 비워진 슬롯을 다시 쓸 수 있다.
 			const std::size_t writeIndex = m_writeIndex.load(std::memory_order_relaxed);
 			const std::size_t nextWriteIndex = nextIndex(writeIndex);
 			// 다음 writeIndex가 readIndex와 같으면 큐가 가득 찬 상태

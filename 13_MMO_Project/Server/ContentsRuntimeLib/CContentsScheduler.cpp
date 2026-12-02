@@ -14,7 +14,7 @@ namespace ContentsRuntimeLib
 	{
 	}
 
-	void CContentsScheduler::OnFrame()
+	void CContentsScheduler::OnUpdate()
 	{
 		// 1. 정책이 없거나 평가 주기가 유효하지 않으면 건너뛴다.
 		if (!m_selectCandidate || m_evaluationInterval <= std::chrono::milliseconds::zero())
@@ -39,9 +39,9 @@ namespace ContentsRuntimeLib
 		if (candidate)
 		{
 			auto status = EDelegateSubmitStatus::NotSubmitted;
-			if (candidate->instanceId != GetInstanceId())
+			if (candidate->m_instanceId != GetInstanceId())
 			{
-				const bool accepted = m_runtime.RequestDelegate(candidate->instanceId, candidate->destinationWorkerIndex);
+				const bool accepted = m_runtime.RequestDelegate(candidate->m_instanceId, candidate->m_destinationWorkerIndex);
 				status = accepted ? EDelegateSubmitStatus::Accepted : EDelegateSubmitStatus::Rejected;
 			}
 			m_lastSubmit = SDelegateSubmitResult{*candidate, status};

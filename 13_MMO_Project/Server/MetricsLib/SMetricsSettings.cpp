@@ -1,20 +1,4 @@
-#include <WinSock2.h>
-#include <WS2tcpip.h>
-#include <windows.h>
-#include <algorithm>
-#include <cerrno>
-#include <cstdint>
-#include <cstdio>
-#include <cstdlib>
-#include <cwchar>
-#include <share.h>
-#include <string>
-#include <unordered_map>
-
-// 기존 로더의 C4244 억제를 이 파일의 설정 코드로 전파하지 않는다.
-#pragma warning(push)
-#include "MHLib/utils/CFileLoader.h"
-#pragma warning(pop)
+#include "MetricsLibPch.h"
 #include "SMetricsSettings.h"
 
 #pragma comment(lib, "Ws2_32.lib")
@@ -36,8 +20,8 @@ namespace MetricsLib
 			|| InetPtonW(AF_INET, bindAddress.c_str(), &address) != 1 || address.S_un.S_addr == INADDR_ANY)
 			return false;
 
-		outSettings.bindAddress.assign(bindAddress.begin(), bindAddress.end());
-		outSettings.port = static_cast<std::uint16_t>(port);
+		outSettings.m_bindAddress.assign(bindAddress.begin(), bindAddress.end());
+		outSettings.m_port = static_cast<std::uint16_t>(port);
 		outError = nullptr;
 		return true;
 	}

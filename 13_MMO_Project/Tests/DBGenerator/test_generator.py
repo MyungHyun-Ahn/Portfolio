@@ -48,6 +48,7 @@ class GeneratorTests(unittest.TestCase):
         header = root / 'IncludeDbAll.h'
         expected = ROOT / 'Database/Generated/Server/IncludeDbAll.h'
         self.assertEqual(header.read_bytes(), expected.read_bytes())
+        self.assertIn(b'#include <memory>\n', header.read_bytes())
         other = self.database / 'YamlSchema/AccountDB/Player/Account.yaml'
         other.parent.mkdir(parents=True)
         other.write_bytes(self.schema.split(b'\nprojection:', 1)[0].replace(b'SDbCharacter', b'SDbAccount') + b'\n')
@@ -121,6 +122,9 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(original, (ROOT / 'Database/Generated' / HEADER).read_bytes())
         self.assertIn(b'namespace Database::GameDB::Player\n', original)
         self.assertIn(b'struct SDbCharacter\n', original)
+        self.assertIn(b'using SDbCharacterUPtr = std::unique_ptr<SDbCharacter>;', original)
+        self.assertIn(b'using SDbCharacterPtr = std::shared_ptr<SDbCharacter>;', original)
+        self.assertNotIn(b'#include', original)
         self.assertEqual(self.verify_success(), original)
         self.assertEqual(self.source.read_bytes(), self.schema)
         self.assertEqual([p.relative_to(self.database / 'Generated').as_posix()
@@ -210,6 +214,8 @@ class GeneratorTests(unittest.TestCase):
         header = self.database / 'Generated/Server/AccountDB/Player/SDbAccountFixture.h'
         self.assertIn(b'namespace Database::AccountDB::Player', header.read_bytes())
         self.assertIn(b'struct SDbAccountFixture', header.read_bytes())
+        self.assertIn(b'using SDbAccountFixtureUPtr = std::unique_ptr<SDbAccountFixture>;', header.read_bytes())
+        self.assertIn(b'using SDbAccountFixturePtr = std::shared_ptr<SDbAccountFixture>;', header.read_bytes())
         self.assertEqual(self.output.read_bytes(), before)
 
     def test_valid_edit_replaces_owned_header(self):
@@ -219,6 +225,18 @@ class GeneratorTests(unittest.TestCase):
         self.assertNotEqual(before, after)
         self.assertIn(b'm_ownerId', after)
         self.assertNotIn(b'm_accountId', after)
+
+    def test_signed_int64_column_requires_signed_bigint(self):
+        prefix = b'  - {name: signed_value, field: m_signedValue, cpp_type: int64, mysql_type: '
+        valid = self.schema.replace(b'primary_key:', prefix + b'BIGINT, nullable: false}\nprimary_key:')
+        self.source.write_bytes(valid)
+        header = self.verify_success()
+        self.assertIn(b'std::int64_t m_signedValue{};', header)
+        self.source.write_bytes(valid.replace(prefix + b'BIGINT', prefix + b'BIGINT UNSIGNED'))
+        result = self.generate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('(signed_value).mysql_type: range mismatch; expected BIGINT', result.stderr)
+        self.assertEqual(self.output.read_bytes(), header)
 
     def test_crlf_header_remains_owned_and_regenerates_as_lf(self):
         before = self.verify_success()
@@ -246,6 +264,8 @@ class GeneratorTests(unittest.TestCase):
             (b'record: SDbCharacter', b'record: SDbCharacter\nrecord: SDbOther', 'duplicate YAML key'),
             (b'table: characters', b'table: characters\nextra: invalid', 'unknown key'),
             (b'record: SDbCharacter', b'record: SDb../Bad', 'record'),
+            (b'record: SDbCharacter', b'record: SDbCharacterPtr', 'reserved pointer suffix'),
+            (b'record: SDbCharacter', b'record: SDbCharacterUPtr', 'reserved pointer suffix'),
             (b'field: m_accountId', b'field: m_characterId', 'duplicate field'),
             (b'name: account_id', b'name: character_id', 'duplicate column'),
             (b'cpp_type: uint32', b'cpp_type: string', 'cpp_type'),

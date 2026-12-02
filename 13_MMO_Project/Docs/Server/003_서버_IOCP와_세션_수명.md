@@ -28,7 +28,7 @@ flowchart TD
 | `CSession` | 연결 하나의 소켓, `OVERLAPPED`, 수신 페이지와 미완성 프레임, 송수신 큐와 진행 중 송신 묶음을 관리한다. |
 | 콘텐츠 | 세션 ID로 수신 큐에서 패킷을 꺼내 처리하고, 응답 송신이나 연결 종료를 요청한다. 세션 객체를 직접 보관하거나 반환하지 않는다. |
 
-IOCP 워커는 `GetQueuedCompletionStatus()`에서 꺼낸 수락·수신·송신 완료를 처리한다. 채팅의 `OnAccept()`와 `OnClientLeave()`는 콘텐츠의 입장·퇴장 작업을 `PostCompletion()`으로 게시한다. 실제 입장·퇴장 작업과 `OnFrame()`의 패킷 처리는 콘텐츠 워커가 실행한다. 콘텐츠가 `SendPacket()`을 요청할 때 송신 큐 등록과 첫 `PostSend()` 시도는 호출한 스레드에서 할 수 있다. **모든 소켓 요청이 IOCP 워커에서만 시작되는 구조는 아니다.**
+IOCP 워커는 `GetQueuedCompletionStatus()`에서 꺼낸 수락·수신·송신 완료를 처리한다. 채팅의 `OnAccept()`와 `OnClientLeave()`는 콘텐츠의 입장·퇴장 작업을 `PostCompletion()`으로 게시한다. 실제 입장·퇴장 작업과 `OnUpdate()`의 패킷 처리는 콘텐츠 워커가 실행한다. 콘텐츠가 `SendPacket()`을 요청할 때 송신 큐 등록과 첫 `PostSend()` 시도는 호출한 스레드에서 할 수 있다. **모든 소켓 요청이 IOCP 워커에서만 시작되는 구조는 아니다.**
 
 ## 2. 수락 대기 → 세션 등록
 
@@ -39,28 +39,33 @@ IOCP 워커는 `GetQueuedCompletionStatus()`에서 꺼낸 수락·수신·송신
 
 ## 3. 수신 페이지와 `RecvPacketPtr`
 
-정상 요청 하나를 받고 응답을 보내는 예시다. 화살표는 IOCP 워커와 콘텐츠 워커 사이에서 패킷의 소유권이 어떻게 넘어가는지 보여 준다.
+게임 서버가 `DrainPlayerPackets()`에서 세션 참조를 한 번 잡고, 큐에서 꺼낸 패킷을 한 건씩 바로 처리하는 흐름이다.
 
 ```mermaid
 sequenceDiagram
     participant IO as IOCP 워커
     participant S as 세션 큐와 진행 중 버퍼
-    participant C as 콘텐츠 워커
+    participant C as 게임 서버의 수신 루프
     Note over IO,S: PostRecv가 확보한 페이지에 대한 수신 완료
     IO->>S: RecvCompleted에서 완성된 View를 수신 큐에 등록
-    C->>S: OnFrame에서 TryPopRecvPacket 호출
-    S-->>C: RecvPacketPtr로 View 소유권 이전
-    Note over C: 패킷 핸들러 실행
-    opt 응답을 보내는 경우
-        C->>S: SendPacket으로 송신 참조 등록 및 PostSend 시도
-        Note over IO,S: 송신이 진행 중이면 다음 게시까지 큐에서 대기
-        IO->>S: SendCompleted에서 완료 묶음의 참조 반환
+    C->>S: AcquireRecvSession으로 세션 참조 획득 시도
+    Note over S: 카운트 증가 · 해제 비트와 전체 세션 ID 확인
+    S-->>C: 수신 스코프 반환
+    opt 세션 참조를 획득한 경우
+        loop 큐가 비거나 상한에 닿거나 핸들러가 거절할 때까지
+            C->>S: PopRecvPacket으로 한 건 꺼내기
+            S-->>C: RecvPacketPtr로 View 소유권 이전
+            Note over C: 패킷이 있으면 즉시 핸들러 실행
+        end
+        C->>S: 수신 스코프 소멸로 카운트 감소
+        Note over S: 카운트가 0이면 세션 해제 시도
     end
 ```
 
 - **수신 요청:** `PostRecv()`가 `CRecvBuffer` 페이지를 확보하고 완료 통지까지 그 참조를 유지한다. 완료 통지가 오지 않는 즉시 게시 실패는 요청한 쪽에서 정리한다. 워커가 실패 또는 0바이트 수신 완료를 받으면 페이지와 미완성 프레임을 정리하고, 해당 요청의 카운트를 내린다.
 - **프레임 완성:** `RecvCompleted()`는 헤더 코드·길이를 확인하고 `Net`에서는 복호화·체크섬까지 검사한다. 한 수신 페이지에 온전히 들어 있는 프레임은 페이지 참조와 오프셋을 가진 `CSerializableBufferView`로 만든다. 헤더나 본문이 나뉜 프레임은 `m_pDelayedBuffer`에 이어 붙이고, 완성된 뒤에야 큐에 넣는다. 수신 완료가 잘 처리되면 다음 `PostRecv()`를 걸고, 검증 실패면 연결 종료를 요청한다.
-- **콘텐츠 인계:** `TryPopRecvPacket()`은 기존 출력 핸들을 비운 뒤 슬롯 범위와 후보 포인터를 확인한다. 세션 카운트를 잠깐 올려 얻은 값에서 해제 비트를 확인하고, 전체 세션 ID가 일치할 때만 큐에서 한 건을 꺼내 `RecvPacketPtr`로 넘긴다. 큐 접근이 끝나면 임시 카운트를 내린다. 핸들러에는 View를 호출 중에만 빌려준다.
+- **세션 참조:** `AcquireRecvSession()`은 슬롯 범위와 후보 포인터를 확인하고, 기존 방식으로 I/O 카운트를 올린 뒤 해제 비트와 전체 세션 ID를 확인한다. 검증 실패로 획득하지 못한 경우 올린 카운트를 즉시 반납한다. 획득에 성공하면 수신 스코프가 소멸할 때 반납하며, 감소 결과가 0이면 기존 `ReleaseSession()`을 호출한다. 슬롯 관리 방식은 바꾸지 않는다.
+- **콘텐츠 인계:** `CGameServer`는 `DrainPlayerPackets()` 한 번에 수신 스코프 하나만 사용한다. 큐가 비거나 64건을 처리했거나 핸들러가 거절하면 루프를 끝낸다. 한 건을 `RecvPacketPtr`로 꺼낼 때마다 바로 처리하므로 중간 패킷 목록을 만들지 않는다. 세션 참조는 핸들러 실행 중에도 유지된다. Hub에는 `PlayerId`만 노출한다. 기존 `TryPopRecvPacket()` 호출자는 출력 핸들을 비우고 같은 절차로 한 건만 꺼내는 인터페이스를 그대로 쓴다.
 - **반환:** 전송 계층의 세션 수명과 이미 꺼낸 패킷의 수명은 별개다. 큐에서 꺼낸 View는 `RecvPacketPtr`가 소유하고, 페이지를 참조하는 View는 자신이 가진 페이지 참조로 데이터를 유지한다. 수신 요청 쪽 참조와 마지막 View 참조가 모두 사라져야 페이지가 풀로 돌아간다. 세션에 남은 큐 항목은 `CSession::Clear()`가 반환한다.
 
 ## 4. 송신 큐와 `SendPacketPtr`
@@ -76,7 +81,7 @@ sequenceDiagram
 | `m_ioCountAndRelease` | 진행 중인 I/O와 세션을 사용하는 코드의 임시 카운트, 그리고 해제 진입을 표시하는 `sm_releaseFlag`. `ReleaseSession()`은 값이 `0`일 때만 CAS로 해제 비트를 세운다. |
 | 패킷·수신 페이지 참조 | 큐, 진행 중 송신 묶음 또는 콘텐츠가 버퍼를 얼마나 오래 사용할 수 있는지. 세션 카운트가 아님. |
 
-`SendPacket()`과 `Disconnect()`는 `TryPopRecvPacket()`과 달리 슬롯 범위와 `nullptr`을 검사하지 않는다. 앱은 `OnAccept()`로 받은 세션 ID를 사용한다. `Stop()`의 순회는 비어 있지 않은 슬롯을 `Disconnect()`에 넘기며, 현재 연결인지 확인하는 것은 그 함수의 해제 비트·전체 ID 비교다.
+`SendPacket()`과 `Disconnect()`는 `AcquireRecvSession()`과 달리 슬롯 범위와 `nullptr`을 검사하지 않는다. 앱은 `OnAccept()`로 받은 세션 ID를 사용한다. `Stop()`의 순회는 비어 있지 않은 슬롯을 `Disconnect()`에 넘기며, 현재 연결인지 확인하는 것은 그 함수의 해제 비트·전체 ID 비교다.
 
 1. `Disconnect()`는 ID와 해제 상태를 확인하고 `m_cancelIoCalled`를 세운 뒤 `CancelIoEx()`를 호출한다. 이 시점은 **취소 요청**이며 세션 반환은 아니다. 완료 소비 또는 임시 사용 종료로 카운트가 0이 된 쪽에서 `ReleaseSession()`을 시도한다.
 2. 해제 비트를 얻은 경로는 직접 정리하거나, `isPqcs`가 전달된 해제 진입이라면 IOCP에 `ReleaseSession` 완료 항목을 게시해 워커의 `ReleaseSessionPqcs()`로 넘긴다. `Disconnect(..., TRUE)`를 호출해도 그 호출에서 해제에 진입하지 못하면, 이후 실제 완료에 의한 해제는 일반 경로를 탈 수 있다.
@@ -88,5 +93,6 @@ sequenceDiagram
 - [CServer.cpp](../../Server/NetworkLib/CServer.cpp): `Start()` → `PostAcceptEx()` → `AcceptExCompleted()` → `WorkerThread()` → `Disconnect()`와 두 해제 함수.
 - [CSession.h](../../Server/NetworkLib/CSession.h), [CSession.cpp](../../Server/NetworkLib/CSession.cpp): 큐 등록과 `PostRecv()` / `RecvCompleted()`, `PostSend()` / `SendCompleted()`, `Clear()`.
 - [CChatServer.cpp](../../Tests/Chatting/Server/CChatServer.cpp), [CChatContents.cpp](../../Tests/Chatting/Server/CChatContents.cpp): 접속·퇴장 통지, 콘텐츠에서의 수신 큐 소비와 공용 알림 송신.
+- [수신 스코프 루프백](../../Tests/ServerRecvView/ServerRecvScopeTests.cpp)은 `python -B Tests/ServerRecvView/run_server_recv_view.py --scope`로 실행한다. 하나의 스코프에서 FIFO 수신, 단건 수신과의 혼용, 같은 슬롯의 다른 ID 및 해제 중 세션의 거절, 스코프 종료 전후의 단절 처리와 패킷 데이터 수명을 확인한다.
 - [채팅 루프백](../../Tests/Chatting/test_server_event_input.py)의 `chat`·`chat-lan`은 두 클라이언트 사이의 실제 왕복을 본다. [고정 맵 루프백](../../Tests/WorldServer/test_fixed_maps.py)의 `migration_round_trip`은 분할 입력 중 응답이 없고 프레임을 완성한 뒤 순서대로 응답하는지 본다. 소켓에서 나눠 보냈다는 사실만으로 개별 IOCP 완료 경계, View 주소 동일성 또는 풀 반환 횟수까지 확인한 것은 아니다.
 - 위 두 루프백은 세션이 남아 있을 때의 `Stop()` 전체 경로, 중단과 수락 완료의 경합, `AcceptEx` 즉시 실패·슬롯 포기, 슬롯 재사용 중 이전 ID 접근을 각각 검증하는 전용 시험은 아니다.

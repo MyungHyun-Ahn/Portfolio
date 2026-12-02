@@ -79,8 +79,10 @@ set "PACKET_GENERATOR_NATIVE_TESTS="
 
 - `CChatNetClient::SendReqMessage(accountNo, text)`처럼 패킷 필드만 받는다. 생성된 `CChatNetClient`는 `CNetClient`를 상속해 현재 연결을 사용하고, `IClientPacketHandler`는 비공개로 상속해 수신을 디스패치한다. 송신의 `bool`은 접수 결과이지 상대의 수신 확인이 아니다.
 - 공통 규약: `GeneratePackets.bat <프로토콜>`은 생성 클라이언트 클래스 안에 `<클래스명>Members.inc`를 삽입한다. Chatting은 `Tests/Chatting/Client/CChatNetClientMembers.inc`, World는 `Tests/WorldServer/WorldClientMembers.inc`를 쓴다. 새 프로토콜도 클라이언트 소스 디렉터리를 지정해 같은 이름 규칙을 따른다. BAT는 파일이 없을 때만 뼈대를 만들고, 기존 파일은 비어 있어도 덮어쓰지 않는다. 상태와 앱 콜백 선언은 `.inc`에, 핸들러 본문은 수동 `.cpp`에 두며, 둘 다 생성 디렉터리와 manifest 밖에서 관리한다.
-- 서버의 `Send*`는 첫 인자로 `sessionId`를 받고, 준비에 실패하면 `nullptr`을 반환한다. 성공적으로 준비한 버퍼는 첫 전송의 접수 여부와 무관하게 호출자 소유 참조 하나와 함께 반환한다. 호출자는 필요하면 같은 버퍼를 주변 세션에도 넘긴 뒤 `DecreaseRef()` 결과가 0이면 `Free()`를 호출한다.
-- 응답 버퍼를 확보한 뒤 상태를 변경해야 하는 서버 처리에서는 `MakePacket*()`과 `submitPreparedPacket()`을 분리해 호출한다. 수신용 `Handle*` 인터페이스에는 송신 함수가 추가되지 않는다.
+- 서버 송신 객체 `CServerPacketSender`는 생성할 때 `ServerNetworkLib::CServer&`를 받는다. 서버의 `Send*`는 첫 인자로 `sessionId`를 받으며, 버퍼 준비 실패 시 `false`, 준비 성공 시 네트워크 서버의 `SendPacket()`을 직접 호출해 큐 접수 결과를 반환한다. `true`는 전송 완료나 상대 수신 확인이 아니다.
+- 응답 버퍼 확보와 송신 시점을 분리하려면 `MakePacket()`으로 소유 핸들을 확보해 `CServerPacketSender::SendPacket()`에 전달한다. 수신용 `Handle*` 인터페이스에는 송신 함수가 추가되지 않는다.
+- 같은 버퍼를 여러 세션에 보낼 때는 호출자가 **첫 송신 큐 등록 전에** 서버의 `GetPacketCode()`와 `GetPacketMode()`로 `NetworkCommonLib::PreparePacket()`을 한 번 호출해야 한다. 그렇지 않으면 여러 세션이 같은 버퍼를 동시에 인코딩할 수 있다. 프레이밍한 버퍼는 더 이상 수정하지 않고, 마지막 큐 등록까지 소유 핸들을 유지한다.
+  - 흐름: `MakePacket()` → `PreparePacket()` 1회 → 세션마다 `SendPacket()`
 
 ## 실패했을 때
 

@@ -26,9 +26,9 @@ namespace WorldServer
 
 	struct SAddResponse
 	{
-		UINT64 mapId;
-		UINT64 total;
-		EAddResult result;
+		UINT64 m_mapId;
+		UINT64 m_total;
+		EAddResult m_result;
 		bool operator==(const SAddResponse &) const = default;
 	};
 }

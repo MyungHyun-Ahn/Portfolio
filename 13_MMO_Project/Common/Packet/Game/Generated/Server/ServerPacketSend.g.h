@@ -10,10 +10,12 @@ namespace Game
 {
 	struct SCharacterData;
 	struct SResLogin;
+	struct SResWorldMove;
 
 	template<typename TPacket>
 		requires (
-			std::same_as<TPacket, SResLogin>)
+			std::same_as<TPacket, SResLogin> ||
+			std::same_as<TPacket, SResWorldMove>)
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacket(const TPacket &packet) noexcept
 	{
@@ -27,18 +29,22 @@ namespace Game
 	class CServerPacketSender
 	{
 	public:
-		// 버퍼가 있으면 송신을 요청한다. 접수나 전송 완료는 보장하지 않는다.
+		explicit CServerPacketSender(ServerNetworkLib::CServer &server) noexcept;
+
+		// 버퍼 준비가 실패하면 false, 그 외에는 네트워크 서버의 큐 접수 결과를 반환한다.
 		bool SendPacket(UINT64 sessionId, const ServerNetworkLib::SendPacketPtr &spPacket) noexcept;
 
 		bool SendResLogin(
 			UINT64 sessionId,
 			::GameData::EResultCode result,
 			const SCharacterData &characterData) noexcept;
-
-	protected:
-		virtual ~CServerPacketSender() = default;
+		bool SendResWorldMove(
+			UINT64 sessionId,
+			::GameData::EResultCode result,
+			std::uint32_t mapId,
+			std::uint64_t instanceId) noexcept;
 
 	private:
-		virtual void sendPacket(UINT64 sessionId, NetworkCommonLib::CSerializableBuffer &packet) noexcept = 0;
+		ServerNetworkLib::CServer &m_server;
 	};
 }

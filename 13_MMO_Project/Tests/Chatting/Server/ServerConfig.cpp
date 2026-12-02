@@ -29,9 +29,9 @@ namespace Chatting
 			return ConfigError(pFileName, pError);
 
 		// 루프백 제한과 패킷 코드는 채팅 테스트 앱의 정책이다.
-		if (network.ip != "127.0.0.1")
+		if (network.m_ip != "127.0.0.1")
 			return ConfigError(pFileName, L"Server: IP must be 127.0.0.1 (local test only)");
-		network.packetCode = kPacketCode;
+		network.m_packetCode = kPacketCode;
 
 		outNetwork = std::move(network);
 		outContents = contents;

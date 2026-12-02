@@ -4,6 +4,7 @@
 namespace Game
 {
 	struct SReqLogin;
+	struct SReqWorldMove;
 
 	class IServerPacketHandler;
 

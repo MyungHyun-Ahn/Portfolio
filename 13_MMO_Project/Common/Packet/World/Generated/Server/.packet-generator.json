@@ -3,8 +3,8 @@
     "IServerPacketHandler.g.h": "02e8d26be4bd8ad829194f923ce3f2a8f2bd134aeff24dff33d6263baec8ec7a",
     "ServerPacketDispatch.g.cpp": "81e0660106b9aa20814f37b47005c39a68b5eb45fe698afc07e728aa770259da",
     "ServerPacketDispatch.g.h": "56266dbb82a01347f9089b099ac1e4c24f537c043dd0f3ca40bb4bab4b617f71",
-    "ServerPacketSend.g.cpp": "82ec1eaec904a910673f2a5bb2b4bec4640fabf99a6a2c2842d08076357883a0",
-    "ServerPacketSend.g.h": "a850b9e593ec6fc9916e885a17a4cecca92228089d8a886ee5af5f8efb04cae6"
+    "ServerPacketSend.g.cpp": "0cae386f5f8af5fe5eef741148e94c010e99ccc3229a0fb1a2ce74e548001c15",
+    "ServerPacketSend.g.h": "d97eac40c87aa6b875942b5a458eb54550f46d80e728d07a16fcd7cc3d8ca635"
   },
   "role": "Server",
   "version": 1

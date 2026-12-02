@@ -8,13 +8,17 @@
 
 namespace Game
 {
+	CServerPacketSender::CServerPacketSender(ServerNetworkLib::CServer &server) noexcept
+		: m_server(server)
+	{
+	}
+
 	bool CServerPacketSender::SendPacket(UINT64 sessionId, const ServerNetworkLib::SendPacketPtr &spPacket) noexcept
 	{
 		auto *pPacket = spPacket.GetRealPtr();
 		if (pPacket == nullptr)
 			return false;
-		sendPacket(sessionId, *pPacket);
-		return true;
+		return m_server.SendPacket(sessionId, pPacket);
 	}
 
 	bool CServerPacketSender::SendResLogin(
@@ -25,6 +29,19 @@ namespace Game
 		SResLogin packet;
 		packet.m_result = result;
 		packet.m_characterData = characterData;
+		return SendPacket(sessionId, MakePacket(packet));
+	}
+
+	bool CServerPacketSender::SendResWorldMove(
+		UINT64 sessionId,
+		::GameData::EResultCode result,
+		std::uint32_t mapId,
+		std::uint64_t instanceId) noexcept
+	{
+		SResWorldMove packet;
+		packet.m_result = result;
+		packet.m_mapId = mapId;
+		packet.m_instanceId = instanceId;
 		return SendPacket(sessionId, MakePacket(packet));
 	}
 }

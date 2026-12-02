@@ -4,17 +4,17 @@ namespace WorldServer
 {
 	struct SCharacter
 	{
-		const UINT64 characterId;
-		UINT64 value = 0;
-		UINT64 targetMapId = 0;
-		std::uint32_t pendingChange = 0;
-		bool isChangePosted = false;
+		const UINT64 m_characterId;
+		UINT64 m_value = 0;
+		UINT64 m_targetMapId = 0;
+		std::uint32_t m_pendingChange = 0;
+		bool m_isChangePosted = false;
 	};
 
 	struct SMoveJob
 	{
-		UINT64 sessionId = 0;
-		std::unique_ptr<SCharacter> upCharacter;
+		UINT64 m_sessionId = 0;
+		std::unique_ptr<SCharacter> m_upCharacter;
 	};
 
 	// 신규 접속과 이동 예약은 맵 접수 종료와 같은 락에서 순서를 결정한다.
@@ -24,7 +24,7 @@ namespace WorldServer
 		UINT64 TryRegister(UINT64 sessionId, UINT64 mapId)
 		{
 			std::lock_guard moveQueueLock(m_moveQueueLock);
-			if (!m_inboxes[mapId - kFirstMapId].isOpen)
+			if (!m_inboxes[mapId - kFirstMapId].m_isOpen)
 				return 0;
 			m_routes.emplace(sessionId, mapId);
 			return ++m_nextCharacterId;
@@ -49,11 +49,11 @@ namespace WorldServer
 			if (route == m_routes.end())
 				return EMoveResult::Disconnected;
 			auto &inbox = m_inboxes[targetMapId - kFirstMapId];
-			if (!inbox.isOpen)
+			if (!inbox.m_isOpen)
 				return EMoveResult::Closed;
-			if (inbox.isReserved)
+			if (inbox.m_isReserved)
 				return EMoveResult::Busy;
-			inbox.isReserved = true;
+			inbox.m_isReserved = true;
 			route->second = 0; // 이후 연결 종료는 게시된 인계를 목적지에서 정리한다.
 			return EMoveResult::Moved;
 		}
@@ -68,20 +68,20 @@ namespace WorldServer
 		void Publish(UINT64 targetMapId, SMoveJob job) noexcept
 		{
 			std::lock_guard moveQueueLock(m_moveQueueLock);
-			m_inboxes[targetMapId - kFirstMapId].job = std::move(job);
+			m_inboxes[targetMapId - kFirstMapId].m_job = std::move(job);
 		}
 
 		SMoveJob Take(UINT64 mapId) noexcept
 		{
 			std::lock_guard moveQueueLock(m_moveQueueLock);
-			return std::exchange(m_inboxes[mapId - kFirstMapId].job, SMoveJob{});
+			return std::exchange(m_inboxes[mapId - kFirstMapId].m_job, SMoveJob{});
 		}
 
 		// Take 이후에도 예약을 유지하고, 연결 종료와 등록의 순서를 이 락에서 결정한다.
 		bool Finish(UINT64 mapId, UINT64 sessionId) noexcept
 		{
 			std::lock_guard moveQueueLock(m_moveQueueLock);
-			m_inboxes[mapId - kFirstMapId].isReserved = false;
+			m_inboxes[mapId - kFirstMapId].m_isReserved = false;
 			const auto route = m_routes.find(sessionId);
 			if (route == m_routes.end())
 				return false;
@@ -93,7 +93,7 @@ namespace WorldServer
 		{
 			std::lock_guard moveQueueLock(m_moveQueueLock);
 			auto &inbox = m_inboxes[mapId - kFirstMapId];
-			if (inbox.isReserved)
+			if (inbox.m_isReserved)
 				return false;
 			// 아직 맵에 반영되지 않은 최초 접속도 경로를 먼저 등록한다.
 			for (const auto &route : m_routes)
@@ -101,16 +101,16 @@ namespace WorldServer
 				if (route.second == mapId)
 					return false;
 			}
-			inbox.isOpen = false;
+			inbox.m_isOpen = false;
 			return true;
 		}
 
 	private:
 		struct SInbox
 		{
-			bool isOpen = true;
-			bool isReserved = false;
-			SMoveJob job;
+			bool m_isOpen = true;
+			bool m_isReserved = false;
+			SMoveJob m_job;
 		};
 
 	private:

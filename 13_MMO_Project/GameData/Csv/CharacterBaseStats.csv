@@ -1,0 +1,15 @@
+#Table,CharacterBaseStats,,,,
+#Target,Server,,,,
+#Workbook,Player,,,,
+#Key,Primary,,,,
+#Scope,Shared,Server,Server,Server,Server
+#Type,uint32,uint32,uint32,uint32,uint32
+#Required,true,true,true,true,true
+#Min,1,1,,,1
+#Max,,,,,
+#Default,,,,,
+#Allowed,,,,,
+#Reference,,,,,
+#Description,캐릭터 초기 스탯 ID,최대 HP,기본 공격력,기본 방어력,기본 이동 속도(cm/s)
+#Field,CharacterBaseStatsId,MaxHp,Attack,Defense,MoveSpeedCmPerSecond
+,1,100,10,5,450

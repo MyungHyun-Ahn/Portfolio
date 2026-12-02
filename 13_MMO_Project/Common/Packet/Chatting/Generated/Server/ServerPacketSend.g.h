@@ -27,7 +27,9 @@ namespace Chatting
 	class CServerPacketSender
 	{
 	public:
-		// 버퍼가 있으면 송신을 요청한다. 접수나 전송 완료는 보장하지 않는다.
+		explicit CServerPacketSender(ServerNetworkLib::CServer &server) noexcept;
+
+		// 버퍼 준비가 실패하면 false, 그 외에는 네트워크 서버의 큐 접수 결과를 반환한다.
 		bool SendPacket(UINT64 sessionId, const ServerNetworkLib::SendPacketPtr &spPacket) noexcept;
 
 		bool SendResMessage(
@@ -52,10 +54,7 @@ namespace Chatting
 			std::uint16_t sectorX,
 			std::uint16_t sectorY) noexcept;
 
-	protected:
-		virtual ~CServerPacketSender() = default;
-
 	private:
-		virtual void sendPacket(UINT64 sessionId, NetworkCommonLib::CSerializableBuffer &packet) noexcept = 0;
+		ServerNetworkLib::CServer &m_server;
 	};
 }

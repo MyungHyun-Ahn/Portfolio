@@ -32,12 +32,17 @@
       <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\..\Common\GameCoreLib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link><SubSystem>Console</SubSystem><LinkTimeCodeGeneration Condition="'$(Configuration)' == 'Release'">UseLinkTimeCodeGeneration</LinkTimeCodeGeneration></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="MovementStepTests.cpp" />
-    <ClCompile Include="..\..\Server\GameServer\MovementStep.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Common\GameCoreLib\GameCoreLib.vcxproj">
+      <Project>{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}</Project>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="RunTests" DependsOnTargets="Build">

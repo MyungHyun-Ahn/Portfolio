@@ -1,4 +1,5 @@
 Type,Name,Value
+EObjectType,Character,1
 EResultCode,Success,0
 EResultCode,Rejected,1
 EResultCode,InvalidLoginId,2

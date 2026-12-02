@@ -15,10 +15,13 @@
     <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
     <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
     <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
     <WholeProgramOptimization Condition="'$(Configuration)' == 'Release'">true</WholeProgramOptimization>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
+    <MmoRoot>$(ProjectDir)..\..\</MmoRoot>
+    <GamePackets>$(MmoRoot)Common\Packet\Game\Generated\</GamePackets>
     <OutDir>$(ProjectDir)..\..\Build\Server\$(Configuration)\$(ProjectName)\</OutDir>
     <IntDir>$(OutDir)obj\</IntDir>
   </PropertyGroup>
@@ -33,6 +36,7 @@
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(MmoRoot)Server\NetworkLib;$(MmoRoot)Server\ContentsRuntimeLib;$(MmoRoot)Server\MHLib\includes;$(MmoRoot)Common\NetworkCommon;$(MmoRoot)Common\GameCoreLib;$(GamePackets)Common;$(GamePackets)Server;$(MmoRoot)GameData\Generated\Common;$(MmoRoot)GameData\Generated;$(MmoRoot)GameData;$(MmoRoot)Common;$(MmoRoot)Database\Generated\Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link><SubSystem>Console</SubSystem><LinkTimeCodeGeneration Condition="'$(Configuration)' == 'Release'">UseLinkTimeCodeGeneration</LinkTimeCodeGeneration></Link>
   </ItemDefinitionGroup>
@@ -40,8 +44,49 @@
     <ClInclude Include="pch.h" />
     <ClCompile Include="pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClCompile Include="Main.cpp" />
-    <ClInclude Include="MovementStep.h" />
-    <ClCompile Include="MovementStep.cpp" />
+    <ClInclude Include="CGameServer.h" />
+    <ClCompile Include="CGameServer.cpp" />
+    <ClInclude Include="CPlayerSessionRegistry.h" />
+    <ClCompile Include="CPlayerSessionRegistry.cpp" />
+    <ClInclude Include="CPlayerContents.h" />
+    <ClCompile Include="CPlayerContents.cpp" />
+    <ClInclude Include="CWorldHubContents.h" />
+    <ClInclude Include="PlayerId.h" />
+    <ClCompile Include="CWorldHubContents.cpp" />
+    <ClInclude Include="CMap.h" />
+    <ClCompile Include="CMap.cpp" />
+    <ClInclude Include="CMapManager.h" />
+    <ClCompile Include="CMapManager.cpp" />
+    <ClInclude Include="CObject.h" />
+    <ClCompile Include="CObject.cpp" />
+    <ClInclude Include="CCharacter.h" />
+    <ClCompile Include="..\..\Common\GameData\CGameDataReader.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="CCharacter.cpp" />
+    <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketDispatch.g.cpp" />
+    <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketSend.g.cpp" />
+    <None Include="Config.conf" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NetworkLib\ServerNetworkLib.vcxproj">
+      <Project>{BABB7C61-118C-407C-A3D8-5C628A1C1B5D}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\ContentsRuntimeLib\ContentsRuntimeLib.vcxproj">
+      <Project>{A8ABC43B-4934-4E64-BEBE-DA29D29080BB}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Common\NetworkCommon\NetworkCommonLib.vcxproj">
+      <Project>{71D436B7-5958-42E7-A5D6-117397ACE88B}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Common\GameCoreLib\GameCoreLib.vcxproj">
+      <Project>{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}</Project>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="CopyGameServerConfig" AfterTargets="Build">
+    <Copy SourceFiles="$(ProjectDir)Config.conf" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <ServerGameData Include="Global\GlobalKey.sdat;Player\CharacterBaseStats.sdat;World\Map.sdat" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ServerGameData->'$(MmoRoot)GameData\Generated\Data\Server\%(Identity)')"
+          DestinationFiles="@(ServerGameData->'$(OutDir)Data\Server\%(Identity)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

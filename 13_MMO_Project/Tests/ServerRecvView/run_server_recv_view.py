@@ -1,4 +1,4 @@
-"""Build and run the standalone Windows x64 receive-completion fixture."""
+"""Build and run the Windows x64 receive-completion or receive-scope fixture."""
 
 import argparse
 import os
@@ -98,7 +98,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--producers", type=int, nargs="+", default=[4], choices=range(1, 33), metavar="1..32")
     parser.add_argument("--groups", type=int, default=256, choices=range(2, 4097), metavar="2..4096")
-    parser.add_argument("--benchmark", type=int, choices=range(2, 22), metavar="SAMPLES")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--benchmark", type=int, choices=range(2, 22), metavar="SAMPLES")
+    mode.add_argument("--scope", action="store_true", help="run the scoped-receive loopback regression")
     options = parser.parse_args()
     if sys.platform != "win32":
         parser.error("Windows x64 and MSVC are required")
@@ -118,11 +120,15 @@ def main():
                      lib_root / "Common" / "Release" / "NetworkCommonLib" / "NetworkCommonLib.lib"]
         with tempfile.TemporaryDirectory(prefix="run-", dir=build) as run_dir:
             run = Path(run_dir)
-            exe = run / "ServerRecvViewMock.exe"
+            fixture = "ServerRecvScopeTests" if options.scope else "ServerRecvViewMock"
+            exe = run / f"{fixture}.exe"
             args = [compiler, "/nologo", "/std:c++20", "/EHsc", "/O2", "/MD", "/W3", "/WX", "/utf-8",
                     "/DUNICODE", "/D_UNICODE", "/DNDEBUG", *(f"/I{path}" for path in (NETWORK, SERVER, MHLIB)),
-                    str(HERE / "ServerRecvViewMock.cpp"), *libraries, f"/Fe:{exe}", "/link", "/LTCG"]
+                    str(HERE / f"{fixture}.cpp"), *libraries, f"/Fe:{exe}", "/link", "/LTCG"]
             subprocess.run(args, cwd=run, env=env, check=True, timeout=180)
+            if options.scope:
+                subprocess.run([str(exe)], cwd=run, env=env, check=True, timeout=15)
+                return 0
             for producers in options.producers:
                 if options.benchmark:
                     benchmark(exe, run, env, producers, options.groups, options.benchmark)
