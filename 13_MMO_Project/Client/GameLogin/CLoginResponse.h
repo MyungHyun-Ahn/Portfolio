@@ -24,7 +24,7 @@ namespace Game
 				m_state = EState::Rejected;
 				return true;
 			}
-			if (packet.m_result != GameData::EResultCode::Success || !data.m_characterId) return false;
+			if (packet.m_result != GameData::EResultCode::Success || !data.m_characterId || !data.m_lastLogoutMap) return false;
 			m_data = data;
 			m_state = EState::Accepted;
 			return true;

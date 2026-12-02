@@ -36,10 +36,39 @@ int main(void)
 	packet.m_result = GameData::EResultCode::Success;
 	if (login.Apply(packet)) return 6;
 	packet.m_characterData.m_characterId = 23;
+	if (login.Apply(packet) || login.GetState() != State::Waiting) return 14;
 	packet.m_characterData.m_lastLogoutMap = 7;
 	if (!login.Apply(packet) || login.GetState() != State::Accepted || login.CanRequest()) return 7;
 	packet.m_characterData.m_characterId = 99;
 	if (login.Apply(packet) || login.GetData().m_characterId != 23 || login.GetData().m_lastLogoutMap != 7) return 8;
+	Game::CWorldMoveResponse world;
+	Game::SResWorldMove move{};
+	move.m_result = GameData::EResultCode::Success;
+	move.m_mapId = 7;
+	move.m_instanceId = 9000000001ULL;
+	if (world.Apply(move)) return 15;
+	world.OnSubmitted(7);
+	if (!world.Apply(move) || world.GetState() != Game::CWorldMoveResponse::EState::Loading ||
+		world.GetMapId() != 7 || world.GetInstanceId() != move.m_instanceId) return 16;
+	if (world.Apply(move)) return 17;
+	Game::SResWorldMoveCompletion reply{};
+	reply.m_netEntityId = 55;
+	if (world.ApplyCompletion(reply)) return 20;
+	world.OnCompletionSubmitted();
+	reply.m_netEntityId = 0;
+	if (world.ApplyCompletion(reply)) return 21;
+	reply.m_netEntityId = 0xf123456789abcdefULL;
+	reply.m_spawnXCm = -121;
+	reply.m_spawnYCm = 212;
+	if (!world.ApplyCompletion(reply) || !world.ApplyCompletion(reply) ||
+		world.GetMapId() != 7 || world.GetInstanceId() != move.m_instanceId) return 22;
+	world = {};
+	world.OnSubmitted(5);
+	if (world.Apply(move)) return 18;
+	move.m_result = GameData::EResultCode::Rejected;
+	move.m_mapId = 0;
+	move.m_instanceId = 0;
+	if (!world.Apply(move) || world.GetState() != Game::CWorldMoveResponse::EState::Rejected || world.GetMapId() || world.GetInstanceId()) return 19;
 	login = {};
 	return login.GetData().m_characterId == 0 && !login.Apply(packet) ? 0 : 9;
 }

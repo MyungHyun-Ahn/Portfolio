@@ -24,6 +24,7 @@ class MMOCLIENTNETWORK_API UGameLoginSubsystem final : public UGameInstanceSubsy
 public:
 	bool SubmitLoginId(const FString& Id);
 	EGameLoginPhase GetLoginPhase() const;
+	bool GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const;
 	virtual void Deinitialize() override;
 
 private:
@@ -31,4 +32,7 @@ private:
 	GameLoginBridge::ILogin* Session = nullptr;
 	FTSTicker::FDelegateHandle TickHandle;
 	bool bStartFailed = false;
+	bool bTravelStarted = false;
+	FString TravelTicket;
+	TWeakObjectPtr<UWorld> CompletionWorld;
 };

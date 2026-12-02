@@ -54,7 +54,7 @@ namespace GameLoginBridge
 					if (!m_client)
 					{
 						ClientNetworkLib::SClientNetworkSettings settings;
-						settings.packetMode = NetworkCommonLib::EPacketMode::Lan;
+						settings.m_packetMode = NetworkCommonLib::EPacketMode::Lan;
 						if (!m_network.Init(settings))
 							return fail();
 						m_client = std::make_unique<CAttempt>(m_network);
@@ -106,6 +106,18 @@ namespace GameLoginBridge
 				}
 			}
 
+			bool GetApprovedWorld(unsigned int& mapId, unsigned long long& instanceId) const noexcept override
+			{
+				if (!m_client || m_client->GetWorldMove().GetState() != Game::CWorldMoveResponse::EState::Loading) return false;
+				mapId = m_client->GetWorldMove().GetMapId();
+				instanceId = m_client->GetWorldMove().GetInstanceId();
+				return true;
+			}
+			bool GetSelfSpawn(unsigned long long& id, int& x, int& y) const noexcept override
+			{
+				return m_client && m_client->GetWorldMove().GetSelfSpawn(id, x, y);
+			}
+			bool RequestCompletion() noexcept override { return m_client && m_client->ReqWorldMoveCompletion(); }
 			Phase GetPhase() const noexcept override { return m_phase; }
 			unsigned long long GetCharacterId() const noexcept override { return m_client ? m_client->GetCharacterData().m_characterId : 0; }
 			unsigned int GetLastLogoutMap() const noexcept override { return m_client ? m_client->GetCharacterData().m_lastLogoutMap : 0; }

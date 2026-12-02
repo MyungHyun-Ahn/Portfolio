@@ -22,5 +22,20 @@ public:
 	AMMO_ClientGameMode();
 };
 
+// 월드 입장 확인 전에 템플릿 Pawn이나 이동 컨트롤러를 만들지 않는다.
+UCLASS()
+class AMMOEntryGameMode final : public AGameModeBase
+{
+	GENERATED_BODY()
+public:
+	AMMOEntryGameMode();
+	virtual void PostLogin(APlayerController* NewPlayer) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	TWeakObjectPtr<class AMMOSelfCharacter> Self;
+	bool bSpawnAttempted = false;
+};
+
 
 
