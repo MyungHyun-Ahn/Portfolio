@@ -26,6 +26,13 @@ namespace GameServer
 			packet.m_upObject = object.MakeSpawnData();
 			return Game::MakePacket(packet);
 		}
+
+		ServerNetworkLib::SendPacketPtr MakeDespawnPacket(NetEntityId netEntityId)
+		{
+			Game::SNotiDespawn packet;
+			packet.m_netEntityId = static_cast<uint64>(netEntityId);
+			return Game::MakePacket(packet);
+		}
 	}
 
 	CMap::CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, const GameData::Server::World::SMapRow &mapData,
@@ -121,7 +128,7 @@ namespace GameServer
 		// 2. 플레이어 패킷 처리: 입장 확정(스폰, 섹터 등록)과 맵 인계(섹터 제거)는 처리하는 그 자리에서 반영한다.
 		CPlayerContents::OnUpdate(frameInterval);
 
-		// 3. 플레이어 Update: 이동 한 스텝. 섹터 이동은 미구현이다.
+		// 3. 플레이어 Update: 이동 한 스텝과 섹터 이동.
 		updatePlayers(std::chrono::duration<double>(frameInterval).count());
 
 		// 4. 활성 섹터의 몬스터 AI와 이동. (미구현)
@@ -152,7 +159,14 @@ namespace GameServer
 				continue;
 			}
 
+			// 목적지가 맵 경계로 잘려 있으므로 스텝 전후 좌표 모두 맵 안이다.
+			const auto oldCell = m_sectorGrid.FindCell(spCharacter->GetPosition());
 			spCharacter->OnUpdate(tickSeconds);
+			const auto newCell = m_sectorGrid.FindCell(spCharacter->GetPosition());
+			if (oldCell && newCell && (oldCell->m_x != newCell->m_x || oldCell->m_y != newCell->m_y))
+			{
+				movePlayerSector(playerId, *spCharacter, *oldCell, *newCell);
+			}
 
 			// 도착은 통지하지 않는다. 받는 쪽도 시작점·목적지·속도로 같은 곳에서 멈춘다.
 			if (!spCharacter->GetDestination())
@@ -163,6 +177,63 @@ namespace GameServer
 					static_cast<uint64>(playerId), static_cast<uint64>(spCharacter->GetNetEntityId()),
 					GameCoreLib::RoundToCm(position.m_xCm), GameCoreLib::RoundToCm(position.m_yCm));
 			}
+		}
+	}
+
+	void CMap::movePlayerSector(PlayerId playerId, const CCharacter &character, SSectorCell oldCell, SSectorCell newCell)
+	{
+		const auto netEntityId = character.GetNetEntityId();
+		m_sectorGrid.MoveObject(netEntityId, newCell);
+
+		// 이동한 플레이어 자신은 건너뛴다. 조회 반경보다 멀리 건너뛰면 새 범위에 자기 섹터가 들어간다.
+		// 상대 객체마다 이동한 플레이어에게 보내고, 상대가 플레이어면 받을 명단에 모아 이동한 쪽의 통지를 한 번에 보낸다.
+		bool isAllSent = true;
+		PlayerIdVec leavingPlayerIds;
+		m_sectorGrid.ForEachObjectInViewExcept(oldCell, newCell, [&](const CObject &object)
+		{
+			if (object.GetNetEntityId() == netEntityId)
+			{
+				return;
+			}
+
+			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, MakeDespawnPacket(object.GetNetEntityId()));
+			if (object.GetObjectType() == GameData::EObjectType::Character)
+			{
+				leavingPlayerIds.push_back(static_cast<const CCharacter &>(object).GetPlayerId());
+			}
+		});
+		if (!leavingPlayerIds.empty())
+		{
+			m_server.SendPacketToPlayers(leavingPlayerIds, MakeDespawnPacket(netEntityId));
+		}
+
+		PlayerIdVec enteringPlayerIds;
+		m_sectorGrid.ForEachObjectInViewExcept(newCell, oldCell, [&](const CObject &object)
+		{
+			if (object.GetNetEntityId() == netEntityId)
+			{
+				return;
+			}
+
+			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, MakeSpawnPacket(object));
+			if (object.GetObjectType() == GameData::EObjectType::Character)
+			{
+				enteringPlayerIds.push_back(static_cast<const CCharacter &>(object).GetPlayerId());
+			}
+		});
+		// 이동 중이므로 목적지가 함께 간다. 받는 쪽은 이어서 시뮬레이션한다.
+		if (!enteringPlayerIds.empty())
+		{
+			m_server.SendPacketToPlayers(enteringPlayerIds, MakeSpawnPacket(character));
+		}
+
+		// 한 번 실패하면 남은 통지는 이동한 플레이어에게 보내지 않는다. 화면이 서버와 어긋난 채로 남으므로 연결을 끊는다.
+		// 섹터에는 새 섹터로 등록돼 있으므로, 단절 콜백이 새 범위의 플레이어에게 퇴장을 알린다.
+		if (!isAllSent && m_server.DisconnectPlayer(playerId))
+		{
+			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
+				L"event=sector_move_send_failed player_id=%llu instance_id=%llu | 섹터 이동 통지를 보내지 못해 연결을 끊습니다.",
+				static_cast<uint64>(playerId), static_cast<uint64>(GetInstanceId()));
 		}
 	}
 
@@ -456,9 +527,7 @@ namespace GameServer
 			return;
 		}
 
-		Game::SNotiDespawn packet;
-		packet.m_netEntityId = static_cast<uint64>(netEntityId);
-		m_server.SendPacketToPlayers(receivers, Game::MakePacket(packet));
+		m_server.SendPacketToPlayers(receivers, MakeDespawnPacket(netEntityId));
 	}
 
 	void CMap::OnPlayerDisconnected(PlayerId playerId)

@@ -186,6 +186,102 @@ namespace
 		CHECK(IsEmpty(wide, 4, 3));
 		return 0;
 	}
+
+	GameCoreLib::SCoord2D CellCenter(uint32 x, uint32 y)
+	{
+		return {x * 10 + 5.0, y * 10 + 5.0};
+	}
+
+	// 섹터 번호(y * 5 + x)별 방문 횟수. 5열 격자에서 쓴다.
+	using CellVisitCounts = std::unordered_map<uint32, uint32>;
+
+	CellVisitCounts VisitOnce(std::initializer_list<SSectorCell> cells)
+	{
+		CellVisitCounts result;
+		for (const auto cell : cells)
+		{
+			result[cell.m_y * 5 + cell.m_x] = 1;
+		}
+		return result;
+	}
+
+	int CheckSectorMove()
+	{
+		using namespace GameData::Server::World;
+		// 5열 5행 격자, 한 변 10 cm, 반경 1.
+		const auto layout = SMapSectorLayout::FromRow(SMapRow{.m_maxXCm = 50, .m_maxYCm = 50, .m_sectorSizeCm = 10});
+		CSectorGrid grid(layout, 1);
+		CHECK(IsCell(grid.FindCell(CellCenter(4, 4)), 4, 4) && IsCell(grid.FindCell({50, 50}), 4, 4));
+		const auto spPlayer = MakeCharacter(1);
+		const auto player = spPlayer->GetNetEntityId();
+
+		// 가로 이동: 명단이 새 섹터로 옮겨지고, 활성 섹터는 새 범위뿐이다.
+		CHECK(grid.EnterObject(spPlayer, CellCenter(1, 1)));
+		grid.MoveObject(player, {2, 1});
+		CHECK(grid.GetSector({1, 1}).GetObjects().empty() && grid.GetSector({1, 1}).GetPlayerIds().empty());
+		CHECK(grid.GetSector({2, 1}).GetObjects().count(player) == 1);
+		CHECK(grid.GetSector({2, 1}).GetPlayerIds().count(static_cast<PlayerId>(1)) == 1);
+		CHECK(IsActiveOnlyIn(grid, 5, 5, {1, 0}, {3, 2}));
+		// 대각선 이동도 한 번에 옮긴다.
+		grid.MoveObject(player, {3, 2});
+		CHECK(IsActiveOnlyIn(grid, 5, 5, {2, 1}, {4, 3}));
+		// 기억한 섹터도 바뀌어, 제거는 마지막으로 옮긴 섹터를 돌려주고 조회자 수를 모두 되돌린다.
+		CHECK(IsCell(grid.LeaveObject(player), 3, 2));
+		CHECK(spPlayer.use_count() == 1);
+		CHECK(IsEmpty(grid, 5, 5));
+
+		// 플레이어가 아닌 객체를 옮겨도 조회자 수는 그대로다.
+		const auto spProp = std::make_shared<CTestProp>();
+		const auto prop = spProp->GetNetEntityId();
+		CHECK(grid.EnterObject(spPlayer, CellCenter(0, 0)));
+		CHECK(grid.EnterObject(spProp, CellCenter(4, 4)));
+		grid.MoveObject(prop, {3, 3});
+		CHECK(grid.GetSector({4, 4}).GetObjects().empty());
+		CHECK(grid.GetSector({3, 3}).GetObjects().count(prop) == 1 && grid.GetSector({3, 3}).GetPlayerIds().empty());
+		CHECK(IsActiveOnlyIn(grid, 5, 5, {0, 0}, {1, 1}));
+		CHECK(grid.LeaveObject(player) && grid.LeaveObject(prop));
+		CHECK(IsEmpty(grid, 5, 5));
+
+		// 범위 차이: 섹터마다 객체를 하나씩 두고, 방문한 섹터와 횟수를 센다.
+		std::vector<CObjectPtr> props;
+		std::unordered_map<NetEntityId, uint32> cellsByEntity;
+		for (uint32 y = 0; y < 5; ++y)
+		{
+			for (uint32 x = 0; x < 5; ++x)
+			{
+				const auto &spCellProp = props.emplace_back(std::make_shared<CTestProp>());
+				CHECK(grid.EnterObject(spCellProp, CellCenter(x, y)));
+				cellsByEntity.emplace(spCellProp->GetNetEntityId(), y * 5 + x);
+			}
+		}
+		const auto visit = [&grid, &cellsByEntity](SSectorCell center, SSectorCell exceptCenter)
+		{
+			CellVisitCounts counts;
+			grid.ForEachObjectInViewExcept(center, exceptCenter,
+				[&counts, &cellsByEntity](const CObject &object) { ++counts[cellsByEntity.at(object.GetNetEntityId())]; });
+			return counts;
+		};
+		// 가로 한 칸: 새로 보이는 열과 더 이상 보이지 않는 열. 인자를 바꾸면 반대쪽이다.
+		CHECK(visit({2, 1}, {1, 1}) == VisitOnce({{3, 0}, {3, 1}, {3, 2}}));
+		CHECK(visit({1, 1}, {2, 1}) == VisitOnce({{0, 0}, {0, 1}, {0, 2}}));
+		// 대각선 한 칸: ㄱ자 다섯 섹터이고 모서리 (3, 3)도 한 번만 방문한다.
+		CHECK(visit({2, 2}, {1, 1}) == VisitOnce({{3, 1}, {3, 2}, {3, 3}, {1, 3}, {2, 3}}));
+		CHECK(visit({1, 1}, {2, 2}) == VisitOnce({{0, 0}, {1, 0}, {2, 0}, {0, 1}, {0, 2}}));
+		// 같은 섹터는 차이가 없고, 범위가 겹치지 않을 만큼 멀면 범위 전체다.
+		CHECK(visit({2, 2}, {2, 2}).empty());
+		CHECK(visit({0, 0}, {4, 4}) == VisitOnce({{0, 0}, {1, 0}, {0, 1}, {1, 1}}));
+		// 맵 가장자리에서 잘린 범위끼리도 맞게 비교한다.
+		CHECK(visit({0, 0}, {1, 0}).empty());
+		CHECK(visit({1, 0}, {0, 0}) == VisitOnce({{2, 0}, {2, 1}}));
+		// 플레이어가 없으므로 활성 섹터도 없다.
+		CHECK(!grid.GetSector({0, 0}).IsActive() && !grid.GetSector({4, 4}).IsActive());
+		for (const auto &spCellProp : props)
+		{
+			CHECK(grid.LeaveObject(spCellProp->GetNetEntityId()));
+		}
+		CHECK(IsEmpty(grid, 5, 5));
+		return 0;
+	}
 }
 
 int main(void)
@@ -211,9 +307,9 @@ int main(void)
 	constexpr auto high = (std::numeric_limits<int32>::max)();
 	const SMapRow wide{.m_minXCm = low, .m_minYCm = low, .m_maxXCm = high, .m_maxYCm = high, .m_sectorSizeCm = (std::numeric_limits<uint32>::max)()};
 	CHECK(IsCell(CSectorGrid(SMapSectorLayout::FromRow(wide), 4).FindCell({high, high}), 0, 0));
-	if (CheckMembership() != 0)
+	if (CheckMembership() != 0 || CheckSectorMove() != 0)
 	{
 		return 1;
 	}
-	std::puts("PASS: sector grid geometry, membership, viewer counts, view queries");
+	std::puts("PASS: sector grid geometry, membership, viewer counts, view queries, sector moves, view differences");
 }

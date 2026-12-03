@@ -35,6 +35,10 @@ namespace GameServer
 		[[nodiscard]]
 		std::optional<SSectorCell> LeaveObject(NetEntityId netEntityId);
 
+		// 등록된 객체를 newCell로 옮긴다. 플레이어면 조회자 수를 이전 범위에서 빼고 새 범위에 더한다.
+		// 등록되지 않은 ID는 호출자 버그라 검사하지 않는다. newCell은 이 격자의 FindCell()이 돌려준 유효한 섹터이고 지금 섹터와 달라야 한다.
+		void MoveObject(NetEntityId netEntityId, SSectorCell newCell);
+
 		[[nodiscard]]
 		const CSector &GetSector(SSectorCell cell) const noexcept;
 
@@ -44,6 +48,9 @@ namespace GameServer
 		void ForEachObjectInView(SSectorCell center, const ObjectVisitor &visit) const;
 		// 같은 범위의 섹터들을 돌며 등록된 플레이어마다 visit을 부른다. 패킷을 받을 대상을 모을 때 쓴다. center의 조건은 위와 같다.
 		void ForEachPlayerInView(SSectorCell center, const PlayerVisitor &visit) const;
+		// 두 섹터의 범위 차이를 구한다.
+		// 인자 순서를 바꾸면 새로 보이게 된 섹터와 더 이상 보이지 않는 섹터를 구한다. 두 인자의 조건은 center와 같다.
+		void ForEachObjectInViewExcept(SSectorCell center, SSectorCell exceptCenter, const ObjectVisitor &visit) const;
 
 	private:
 		// 좌표로 섹터의 인덱스를 찾는 함수

@@ -64,6 +64,27 @@ namespace GameServer
 		return cell;
 	}
 
+	void CSectorGrid::MoveObject(NetEntityId netEntityId, SSectorCell newCell)
+	{
+		auto &cell = m_cellsByEntity.find(netEntityId)->second;
+		auto &oldSector = getSector(cell);
+		// 이전 섹터에서 제거하면 명단의 포인터도 지워지므로 먼저 복사해 둔다.
+		const auto spObject = oldSector.GetObjects().find(netEntityId)->second;
+
+		(void)oldSector.LeaveObject(netEntityId);
+		(void)getSector(newCell).EnterObject(spObject);
+		if (spObject->GetObjectType() == GameData::EObjectType::Character)
+		{
+			// 이전 섹터의 조회 카운트를 뺀다.
+			updateViewerCounts(cell, false);
+
+			// 새 섹터의 조회 카운트를 더한다.
+			updateViewerCounts(newCell, true);
+		}
+
+		cell = newCell;
+	}
+
 	const CSector &CSectorGrid::GetSector(SSectorCell cell) const noexcept
 	{
 		return m_sectors[getSectorSlot(cell)];
@@ -102,6 +123,34 @@ namespace GameServer
 				for (const auto playerId : GetSector({x, y}).GetPlayerIds())
 				{
 					visit(playerId);
+				}
+			}
+		}
+	}
+
+	void CSectorGrid::ForEachObjectInViewExcept(SSectorCell center, SSectorCell exceptCenter, const ObjectVisitor &visit) const
+	{
+		uint32 viewMinY = getViewMin(center.m_y);
+		uint32 viewMaxY = getViewMax(center.m_y, m_layout.m_rows);
+		uint32 viewMinX = getViewMin(center.m_x);
+		uint32 viewMaxX = getViewMax(center.m_x, m_layout.m_columns);
+		uint32 exceptMinY = getViewMin(exceptCenter.m_y);
+		uint32 exceptMaxY = getViewMax(exceptCenter.m_y, m_layout.m_rows);
+		uint32 exceptMinX = getViewMin(exceptCenter.m_x);
+		uint32 exceptMaxX = getViewMax(exceptCenter.m_x, m_layout.m_columns);
+
+		for (uint32 y = viewMinY; y <= viewMaxY; ++y)
+		{
+			for (uint32 x = viewMinX; x <= viewMaxX; ++x)
+			{
+				if (exceptMinX <= x && x <= exceptMaxX && exceptMinY <= y && y <= exceptMaxY)
+				{
+					continue;
+				}
+
+				for (const auto &[netEntityId, spObject] : GetSector({x, y}).GetObjects())
+				{
+					visit(*spObject);
 				}
 			}
 		}
