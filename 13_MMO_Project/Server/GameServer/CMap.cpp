@@ -17,24 +17,6 @@
 
 namespace GameServer
 {
-	namespace
-	{
-		// 객체가 채운 내용으로 스폰 통지 패킷을 만든다. 만들지 못하면 빈 포인터를 반환한다.
-		ServerNetworkLib::SendPacketPtr MakeSpawnPacket(const CObject &object)
-		{
-			Game::SNotiSpawn packet;
-			packet.m_upObject = object.MakeSpawnData();
-			return Game::MakePacket(packet);
-		}
-
-		ServerNetworkLib::SendPacketPtr MakeDespawnPacket(NetEntityId netEntityId)
-		{
-			Game::SNotiDespawn packet;
-			packet.m_netEntityId = static_cast<uint64>(netEntityId);
-			return Game::MakePacket(packet);
-		}
-	}
-
 	CMap::CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, const GameData::Server::World::SMapRow &mapData,
 		const GameData::Server::World::SMapSectorLayout &sectorLayout, uint32 sectorViewRadius,
 		CGameServer &server, CMapManager &mapManager)
@@ -196,7 +178,8 @@ namespace GameServer
 				return;
 			}
 
-			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, MakeDespawnPacket(object.GetNetEntityId()));
+			const auto objectId = static_cast<uint64>(object.GetNetEntityId());
+			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiDespawn(objectId));
 			if (object.GetObjectType() == GameData::EObjectType::Character)
 			{
 				leavingPlayerIds.push_back(static_cast<const CCharacter &>(object).GetPlayerId());
@@ -204,7 +187,7 @@ namespace GameServer
 		});
 		if (!leavingPlayerIds.empty())
 		{
-			m_server.SendPacketToPlayers(leavingPlayerIds, MakeDespawnPacket(netEntityId));
+			m_server.SendPacketToPlayers(leavingPlayerIds, Game::MakePacketNotiDespawn(static_cast<uint64>(netEntityId)));
 		}
 
 		PlayerIdVec enteringPlayerIds;
@@ -215,7 +198,7 @@ namespace GameServer
 				return;
 			}
 
-			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, MakeSpawnPacket(object));
+			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiSpawn(object.MakeSpawnData()));
 			if (object.GetObjectType() == GameData::EObjectType::Character)
 			{
 				enteringPlayerIds.push_back(static_cast<const CCharacter &>(object).GetPlayerId());
@@ -224,7 +207,7 @@ namespace GameServer
 		// 이동 중이므로 목적지가 함께 간다. 받는 쪽은 이어서 시뮬레이션한다.
 		if (!enteringPlayerIds.empty())
 		{
-			m_server.SendPacketToPlayers(enteringPlayerIds, MakeSpawnPacket(character));
+			m_server.SendPacketToPlayers(enteringPlayerIds, Game::MakePacketNotiSpawn(character.MakeSpawnData()));
 		}
 
 		// 한 번 실패하면 남은 통지는 이동한 플레이어에게 보내지 않는다. 화면이 서버와 어긋난 채로 남으므로 연결을 끊는다.
@@ -328,7 +311,7 @@ namespace GameServer
 		bool isAllSent = true;
 		m_sectorGrid.ForEachObjectInView(*cell, [this, playerId, &isAllSent](const CObject &object)
 		{
-			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, MakeSpawnPacket(object));
+			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiSpawn(object.MakeSpawnData()));
 		});
 		return isAllSent;
 	}
@@ -354,7 +337,7 @@ namespace GameServer
 		const auto receivers = collectPlayersInView(*cell, playerId);
 		if (!receivers.empty())
 		{
-			m_server.SendPacketToPlayers(receivers, MakeSpawnPacket(*player->second));
+			m_server.SendPacketToPlayers(receivers, Game::MakePacketNotiSpawn(player->second->MakeSpawnData()));
 		}
 		return true;
 	}
@@ -368,11 +351,9 @@ namespace GameServer
 		}
 
 		// 입장 대기 중에는 움직이지 않는다. 클라이언트는 입장 완료 전에 입력을 잠그므로 정상 흐름에서는 오지 않는다.
-		Game::SResMoveStart response;
 		if (m_pendingPlayers.contains(playerId))
 		{
-			response.m_result = GameData::EResultCode::Rejected;
-			return m_server.SendPacketToPlayer(playerId, Game::MakePacket(response));
+			return m_server.SendPacketToPlayer(playerId, Game::MakePacketResMoveStart(GameData::EResultCode::Rejected));
 		}
 
 		// 1. 목적지를 맵 경계로 잘라 현재 서버 좌표에서 출발한다. 클라이언트도 같은 경계로 잘라 같은 목적지로 간다.
@@ -388,8 +369,7 @@ namespace GameServer
 		}
 
 		// 3. 요청자에게 응답을 보낸다.
-		response.m_result = GameData::EResultCode::Success;
-		if (!m_server.SendPacketToPlayer(playerId, Game::MakePacket(response)))
+		if (!m_server.SendPacketToPlayer(playerId, Game::MakePacketResMoveStart(GameData::EResultCode::Success)))
 		{
 			return false;
 		}
@@ -407,11 +387,9 @@ namespace GameServer
 		}
 
 		// 입장 대기 중에는 움직이지 않는다.
-		Game::SResMoveStop response;
 		if (m_pendingPlayers.contains(playerId))
 		{
-			response.m_result = GameData::EResultCode::Rejected;
-			return m_server.SendPacketToPlayer(playerId, Game::MakePacket(response));
+			return m_server.SendPacketToPlayer(playerId, Game::MakePacketResMoveStop(GameData::EResultCode::Rejected));
 		}
 
 		// 1. 이동 중이었을 때만 현재 서버 좌표에서 멈추고 주변 플레이어에게 알린다. 요청자는 이미 멈췄으므로 뺀다.
@@ -432,8 +410,7 @@ namespace GameServer
 		}
 
 		// 3. 요청자에게 응답을 보낸다.
-		response.m_result = GameData::EResultCode::Success;
-		return m_server.SendPacketToPlayer(playerId, Game::MakePacket(response));
+		return m_server.SendPacketToPlayer(playerId, Game::MakePacketResMoveStop(GameData::EResultCode::Success));
 	}
 
 	bool CMap::notifyMoveStart(const CObject &object, std::optional<PlayerId> excludedPlayerId)
@@ -452,13 +429,9 @@ namespace GameServer
 			return true;
 		}
 
-		Game::SNotiMoveStart notification;
-		notification.m_netEntityId = static_cast<uint64>(object.GetNetEntityId());
-		notification.m_startXCm = GameCoreLib::RoundToCm(start.m_xCm);
-		notification.m_startYCm = GameCoreLib::RoundToCm(start.m_yCm);
-		notification.m_destXCm = GameCoreLib::RoundToCm(destination->m_xCm);
-		notification.m_destYCm = GameCoreLib::RoundToCm(destination->m_yCm);
-		m_server.SendPacketToPlayers(receivers, Game::MakePacket(notification));
+		m_server.SendPacketToPlayers(receivers, Game::MakePacketNotiMoveStart(static_cast<uint64>(object.GetNetEntityId()),
+			GameCoreLib::RoundToCm(start.m_xCm), GameCoreLib::RoundToCm(start.m_yCm),
+			GameCoreLib::RoundToCm(destination->m_xCm), GameCoreLib::RoundToCm(destination->m_yCm)));
 		return true;
 	}
 
@@ -477,11 +450,8 @@ namespace GameServer
 			return true;
 		}
 
-		Game::SNotiMoveStop notification;
-		notification.m_netEntityId = static_cast<uint64>(object.GetNetEntityId());
-		notification.m_xCm = GameCoreLib::RoundToCm(position.m_xCm);
-		notification.m_yCm = GameCoreLib::RoundToCm(position.m_yCm);
-		m_server.SendPacketToPlayers(receivers, Game::MakePacket(notification));
+		m_server.SendPacketToPlayers(receivers, Game::MakePacketNotiMoveStop(static_cast<uint64>(object.GetNetEntityId()),
+			GameCoreLib::RoundToCm(position.m_xCm), GameCoreLib::RoundToCm(position.m_yCm)));
 		return true;
 	}
 
@@ -496,11 +466,8 @@ namespace GameServer
 			return true;
 		}
 
-		Game::SNotiMoveSync notification;
-		notification.m_netEntityId = static_cast<uint64>(character.GetNetEntityId());
-		notification.m_xCm = GameCoreLib::RoundToCm(position.m_xCm);
-		notification.m_yCm = GameCoreLib::RoundToCm(position.m_yCm);
-		return m_server.SendPacketToPlayer(playerId, Game::MakePacket(notification));
+		return m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiMoveSync(static_cast<uint64>(character.GetNetEntityId()),
+			GameCoreLib::RoundToCm(position.m_xCm), GameCoreLib::RoundToCm(position.m_yCm)));
 	}
 
 	PlayerIdVec CMap::collectPlayersInView(SSectorCell cell, std::optional<PlayerId> excludedPlayerId) const
@@ -527,7 +494,7 @@ namespace GameServer
 			return;
 		}
 
-		m_server.SendPacketToPlayers(receivers, MakeDespawnPacket(netEntityId));
+		m_server.SendPacketToPlayers(receivers, Game::MakePacketNotiDespawn(static_cast<uint64>(netEntityId)));
 	}
 
 	void CMap::OnPlayerDisconnected(PlayerId playerId)

@@ -18,9 +18,28 @@ namespace WorldServer
 		auto spBuffer = ServerNetworkLib::SendPacketPtr::MakeShared();
 		*spBuffer << static_cast<std::uint16_t>(TPacket::kPacketType) << packet;
 		if (!spBuffer->IsValid())
+		{
 			return {};
+		}
 		return spBuffer;
 	}
+
+	// 필드로 패킷을 채워 송신 버퍼를 만든다. 같은 버퍼를 여러 수신자에게 보낼 때 쓴다. 직렬화에 실패하면 빈 포인터를 반환한다.
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketResAdd(
+		std::uint64_t mapId,
+		std::uint64_t total,
+		std::uint16_t result) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketResChange(
+		std::uint64_t mapId,
+		std::uint64_t characterValue,
+		std::uint16_t result) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketResMove(
+		std::uint64_t mapId,
+		std::uint64_t characterValue,
+		std::uint16_t result) noexcept;
 
 	class CServerPacketSender
 	{

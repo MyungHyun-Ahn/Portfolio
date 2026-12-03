@@ -39,9 +39,57 @@ namespace Game
 		auto spBuffer = ServerNetworkLib::SendPacketPtr::MakeShared();
 		*spBuffer << static_cast<std::uint16_t>(TPacket::kPacketType) << packet;
 		if (!spBuffer->IsValid())
+		{
 			return {};
+		}
 		return spBuffer;
 	}
+
+	// 필드로 패킷을 채워 송신 버퍼를 만든다. 같은 버퍼를 여러 수신자에게 보낼 때 쓴다. 직렬화에 실패하면 빈 포인터를 반환한다.
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketResLogin(
+		::GameData::EResultCode result,
+		const SCharacterData &characterData) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketResMoveStart(
+		::GameData::EResultCode result) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiMoveStart(
+		std::uint64_t netEntityId,
+		std::int32_t startXCm,
+		std::int32_t startYCm,
+		std::int32_t destXCm,
+		std::int32_t destYCm) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketResMoveStop(
+		::GameData::EResultCode result) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiMoveStop(
+		std::uint64_t netEntityId,
+		std::int32_t xCm,
+		std::int32_t yCm) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiMoveSync(
+		std::uint64_t netEntityId,
+		std::int32_t xCm,
+		std::int32_t yCm) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiDespawn(
+		std::uint64_t netEntityId) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiSpawn(
+		std::unique_ptr<SObjectData> upObject) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketResWorldMove(
+		::GameData::EResultCode result,
+		std::uint32_t mapId,
+		std::uint64_t instanceId) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketResWorldMoveCompletion(
+		::GameData::EResultCode result,
+		std::uint64_t netEntityId,
+		std::int32_t spawnXCm,
+		std::int32_t spawnYCm) noexcept;
 
 	class CServerPacketSender
 	{

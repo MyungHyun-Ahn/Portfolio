@@ -11,7 +11,8 @@ namespace Game
 		std::int32_t m_xCm{};
 		std::int32_t m_yCm{};
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			buffer
 				<< m_netEntityId
@@ -20,7 +21,8 @@ namespace Game
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			buffer
 				>> m_netEntityId

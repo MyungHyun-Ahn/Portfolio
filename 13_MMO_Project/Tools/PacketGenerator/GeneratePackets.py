@@ -223,8 +223,10 @@ def parse_packet(value, struct_headers, enum_csv):
     is_client = direction == 'client_to_server'
     parameters = [] if is_client else ['UINT64 sessionId']
     parameters.extend(field['parameter'] for field in fields)
+    # 서버 송신 패킷은 필드로 버퍼만 만드는 MakePacket<이름>도 생성한다. 매개변수는 송신 함수에서 sessionId만 뺀 것이다.
     return dict(name=name, id=packet_id, kind=kind, direction=direction, fields=fields,
                 send_name=sender_name(name, kind), send_parameters=parameters,
+                make_parameters=[field['parameter'] for field in fields],
                 send_result='bool ',
                 copies_string=any(field['cpp_type'] == 'std::wstring' for field in fields))
 

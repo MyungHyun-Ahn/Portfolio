@@ -26,7 +26,8 @@ namespace {{ namespace }}
 {% endif %}
 {% if side == 'Client' %}
 {% for packet in packets %}
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacket{{ packet.name }}(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacket{{ packet.name }}(
 		const S{{ packet.name }} &packet) noexcept;
 {% endfor %}
 {% else %}
@@ -42,9 +43,22 @@ namespace {{ namespace }}
 		auto spBuffer = ServerNetworkLib::SendPacketPtr::MakeShared();
 		*spBuffer << static_cast<std::uint16_t>(TPacket::kPacketType) << packet;
 		if (!spBuffer->IsValid())
+		{
 			return {};
+		}
 		return spBuffer;
 	}
+
+	// 필드로 패킷을 채워 송신 버퍼를 만든다. 같은 버퍼를 여러 수신자에게 보낼 때 쓴다. 직렬화에 실패하면 빈 포인터를 반환한다.
+{% for packet in packets %}
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacket{{ packet.name }}({% if packet.make_parameters %}{{ '\n' -}}
+{% for parameter in packet.make_parameters %}
+		{{ parameter }}{{ ',' if not loop.last else ') noexcept;' }}
+{% endfor %}
+{% else %}) noexcept;{{ '\n' }}
+{% endif %}
+{% endfor %}
 {% endif %}
 {% endif %}
 
@@ -63,7 +77,10 @@ namespace {{ namespace }}
 
 {% endif %}
 {% for packet in packets %}
-		{{ '[[nodiscard]] ' if side == 'Client' else '' }}{{ packet.send_result }}{{ packet.send_name }}({% if packet.send_parameters %}{{ '\n' -}}
+{% if side == 'Client' %}
+		[[nodiscard]]
+{% endif %}
+		{{ packet.send_result }}{{ packet.send_name }}({% if packet.send_parameters %}{{ '\n' -}}
 {% for parameter in packet.send_parameters %}
 			{{ parameter }}{{ ',' if not loop.last else ') noexcept;' }}
 {% endfor %}

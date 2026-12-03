@@ -17,12 +17,13 @@ namespace WorldServer
 	{
 		auto *pPacket = spPacket.GetRealPtr();
 		if (pPacket == nullptr)
+		{
 			return false;
+		}
 		return m_server.SendPacket(sessionId, pPacket);
 	}
 
-	bool CServerPacketSender::SendResAdd(
-		UINT64 sessionId,
+	ServerNetworkLib::SendPacketPtr MakePacketResAdd(
 		std::uint64_t mapId,
 		std::uint64_t total,
 		std::uint16_t result) noexcept
@@ -31,11 +32,10 @@ namespace WorldServer
 		packet.m_mapId = mapId;
 		packet.m_total = total;
 		packet.m_result = result;
-		return SendPacket(sessionId, MakePacket(packet));
+		return MakePacket(packet);
 	}
 
-	bool CServerPacketSender::SendResChange(
-		UINT64 sessionId,
+	ServerNetworkLib::SendPacketPtr MakePacketResChange(
 		std::uint64_t mapId,
 		std::uint64_t characterValue,
 		std::uint16_t result) noexcept
@@ -44,11 +44,10 @@ namespace WorldServer
 		packet.m_mapId = mapId;
 		packet.m_characterValue = characterValue;
 		packet.m_result = result;
-		return SendPacket(sessionId, MakePacket(packet));
+		return MakePacket(packet);
 	}
 
-	bool CServerPacketSender::SendResMove(
-		UINT64 sessionId,
+	ServerNetworkLib::SendPacketPtr MakePacketResMove(
 		std::uint64_t mapId,
 		std::uint64_t characterValue,
 		std::uint16_t result) noexcept
@@ -57,6 +56,33 @@ namespace WorldServer
 		packet.m_mapId = mapId;
 		packet.m_characterValue = characterValue;
 		packet.m_result = result;
-		return SendPacket(sessionId, MakePacket(packet));
+		return MakePacket(packet);
+	}
+
+	bool CServerPacketSender::SendResAdd(
+		UINT64 sessionId,
+		std::uint64_t mapId,
+		std::uint64_t total,
+		std::uint16_t result) noexcept
+	{
+		return SendPacket(sessionId, MakePacketResAdd(mapId, total, result));
+	}
+
+	bool CServerPacketSender::SendResChange(
+		UINT64 sessionId,
+		std::uint64_t mapId,
+		std::uint64_t characterValue,
+		std::uint16_t result) noexcept
+	{
+		return SendPacket(sessionId, MakePacketResChange(mapId, characterValue, result));
+	}
+
+	bool CServerPacketSender::SendResMove(
+		UINT64 sessionId,
+		std::uint64_t mapId,
+		std::uint64_t characterValue,
+		std::uint16_t result) noexcept
+	{
+		return SendPacket(sessionId, MakePacketResMove(mapId, characterValue, result));
 	}
 }

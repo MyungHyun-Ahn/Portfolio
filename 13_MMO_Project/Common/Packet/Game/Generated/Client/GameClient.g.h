@@ -11,34 +11,44 @@ namespace Game
 	struct SReqWorldMove;
 	struct SReqWorldMoveCompletion;
 
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqLogin(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqLogin(
 		const SReqLogin &packet) noexcept;
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMoveStart(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMoveStart(
 		const SReqMoveStart &packet) noexcept;
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMoveStop(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMoveStop(
 		const SReqMoveStop &packet) noexcept;
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqWorldMove(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqWorldMove(
 		const SReqWorldMove &packet) noexcept;
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqWorldMoveCompletion(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqWorldMoveCompletion(
 		const SReqWorldMoveCompletion &packet) noexcept;
 
 	class GameClient : public ClientNetworkLib::CClient, private IClientPacketHandler
 	{
 	public:
-		[[nodiscard]] bool SendReqLogin(
+		[[nodiscard]]
+		bool SendReqLogin(
 			const std::wstring &loginId) noexcept;
-		[[nodiscard]] bool SendReqMoveStart(
+		[[nodiscard]]
+		bool SendReqMoveStart(
 			std::int32_t destXCm,
 			std::int32_t destYCm,
 			std::int32_t clientXCm,
 			std::int32_t clientYCm) noexcept;
-		[[nodiscard]] bool SendReqMoveStop(
+		[[nodiscard]]
+		bool SendReqMoveStop(
 			std::int32_t clientXCm,
 			std::int32_t clientYCm) noexcept;
-		[[nodiscard]] bool SendReqWorldMove(
+		[[nodiscard]]
+		bool SendReqWorldMove(
 			std::uint32_t mapId,
 			std::uint64_t instanceId) noexcept;
-		[[nodiscard]] bool SendReqWorldMoveCompletion() noexcept;
+		[[nodiscard]]
+		bool SendReqWorldMoveCompletion() noexcept;
 
 
 	protected:

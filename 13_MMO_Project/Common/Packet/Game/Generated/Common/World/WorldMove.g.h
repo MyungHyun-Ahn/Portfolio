@@ -10,7 +10,8 @@ namespace Game
 		std::uint32_t m_mapId{};
 		std::uint64_t m_instanceId{};
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			buffer
 				<< m_mapId
@@ -18,7 +19,8 @@ namespace Game
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			buffer
 				>> m_mapId
@@ -49,7 +51,8 @@ namespace Game
 		std::uint32_t m_mapId{};
 		std::uint64_t m_instanceId{};
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			if (m_result != ::GameData::EResultCode::Success &&
 				m_result != ::GameData::EResultCode::Rejected &&
@@ -65,7 +68,8 @@ namespace Game
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			{
 				std::uint8_t value{};

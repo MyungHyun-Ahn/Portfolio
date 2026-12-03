@@ -10,7 +10,8 @@ namespace WorldServer
 		std::uint64_t m_mapId{};
 		std::uint32_t m_amount{};
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			buffer
 				<< m_mapId
@@ -18,7 +19,8 @@ namespace WorldServer
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			buffer
 				>> m_mapId
@@ -45,7 +47,8 @@ namespace WorldServer
 		std::uint64_t m_characterValue{};
 		std::uint16_t m_result{};
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			buffer
 				<< m_mapId
@@ -54,7 +57,8 @@ namespace WorldServer
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			buffer
 				>> m_mapId

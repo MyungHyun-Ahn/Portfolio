@@ -10,7 +10,8 @@ namespace Chatting
 		std::int64_t m_accountNo{};
 		std::wstring m_message{};
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			buffer
 				<< m_accountNo
@@ -18,7 +19,8 @@ namespace Chatting
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			buffer
 				>> m_accountNo
@@ -46,7 +48,8 @@ namespace Chatting
 		std::wstring m_nickname{};
 		std::wstring m_message{};
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			buffer
 				<< m_accountNo
@@ -56,7 +59,8 @@ namespace Chatting
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			buffer
 				>> m_accountNo
@@ -88,7 +92,8 @@ namespace Chatting
 		std::wstring m_nickname{};
 		std::wstring m_message{};
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			buffer
 				<< m_accountNo
@@ -98,7 +103,8 @@ namespace Chatting
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			buffer
 				>> m_accountNo

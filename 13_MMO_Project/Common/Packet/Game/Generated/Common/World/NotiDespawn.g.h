@@ -9,14 +9,16 @@ namespace Game
 
 		std::uint64_t m_netEntityId{};
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			buffer
 				<< m_netEntityId;
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			buffer
 				>> m_netEntityId;

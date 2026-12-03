@@ -9,7 +9,8 @@ namespace Game
 
 		std::unique_ptr<SObjectData> m_upObject{};
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			if (m_upObject == nullptr)
 			{
@@ -20,7 +21,8 @@ namespace Game
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			m_upObject = SObjectData::ReadFrom(buffer);
 			if (m_upObject == nullptr)

@@ -49,11 +49,17 @@ namespace Game
 		std::uint16_t opcode = 0;
 		message >> opcode;
 		if (!message.IsValid())
+		{
 			return false;
+		}
 		if (outOpcode != nullptr)
+		{
 			*outOpcode = opcode;
+		}
 		if (opcode >= kFuncTable.size() || !kFuncTable[opcode])
+		{
 			return false;
+		}
 		return kFuncTable[opcode](sessionId, message, handler);
 	}
 }

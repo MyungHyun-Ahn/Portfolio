@@ -10,31 +10,39 @@ namespace Chatting
 	struct SReqSectorMove;
 	struct SHeartbeatNoti;
 
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMessage(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMessage(
 		const SReqMessage &packet) noexcept;
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqLogin(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqLogin(
 		const SReqLogin &packet) noexcept;
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqSectorMove(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqSectorMove(
 		const SReqSectorMove &packet) noexcept;
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketHeartbeatNoti(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketHeartbeatNoti(
 		const SHeartbeatNoti &packet) noexcept;
 
 	class CChatNetClient : public ClientNetworkLib::CClient, private IClientPacketHandler
 	{
 	public:
-		[[nodiscard]] bool SendReqMessage(
+		[[nodiscard]]
+		bool SendReqMessage(
 			std::int64_t accountNo,
 			const std::wstring &message) noexcept;
-		[[nodiscard]] bool SendReqLogin(
+		[[nodiscard]]
+		bool SendReqLogin(
 			std::int64_t accountNo,
 			const std::wstring &id,
 			const std::wstring &nickname,
 			const std::array<char, 64> &sessionKey) noexcept;
-		[[nodiscard]] bool SendReqSectorMove(
+		[[nodiscard]]
+		bool SendReqSectorMove(
 			std::int64_t accountNo,
 			std::uint16_t sectorX,
 			std::uint16_t sectorY) noexcept;
-		[[nodiscard]] bool SendNotiHeartbeat(
+		[[nodiscard]]
+		bool SendNotiHeartbeat(
 			std::int64_t accountNo) noexcept;
 
 	protected:

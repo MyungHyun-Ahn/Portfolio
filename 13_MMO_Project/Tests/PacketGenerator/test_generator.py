@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,26 @@ EResultCode,Success,0
 EResultCode,Rejected,1
 '''
 
+
+
+def unbraced_statements(text):
+    """Return the if/for/while/else statements whose body does not start with a brace."""
+    found = []
+    for match in re.finditer(r'\b(?:if|for|while)\s*\(', text):
+        depth, index = 0, match.end() - 1
+        while index < len(text):
+            depth += {'(': 1, ')': -1}.get(text[index], 0)
+            index += 1
+            if depth == 0:
+                break
+        body = text[index:].lstrip()
+        if not body.startswith('{'):
+            found.append(text[match.start():index])
+    for match in re.finditer(r'\belse\b', text):
+        body = text[match.end():].lstrip()
+        if not (body.startswith('{') or re.match(r'if\b', body)):
+            found.append(text[match.start():match.end() + 20])
+    return found
 
 class GeneratorTests(unittest.TestCase):
     def setUp(self):
@@ -437,7 +458,7 @@ class GeneratorTests(unittest.TestCase):
                     self.assertIn('ServerNetworkLib::SendPacketPtr::MakeShared()', header)
                     self.assertNotIn('using SendPacketPtr', header)
                     self.assertIn('*spBuffer << static_cast<std::uint16_t>(TPacket::kPacketType) << packet;', header)
-                    self.assertRegex(header, r'if \(!spBuffer->IsValid\(\)\)\s*return \{\};')
+                    self.assertRegex(header, r'if \(!spBuffer->IsValid\(\)\)\s*\{\s*return \{\};\s*\}')
                     for manual in ('IncreaseRef(', 'DecreaseRef(', '::Free('):
                         self.assertNotIn(manual, header + send)
                 dispatch_header = (root / f'{side}PacketDispatch.g.h').read_text(encoding='utf-8')
@@ -492,9 +513,35 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn('explicit CServerPacketSender(ServerNetworkLib::CServer &server) noexcept;', server)
         self.assertNotIn('virtual bool sendPacket(', server)
         self.assertIn('return m_server.SendPacket(sessionId, pPacket);', server_cpp)
-        self.assertIn('return SendPacket(sessionId, MakePacket(packet));', server_cpp)
+        # 서버 송신 함수는 필드로 버퍼를 만드는 MakePacket<패킷 이름>을 불러 보내기만 한다. 매개변수는 sessionId를 뺀 필드다.
+        self.assertIn('return MakePacket(packet);', server_cpp)
+        self.assertNotIn('return SendPacket(sessionId, MakePacket(packet));', server_cpp)
+        self.assertRegex(server, r'\[\[nodiscard\]\]\s*ServerNetworkLib::SendPacketPtr MakePacketResSectorMove\(\s*std::int64_t accountNo,')
+        self.assertIn('return SendPacket(sessionId, MakePacketResMessage(accountNo, id, nickname, message));', server_cpp)
+        for name in ('ResLogin', 'ResSectorMove', 'ResMessage', 'MessageNoti'):
+            self.assertIn(f'ServerNetworkLib::SendPacketPtr MakePacket{name}(', server_cpp)
+            self.assertIn(f'return SendPacket(sessionId, MakePacket{name}(', server_cpp)
+        # 클라이언트가 보내는 패킷은 서버에 패킷 생성 함수가 없다.
+        self.assertNotRegex(server, r'\bMakePacket(?:Req\w+|HeartbeatNoti)\(')
         self.assertNotIn('submitPreparedPacket', server + server_cpp)
         self.assertNotIn('EPacketType type', server + server_cpp)
+
+    def test_brace_checker_catches_every_unbraced_form(self):
+        for code in ('if (a) return false;', 'if (a)\n\treturn false;', 'else return;', 'else\n\treturn;',
+                     'for (int i = 0; i < 3; ++i) f(i);', 'while (a)\n\tf();'):
+            with self.subTest(code=code):
+                self.assertTrue(unbraced_statements(code))
+        self.assertFalse(unbraced_statements('if (a ||\n\tf(b))\n{\n}\nelse if (c)\n{\n}\nelse\n{\n}\n'
+                                             'for (auto x : f(y))\n{\n}\nwhile (a)\n{\n}'))
+
+    def test_generated_code_puts_nodiscard_alone_and_braces_every_body(self):
+        self.assert_generated(self.generate(schema=ROOT / 'Common/Packet/Game/Schema', namespace='Game', client_class='GameClient'))
+        for path in (path for root in (self.common, self.client, self.server) for path in root.rglob('*.g.*')):
+            with self.subTest(path=path.name):
+                text = path.read_text(encoding='utf-8')
+                # 002 C++ 컨벤션: [[nodiscard]]는 한 줄에 따로 쓰고, if·else·for·while 본문은 한 줄이어도 중괄호로 감싼다.
+                self.assertNotRegex(text, r'\[\[nodiscard\]\][ \t]+\S')
+                self.assertEqual([], unbraced_statements(text))
 
     def test_server_noti_and_field_parameter_name_conflicts(self):
         schema = NOTI.replace('client_to_server', 'server_to_client').replace('account_no', 'session_id')

@@ -45,9 +45,13 @@ namespace WorldServer
 		std::uint16_t opcode = 0;
 		message >> opcode;
 		if (!message.IsValid())
+		{
 			return false;
+		}
 		if (opcode >= kFuncTable.size() || !kFuncTable[opcode])
+		{
 			return false;
+		}
 		return kFuncTable[opcode](message, handler);
 	}
 }

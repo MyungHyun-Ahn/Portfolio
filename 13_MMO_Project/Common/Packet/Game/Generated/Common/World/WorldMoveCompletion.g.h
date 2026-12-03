@@ -8,12 +8,14 @@ namespace Game
 		static constexpr EPacketType kPacketType = EPacketType::ReqWorldMoveCompletion;
 
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			return buffer.IsValid();
 		}
@@ -39,7 +41,8 @@ namespace Game
 		std::int32_t m_spawnXCm{};
 		std::int32_t m_spawnYCm{};
 
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
 			if (m_result != ::GameData::EResultCode::Success &&
 				m_result != ::GameData::EResultCode::Rejected &&
@@ -56,7 +59,8 @@ namespace Game
 			return buffer.IsValid();
 		}
 
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			{
 				std::uint8_t value{};

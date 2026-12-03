@@ -58,9 +58,27 @@ namespace {{ namespace }}
 	{
 		auto *pPacket = spPacket.GetRealPtr();
 		if (pPacket == nullptr)
+		{
 			return false;
+		}
 		return m_server.SendPacket(sessionId, pPacket);
 	}
+{% for packet in packets %}
+
+	ServerNetworkLib::SendPacketPtr MakePacket{{ packet.name }}({% if packet.make_parameters %}{{ '\n' -}}
+{% for parameter in packet.make_parameters %}
+		{{ parameter }}{{ ',' if not loop.last else ') noexcept' }}
+{% endfor %}
+{% else %}) noexcept{{ '\n' }}
+{% endif %}
+	{
+		S{{ packet.name }} packet;
+{% for field in packet.fields %}
+		packet.{{ field.member }} = {{ field.argument }};
+{% endfor %}
+		return MakePacket(packet);
+	}
+{% endfor %}
 {% endif %}
 {% for packet in packets %}
 
@@ -71,11 +89,14 @@ namespace {{ namespace }}
 {% else %}) noexcept{{ '\n' }}
 {% endif %}
 	{
+{% if side == 'Server' %}
+		return SendPacket(sessionId, MakePacket{{ packet.name }}({% for field in packet.fields %}{{ field.argument }}{{ ', ' if not loop.last }}{% endfor %}));
+{% else %}
 		S{{ packet.name }} packet;
-{% for field in packet.fields if side == 'Server' or field.cpp_type != 'std::wstring' %}
+{% for field in packet.fields if field.cpp_type != 'std::wstring' %}
 		packet.{{ field.member }} = {{ field.argument }};
 {% endfor %}
-{% if side == 'Client' and packet.copies_string %}
+{% if packet.copies_string %}
 		try
 		{
 {% for field in packet.fields if field.cpp_type == 'std::wstring' %}
@@ -87,10 +108,7 @@ namespace {{ namespace }}
 			return false;
 		}
 {% endif %}
-{% if side == 'Client' %}
 		return this->sendPacket(MakePacket{{ packet.name }}(packet));
-{% else %}
-		return SendPacket(sessionId, MakePacket(packet));
 {% endif %}
 	}
 {% endfor %}

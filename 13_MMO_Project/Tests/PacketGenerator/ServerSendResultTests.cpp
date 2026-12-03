@@ -100,5 +100,24 @@ int main(void)
 	{
 		return 3;
 	}
+
+	// 필드로 만든 버퍼와 구조체로 만든 버퍼가 같은 바이트다. 직렬화에 실패하면 빈 포인터다.
+	Game::SNotiMoveStop stop;
+	stop.m_netEntityId = 7;
+	stop.m_xCm = -125;
+	stop.m_yCm = 250;
+	const auto spFromFields = Game::MakePacketNotiMoveStop(7, -125, 250);
+	const auto spFromStruct = Game::MakePacket(stop);
+	const auto *pFromFields = spFromFields.GetRealPtr();
+	const auto *pFromStruct = spFromStruct.GetRealPtr();
+	if (pFromFields == nullptr || pFromStruct == nullptr || pFromFields->GetDataSize() != pFromStruct->GetDataSize() ||
+		std::memcmp(pFromFields->GetContentBufferPtr(), pFromStruct->GetContentBufferPtr(), pFromFields->GetDataSize()) != 0)
+	{
+		return 4;
+	}
+	if (Game::MakePacketResLogin(static_cast<GameData::EResultCode>(kUndefinedResult), characterData).GetRealPtr() != nullptr)
+	{
+		return 5;
+	}
 	return 0;
 }

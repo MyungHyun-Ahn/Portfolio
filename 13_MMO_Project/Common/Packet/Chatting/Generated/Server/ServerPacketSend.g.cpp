@@ -17,12 +17,13 @@ namespace Chatting
 	{
 		auto *pPacket = spPacket.GetRealPtr();
 		if (pPacket == nullptr)
+		{
 			return false;
+		}
 		return m_server.SendPacket(sessionId, pPacket);
 	}
 
-	bool CServerPacketSender::SendResMessage(
-		UINT64 sessionId,
+	ServerNetworkLib::SendPacketPtr MakePacketResMessage(
 		std::int64_t accountNo,
 		const std::wstring &id,
 		const std::wstring &nickname,
@@ -33,11 +34,10 @@ namespace Chatting
 		packet.m_id = id;
 		packet.m_nickname = nickname;
 		packet.m_message = message;
-		return SendPacket(sessionId, MakePacket(packet));
+		return MakePacket(packet);
 	}
 
-	bool CServerPacketSender::SendNotiMessage(
-		UINT64 sessionId,
+	ServerNetworkLib::SendPacketPtr MakePacketMessageNoti(
 		std::int64_t accountNo,
 		const std::wstring &id,
 		const std::wstring &nickname,
@@ -48,22 +48,20 @@ namespace Chatting
 		packet.m_id = id;
 		packet.m_nickname = nickname;
 		packet.m_message = message;
-		return SendPacket(sessionId, MakePacket(packet));
+		return MakePacket(packet);
 	}
 
-	bool CServerPacketSender::SendResLogin(
-		UINT64 sessionId,
+	ServerNetworkLib::SendPacketPtr MakePacketResLogin(
 		std::uint8_t status,
 		std::int64_t accountNo) noexcept
 	{
 		SResLogin packet;
 		packet.m_status = status;
 		packet.m_accountNo = accountNo;
-		return SendPacket(sessionId, MakePacket(packet));
+		return MakePacket(packet);
 	}
 
-	bool CServerPacketSender::SendResSectorMove(
-		UINT64 sessionId,
+	ServerNetworkLib::SendPacketPtr MakePacketResSectorMove(
 		std::int64_t accountNo,
 		std::uint16_t sectorX,
 		std::uint16_t sectorY) noexcept
@@ -72,6 +70,43 @@ namespace Chatting
 		packet.m_accountNo = accountNo;
 		packet.m_sectorX = sectorX;
 		packet.m_sectorY = sectorY;
-		return SendPacket(sessionId, MakePacket(packet));
+		return MakePacket(packet);
+	}
+
+	bool CServerPacketSender::SendResMessage(
+		UINT64 sessionId,
+		std::int64_t accountNo,
+		const std::wstring &id,
+		const std::wstring &nickname,
+		const std::wstring &message) noexcept
+	{
+		return SendPacket(sessionId, MakePacketResMessage(accountNo, id, nickname, message));
+	}
+
+	bool CServerPacketSender::SendNotiMessage(
+		UINT64 sessionId,
+		std::int64_t accountNo,
+		const std::wstring &id,
+		const std::wstring &nickname,
+		const std::wstring &message) noexcept
+	{
+		return SendPacket(sessionId, MakePacketMessageNoti(accountNo, id, nickname, message));
+	}
+
+	bool CServerPacketSender::SendResLogin(
+		UINT64 sessionId,
+		std::uint8_t status,
+		std::int64_t accountNo) noexcept
+	{
+		return SendPacket(sessionId, MakePacketResLogin(status, accountNo));
+	}
+
+	bool CServerPacketSender::SendResSectorMove(
+		UINT64 sessionId,
+		std::int64_t accountNo,
+		std::uint16_t sectorX,
+		std::uint16_t sectorY) noexcept
+	{
+		return SendPacket(sessionId, MakePacketResSectorMove(accountNo, sectorX, sectorY));
 	}
 }

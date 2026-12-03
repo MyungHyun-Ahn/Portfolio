@@ -43,12 +43,8 @@ namespace {{ namespace }}
 		{{ field.cpp_type }} {{ field.member }}{};
 {% endfor %}
 
-{% if packet.id is not defined %}
 		[[nodiscard]]
 		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
-{% else %}
-		[[nodiscard]] bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
-{% endif %}
 		{
 {% if packet.fields %}
 {% for field in packet.fields if field.enum_name is defined %}
@@ -71,12 +67,8 @@ namespace {{ namespace }}
 			return buffer.IsValid();
 		}
 
-{% if packet.id is not defined %}
 		[[nodiscard]]
 		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
-{% else %}
-		[[nodiscard]] bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
-{% endif %}
 		{
 {% if (packet.fields | selectattr('enum_name', 'defined') | list) or
       (packet.fields | selectattr('pointee', 'defined') | list) %}

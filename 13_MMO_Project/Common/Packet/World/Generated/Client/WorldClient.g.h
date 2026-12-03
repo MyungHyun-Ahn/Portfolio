@@ -9,23 +9,29 @@ namespace WorldServer
 	struct SReqChange;
 	struct SReqMove;
 
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqAdd(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqAdd(
 		const SReqAdd &packet) noexcept;
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqChange(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqChange(
 		const SReqChange &packet) noexcept;
-	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMove(
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMove(
 		const SReqMove &packet) noexcept;
 
 	class WorldClient : public ClientNetworkLib::CClient, private IClientPacketHandler
 	{
 	public:
-		[[nodiscard]] bool SendReqAdd(
+		[[nodiscard]]
+		bool SendReqAdd(
 			std::uint64_t mapId,
 			std::uint32_t amount) noexcept;
-		[[nodiscard]] bool SendReqChange(
+		[[nodiscard]]
+		bool SendReqChange(
 			std::uint64_t mapId,
 			std::uint32_t amount) noexcept;
-		[[nodiscard]] bool SendReqMove(
+		[[nodiscard]]
+		bool SendReqMove(
 			std::uint64_t targetMapId) noexcept;
 
 	protected:
