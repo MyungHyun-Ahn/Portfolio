@@ -14,7 +14,7 @@ namespace ContentsRuntimeLib
 	{
 	}
 
-	void CContentsScheduler::OnUpdate()
+	void CContentsScheduler::OnUpdate(std::chrono::milliseconds)
 	{
 		// 1. 정책이 없거나 평가 주기가 유효하지 않으면 건너뛴다.
 		if (!m_selectCandidate || m_evaluationInterval <= std::chrono::milliseconds::zero())

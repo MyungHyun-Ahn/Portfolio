@@ -58,8 +58,10 @@ namespace GameServer
 		bool MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve) override;
 
 	private:
-		void OnUpdate() override;
+		void OnUpdate(std::chrono::milliseconds frameInterval) override;
 
+		// 이동 중인 플레이어를 한 스텝씩 움직인다. 도착하면 로그만 남긴다.
+		void updatePlayers(double tickSeconds);
 		// 틱 시작에 받은 인계만 입장 대기로 등록한다. 이후 도착한 인계는 다음 틱에서 처리한다.
 		void acceptIncomingPlayers();
 		// 입장 대기 기한이 지난 플레이어의 연결을 끊는다. 명단은 뒤따르는 단절 콜백이 정리한다.

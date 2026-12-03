@@ -20,7 +20,7 @@ namespace ContentsRuntimeLib
 		return handle;
 	}
 
-	void IContents::OnUpdate()
+	void IContents::OnUpdate(std::chrono::milliseconds)
 	{
 	}
 }

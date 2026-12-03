@@ -22,9 +22,9 @@ namespace GameServer
 
 	CWorldHubContents::~CWorldHubContents() = default;
 
-	void CWorldHubContents::OnUpdate()
+	void CWorldHubContents::OnUpdate(std::chrono::milliseconds frameInterval)
 	{
-		CPlayerContents::OnUpdate();
+		CPlayerContents::OnUpdate(frameInterval);
 
 		// 체크된 맵을 정리한다.
 		m_mapManager.ReapRetiredMaps();

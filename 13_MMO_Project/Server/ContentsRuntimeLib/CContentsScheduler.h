@@ -37,7 +37,7 @@ namespace ContentsRuntimeLib
 
 	protected:
 		// 평가 주기가 되면 후보 하나를 기존 인계 경로에 요청한다.
-		void OnUpdate() override;
+		void OnUpdate(std::chrono::milliseconds frameInterval) override;
 
 	private:
 		CContentsRuntime 						&m_runtime;

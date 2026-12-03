@@ -361,7 +361,7 @@ namespace WorldServer
 		}
 
 	protected:
-		void OnUpdate() override
+		void OnUpdate(std::chrono::milliseconds) override
 		{
 			if (!m_upMap)
 				return;

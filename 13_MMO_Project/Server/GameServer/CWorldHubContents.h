@@ -22,7 +22,7 @@ namespace GameServer
 		bool AttachCharacter(PlayerId playerId, CCharacterPtr spCharacter) noexcept;
 
 	private:
-		void OnUpdate() override;
+		void OnUpdate(std::chrono::milliseconds frameInterval) override;
 
 	private:
 		CMapManager &m_mapManager;

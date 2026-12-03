@@ -28,7 +28,9 @@ namespace ContentsRuntimeLib
 		explicit IContents(ContentsInstanceId instanceId) noexcept;
 
 		// 프레임을 등록한 인스턴스에서만 호출한다.
-		virtual void OnUpdate();
+		// frameInterval은 이번 호출이 진행시키는 시간이다. 실제 경과 시간이 아니라 설정된 프레임 간격이며,
+		// 밀린 프레임은 런타임이 한 간격씩 따라잡으므로 합계는 실제 시간과 같다.
+		virtual void OnUpdate(std::chrono::milliseconds frameInterval);
 
 	private:
 		friend class CContentsRuntime;

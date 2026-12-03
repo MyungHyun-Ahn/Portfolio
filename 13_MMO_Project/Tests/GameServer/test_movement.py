@@ -1,4 +1,5 @@
-"""Exercise move requests: responses, corrections and observer notifications inside one sector."""
+"""Exercise move requests and server-side movement inside a single-sector map."""
+import csv
 from pathlib import Path
 import re
 import shutil
@@ -7,17 +8,50 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 
-from test_dynamic_maps import TOWN_SPAWN, create_fixture
+from test_dynamic_maps import SECOND_SPAWN, TOWN_SPAWN
 from test_login import ROOT, completion_frame, connect, read_exact, read_login, send_login, wait_player_disconnected, world_move_frame
 
 CHARACTER = 1
 SUCCESS = 0
 REJECTED = 1
-# 시험 데이터의 맵 경계(cm)와 GlobalKey 키 3의 이동 좌표 허용 오차(cm)다.
-MAP_MIN = (-5000, -5000)
-MAP_MAX = (5000, 5000)
+# 이 시험 전용 맵 3은 섹터 하나짜리다. 섹터 간 이동(016 4단계) 없이 모든 이동이 한 섹터 안에서 끝난다.
+MOVE_MAP_ID = 3
+MAP_MIN = (0, -600)
+MAP_MAX = (600, 0)
+MOVE_SPAWN = TOWN_SPAWN
+# GlobalKey 키 3의 이동 좌표 허용 오차(cm)다.
 TOLERANCE_CM = 150
+
+
+def create_fixture(workspace):
+    """Copy the game data and add map 2 for the handoff and the single-sector map 3."""
+    source = workspace / 'Csv'
+    shutil.copytree(ROOT / 'GameData/Csv', source)
+    map_csv = source / 'Map.csv'
+    with map_csv.open(encoding='utf-8-sig', newline='') as file:
+        rows = list(csv.reader(file))
+    fields = next(row for row in rows if row[0] == '#Field')
+    town = next(row for row in rows if row[0] == '' and row[fields.index('MapId')] == '1')
+
+    def derive(map_id, values):
+        row = town.copy()
+        row[fields.index('MapId')] = str(map_id)
+        for field, value in values.items():
+            row[fields.index(field)] = str(value)
+        return row
+
+    second = derive(2, {'SpawnXCm': SECOND_SPAWN[0], 'SpawnYCm': SECOND_SPAWN[1]})
+    single_sector = derive(MOVE_MAP_ID, {'MinXCm': MAP_MIN[0], 'MinYCm': MAP_MIN[1], 'MaxXCm': MAP_MAX[0], 'MaxYCm': MAP_MAX[1],
+                                         'SpawnXCm': MOVE_SPAWN[0], 'SpawnYCm': MOVE_SPAWN[1], 'SectorSizeCm': 1000})
+    with map_csv.open('w', encoding='utf-8', newline='') as file:
+        csv.writer(file).writerows([*rows, second, single_sector])
+    generated = workspace / 'Generated'
+    subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',
+                    '--', '--emit', str(source), str(generated), 'Enum', 'Map', 'CharacterBaseStats', 'GlobalKey'],
+                   check=True, timeout=90, cwd=ROOT, stdout=subprocess.DEVNULL)
+    return generated / 'Data/Server'
 
 
 def frame(body):
@@ -48,6 +82,8 @@ def read_packet(peer):
         assert size == 32 + code_units * 2
         destination = (dest_x_cm, dest_y_cm) if is_moving else None
         return ('spawn', object_type, net_entity_id, x_cm, y_cm, destination, body[32:].decode('utf-16-le'))
+    if opcode == 8:
+        return ('despawn', struct.unpack_from('<Q', body, 2)[0])
     if opcode == 10:
         assert size == 3
         return ('res_move_start', body[2])
@@ -76,6 +112,22 @@ def assert_silent(peer, reason):
     raise AssertionError(f'{reason}: {data!r}')
 
 
+def arrivals(log_path, net_entity_id, position):
+    text = log_path.read_text(encoding='utf-8', errors='replace')
+    return len(re.findall(rf'event=move_arrived player_id=\d+ net_entity_id={net_entity_id} '
+                          rf'x_cm={position[0]} y_cm={position[1]} \|', text))
+
+
+def wait_arrival(server, log_path, net_entity_id, position):
+    """Arrival sends no packet, so the server log is the only place to see the arrival coordinate."""
+    deadline = time.monotonic() + 5
+    while server.poll() is None and time.monotonic() < deadline:
+        if arrivals(log_path, net_entity_id, position) >= 1:
+            return
+        time.sleep(0.05)
+    raise AssertionError(f'no arrival of {net_entity_id} at {position}')
+
+
 def run(executable, workspace, worker_count, data):
     workspace.mkdir()
     shutil.copy2(executable, workspace / executable.name)
@@ -94,12 +146,12 @@ def run(executable, workspace, worker_count, data):
                                   stdout=log, stderr=subprocess.STDOUT)
         try:
             def load(login_id, instance_id=0):
-                """Log in and stop at the loading state of the town channel."""
+                """Log in and stop at the loading state of the single-sector map."""
                 peer = connect(port, server)
                 send_login(peer, str(login_id))
                 result, player_id, _ = read_login(peer)
                 assert result == 0 and player_id > 0
-                peer.sendall(world_move_frame(1, instance_id))
+                peer.sendall(world_move_frame(MOVE_MAP_ID, instance_id))
                 kind, result, _, moved_instance_id = read_packet(peer)
                 assert (kind, result) == ('world_move', 0) and moved_instance_id > 1
                 return peer, player_id, moved_instance_id
@@ -114,61 +166,101 @@ def run(executable, workspace, worker_count, data):
                 first.sendall(completion_frame())
                 _, _, first_entity, *_ = read_packet(first)
                 second.sendall(completion_frame())
-                assert read_packet(second) == spawn_of(first_id, first_entity, TOWN_SPAWN)
+                assert read_packet(second) == spawn_of(first_id, first_entity, MOVE_SPAWN)
                 _, _, second_entity, *_ = read_packet(second)
-                assert read_packet(first) == spawn_of(second_id, second_entity, TOWN_SPAWN)
+                assert read_packet(first) == spawn_of(second_id, second_entity, MOVE_SPAWN)
 
                 # 입장 대기 중인 플레이어의 이동 요청은 거절되고 아무에게도 알리지 않는다.
-                loading.sendall(move_start_frame((1000, 2000), TOWN_SPAWN) + move_stop_frame(TOWN_SPAWN))
+                loading.sendall(move_start_frame((400, -250), MOVE_SPAWN) + move_stop_frame(MOVE_SPAWN))
                 assert read_packet(loading) == ('res_move_start', REJECTED)
                 assert read_packet(loading) == ('res_move_stop', REJECTED)
                 assert_silent(first, 'a loading player is not visible')
 
-                # 오차가 허용치와 같으면 보정하지 않는다. 요청자는 응답만, 관찰자는 시작점과 목적지를 받는다.
-                spawn_x, spawn_y = TOWN_SPAWN
-                first.sendall(move_start_frame((1000, 2000), (spawn_x + TOLERANCE_CM, spawn_y)))
+                # 멈춘 상태에서 오차가 허용치와 같으면 보정하지 않는다. 서버는 목적지에 도착하고 도착은 통지하지 않는다.
+                spawn_x, spawn_y = MOVE_SPAWN
+                first.sendall(move_start_frame((400, -250), (spawn_x + TOLERANCE_CM, spawn_y)))
                 assert read_packet(first) == ('res_move_start', SUCCESS)
-                assert read_packet(second) == ('noti_move_start', first_entity, *TOWN_SPAWN, 1000, 2000)
-                assert_silent(first, 'the requester receives neither its own notification nor a correction')
+                assert read_packet(second) == ('noti_move_start', first_entity, *MOVE_SPAWN, 400, -250)
+                wait_arrival(server, log_path, first_entity, (400, -250))
+                for peer in (first, second):
+                    assert_silent(peer, 'arrival sends nothing and the requester gets no correction')
 
-                # 1 cm 넘으면 보정이 응답보다 먼저 온다. 맵 밖 목적지는 경계로 잘려 관찰자에게 간다.
-                first.sendall(move_start_frame((9000, -9000), (spawn_x + TOLERANCE_CM + 1, spawn_y)))
-                assert read_packet(first) == ('noti_move_sync', first_entity, *TOWN_SPAWN), 'the correction precedes the response'
+                # 1 cm 넘으면 보정이 응답보다 먼저 온다. 맵 밖 목적지는 경계로 잘리고 서버도 잘린 점에 도착한다.
+                first.sendall(move_start_frame((9000, -9000), (400 + TOLERANCE_CM + 1, -250)))
+                assert read_packet(first) == ('noti_move_sync', first_entity, 400, -250), 'the correction precedes the response'
                 assert read_packet(first) == ('res_move_start', SUCCESS)
-                assert read_packet(second) == ('noti_move_start', first_entity, *TOWN_SPAWN, MAP_MAX[0], MAP_MIN[1])
+                corner = (MAP_MAX[0], MAP_MIN[1])
+                assert read_packet(second) == ('noti_move_start', first_entity, 400, -250, *corner)
+                wait_arrival(server, log_path, first_entity, corner)
 
-                # 늦게 입장한 플레이어는 이동 중인 대상을 목적지와 함께 받는다.
+                # 늦게 입장한 플레이어는 이동 중인 대상을 목적지와 함께, 지나는 길 위의 좌표로 받는다.
+                first.sendall(move_start_frame((0, 0), corner))
+                assert read_packet(first) == ('res_move_start', SUCCESS)
+                assert read_packet(second) == ('noti_move_start', first_entity, *corner, 0, 0)
                 loading.sendall(completion_frame())
-                listed = sorted((read_packet(loading), read_packet(loading)), key=lambda packet: packet[2])
-                assert listed == sorted((spawn_of(first_id, first_entity, TOWN_SPAWN, (MAP_MAX[0], MAP_MIN[1])),
-                                         spawn_of(second_id, second_entity, TOWN_SPAWN)), key=lambda packet: packet[2])
+                listed = {packet[2]: packet for packet in (read_packet(loading), read_packet(loading))}
+                moving = listed[first_entity]
+                assert moving[5] == (0, 0), 'a moving player spawns with its destination'
+                x_cm, y_cm = moving[3:5]
+                assert 0 <= x_cm <= corner[0] and abs(x_cm + y_cm) <= 1, f'{(x_cm, y_cm)} is not on the path'
+                assert listed[second_entity] == spawn_of(second_id, second_entity, MOVE_SPAWN)
                 _, result, loading_entity, *_ = read_packet(loading)
                 assert result == SUCCESS
                 for observer in (first, second):
-                    assert read_packet(observer) == spawn_of(loading_id, loading_entity, TOWN_SPAWN)
+                    assert read_packet(observer) == spawn_of(loading_id, loading_entity, MOVE_SPAWN)
+                wait_arrival(server, log_path, first_entity, (0, 0))
 
-                # 정지하면 요청자는 응답만, 관찰자 둘은 서버 정지 좌표를 받는다.
-                first.sendall(move_stop_frame(TOWN_SPAWN))
-                assert read_packet(first) == ('res_move_stop', SUCCESS)
+                # 이동 중에 멈추면 관찰자 둘이 같은 정지 좌표를 받고, 서버는 그 자리에서 더 움직이지 않는다.
+                first.sendall(move_start_frame((600, 0), (0, 0)))
+                assert read_packet(first) == ('res_move_start', SUCCESS)
                 for observer in (second, loading):
-                    assert read_packet(observer) == ('noti_move_stop', first_entity, *TOWN_SPAWN)
+                    assert read_packet(observer) == ('noti_move_start', first_entity, 0, 0, 600, 0)
+                time.sleep(0.2)
+                first.sendall(move_stop_frame((90, 0)))
+                packet = read_packet(first)
+                if packet[0] == 'noti_move_sync':
+                    packet = read_packet(first)
+                assert packet == ('res_move_stop', SUCCESS)
+                stops = [read_packet(observer) for observer in (second, loading)]
+                assert stops[0] == stops[1] and stops[0][:2] == ('noti_move_stop', first_entity)
+                stopped = stops[0][2:]
+                assert 0 < stopped[0] < 600 and stopped[1] == 0, stopped
+                time.sleep(1.5)
+                assert arrivals(log_path, first_entity, (600, 0)) == 0, 'a stopped player must not keep walking'
+                first.sendall(move_stop_frame(stopped))
+                assert read_packet(first) == ('res_move_stop', SUCCESS), 'the server is still at the stop coordinate'
+                for peer in (first, second, loading):
+                    assert_silent(peer, 'stopping while idle notifies nobody')
 
-                # 멈춰 있을 때의 정지 요청은 응답만 받는다. 오차가 크면 보정이 응답보다 먼저 온다.
-                first.sendall(move_stop_frame(TOWN_SPAWN))
-                assert read_packet(first) == ('res_move_stop', SUCCESS)
-                second.sendall(move_stop_frame((0, 0)))
-                assert read_packet(second) == ('noti_move_sync', second_entity, *TOWN_SPAWN)
-                assert read_packet(second) == ('res_move_stop', SUCCESS)
-                for observer in (first, second, loading):
-                    assert_silent(observer, 'stopping while idle notifies nobody')
-
-                # 한 번에 보낸 요청은 받은 순서대로 하나씩 처리된다.
-                first.sendall(move_start_frame((300, 400), TOWN_SPAWN) + move_start_frame((-300, -400), TOWN_SPAWN))
+                # 응답 전에 보낸 두 요청은 순서대로 처리된다. 앞 요청만 보정되고 서버는 뒤 요청의 목적지에 도착한다.
+                first.sendall(move_start_frame((300, -300), (stopped[0], stopped[1] + TOLERANCE_CM + 1)) +
+                              move_start_frame((100, -500), stopped))
+                assert read_packet(first) == ('noti_move_sync', first_entity, *stopped)
                 assert read_packet(first) == ('res_move_start', SUCCESS)
                 assert read_packet(first) == ('res_move_start', SUCCESS)
                 for observer in (second, loading):
-                    assert read_packet(observer) == ('noti_move_start', first_entity, *TOWN_SPAWN, 300, 400)
-                    assert read_packet(observer) == ('noti_move_start', first_entity, *TOWN_SPAWN, -300, -400)
+                    assert read_packet(observer) == ('noti_move_start', first_entity, *stopped, 300, -300)
+                    following = read_packet(observer)
+                    assert following[:2] == ('noti_move_start', first_entity) and following[4:] == (100, -500)
+                wait_arrival(server, log_path, first_entity, (100, -500))
+                assert arrivals(log_path, first_entity, (300, -300)) == 0, 'the later request replaces the earlier destination'
+
+                # 이동 중에 다른 맵으로 옮기면 새 맵의 스폰 좌표에 머문다. 이전 목적지로 걷지 않는다.
+                first.sendall(move_start_frame(corner, (100, -500)))
+                assert read_packet(first) == ('res_move_start', SUCCESS)
+                for observer in (second, loading):
+                    assert read_packet(observer)[:2] == ('noti_move_start', first_entity)
+                first.sendall(world_move_frame(2))
+                kind, result, moved_map_id, _ = read_packet(first)
+                assert (kind, result, moved_map_id) == ('world_move', SUCCESS, 2)
+                for observer in (second, loading):
+                    assert read_packet(observer) == ('despawn', first_entity)
+                first.sendall(completion_frame())
+                assert read_packet(first) == ('completion', SUCCESS, first_entity, *SECOND_SPAWN)
+                time.sleep(0.5)
+                first.sendall(move_stop_frame(SECOND_SPAWN))
+                assert read_packet(first) == ('res_move_stop', SUCCESS), 'the player did not move after the handoff'
+                assert arrivals(log_path, first_entity, corner) == 1
                 for peer in (first, second, loading):
                     assert_silent(peer, 'each request produces exactly its own packets')
             for player_id in (first_id, second_id, loading_id):
@@ -185,8 +277,9 @@ def run(executable, workspace, worker_count, data):
                 server.wait(timeout=5)
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: '
-          'rejection while loading, tolerance boundary, correction before response, clamped destination, '
-          'moving spawn for a late entry, stop notifications, idle stop, ordered requests')
+          'rejection while loading, tolerance boundary, correction before response, arrival without packets, '
+          'clamped destination reached, moving spawn for a late entry, stop holds position, ordered requests, '
+          'move state cleared by a map handoff')
 
 
 if __name__ == '__main__':

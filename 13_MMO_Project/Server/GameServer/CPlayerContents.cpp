@@ -24,7 +24,7 @@ namespace GameServer
 
 	CPlayerContents::~CPlayerContents() = default;
 
-	void CPlayerContents::OnUpdate()
+	void CPlayerContents::OnUpdate(std::chrono::milliseconds)
 	{
 		for (auto player = m_players.begin(); player != m_players.end();)
 		{

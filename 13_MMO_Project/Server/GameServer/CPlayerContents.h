@@ -19,7 +19,7 @@ namespace GameServer
 
 	protected:
 		CPlayerContents(ContentsRuntimeLib::ContentsInstanceId instanceId, CGameServer &server) noexcept;
-		void OnUpdate() override;
+		void OnUpdate(std::chrono::milliseconds frameInterval) override;
 
 	protected:
 		[[nodiscard]]

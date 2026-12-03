@@ -112,16 +112,17 @@ namespace GameServer
 		m_occupancy.fetch_sub(static_cast<uint32>(discarded.size()));
 	}
 
-	void CMap::OnUpdate()
+	void CMap::OnUpdate(std::chrono::milliseconds frameInterval)
 	{
 		// 1. 인계 큐 수령: 틱 시작에 받은 캐릭터를 명단에 넣고 입장 대기로 둔다. 대기 기한이 지난 플레이어는 연결을 끊는다.
 		acceptIncomingPlayers();
 		disconnectExpiredPendingPlayers();
 
 		// 2. 플레이어 패킷 처리: 입장 확정(스폰, 섹터 등록)과 맵 인계(섹터 제거)는 처리하는 그 자리에서 반영한다.
-		CPlayerContents::OnUpdate();
+		CPlayerContents::OnUpdate(frameInterval);
 
-		// 3. 플레이어 Update: 이동 한 스텝과 섹터 이동. (미구현)
+		// 3. 플레이어 Update: 이동 한 스텝. 섹터 이동은 미구현이다.
+		updatePlayers(std::chrono::duration<double>(frameInterval).count());
 
 		// 4. 활성 섹터의 몬스터 AI와 이동. (미구현)
 
@@ -137,6 +138,31 @@ namespace GameServer
 		else if (IsIdle())
 		{
 			m_mapManager.RequestRetireMap(*this);
+		}
+	}
+
+	void CMap::updatePlayers(double tickSeconds)
+	{
+		for (const auto &[playerId, spCharacter] : m_players)
+		{
+			// 입장 대기 중인 플레이어는 이동 요청이 거절되어 목적지가 없으므로 움직이지 않는다.
+			const bool wasMoving = spCharacter && spCharacter->GetDestination().has_value();
+			if (!wasMoving)
+			{
+				continue;
+			}
+
+			spCharacter->OnUpdate(tickSeconds);
+
+			// 도착은 통지하지 않는다. 받는 쪽도 시작점·목적지·속도로 같은 곳에서 멈춘다.
+			if (!spCharacter->GetDestination())
+			{
+				const auto position = spCharacter->GetPosition();
+				MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+					L"event=move_arrived player_id=%llu net_entity_id=%llu x_cm=%d y_cm=%d | 목적지에 도착했습니다.",
+					static_cast<uint64>(playerId), static_cast<uint64>(spCharacter->GetNetEntityId()),
+					GameCoreLib::RoundToCm(position.m_xCm), GameCoreLib::RoundToCm(position.m_yCm));
+			}
 		}
 	}
 
@@ -207,6 +233,8 @@ namespace GameServer
 			return nullptr;
 		}
 
+		// 이동 중에 다른 맵에서 넘어왔다면 이전 맵의 목적지로 걷지 않도록 멈춘 뒤 스폰 좌표에 놓는다.
+		player->second->StopMove();
 		player->second->SetPosition(m_spawnPosition);
 		return player->second;
 	}

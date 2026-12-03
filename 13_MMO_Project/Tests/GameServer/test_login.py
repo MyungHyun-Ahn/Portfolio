@@ -61,7 +61,7 @@ def check_login_packet_boundary():
 def check_contents_receive_boundary():
     source = ROOT / 'Server/GameServer'
     player_contents = (source / 'CPlayerContents.cpp').read_text(encoding='utf-8')
-    frame = re.search(r'void CPlayerContents::OnUpdate\(\)\s*\{(.*?)^\t\}', player_contents, re.M | re.S)
+    frame = re.search(r'void CPlayerContents::OnUpdate\([^)]*\)\s*\{(.*?)^\t\}', player_contents, re.M | re.S)
     assert frame and 'm_players.begin()' in frame[1], 'drain from the owning roster'
     assert re.search(r'const auto playerId = \(player\+\+\)->first;\s*m_server\.DrainPlayerPackets\(playerId\);', frame[1]), (
         'advance the owner roster before dispatch can remove the current player')
@@ -124,8 +124,8 @@ def check_world_move_routing_boundary():
         r'm_occupancy\.fetch_sub\(1\);\s*return true;\s*',
         re.sub(r'//[^\n]*', '', map_transfer[1])), (
         'capture the entity ID before the handoff; leave the sector, notify the departure and release one slot only after it succeeds')
-    update = re.search(r'void CMap::OnUpdate\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
-    assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*disconnectExpiredPendingPlayers\(\);\s*CPlayerContents::OnUpdate\(\);',
+    update = re.search(r'void CMap::OnUpdate\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
+    assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*disconnectExpiredPendingPlayers\(\);\s*CPlayerContents::OnUpdate\(frameInterval\);',
                                re.sub(r'//[^\n]*', '', update[1])), (
         'adopt the captured batch before reading player packets')
     batch = re.search(r'void CMap::acceptIncomingPlayers\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
