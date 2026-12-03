@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <cmath>
 #include "MHLib/serialization/ISerializable.h"
 #include "IncludePacketAll.g.h"
 #include "CClientManager.h"
@@ -17,11 +18,20 @@ namespace GameLoginBridge
 		constexpr DWORD kTimeoutMilliseconds = 10000;
 		using Clock = std::chrono::steady_clock;
 
+		GameCoreLib::SCoord2D TravelVelocity(double x, double y, const std::optional<GameCoreLib::SCoord2D>& destination, double speed) noexcept
+		{
+			if (!destination) return {};
+			const double dx = destination->m_xCm - x, dy = destination->m_yCm - y;
+			const double distance = std::hypot(dx, dy);
+			return distance > 0 ? GameCoreLib::SCoord2D{speed * dx / distance, speed * dy / distance} : GameCoreLib::SCoord2D{};
+		}
+
 		class CAttempt final : public Game::GameClient
 		{
 		public:
 			explicit CAttempt(ClientNetworkLib::CClientManager& network) noexcept : GameClient(network) {}
 
+			using GameClient::GetMoveSpeed;
 			std::wstring m_loginId;
 			bool m_failed = false;
 			INearbyActors* m_nearby = nullptr; // Tick 호출 중에만 빌린다.
@@ -29,12 +39,16 @@ namespace GameLoginBridge
 		private:
 			void onObservedSpawn(std::uint64_t id, const Game::SObservedObject& object) noexcept override
 			{
-				if (m_nearby) m_nearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str());
+				if (!m_nearby) return;
+				m_nearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str());
+				onObservedPosition(id, object.m_xCm, object.m_yCm, false);
 			}
 			void onObservedDespawn(std::uint64_t id) noexcept override { if (m_nearby) m_nearby->Despawn(id); }
 			void onObservedPosition(std::uint64_t id, double x, double y, bool correction) noexcept override
 			{
-				if (m_nearby) m_nearby->Move(id, x, y, correction);
+				if (!m_nearby) return;
+				const auto velocity = TravelVelocity(x, y, GetObservedDestination(id), GetMoveSpeed());
+				m_nearby->Move(id, x, y, correction, velocity.m_xCm, velocity.m_yCm);
 			}
 			void onObservedClear() noexcept override { if (m_nearby) m_nearby->Clear(); }
 			bool onConnect() noexcept override
@@ -169,12 +183,15 @@ namespace GameLoginBridge
 				m_client->m_nearby = nullptr;
 			}
 			unsigned long long GetPendingMoveCount() const noexcept override { return m_client ? m_client->GetPendingMoveCount() : 0; }
-			bool GetSelfPosition(double& x, double& y) const noexcept override
+			bool GetSelfMotion(double& x, double& y, double& vx, double& vy) const noexcept override
 			{
 				if (!m_client || !m_client->GetSelfMovement()) return false;
 				const auto position = m_client->GetSelfMovement()->GetPosition();
 				x = position.m_xCm;
 				y = position.m_yCm;
+				const auto velocity = TravelVelocity(x, y, m_client->GetSelfMovement()->GetDestination(), m_client->GetMoveSpeed());
+				vx = velocity.m_xCm;
+				vy = velocity.m_yCm;
 				return true;
 			}
 			bool RequestCompletion() noexcept override { return m_client && m_client->ReqWorldMoveCompletion(); }

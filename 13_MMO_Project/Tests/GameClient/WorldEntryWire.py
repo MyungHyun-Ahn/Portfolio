@@ -48,7 +48,9 @@ def wait_log(log, pattern):
 
 
 def command(listener, log):
-    return [EDITOR, str(ROOT / 'Client/MMO_Client/MMO_Client.uproject'), '-game', '-nullrhi', '-nosound', '-unattended', '-nop4', '-nosplash', '-seconds=8', '-forcelogflush', '-ExecCmds=MMO.Test.WorldEntry', f'-abslog={log}', f'-MMOGamePort={listener.getsockname()[1]}']
+    # A staged Development game can exercise updated code while Live Coding locks the Editor target.
+    launch = [os.environ['UE_GAME']] if os.environ.get('UE_GAME') else [EDITOR, str(ROOT / 'Client/MMO_Client/MMO_Client.uproject'), '-game']
+    return [*launch, '-nullrhi', '-nosound', '-unattended', '-nop4', '-nosplash', '-seconds=8', '-forcelogflush', '-ExecCmds=MMO.Test.WorldEntry', f'-abslog={log}', f'-MMOGamePort={listener.getsockname()[1]}']
 
 
 def run(case):

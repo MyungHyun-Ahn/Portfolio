@@ -20,6 +20,8 @@ public:
 	const SCharacterData& GetCharacterData() const noexcept { return m_login.GetData(); }
 
 protected:
+	double GetMoveSpeed() const noexcept { return m_moveSpeed; }
+	std::optional<GameCoreLib::SCoord2D> GetObservedDestination(std::uint64_t id) const noexcept { return m_observedObjects.GetDestination(id); }
 	virtual void onObservedPosition(std::uint64_t, double, double, bool) noexcept {}
 	virtual void onObservedSpawn(std::uint64_t, const SObservedObject&) noexcept {}
 	virtual void onObservedDespawn(std::uint64_t) noexcept {}

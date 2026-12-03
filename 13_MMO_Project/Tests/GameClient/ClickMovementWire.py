@@ -7,6 +7,7 @@ import struct
 import subprocess
 import tempfile
 
+from LocomotionPose import verify_pose
 from WorldEntryWire import ROOT, command, frame, send, wait_log
 
 # GameData/Generated/Data/Client/World/Map.cdat: row 1, bounds +/-5000 cm.
@@ -54,6 +55,7 @@ def run():
         cmd.remove('-nullrhi')  # The cursor trace needs a projected scene view, not visible pixels.
         cmd += ['-ClickMovementWire', '-RenderOffScreen', '-d3d11', '-AllowSoftwareRendering',
                 '-windowed', '-ResX=1280', '-ResY=720']
+        cmd.append("-PoseWire")
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         try:
             conn, _ = listener.accept()
@@ -89,6 +91,7 @@ def run():
                     raise AssertionError(('unexpected client packet', extra.hex()))
             assert proc.wait(timeout=30) == 0
             verify(log, start, stop)
+            verify_pose(log, "Self", [SPAWN, stop[1:]])
         finally:
             if proc.poll() is None:
                 proc.kill()

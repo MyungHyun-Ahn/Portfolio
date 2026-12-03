@@ -28,7 +28,7 @@ public:
 	bool GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const;
 	bool StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample);
 	void StopSelfMove(const UWorld* World);
-	bool GetSelfPosition(const UWorld* World, double& X, double& Y) const;
+	bool GetSelfMotion(const UWorld* World, double& X, double& Y, double& VX, double& VY) const;
 	virtual void Deinitialize() override;
 
 private:
