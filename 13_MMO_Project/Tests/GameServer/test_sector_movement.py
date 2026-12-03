@@ -69,6 +69,9 @@ def run(executable, workspace, worker_count, data):
         server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
                                   stdout=log, stderr=subprocess.STDOUT)
         try:
+            # 루프백 로그인은 로그인 ID를 닉네임으로 쓴다. 스폰 통지를 비교할 때 PlayerId로 찾는다.
+            nicknames = {}
+
             def enter(login_id, instance_id=0):
                 """Log in and enter the sector map. Return the socket, player ID, entity ID and instance ID."""
                 peer = connect(port, server)
@@ -78,10 +81,11 @@ def run(executable, workspace, worker_count, data):
                 peer.sendall(world_move_frame(SECTOR_MAP_ID, instance_id))
                 kind, result, _, moved_instance_id = read_packet(peer)
                 assert (kind, result) == ('world_move', SUCCESS) and moved_instance_id > 1
+                nicknames[player_id] = str(login_id)
                 return peer, player_id, moved_instance_id
 
             def spawn_of(player_id, net_entity_id, position, destination=None):
-                return ('spawn', CHARACTER, net_entity_id, *position, destination, str(player_id))
+                return ('spawn', CHARACTER, net_entity_id, *position, destination, nicknames[player_id])
 
             first, first_id, channel = enter(501)
             second, second_id, _ = enter(502, instance_id=channel)
@@ -123,7 +127,7 @@ def run(executable, workspace, worker_count, data):
                 first_target = (1250, 250)
                 first.sendall(move_start_frame(first_target, (400, 250)))
                 assert read_packet(first) == ('res_move_start', SUCCESS)
-                assert_crossing(read_packet(second), first_entity, 2 * SECTOR_SIZE_CM, first_target, str(first_id))
+                assert_crossing(read_packet(second), first_entity, 2 * SECTOR_SIZE_CM, first_target, nicknames[first_id])
                 assert read_packet(first) == spawn_of(second_id, second_entity, second_home)
                 wait_arrival(server, log_path, first_entity, first_target)
 

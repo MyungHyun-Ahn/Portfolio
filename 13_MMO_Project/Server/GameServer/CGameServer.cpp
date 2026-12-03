@@ -271,6 +271,11 @@ namespace GameServer
 		upRecord->m_attack = pBaseStats->GetAttack();
 		upRecord->m_defense = pBaseStats->GetDefense();
 		upRecord->m_moveSpeedCmPerSecond = pBaseStats->GetMoveSpeedCmPerSecond();
+		// 캐릭터 생성 기능이 생기기 전까지 로그인 ID를 닉네임으로 쓴다. 시각은 DB가 채우는 값이라 루프백에서만 직접 넣는다.
+		upRecord->m_nickname = id;
+		const auto now = std::chrono::floor<std::chrono::milliseconds>(std::chrono::system_clock::now());
+		upRecord->m_createDt = now;
+		upRecord->m_updateDt = now;
 		auto spCharacter = std::make_shared<CCharacter>(*playerId, std::move(upRecord));
 		auto characterData = spCharacter->GetCharacterData();
 

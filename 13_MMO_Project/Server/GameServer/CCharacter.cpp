@@ -36,8 +36,7 @@ namespace GameServer
 	{
 		auto upData = std::make_unique<Game::SCharacterObjectData>();
 		fillSpawnData(*upData);
-		// 닉네임 데이터가 생기기 전까지는 PlayerId를 숫자 문자열로 보낸다.
-		upData->m_nickname = std::to_wstring(static_cast<uint64>(m_playerId));
+		upData->m_nickname = m_upRecord->m_nickname;
 		return upData;
 	}
 

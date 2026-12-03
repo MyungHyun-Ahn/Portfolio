@@ -64,6 +64,9 @@ def run(executable, workspace, worker_count, data):
         server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
                                   stdout=log, stderr=subprocess.STDOUT)
         try:
+            # 루프백 로그인은 로그인 ID를 닉네임으로 쓴다. 스폰 통지를 비교할 때 PlayerId로 찾는다.
+            nicknames = {}
+
             def load(login_id, map_id=1, instance_id=0):
                 """Log in and stop at the loading state of the requested channel."""
                 peer = connect(port, server)
@@ -73,11 +76,11 @@ def run(executable, workspace, worker_count, data):
                 peer.sendall(world_move_frame(map_id, instance_id))
                 kind, result, moved_map_id, moved_instance_id = read_packet(peer)
                 assert (kind, result, moved_map_id) == ('world_move', 0, map_id) and moved_instance_id > 1
+                nicknames[player_id] = str(login_id)
                 return peer, player_id, moved_instance_id
 
             def spawn_of(player_id, net_entity_id, position):
-                # 닉네임은 닉네임 데이터가 생기기 전까지 PlayerId의 숫자 문자열이다.
-                return ('spawn', CHARACTER, net_entity_id, *position, str(player_id))
+                return ('spawn', CHARACTER, net_entity_id, *position, nicknames[player_id])
 
             first, first_id, channel = load(301)
             second, second_id, _ = load(302, instance_id=channel)

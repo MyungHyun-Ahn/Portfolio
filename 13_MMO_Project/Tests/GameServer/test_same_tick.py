@@ -61,6 +61,10 @@ def start_server(executable, workspace, worker_count, data):
     return port
 
 
+# 루프백 로그인은 로그인 ID를 닉네임으로 쓴다. 스폰 통지를 비교할 때 PlayerId로 찾는다.
+nicknames = {}
+
+
 def load(port, server, login_id, instance_id=0):
     """Log in and stop at the loading state of the sector map."""
     peer = connect(port, server)
@@ -70,6 +74,7 @@ def load(port, server, login_id, instance_id=0):
     peer.sendall(world_move_frame(SECTOR_MAP_ID, instance_id))
     kind, result, _, moved_instance_id = read_packet(peer)
     assert (kind, result) == ('world_move', SUCCESS) and moved_instance_id > 1
+    nicknames[player_id] = str(login_id)
     return peer, player_id, moved_instance_id
 
 
@@ -91,7 +96,7 @@ def check_simultaneous_entry(port, server, log_path):
                 entities[player_id] = completion[2]
                 received[player_id] = [packet for packet in packets if packet[0] == 'spawn']
             for player_id, other_id in ((first_id, second_id), (second_id, first_id)):
-                assert received[player_id] == [('spawn', CHARACTER, entities[other_id], *SPAWN, None, str(other_id))], received
+                assert received[player_id] == [('spawn', CHARACTER, entities[other_id], *SPAWN, None, nicknames[other_id])], received
             for peer in (first, second):
                 assert_silent(peer, 'each player sees the other exactly once')
         for player_id in (first_id, second_id):
@@ -133,7 +138,7 @@ def check_simultaneous_crossing(port, server, log_path):
                     (west, east_entity, east_id, EAST_HOME, EAST_MEET), (east, west_entity, west_id, WEST_HOME, WEST_MEET)):
                 kind, object_type, spawned, x_cm, y_cm, destination, name = read_packet(peer)
                 assert (kind, object_type, spawned, destination, name) == \
-                    ('spawn', CHARACTER, other_entity, other_meet, str(other_id))
+                    ('spawn', CHARACTER, other_entity, other_meet, nicknames[other_id])
                 assert min(other_home[0], other_meet[0]) <= x_cm <= max(other_home[0], other_meet[0]) and y_cm == SPAWN[1]
             for peer in (west, east):
                 assert_silent(peer, 'each player is spawned to the other exactly once')

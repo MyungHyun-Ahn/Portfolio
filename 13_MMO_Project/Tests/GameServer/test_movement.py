@@ -146,6 +146,9 @@ def run(executable, workspace, worker_count, data):
         server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
                                   stdout=log, stderr=subprocess.STDOUT)
         try:
+            # 루프백 로그인은 로그인 ID를 닉네임으로 쓴다. 스폰 통지를 비교할 때 PlayerId로 찾는다.
+            nicknames = {}
+
             def load(login_id, instance_id=0):
                 """Log in and stop at the loading state of the single-sector map."""
                 peer = connect(port, server)
@@ -155,10 +158,11 @@ def run(executable, workspace, worker_count, data):
                 peer.sendall(world_move_frame(MOVE_MAP_ID, instance_id))
                 kind, result, _, moved_instance_id = read_packet(peer)
                 assert (kind, result) == ('world_move', 0) and moved_instance_id > 1
+                nicknames[player_id] = str(login_id)
                 return peer, player_id, moved_instance_id
 
             def spawn_of(player_id, net_entity_id, position, destination=None):
-                return ('spawn', CHARACTER, net_entity_id, *position, destination, str(player_id))
+                return ('spawn', CHARACTER, net_entity_id, *position, destination, nicknames[player_id])
 
             first, first_id, channel = load(401)
             second, second_id, _ = load(402, instance_id=channel)
