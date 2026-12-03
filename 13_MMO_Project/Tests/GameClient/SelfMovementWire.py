@@ -27,6 +27,13 @@ with socket.socket() as listener:
                 expect(conn, 'HIQ', 3, 7, 0)
                 send(conn, 'HBIQ', 4, 0, 7, 9000000001)
                 expect(conn, 'H', 5)
+                nearby = 0x100000007
+                def spawn(entity, x, y, moving, dx, dy):
+                    send(conn, 'HBQiiBiiI2s', 7, 1, entity, x, y, moving, dx, dy, 1, b'N\0')
+
+                spawn(nearby, 1, 4, 0, 80, 70)
+                spawn(7, 8, 3, 1, 8, 18)
+                send(conn, 'HQiiii', 11, nearby, -30, 17, 5, 17)
                 send(conn, 'HBQii', 6, 0, 9000000055, -5, 2)
                 # Start -> stop twice: stale start sync in both branches. Only
                 # the second stop receives a correction of its own before Res.
@@ -34,6 +41,11 @@ with socket.socket() as listener:
                 for correct_stop, x in ((False, -5), (True, 5)):
                     expect(conn, 'Hiiii', 9, 65, 2, x, 2)
                     expect(conn, 'Hii', 12, x + 10, 2)
+                    if not correct_stop:
+                        send(conn, 'HQii', 14, nearby, -11, -9)
+                        send(conn, 'HQ', 8, 7)
+                        send(conn, 'HQiiii', 11, 7, 0, 0, 1, 1)
+                        send(conn, 'HQii', 14, 7, 10, 10)
                     send(conn, 'HQii', 15, entity, -70, 40)
                     send(conn, 'HB', 10, 0)
                     if correct_stop:

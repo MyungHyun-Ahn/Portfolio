@@ -6,6 +6,8 @@
 
 ANearbyCharacter::ANearbyCharacter()
 {
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 	auto* Body = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Body"));
 	SetRootComponent(Body);
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Mesh(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
@@ -20,4 +22,34 @@ ANearbyCharacter::ANearbyCharacter()
 void ANearbyCharacter::SetNickname(const wchar_t* Nickname)
 {
 	NameLabel->SetText(FText::FromString(Nickname));
+}
+
+namespace { constexpr float CorrectionSeconds = 0.1f; }
+
+void ANearbyCharacter::ResetMovement(const FVector& Position)
+{
+	RemainingSeconds = 0.f;
+	SetActorTickEnabled(false);
+	SetActorLocation(Position);
+}
+
+void ANearbyCharacter::ApplyMovement(double X, double Y, bool bCorrection)
+{
+	const FVector Current = GetActorLocation();
+	MovementTarget = FVector(X, Y, Current.Z);
+	if (bCorrection)
+	{
+		CorrectionOffset = Current - MovementTarget;
+		RemainingSeconds = CorrectionOffset.IsNearlyZero() ? 0.f : CorrectionSeconds;
+		SetActorTickEnabled(RemainingSeconds > 0.f);
+	}
+	SetActorLocation(MovementTarget + CorrectionOffset * (RemainingSeconds / CorrectionSeconds));
+}
+
+void ANearbyCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	RemainingSeconds = FMath::Max(0.f, RemainingSeconds - DeltaSeconds);
+	SetActorLocation(MovementTarget + CorrectionOffset * (RemainingSeconds / CorrectionSeconds));
+	if (RemainingSeconds == 0.f) SetActorTickEnabled(false);
 }

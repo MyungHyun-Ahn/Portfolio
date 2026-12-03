@@ -78,6 +78,16 @@ int main(void)
 		Wait(client, "timed out waiting for movement replies", [&]() { return !client.GetSelfMovement() || client.GetPendingMoveCount() == 0; });
 		Check(client.GetSelfMovement().has_value(), "disconnected before movement replies arrived");
 	};
+	const auto nearbyId = 0x100000007ULL;
+	const auto& objects = client.GetObservedObjects();
+	Check(objects.size() == 2 && objects.at(nearbyId).m_xCm == -30 && objects.at(nearbyId).m_yCm == 17,
+		"awaiting-completion move start did not commit server start");
+	Check(objects.at(7).m_xCm == 8, "aliased nearby ID");
+	client.StepNearbyMovement();
+	Check(objects.at(nearbyId).m_xCm == -20 && objects.at(7).m_yCm == 13, "first observed movement step");
+	client.StepNearbyMovement();
+	client.StepNearbyMovement();
+	Check(objects.at(7).m_yCm == 18 && objects.at(nearbyId).m_xCm == 0, "moving spawn overshot or stopped early");
 	position(-5, 2);
 	Check(client.GetPendingMoveCount() == 0, "expected pending move count: 0");
 
@@ -95,6 +105,9 @@ int main(void)
 		stepTo(finalX, finalY); // Correction must not restart a stopped command.
 	};
 	startThenStop(5, 5, 2);
+	client.StepNearbyMovement();
+	Check(objects.size() == 1 && objects.at(nearbyId).m_xCm == -11 && objects.at(nearbyId).m_yCm == -9,
+		"stop or despawn was not retained");
 	startThenStop(15, 20, -8);
 
 	Check(client.StartSelfMove(30, -8), "StartSelfMove(30, -8) failed");

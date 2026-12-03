@@ -1,4 +1,8 @@
 public:
+	void StepNearbyMovement() noexcept
+	{
+		m_observedObjects.Step(m_moveSpeed, m_tickSeconds, [this](auto id, auto p) { onObservedPosition(id, p.m_xCm, p.m_yCm, false); });
+	}
 	bool ConfigureSelfMovement(double speed, double seconds, int minX, int minY, int maxX, int maxY) noexcept;
 	bool StartSelfMove(double x, double y) noexcept;
 	bool StopSelfMove() noexcept;
@@ -16,6 +20,7 @@ public:
 	const SCharacterData& GetCharacterData() const noexcept { return m_login.GetData(); }
 
 protected:
+	virtual void onObservedPosition(std::uint64_t, double, double, bool) noexcept {}
 	virtual void onObservedSpawn(std::uint64_t, const SObservedObject&) noexcept {}
 	virtual void onObservedDespawn(std::uint64_t) noexcept {}
 	virtual void onObservedClear() noexcept {}

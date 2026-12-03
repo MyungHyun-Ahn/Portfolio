@@ -32,6 +32,10 @@ namespace GameLoginBridge
 				if (m_nearby) m_nearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str());
 			}
 			void onObservedDespawn(std::uint64_t id) noexcept override { if (m_nearby) m_nearby->Despawn(id); }
+			void onObservedPosition(std::uint64_t id, double x, double y, bool correction) noexcept override
+			{
+				if (m_nearby) m_nearby->Move(id, x, y, correction);
+			}
 			void onObservedClear() noexcept override { if (m_nearby) m_nearby->Clear(); }
 			bool onConnect() noexcept override
 			{
@@ -156,7 +160,14 @@ namespace GameLoginBridge
 			}
 			bool StartSelfMove(double x, double y) noexcept override { return m_client && m_client->StartSelfMove(x, y); }
 			bool StopSelfMove() noexcept override { return m_client && m_client->StopSelfMove(); }
-			void StepSelfMovement() noexcept override { if (m_client) m_client->StepSelfMovement(); }
+			void StepMovement(INearbyActors* nearby) noexcept override
+			{
+				if (!m_client) return;
+				m_client->StepSelfMovement();
+				m_client->m_nearby = nearby;
+				m_client->StepNearbyMovement();
+				m_client->m_nearby = nullptr;
+			}
 			unsigned long long GetPendingMoveCount() const noexcept override { return m_client ? m_client->GetPendingMoveCount() : 0; }
 			bool GetSelfPosition(double& x, double& y) const noexcept override
 			{

@@ -7,8 +7,8 @@ namespace Game
 	struct SObservedObject
 	{
 		GameData::EObjectType m_objectType;
-		std::int32_t m_xCm;
-		std::int32_t m_yCm;
+		double m_xCm;
+		double m_yCm;
 		std::wstring m_nickname;
 	};
 
@@ -30,7 +30,10 @@ namespace Game
 			try
 			{
 				auto it = m_objects.insert_or_assign(character.m_netEntityId, SObservedObject{
-					character.m_objectType, character.m_xCm, character.m_yCm, character.m_nickname }).first;
+					character.m_objectType, double(character.m_xCm), double(character.m_yCm), character.m_nickname }).first;
+				if (character.m_isMoving && (character.m_xCm != character.m_destXCm || character.m_yCm != character.m_destYCm))
+					m_moving[character.m_netEntityId].SetDestination({double(character.m_destXCm), double(character.m_destYCm)});
+				else m_moving.erase(character.m_netEntityId);
 				applied = &it->second;
 				return true;
 			}
@@ -44,6 +47,7 @@ namespace Game
 		{
 			if (!world.AcceptsNearby()) return false;
 			m_objects.erase(netEntityId);
+			m_moving.erase(netEntityId);
 			return true;
 		}
 		bool ClearIfRejected(const CWorldMoveResponse& world) noexcept
@@ -52,9 +56,53 @@ namespace Game
 			Clear();
 			return true;
 		}
-		void Clear() noexcept { m_objects.clear(); }
+		bool Start(const SNotiMoveStart& packet, const CWorldMoveResponse& world) noexcept
+		{
+			auto it = m_objects.find(packet.m_netEntityId);
+			if (!world.AcceptsNearby() || it == m_objects.end()) return true;
+			try
+			{
+				if (packet.m_startXCm == packet.m_destXCm && packet.m_startYCm == packet.m_destYCm)
+					m_moving.erase(it->first);
+				else m_moving[it->first].SetDestination({double(packet.m_destXCm), double(packet.m_destYCm)});
+			}
+			catch (const std::bad_alloc&) { return false; }
+			it->second.m_xCm = packet.m_startXCm;
+			it->second.m_yCm = packet.m_startYCm;
+			return true;
+		}
+		void Stop(const SNotiMoveStop& packet, const CWorldMoveResponse& world) noexcept
+		{
+			auto it = m_objects.find(packet.m_netEntityId);
+			if (!world.AcceptsNearby() || it == m_objects.end()) return;
+			it->second.m_xCm = packet.m_xCm;
+			it->second.m_yCm = packet.m_yCm;
+			m_moving.erase(it->first);
+		}
+		template<typename F>
+		void Step(double speed, double seconds, F&& moved) noexcept
+		{
+			if (speed <= 0 || seconds <= 0) return;
+			for (auto it = m_moving.begin(); it != m_moving.end(); )
+			{
+				auto& object = m_objects.at(it->first);
+				auto& movement = it->second;
+				const auto next = movement.Update({object.m_xCm, object.m_yCm}, speed, seconds);
+				if (next)
+				{
+					object.m_xCm = next->m_xCm;
+					object.m_yCm = next->m_yCm;
+					movement.OnPositionCommitted(*next);
+					moved(it->first, *next);
+				}
+				if (!movement.GetDestination()) it = m_moving.erase(it);
+				else ++it;
+			}
+		}
+		void Clear() noexcept { m_moving.clear(); m_objects.clear(); }
 
 	private:
 		Objects m_objects;
+		std::unordered_map<std::uint64_t, GameCoreLib::CMovementComponent> m_moving;
 	};
 }

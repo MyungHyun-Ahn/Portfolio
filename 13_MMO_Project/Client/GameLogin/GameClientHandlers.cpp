@@ -116,8 +116,11 @@ namespace Game
 		return true;
 	}
 
-	bool GameClient::HandleNotiMoveStart(const SNotiMoveStart&) noexcept
+	bool GameClient::HandleNotiMoveStart(const SNotiMoveStart& packet) noexcept
 	{
+		if (!m_observedObjects.Start(packet, m_worldMove)) return false;
+		if (m_worldMove.AcceptsNearby() && GetObservedObjects().contains(packet.m_netEntityId))
+			onObservedPosition(packet.m_netEntityId, packet.m_startXCm, packet.m_startYCm, true);
 		return true;
 	}
 
@@ -127,8 +130,11 @@ namespace Game
 		return true;
 	}
 
-	bool GameClient::HandleNotiMoveStop(const SNotiMoveStop&) noexcept
+	bool GameClient::HandleNotiMoveStop(const SNotiMoveStop& packet) noexcept
 	{
+		m_observedObjects.Stop(packet, m_worldMove);
+		if (m_worldMove.AcceptsNearby() && GetObservedObjects().contains(packet.m_netEntityId))
+			onObservedPosition(packet.m_netEntityId, packet.m_xCm, packet.m_yCm, true);
 		return true;
 	}
 

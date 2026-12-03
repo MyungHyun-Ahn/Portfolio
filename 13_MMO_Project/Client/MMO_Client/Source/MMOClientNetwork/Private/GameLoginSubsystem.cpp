@@ -134,7 +134,7 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 		MovementAccumulator += DeltaSeconds;
 		while (MovementAccumulator >= MovementTickSeconds)
 		{
-			Session->StepSelfMovement();
+			Session->StepMovement(Nearby.Get());
 			MovementAccumulator -= MovementTickSeconds;
 		}
 	}

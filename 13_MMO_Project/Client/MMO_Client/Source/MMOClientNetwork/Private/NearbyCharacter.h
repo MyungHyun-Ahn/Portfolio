@@ -13,7 +13,13 @@ class ANearbyCharacter final : public AActor
 public:
 	ANearbyCharacter();
 	void SetNickname(const wchar_t* Nickname);
+	void ApplyMovement(double X, double Y, bool bCorrection);
+	void ResetMovement(const FVector& Position);
+	virtual void Tick(float DeltaSeconds) override;
 private:
+	FVector MovementTarget = FVector::ZeroVector;
+	FVector CorrectionOffset = FVector::ZeroVector;
+	float RemainingSeconds = 0.f;
 	UPROPERTY()
 	TObjectPtr<UTextRenderComponent> NameLabel;
 };
