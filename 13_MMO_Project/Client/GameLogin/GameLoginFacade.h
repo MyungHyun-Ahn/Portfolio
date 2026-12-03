@@ -5,12 +5,22 @@ namespace GameLoginBridge
 	enum class Phase { Idle, Connecting, Waiting, Rejected, Failed, Accepted };
 
 	// 모든 호출과 해제는 Tick을 소유한 앱 스레드에서 한다.
+	class INearbyActors
+	{
+	public:
+		virtual void Spawn(unsigned long long id, int x, int y, const wchar_t* nickname) = 0;
+		virtual void Despawn(unsigned long long id) = 0;
+		virtual void Clear() = 0;
+	protected:
+		~INearbyActors() = default;
+	};
+
 	class ILogin
 	{
 	public:
 		virtual ~ILogin() = default;
 		virtual bool Submit(const wchar_t* pId) noexcept = 0;
-		virtual void Tick() noexcept = 0;
+		virtual void Tick(INearbyActors* nearby) noexcept = 0;
 		virtual bool GetApprovedWorld(unsigned int& mapId, unsigned long long& instanceId) const noexcept = 0;
 		virtual bool RequestCompletion() noexcept = 0;
 		virtual Phase GetPhase() const noexcept = 0;

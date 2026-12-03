@@ -11,6 +11,7 @@ namespace Game
 			m_requestedMapId = mapId;
 			m_state = EState::Waiting;
 		}
+		bool AcceptsNearby() const noexcept { return m_state == EState::AwaitingCompletion || m_state == EState::Completed; }
 		EState GetState() const noexcept { return m_state; }
 		std::uint32_t GetMapId() const noexcept { return m_instanceId ? m_requestedMapId : 0; }
 		std::uint64_t GetInstanceId() const noexcept { return m_instanceId; }

@@ -2,6 +2,9 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 #include "GameLoginSubsystem.h"
+#include "NearbyCharacter.h"
+#include "Components/TextRenderComponent.h"
+#include "EngineUtils.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -20,7 +23,7 @@ namespace
 			if (!World || !World->IsGameWorld() || !FParse::Value(FCommandLine::Get(), TEXT("-MMOGamePort="), Port) || Port <= 0) return;
 			auto* Instance = World->GetGameInstance();
 			if (!Instance || !Instance->GetSubsystem<UGameLoginSubsystem>()->SubmitLoginId(TEXT("407"))) return;
-			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(Instance, [Instance, Frames = 0](float) mutable
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(Instance, [Instance, Frames = 0, Previous = FString(), Retried = false](float) mutable
 			{
 				auto* Current = Instance->GetWorld();
 				if (!Current) return true;
@@ -29,6 +32,37 @@ namespace
 				{
 					if (FParse::Param(FCommandLine::Get(), TEXT("TestWrongTicket"))) Context->TravelURL = TEXT("/Game/Maps/Lvl_FlatTest?MMOEntry=obsolete?game=/Script/MMO_Client.MMOEntryGameMode");
 					if (FParse::Param(FCommandLine::Get(), TEXT("TestMissingLevel"))) Context->TravelURL = TEXT("/Game/Maps/NonexistentStep2Test");
+				}
+				if (FParse::Param(FCommandLine::Get(), TEXT("NearbyWire")) && Current->HasBegunPlay() && Current->URL.HasOption(TEXT("MMOEntry=")))
+				{
+					auto* Owner = Instance->GetSubsystem<UGameLoginSubsystem>();
+					auto* PC = Current->GetFirstPlayerController();
+					if (!PC) return true;
+					TArray<FString> Rows;
+					for (TActorIterator<ANearbyCharacter> It(Current); It; ++It)
+					{
+						const FVector P = It->GetActorLocation();
+						auto* Label = It->FindComponentByClass<UTextRenderComponent>();
+						Rows.Add(FString::Printf(TEXT("%u:%.9g:%.9g:%s"), It->GetUniqueID(), P.X, P.Y, Label ? *Label->Text.ToString() : TEXT("!missing")));
+					}
+					Rows.Sort();
+					int32 Pawns = 0;
+					for (TActorIterator<APawn> It(Current); It; ++It) ++Pawns;
+					APawn* Pawn = PC->GetPawn();
+					const FVector P = Pawn ? Pawn->GetActorLocation() : FVector::ZeroVector;
+					const bool Failed = Owner->GetLoginPhase() == EGameLoginPhase::Failed;
+					FString State = FString::Printf(TEXT("owner=%u world=%s failed=%d pawns=%d self=%u xy=%.9g:%.9g rows=[%s]"),
+						Owner->GetUniqueID(), Current->URL.GetOption(TEXT("MMOEntry="), TEXT("")), Failed, Pawns, Pawn ? Pawn->GetUniqueID() : 0u, P.X, P.Y, *FString::Join(Rows, TEXT(",")));
+					if (Previous != State)
+					{
+						UE_LOG(LogTemp, Display, TEXT("event=nearby_wire %s"), *State);
+						Previous = MoveTemp(State);
+					}
+					if (!Retried && Failed && Rows.IsEmpty() && !Pawns && FParse::Param(FCommandLine::Get(), TEXT("NearbyRetry")))
+					{
+						Retried = true;
+						Owner->SubmitLoginId(TEXT("408"));
+					}
 				}
 				if (Current->HasBegunPlay() && Current->GetPackage()->GetName() == TEXT("/Game/Maps/Lvl_FlatTest") && (++Frames == 1 || Frames % 100 == 0))
 				{

@@ -23,8 +23,15 @@ namespace GameLoginBridge
 
 			std::wstring m_loginId;
 			bool m_failed = false;
+			INearbyActors* m_nearby = nullptr; // Tick 호출 중에만 빌린다.
 
 		private:
+			void onObservedSpawn(std::uint64_t id, const Game::SObservedObject& object) noexcept override
+			{
+				if (m_nearby) m_nearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str());
+			}
+			void onObservedDespawn(std::uint64_t id) noexcept override { if (m_nearby) m_nearby->Despawn(id); }
+			void onObservedClear() noexcept override { if (m_nearby) m_nearby->Clear(); }
 			bool onConnect() noexcept override
 			{
 				m_failed = !ReqLogin(m_loginId);
@@ -81,7 +88,7 @@ namespace GameLoginBridge
 				return true;
 			}
 
-			void Tick() noexcept override
+			void Tick(INearbyActors* nearby) noexcept override
 			{
 				if (!m_client)
 					return;
@@ -90,7 +97,9 @@ namespace GameLoginBridge
 					fail();
 					return;
 				}
+				m_client->m_nearby = nearby;
 				m_client->Tick();
+				m_client->m_nearby = nullptr;
 				if (m_client->m_failed)
 				{
 					fail();

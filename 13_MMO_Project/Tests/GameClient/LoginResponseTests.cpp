@@ -2,8 +2,11 @@
 #include "GameLoginId.h"
 
 // 소켓이나 UE 없이 실제 응답 정책에 생성 DTO를 전달한다.
+#include "ObservedObjectsTests.h"
+
 int main(void)
 {
+	if (!TestObservedObjects()) return 80;
 	using Game::CLoginResponse;
 	using State = CLoginResponse::EState;
 	// 서버의 결과 바이트를 직접 넣어 송신 코덱과 같은 오류를 공유하지 않게 한다.

@@ -1,5 +1,5 @@
 #include "GameLoginSubsystem.h"
-#include "GameLoginFacade.h"
+#include "NearbyActors.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -42,12 +42,17 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id)
 		{
 			return false;
 		}
+		FWorldDelegates::OnWorldCleanup.AddWeakLambda(this, [this](UWorld* World, bool, bool)
+		{
+			// 출발 월드의 여행은 연결을 유지하고 입장 월드의 종료만 정리한다.
+			if (CompletionWorld.Get() == World) CloseSession();
+		});
 		GEngine->OnTravelFailure().AddWeakLambda(this, [this](UWorld* FailedWorld, ETravelFailure::Type, const FString&)
 		{
 			if (FailedWorld && FailedWorld == GetGameInstance()->GetWorld())
 			{
 				TravelTicket.Reset();
-				CompletionWorld.Reset();
+				if (CompletionWorld.Get() == FailedWorld) CloseSession();
 			}
 		});
 		TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UGameLoginSubsystem::TickSession));
@@ -60,7 +65,14 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id)
 bool UGameLoginSubsystem::TickSession(float)
 {
 	check(IsInGameThread());
-	Session->Tick(); // 먼저 단절 이벤트를 소비한다.
+	UWorld* World = GetGameInstance()->GetWorld();
+	Session->Tick(World && World == CompletionWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr);
+	if (Nearby && Session->GetPhase() == GameLoginBridge::Phase::Failed)
+	{
+		Nearby->Clear();
+		Nearby.Reset();
+		CompletionWorld.Reset();
+	}
 	unsigned int MapId = 0;
 	unsigned long long InstanceId = 0;
 	if (!Session->GetApprovedWorld(MapId, InstanceId))
@@ -70,7 +82,6 @@ bool UGameLoginSubsystem::TickSession(float)
 		return true;
 	}
 	static const FString Target(TEXT("/Game/Maps/Lvl_FlatTest"));
-	UWorld* World = GetGameInstance()->GetWorld();
 	if (!World || World->GetGameInstance() != GetGameInstance() || !World->IsGameWorld() || World->bIsTearingDown) return true;
 	if (!bTravelStarted)
 	{
@@ -90,7 +101,11 @@ bool UGameLoginSubsystem::TickSession(float)
 	{
 		TravelTicket.Reset(); // 접수 실패도 자동 재시도하지 않는다.
 		const bool bSubmitted = Session->RequestCompletion();
-		if (bSubmitted) CompletionWorld = World;
+		if (bSubmitted)
+		{
+			CompletionWorld = World;
+			Nearby = MakePimpl<FNearbyActors>(*World);
+		}
 		UE_LOG(LogTemp, Log, TEXT("event=world_ready map=%u instance=%llu submitted=%d"), MapId, InstanceId, bSubmitted);
 	}
 	return true;
@@ -121,8 +136,14 @@ EGameLoginPhase UGameLoginSubsystem::GetLoginPhase() const
 	}
 }
 
-void UGameLoginSubsystem::Deinitialize()
+void UGameLoginSubsystem::CloseSession()
 {
+	if (Nearby) Nearby->Clear();
+	Nearby.Reset();
+	CompletionWorld.Reset();
+	bTravelStarted = false;
+	TravelTicket.Reset();
+	FWorldDelegates::OnWorldCleanup.RemoveAll(this);
 	if (GEngine) GEngine->OnTravelFailure().RemoveAll(this);
 	FTSTicker::RemoveTicker(TickHandle);
 	TickHandle.Reset();
@@ -131,5 +152,10 @@ void UGameLoginSubsystem::Deinitialize()
 		GameLoginBridge::Destroy(Session);
 		Session = nullptr;
 	}
+}
+
+void UGameLoginSubsystem::Deinitialize()
+{
+	CloseSession();
 	Super::Deinitialize();
 }

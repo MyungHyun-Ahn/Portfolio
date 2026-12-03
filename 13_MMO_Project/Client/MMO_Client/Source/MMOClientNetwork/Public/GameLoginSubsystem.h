@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Templates/PimplPtr.h"
 #include "GameLoginSubsystem.generated.h"
 
 namespace GameLoginBridge
@@ -28,6 +29,8 @@ public:
 	virtual void Deinitialize() override;
 
 private:
+	void CloseSession();
+	TPimplPtr<class FNearbyActors> Nearby;
 	bool TickSession(float DeltaSeconds);
 	GameLoginBridge::ILogin* Session = nullptr;
 	FTSTicker::FDelegateHandle TickHandle;

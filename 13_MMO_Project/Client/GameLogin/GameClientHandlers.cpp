@@ -41,19 +41,23 @@ namespace Game
 
 	bool GameClient::HandleResWorldMoveCompletion(const SResWorldMoveCompletion& packet) noexcept
 	{
-		return m_worldMove.ApplyCompletion(packet);
+		if (!m_worldMove.ApplyCompletion(packet)) return false;
+		if (m_observedObjects.ClearIfRejected(m_worldMove)) onObservedClear();
+		return true;
 	}
 
-	// TODO: 주변 오브젝트 표시는 아직 없다. 서버가 보내도 연결이 끊기지 않도록 받아서 버린다.
 	bool GameClient::HandleNotiSpawn(const SNotiSpawn& packet) noexcept
 	{
-		(void)packet;
+		const SObservedObject* applied = nullptr;
+				if (!m_observedObjects.Apply(packet, m_worldMove, applied)) return false;
+				if (applied) onObservedSpawn(packet.m_upObject->m_netEntityId, *applied);
 		return true;
 	}
 
 	bool GameClient::HandleNotiDespawn(const SNotiDespawn& packet) noexcept
 	{
-		(void)packet;
+		if (m_observedObjects.Remove(packet.m_netEntityId, m_worldMove))
+					onObservedDespawn(packet.m_netEntityId);
 		return true;
 	}
 
@@ -61,6 +65,8 @@ namespace Game
 	{
 		m_login = {};
 		m_worldMove = {};
+		m_observedObjects.Clear();
+		onObservedClear();
 		onGameDisconnected(wasConnected, error);
 	}
 }
