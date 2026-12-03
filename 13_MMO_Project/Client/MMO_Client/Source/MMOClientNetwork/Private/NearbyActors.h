@@ -12,6 +12,7 @@ public:
 	void Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname) override;
 	void Despawn(uint64 Id) override;
 	void Clear() override;
+	void Move(uint64 Id, double X, double Y, bool bCorrection) override;
 private:
 	TWeakObjectPtr<UWorld> World;
 	TMap<uint64, TWeakObjectPtr<ANearbyCharacter>> Actors;

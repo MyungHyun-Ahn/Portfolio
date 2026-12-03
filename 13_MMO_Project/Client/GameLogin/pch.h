@@ -11,4 +11,6 @@
 #include "IncludePacketAll.g.h"
 #include "CLoginResponse.h"
 #include "CWorldMoveResponse.h"
+#include "GameCoreLibPch.h"
 #include "CObservedObjects.h"
+#include "CClientMovement.h"

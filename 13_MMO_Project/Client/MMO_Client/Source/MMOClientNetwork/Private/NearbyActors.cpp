@@ -19,8 +19,16 @@ void FNearbyActors::Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname)
 		}
 		Actors.Add(Id, Actor);
 	}
-	else Actor->SetActorLocation(Position);
+	else Actor->ResetMovement(Position);
 	Actor->SetNickname(Nickname);
+}
+
+void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection)
+{
+	check(IsInGameThread());
+	UWorld* Entry = World.Get();
+	if (!Entry || Entry->bIsTearingDown) return;
+	if (auto* Actor = Actors.FindRef(Id).Get()) Actor->ApplyMovement(X, Y, bCorrection);
 }
 
 void FNearbyActors::Despawn(uint64 Id)

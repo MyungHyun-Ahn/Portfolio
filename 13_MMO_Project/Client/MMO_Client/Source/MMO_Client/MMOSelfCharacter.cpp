@@ -14,6 +14,7 @@ AMMOSelfCharacter::AMMOSelfCharacter()
 	GetMesh()->SetRelativeRotation(FRotator(0, -90, 0));
 	GetCharacterMovement()->DefaultLandMovementMode = MOVE_None;
 	GetCharacterMovement()->DisableMovement();
+	SetActorEnableCollision(false);
 	AutoPossessAI = EAutoPossessAI::Disabled;
 	bUseControllerRotationYaw = false;
 

@@ -23,7 +23,7 @@ public class MMO_Client : ModuleRules
 			"Slate"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "SlateCore", "MMOClientNetwork" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "SlateCore", "MMOClientNetwork", "DeveloperSettings" });
 		RuntimeDependencies.Add("$(ProjectDir)/Content/Slate/Login/AshenGate.png", StagedFileType.UFS);
 
 		PublicIncludePaths.AddRange(new string[] {

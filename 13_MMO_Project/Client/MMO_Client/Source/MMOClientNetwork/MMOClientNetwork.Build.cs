@@ -21,9 +21,16 @@ public class MMOClientNetwork : ModuleRules
 		PrivateIncludePaths.Add(Path.Combine(Root, "Common/NetworkCommon"));
 		PrivateIncludePaths.Add(Path.Combine(Root, "Client/UEChatLogin"));
 		PrivateIncludePaths.Add(Path.Combine(Root, "Client/GameLogin"));
-		foreach (string Name in new[] { "GameLogin", "UEChatLogin", "ClientNetworkLib", "NetworkCommonLib" })
+		PrivateIncludePaths.Add(Path.Combine(Root, "Common/GameCoreLib"));
+		foreach (string Name in new[] { "GameLogin", "GameCoreLib", "UEChatLogin", "ClientNetworkLib", "NetworkCommonLib" })
 		{
 			PublicPreBuildLibraries.Add(Path.Combine(Root, "Build/Unreal/NativeNetwork", ToolVersion, Name, Name + ".lib"));
+		}
+		// Native table readers open loose files under ProjectContentDir, including in packaged builds.
+		foreach (string Table in new[] { "Player/CharacterBaseStats.cdat", "World/Map.cdat" })
+		{
+			RuntimeDependencies.Add("$(ProjectDir)/Content/GameData/" + Table,
+				Path.Combine(Root, "GameData/Generated/Data/Client", Table), StagedFileType.NonUFS);
 		}
 		PublicSystemLibraries.Add("ws2_32.lib");
 	}

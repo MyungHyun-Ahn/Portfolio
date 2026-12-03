@@ -1,0 +1,72 @@
+"""A controlled TCP peer; requests come from the native GameClient."""
+from WorldEntryWire import ROOT, frame, send
+import os
+import socket
+import struct
+import subprocess
+
+
+def expect(conn, fmt, *values):
+    actual = frame(conn)
+    assert actual == struct.pack('<' + fmt, *values), actual.hex()
+    print('wire', actual.hex(), flush=True)
+
+
+with socket.socket() as listener:
+    listener.bind(('127.0.0.1', 0))
+    listener.listen(1)
+    listener.settimeout(8)
+    with subprocess.Popen([ROOT / 'Build/Tests/SelfMovement/SelfMovementTests.exe'],
+                          env=dict(os.environ, TEST_PORT=str(listener.getsockname()[1]))) as proc:
+        try:
+            conn, _ = listener.accept()
+            with conn:
+                conn.settimeout(8)
+                assert frame(conn).endswith('407'.encode('utf-16le'))
+                send(conn, 'HBQI', 2, 0, 23, 7)
+                expect(conn, 'HIQ', 3, 7, 0)
+                send(conn, 'HBIQ', 4, 0, 7, 9000000001)
+                expect(conn, 'H', 5)
+                nearby = 0x100000007
+                def spawn(entity, x, y, moving, dx, dy):
+                    send(conn, 'HBQiiBiiI2s', 7, 1, entity, x, y, moving, dx, dy, 1, b'N\0')
+
+                spawn(nearby, 1, 4, 0, 80, 70)
+                spawn(7, 8, 3, 1, 8, 18)
+                send(conn, 'HQiiii', 11, nearby, -30, 17, 5, 17)
+                send(conn, 'HBQii', 6, 0, 9000000055, -5, 2)
+                # Start -> stop twice: stale start sync in both branches. Only
+                # the second stop receives a correction of its own before Res.
+                entity = 9000000055
+                for correct_stop, x in ((False, -5), (True, 5)):
+                    expect(conn, 'Hiiii', 9, 65, 2, x, 2)
+                    expect(conn, 'Hii', 12, x + 10, 2)
+                    if not correct_stop:
+                        send(conn, 'HQii', 14, nearby, -11, -9)
+                        send(conn, 'HQ', 8, 7)
+                        send(conn, 'HQiiii', 11, 7, 0, 0, 1, 1)
+                        send(conn, 'HQii', 14, 7, 10, 10)
+                    send(conn, 'HQii', 15, entity, -70, 40)
+                    send(conn, 'HB', 10, 0)
+                    if correct_stop:
+                        send(conn, 'HQii', 15, entity, 20, -8)
+                    send(conn, 'HB', 13, 0)
+
+                # The native client steps to arrival before pumping these replies.
+                expect(conn, 'Hiiii', 9, 30, -8, 20, -8)
+                send(conn, 'HQii', 15, entity, 10, -8)
+                send(conn, 'HB', 10, 0)
+
+                # A newer click replaces the first while its response is outstanding.
+                expect(conn, 'Hiiii', 9, 80, -8, 30, -8)
+                expect(conn, 'Hiiii', 9, 40, 22, 40, -8)
+                send(conn, 'HQii', 15, entity, -60, -50)
+                send(conn, 'HB', 10, 0)
+                send(conn, 'HB', 10, 0)
+                expect(conn, 'Hiiii', 9, 0, 22, 40, 22)
+                # Close with that final request still pending.
+            assert proc.wait(timeout=8) == 0
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+print('PASS native self movement')
