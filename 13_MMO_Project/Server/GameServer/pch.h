@@ -5,6 +5,7 @@
 #pragma warning(disable: 4100 4189 4324)
 #include "ServerNetworkLibPch.h"
 #pragma warning(pop)
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdlib>
@@ -23,7 +24,6 @@
 // 이 프로젝트 밖에 있고 변경이 드문 헤더만 둔다. GameServer 헤더와 생성 헤더(.g.h, DB, GameData)는 넣지 않는다.
 #include "MHLib/serialization/ISerializable.h"
 #include "GameCoreLibPch.h"
-#include "SCoord2D.h"
 #include "ContentsRuntimeLibPch.h"
 #include "IContents.h"
 #include "CContentsHandle.h"

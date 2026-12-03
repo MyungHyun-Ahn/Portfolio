@@ -34,13 +34,15 @@ namespace GameServer
 
 	Game::SObjectDataUPtr CCharacter::MakeSpawnData() const
 	{
-		const auto position = GetPosition();
 		auto upData = std::make_unique<Game::SCharacterObjectData>();
-		upData->m_netEntityId = static_cast<uint64>(GetNetEntityId());
-		upData->m_xCm = static_cast<int32>(position.m_xCm);
-		upData->m_yCm = static_cast<int32>(position.m_yCm);
+		fillSpawnData(*upData);
 		// 닉네임 데이터가 생기기 전까지는 PlayerId를 숫자 문자열로 보낸다.
 		upData->m_nickname = std::to_wstring(static_cast<uint64>(m_playerId));
 		return upData;
+	}
+
+	double CCharacter::getMoveSpeedCmPerSecond() const noexcept
+	{
+		return static_cast<double>(m_upRecord->m_moveSpeedCmPerSecond);
 	}
 }

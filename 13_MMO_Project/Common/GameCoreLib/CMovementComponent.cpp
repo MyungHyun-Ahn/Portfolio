@@ -1,18 +1,7 @@
 #include "GameCoreLibPch.h"
-#include "SCoord2D.h"
-#include "CMovementComponent.h"
 
 namespace GameCoreLib
 {
-	void CMovementComponent::SetDestination(SCoord2D destination) noexcept
-	{
-		m_destination = destination;
-	}
-	void CMovementComponent::ClearDestination() noexcept
-	{
-		m_destination.reset();
-	}
-
 	std::optional<SCoord2D> CMovementComponent::Update(SCoord2D current, double speedCmPerSecond, double tickSeconds) const noexcept
 	{
 		if (!m_destination)
@@ -36,6 +25,21 @@ namespace GameCoreLib
 	bool CMovementComponent::IsAtDestination(SCoord2D position) const noexcept
 	{
 		return m_destination && position.m_xCm == m_destination->m_xCm && position.m_yCm == m_destination->m_yCm;
+	}
+
+	std::optional<SCoord2D> CMovementComponent::GetDestination() const noexcept
+	{
+		return m_destination;
+	}
+
+	void CMovementComponent::SetDestination(SCoord2D destination) noexcept
+	{
+		m_destination = destination;
+	}
+
+	void CMovementComponent::ClearDestination() noexcept
+	{
+		m_destination.reset();
 	}
 
 	void CMovementComponent::OnPositionCommitted(SCoord2D committedPosition) noexcept

@@ -417,15 +417,54 @@ namespace GameServer
 		return true;
 	}
 
-	// 이동 처리는 016 3단계에서 맵에 연결한다. 그 전에는 받기만 하고 연결을 유지한다.
-	bool CGameServer::HandleReqMoveStart(uint64, const Game::SReqMoveStart &) noexcept
+	bool CGameServer::HandleReqMoveStart(uint64 sessionId, const Game::SReqMoveStart &packet) noexcept
 	{
-		return true;
+		const auto playerId = m_playerSessions.GetPlayerId(sessionId);
+		if (!playerId)
+		{
+			return false;
+		}
+
+		const auto ownerId = m_playerSessions.GetOwner(*playerId);
+		if (!ownerId)
+		{
+			return false;
+		}
+
+		// 허브 소속이면 아직 맵에 들어가지 않았다.
+		const auto ownerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
+		if (!ownerMap)
+		{
+			return SendResMoveStart(sessionId, GameData::EResultCode::Rejected);
+		}
+
+		// 응답과 통지는 송신 순서를 지키도록 맵이 보낸다.
+		return ownerMap->get().StartPlayerMove(*playerId, packet);
 	}
 
-	bool CGameServer::HandleReqMoveStop(uint64, const Game::SReqMoveStop &) noexcept
+	bool CGameServer::HandleReqMoveStop(uint64 sessionId, const Game::SReqMoveStop &packet) noexcept
 	{
-		return true;
+		const auto playerId = m_playerSessions.GetPlayerId(sessionId);
+		if (!playerId)
+		{
+			return false;
+		}
+
+		const auto ownerId = m_playerSessions.GetOwner(*playerId);
+		if (!ownerId)
+		{
+			return false;
+		}
+
+		// 허브 소속이면 아직 맵에 들어가지 않았다.
+		const auto ownerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
+		if (!ownerMap)
+		{
+			return SendResMoveStop(sessionId, GameData::EResultCode::Rejected);
+		}
+
+		// 응답과 통지는 송신 순서를 지키도록 맵이 보낸다.
+		return ownerMap->get().StopPlayerMove(*playerId, packet);
 	}
 
 	void CGameServer::OnError(int32 errorCode, WCHAR *) noexcept

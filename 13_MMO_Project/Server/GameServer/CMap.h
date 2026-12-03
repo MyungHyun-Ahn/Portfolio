@@ -43,6 +43,16 @@ namespace GameServer
 		[[nodiscard]]
 		bool ActivatePlayer(PlayerId playerId);
 
+		// 아래 두 함수는 이동 요청 처리에서 호출한다. 담당 워커에서만 호출한다.
+		// 요청자에게는 필요하면 NotiMoveSync를 먼저, 그다음 응답을 보낸다. 주변 플레이어에게는 요청자를 빼고 통지한다.
+		// 송신 큐에 접수되지 않으면 false를 반환한다.
+		// - 목적지를 맵 경계로 잘라 현재 서버 좌표에서 이동을 시작한다. 입장 대기 중이면 거절한다.
+		[[nodiscard]]
+		bool StartPlayerMove(PlayerId playerId, const Game::SReqMoveStart &request);
+		// - 이동 중이면 현재 서버 좌표에서 멈추고 주변에 알린다. 입장 대기 중이면 거절한다.
+		[[nodiscard]]
+		bool StopPlayerMove(PlayerId playerId, const Game::SReqMoveStop &request);
+
 		void OnPlayerDisconnected(PlayerId playerId) override;
 		[[nodiscard]]
 		bool MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve) override;
@@ -61,6 +71,17 @@ namespace GameServer
 		PlayerIdVec collectPlayersInView(SSectorCell cell, std::optional<PlayerId> excludedPlayerId = std::nullopt) const;
 		// 섹터에서 제거한 객체가 사라졌음을 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiDespawn).
 		void notifyDespawn(NetEntityId netEntityId, SSectorCell cell);
+		// 객체가 이동을 시작했음을 주변 플레이어에게 알린다(NotiMoveStart). 시작점은 객체의 현재 좌표다.
+		// excludedPlayerId를 주면 그 플레이어는 받지 않는다. 스스로 이동을 시작한 요청자를 뺄 때 쓴다.
+		[[nodiscard]]
+		bool notifyMoveStart(const CObject &object, std::optional<PlayerId> excludedPlayerId = std::nullopt);
+		// 객체가 현재 좌표에서 멈췄음을 주변 플레이어에게 알린다(NotiMoveStop). excludedPlayerId는 notifyMoveStart와 같다.
+		[[nodiscard]]
+		bool notifyMoveStop(const CObject &object, std::optional<PlayerId> excludedPlayerId = std::nullopt);
+		// 클라이언트가 보고한 좌표가 서버 좌표에서 허용치보다 멀면 요청자에게 서버 좌표를 보낸다(NotiMoveSync).
+		// 보낼 필요가 없거나 송신 큐에 접수되면 true를 반환한다.
+		[[nodiscard]]
+		bool sendMoveSyncIfNeeded(PlayerId playerId, const CCharacter &character, int32 clientXCm, int32 clientYCm);
 
 	private:
 		[[nodiscard]]
@@ -68,9 +89,9 @@ namespace GameServer
 
 	private:
 		const uint32 				m_mapId;
-		const uint32 				m_maxUserCount;
-		const std::chrono::seconds 	m_idleTimeout;
 		const GameCoreLib::SCoord2D 	m_spawnPosition;
+		// 생성할 때 받은 맵 행이다. 게임 데이터 테이블은 서버가 끝날 때까지 유지된다.
+		const GameData::Server::World::SMapRow &m_mapData;
 		CMapManager 				&m_mapManager;
 
 		// 입장이 확정된 객체만 등록한다. 담당 워커만 다룬다.

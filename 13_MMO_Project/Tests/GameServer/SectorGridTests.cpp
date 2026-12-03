@@ -27,6 +27,12 @@ namespace
 		{
 			return nullptr;
 		}
+
+	private:
+		double getMoveSpeedCmPerSecond() const noexcept override
+		{
+			return 0.0;
+		}
 	};
 
 	CCharacterPtr MakeCharacter(uint64 playerId)

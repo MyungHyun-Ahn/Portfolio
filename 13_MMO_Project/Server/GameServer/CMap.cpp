@@ -33,9 +33,8 @@ namespace GameServer
 		CGameServer &server, CMapManager &mapManager)
 		: CPlayerContents(instanceId, server)
 		, m_mapId(mapData.GetMapId())
-		, m_maxUserCount(mapData.GetMaxUserCount())
-		, m_idleTimeout(mapData.GetIdleTimeoutSeconds())
 		, m_spawnPosition{static_cast<double>(mapData.GetSpawnXCm()), static_cast<double>(mapData.GetSpawnYCm())}
+		, m_mapData(mapData)
 		, m_mapManager(mapManager)
 		, m_sectorGrid(sectorLayout, sectorViewRadius)
 		, m_emptySince(std::chrono::steady_clock::now())
@@ -52,7 +51,7 @@ namespace GameServer
 	std::optional<uint32> CMap::GetOccupancyIfNotFull() const noexcept
 	{
 		const auto occupancy = m_occupancy.load();
-		if (occupancy >= m_maxUserCount)
+		if (occupancy >= m_mapData.GetMaxUserCount())
 		{
 			return std::nullopt;
 		}
@@ -63,7 +62,7 @@ namespace GameServer
 	{
 		// 정원 미만일 때만 한 자리를 늘린다. 경합에서 지면 갱신된 값으로 다시 확인한다.
 		auto occupancy = m_occupancy.load();
-		while (occupancy < m_maxUserCount)
+		while (occupancy < m_mapData.GetMaxUserCount())
 		{
 			if (m_occupancy.compare_exchange_weak(occupancy, occupancy + 1))
 			{
@@ -80,7 +79,8 @@ namespace GameServer
 
 	bool CMap::IsIdle()
 	{
-		if (m_occupancy.load() != 0 || std::chrono::steady_clock::now() - m_emptySince < m_idleTimeout)
+		const std::chrono::seconds idleTimeout(m_mapData.GetIdleTimeoutSeconds());
+		if (m_occupancy.load() != 0 || std::chrono::steady_clock::now() - m_emptySince < idleTimeout)
 		{
 			return false;
 		}
@@ -258,6 +258,150 @@ namespace GameServer
 			m_server.SendPacketToPlayers(receivers, MakeSpawnPacket(*player->second));
 		}
 		return true;
+	}
+
+	bool CMap::StartPlayerMove(PlayerId playerId, const Game::SReqMoveStart &request)
+	{
+		const auto player = m_players.find(playerId);
+		if (player == m_players.end() || !player->second)
+		{
+			return false;
+		}
+
+		// 입장 대기 중에는 움직이지 않는다. 클라이언트는 입장 완료 전에 입력을 잠그므로 정상 흐름에서는 오지 않는다.
+		Game::SResMoveStart response;
+		if (m_pendingPlayers.contains(playerId))
+		{
+			response.m_result = GameData::EResultCode::Rejected;
+			return m_server.SendPacketToPlayer(playerId, Game::MakePacket(response));
+		}
+
+		// 1. 목적지를 맵 경계로 잘라 현재 서버 좌표에서 출발한다. 클라이언트도 같은 경계로 잘라 같은 목적지로 간다.
+		auto &character = *player->second;
+		const auto destXCm = std::clamp(request.m_destXCm, m_mapData.GetMinXCm(), m_mapData.GetMaxXCm());
+		const auto destYCm = std::clamp(request.m_destYCm, m_mapData.GetMinYCm(), m_mapData.GetMaxYCm());
+		character.StartMove({static_cast<double>(destXCm), static_cast<double>(destYCm)});
+
+		// 2. 필요하면 보정을 응답보다 먼저 보낸다.
+		if (!sendMoveSyncIfNeeded(playerId, character, request.m_clientXCm, request.m_clientYCm))
+		{
+			return false;
+		}
+
+		// 3. 요청자에게 응답을 보낸다.
+		response.m_result = GameData::EResultCode::Success;
+		if (!m_server.SendPacketToPlayer(playerId, Game::MakePacket(response)))
+		{
+			return false;
+		}
+
+		// 4. 주변 플레이어에게 시작점과 목적지를 알린다. 요청자는 이미 움직이고 있으므로 뺀다.
+		return notifyMoveStart(character, playerId);
+	}
+
+	bool CMap::StopPlayerMove(PlayerId playerId, const Game::SReqMoveStop &request)
+	{
+		const auto player = m_players.find(playerId);
+		if (player == m_players.end() || !player->second)
+		{
+			return false;
+		}
+
+		// 입장 대기 중에는 움직이지 않는다.
+		Game::SResMoveStop response;
+		if (m_pendingPlayers.contains(playerId))
+		{
+			response.m_result = GameData::EResultCode::Rejected;
+			return m_server.SendPacketToPlayer(playerId, Game::MakePacket(response));
+		}
+
+		// 1. 이동 중이었을 때만 현재 서버 좌표에서 멈추고 주변 플레이어에게 알린다. 요청자는 이미 멈췄으므로 뺀다.
+		auto &character = *player->second;
+		if (character.GetDestination())
+		{
+			character.StopMove();
+			if (!notifyMoveStop(character, playerId))
+			{
+				return false;
+			}
+		}
+
+		// 2. 필요하면 보정을 응답보다 먼저 보낸다.
+		if (!sendMoveSyncIfNeeded(playerId, character, request.m_clientXCm, request.m_clientYCm))
+		{
+			return false;
+		}
+
+		// 3. 요청자에게 응답을 보낸다.
+		response.m_result = GameData::EResultCode::Success;
+		return m_server.SendPacketToPlayer(playerId, Game::MakePacket(response));
+	}
+
+	bool CMap::notifyMoveStart(const CObject &object, std::optional<PlayerId> excludedPlayerId)
+	{
+		const auto start = object.GetPosition();
+		const auto destination = object.GetDestination();
+		const auto cell = m_sectorGrid.FindCell(start);
+		if (!destination || !cell)
+		{
+			return false;
+		}
+
+		const auto receivers = collectPlayersInView(*cell, excludedPlayerId);
+		if (receivers.empty())
+		{
+			return true;
+		}
+
+		Game::SNotiMoveStart notification;
+		notification.m_netEntityId = static_cast<uint64>(object.GetNetEntityId());
+		notification.m_startXCm = GameCoreLib::RoundToCm(start.m_xCm);
+		notification.m_startYCm = GameCoreLib::RoundToCm(start.m_yCm);
+		notification.m_destXCm = GameCoreLib::RoundToCm(destination->m_xCm);
+		notification.m_destYCm = GameCoreLib::RoundToCm(destination->m_yCm);
+		m_server.SendPacketToPlayers(receivers, Game::MakePacket(notification));
+		return true;
+	}
+
+	bool CMap::notifyMoveStop(const CObject &object, std::optional<PlayerId> excludedPlayerId)
+	{
+		const auto position = object.GetPosition();
+		const auto cell = m_sectorGrid.FindCell(position);
+		if (!cell)
+		{
+			return false;
+		}
+
+		const auto receivers = collectPlayersInView(*cell, excludedPlayerId);
+		if (receivers.empty())
+		{
+			return true;
+		}
+
+		Game::SNotiMoveStop notification;
+		notification.m_netEntityId = static_cast<uint64>(object.GetNetEntityId());
+		notification.m_xCm = GameCoreLib::RoundToCm(position.m_xCm);
+		notification.m_yCm = GameCoreLib::RoundToCm(position.m_yCm);
+		m_server.SendPacketToPlayers(receivers, Game::MakePacket(notification));
+		return true;
+	}
+
+	bool CMap::sendMoveSyncIfNeeded(PlayerId playerId, const CCharacter &character, int32 clientXCm, int32 clientYCm)
+	{
+		// 허용치는 서버 시작 때 CGlobalKeyTable::Validate()가 존재를 확인한 값이다. 거리가 허용치보다 클 때만 보정한다.
+		const auto toleranceCm = static_cast<double>(*GameData::Server::Global::CGlobalKeyTable::FindMoveToleranceCm());
+		const auto position = character.GetPosition();
+		const auto distanceCm = std::hypot(position.m_xCm - clientXCm, position.m_yCm - clientYCm);
+		if (distanceCm <= toleranceCm)
+		{
+			return true;
+		}
+
+		Game::SNotiMoveSync notification;
+		notification.m_netEntityId = static_cast<uint64>(character.GetNetEntityId());
+		notification.m_xCm = GameCoreLib::RoundToCm(position.m_xCm);
+		notification.m_yCm = GameCoreLib::RoundToCm(position.m_yCm);
+		return m_server.SendPacketToPlayer(playerId, Game::MakePacket(notification));
 	}
 
 	PlayerIdVec CMap::collectPlayersInView(SSectorCell cell, std::optional<PlayerId> excludedPlayerId) const

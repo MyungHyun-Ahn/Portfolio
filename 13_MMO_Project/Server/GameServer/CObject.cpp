@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "IncludePacketAll.g.h"
 #include "GameDataEnums.h"
 #include "CObject.h"
 
@@ -54,7 +55,46 @@ namespace GameServer
 		m_position = position;
 	}
 
-	void CObject::OnUpdate(double) noexcept
+	void CObject::StartMove(GameCoreLib::SCoord2D destination) noexcept
 	{
+		m_movement.SetDestination(destination);
+	}
+
+	void CObject::StopMove() noexcept
+	{
+		m_movement.ClearDestination();
+	}
+
+	std::optional<GameCoreLib::SCoord2D> CObject::GetDestination() const noexcept
+	{
+		return m_movement.GetDestination();
+	}
+
+	void CObject::OnUpdate(double tickSeconds) noexcept
+	{
+		// 1. MovementComponent 업데이트 좌표 갱신
+		const auto next = m_movement.Update(m_position, getMoveSpeedCmPerSecond(), tickSeconds);
+		if (!next)
+		{
+			return;
+		}
+
+		// 2. 좌표를 확정한다.
+		m_position = *next;
+		m_movement.OnPositionCommitted(*next);
+	}
+
+	void CObject::fillSpawnData(Game::SObjectData &data) const noexcept
+	{
+		data.m_netEntityId = static_cast<uint64>(m_netEntityId);
+		data.m_xCm = GameCoreLib::RoundToCm(m_position.m_xCm);
+		data.m_yCm = GameCoreLib::RoundToCm(m_position.m_yCm);
+		// 이동 중이면 받는 쪽이 목적지로 이어서 시뮬레이션한다.
+		if (const auto destination = m_movement.GetDestination())
+		{
+			data.m_isMoving = true;
+			data.m_destXCm = GameCoreLib::RoundToCm(destination->m_xCm);
+			data.m_destYCm = GameCoreLib::RoundToCm(destination->m_yCm);
+		}
 	}
 }

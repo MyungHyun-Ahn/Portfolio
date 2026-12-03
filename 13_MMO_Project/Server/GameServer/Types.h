@@ -20,6 +20,8 @@ namespace Game
 {
 	struct SCharacterData;
 	struct SObjectData;
+	struct SReqMoveStart;
+	struct SReqMoveStop;
 
 	using SObjectDataPtr = std::shared_ptr<SObjectData>;
 	using SObjectDataUPtr = std::unique_ptr<SObjectData>;

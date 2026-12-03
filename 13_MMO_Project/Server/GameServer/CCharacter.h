@@ -19,6 +19,11 @@ namespace GameServer
 		Game::SObjectDataUPtr MakeSpawnData() const override;
 
 	private:
+		// 캐릭터의 이동 속도는 기록의 값이다.
+		[[nodiscard]]
+		double getMoveSpeedCmPerSecond() const noexcept override;
+
+	private:
 		const PlayerId 								m_playerId;
 		Database::GameDB::Player::SDbCharacterUPtr 	m_upRecord;
 	};

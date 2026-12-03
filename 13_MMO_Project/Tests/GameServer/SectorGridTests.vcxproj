@@ -51,6 +51,12 @@
     <ClCompile Include="$(GameServerDir)CSectorGrid.cpp" />
     <ClCompile Include="SectorGridTests.cpp" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- CObject가 이동 컴포넌트를 가지므로 공용 라이브러리를 링크한다. -->
+    <ProjectReference Include="..\..\Common\GameCoreLib\GameCoreLib.vcxproj">
+      <Project>{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}</Project>
+    </ProjectReference>
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="RunTests" DependsOnTargets="Build">
     <Exec Command="&quot;$(TargetPath)&quot;" WorkingDirectory="$(OutDir)" Timeout="30000" />

@@ -1,4 +1,5 @@
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <optional>
 #include "SCoord2D.h"
@@ -65,10 +66,22 @@ int main(void)
 		++failures;
 	}
 
+	if (movementView.GetDestination())
+	{
+		std::fprintf(stderr, "FAIL idle: unexpected destination\n");
+		++failures;
+	}
+
 	movement.SetDestination(destination);
 	if (!movementView.IsAtDestination(destination))
 	{
 		std::fprintf(stderr, "FAIL exact destination: arrival not detected\n");
+		++failures;
+	}
+	const auto stored = movementView.GetDestination();
+	if (!stored || stored->m_xCm != destination.m_xCm || stored->m_yCm != destination.m_yCm)
+	{
+		std::fprintf(stderr, "FAIL destination: stored destination was not returned\n");
 		++failures;
 	}
 	const auto arrival = movement.Update(current, 10, 0.5);
@@ -97,7 +110,7 @@ int main(void)
 		}
 	}
 	movement.OnPositionCommitted(destination);
-	if (movementView.IsAtDestination(destination) || movement.Update(destination, 10, 0.5))
+	if (movementView.IsAtDestination(destination) || movement.Update(destination, 10, 0.5) || movementView.GetDestination())
 	{
 		std::fprintf(stderr, "FAIL committed arrival: destination was not cleared\n");
 		++failures;
