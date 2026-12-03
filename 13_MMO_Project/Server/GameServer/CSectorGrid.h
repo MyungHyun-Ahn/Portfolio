@@ -6,7 +6,6 @@ namespace GameServer
 	{
 		uint32 m_x{};
 		uint32 m_y{};
-		bool operator==(const SSectorCell &) const = default;
 	};
 
 	class CSectorGrid
@@ -30,13 +29,21 @@ namespace GameServer
 		// 좌표가 속한 섹터에 객체를 등록한다. 플레이어면 조회 범위의 섹터를 활성으로 센다. 맵 밖 좌표면 등록하지 않고 false를 반환한다.
 		[[nodiscard]]
 		bool EnterObject(const CObjectPtr &spObject, GameCoreLib::SCoord2D position);
-		// 등록된 객체를 섹터에서 제거한다. 등록되지 않은 ID면 false를 반환한다.
+		// 등록된 객체를 섹터에서 제거하고 그 객체가 있던 섹터를 반환한다. 등록되지 않은 ID면 빈 값을 반환한다.
 		// 인계 뒤에도 호출할 수 있도록 객체에서는 생성 때 고정된 값(객체 종류)만 읽는다.
+		// 인계 뒤에는 객체의 좌표를 읽을 수 없으므로, 주변에 퇴장을 알릴 때는 여기서 받은 섹터를 쓴다.
 		[[nodiscard]]
-		bool LeaveObject(NetEntityId netEntityId);
+		std::optional<SSectorCell> LeaveObject(NetEntityId netEntityId);
 
 		[[nodiscard]]
 		const CSector &GetSector(SSectorCell cell) const noexcept;
+
+		// 중심 섹터에서 조회 반경 안에 있는 섹터들을 돌며 등록된 객체마다 visit을 부른다. 맵 가장자리에서는 유효한 섹터 번호로 자른다.
+		// 중심 섹터의 객체도 포함한다. visit 안에서 이 격자에 객체를 등록하거나 제거하면 안 된다.
+		// center는 이 격자의 FindCell()이 돌려준 유효한 섹터여야 한다. 격자 밖의 번호는 검사하지 않는다.
+		void ForEachObjectInView(SSectorCell center, const ObjectVisitor &visit) const;
+		// 같은 범위의 섹터들을 돌며 등록된 플레이어마다 visit을 부른다. 패킷을 받을 대상을 모을 때 쓴다. center의 조건은 위와 같다.
+		void ForEachPlayerInView(SSectorCell center, const PlayerVisitor &visit) const;
 
 	private:
 		// 좌표로 섹터의 인덱스를 찾는 함수
@@ -58,6 +65,19 @@ namespace GameServer
 			// 정수 경계 바로 아래의 좌표가 원점 차감 중 다음 셀로 반올림되지 않게 한다.
 			const auto offset = static_cast<int64>(std::floor(cm)) - origin;
 			return (std::min)(static_cast<uint32>(offset / m_layout.m_sectorSizeCm), count - 1);
+		}
+
+		// 한 축에서 조회 범위의 첫 섹터 번호와 마지막 섹터 번호를 구한다. 맵 가장자리에서는 유효한 번호로 자른다.
+		[[nodiscard]]
+		uint32 getViewMin(uint32 center) const noexcept
+		{
+			return center - (std::min)(center, m_viewRadius);
+		}
+
+		[[nodiscard]]
+		uint32 getViewMax(uint32 center, uint32 count) const noexcept
+		{
+			return (std::min)(center + m_viewRadius, count - 1);
 		}
 
 		// 섹터 번호를 m_sectors의 위치로 바꾼다. 행 우선(Y행, X열) 배치다.

@@ -120,10 +120,10 @@ def check_world_move_routing_boundary():
     assert map_transfer and re.fullmatch(
         r'\s*const auto player = m_players\.find\(playerId\);\s*const auto netEntityId = [^\n]+;\s*'
         r'if \(!CPlayerContents::MovePlayerTo\([^\n]+\)\)\s*(?:return false;|\{\s*return false;\s*\})\s*'
-        r'\(void\)m_sectorGrid\.LeaveObject\(netEntityId\);\s*'
+        r'const auto cell = m_sectorGrid\.LeaveObject\(netEntityId\);\s*if \(cell\)\s*\{\s*notifyDespawn\(netEntityId, \*cell\);\s*\}\s*'
         r'm_occupancy\.fetch_sub\(1\);\s*return true;\s*',
         re.sub(r'//[^\n]*', '', map_transfer[1])), (
-        'capture the entity ID before the handoff; leave the sector and release one slot only after it succeeds')
+        'capture the entity ID before the handoff; leave the sector, notify the departure and release one slot only after it succeeds')
     update = re.search(r'void CMap::OnUpdate\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*disconnectExpiredPendingPlayers\(\);\s*CPlayerContents::OnUpdate\(\);',
                                re.sub(r'//[^\n]*', '', update[1])), (

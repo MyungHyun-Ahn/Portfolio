@@ -36,12 +36,12 @@ namespace GameServer
 		return true;
 	}
 
-	bool CSectorGrid::LeaveObject(NetEntityId netEntityId)
+	std::optional<SSectorCell> CSectorGrid::LeaveObject(NetEntityId netEntityId)
 	{
 		const auto entry = m_cellsByEntity.find(netEntityId);
 		if (entry == m_cellsByEntity.end())
 		{
-			return false;
+			return std::nullopt;
 		}
 
 		const auto cell = entry->second;
@@ -53,7 +53,7 @@ namespace GameServer
 		m_cellsByEntity.erase(entry);
 		if (!sector.LeaveObject(netEntityId))
 		{
-			return false;
+			return std::nullopt;
 		}
 
 		if (isPlayer)
@@ -61,12 +61,50 @@ namespace GameServer
 			updateViewerCounts(cell, false);
 		}
 
-		return true;
+		return cell;
 	}
 
 	const CSector &CSectorGrid::GetSector(SSectorCell cell) const noexcept
 	{
 		return m_sectors[getSectorSlot(cell)];
+	}
+
+	void CSectorGrid::ForEachObjectInView(SSectorCell center, const ObjectVisitor &visit) const
+	{
+		uint32 viewMinY = getViewMin(center.m_y);
+		uint32 viewMaxY = getViewMax(center.m_y, m_layout.m_rows);
+		uint32 viewMinX = getViewMin(center.m_x);
+		uint32 viewMaxX = getViewMax(center.m_x, m_layout.m_columns);
+
+		for (uint32 y = viewMinY; y <= viewMaxY; ++y)
+		{
+			for (uint32 x = viewMinX; x <= viewMaxX; ++x)
+			{
+				for (const auto &[netEntityId, spObject] : GetSector({x, y}).GetObjects())
+				{
+					visit(*spObject);
+				}
+			}
+		}
+	}
+
+	void CSectorGrid::ForEachPlayerInView(SSectorCell center, const PlayerVisitor &visit) const
+	{
+		uint32 viewMinY = getViewMin(center.m_y);
+		uint32 viewMaxY = getViewMax(center.m_y, m_layout.m_rows);
+		uint32 viewMinX = getViewMin(center.m_x);
+		uint32 viewMaxX = getViewMax(center.m_x, m_layout.m_columns);
+
+		for (uint32 y = viewMinY; y <= viewMaxY; ++y)
+		{
+			for (uint32 x = viewMinX; x <= viewMaxX; ++x)
+			{
+				for (const auto playerId : GetSector({x, y}).GetPlayerIds())
+				{
+					visit(playerId);
+				}
+			}
+		}
 	}
 
 	CSector &CSectorGrid::getSector(SSectorCell cell) noexcept
@@ -76,14 +114,14 @@ namespace GameServer
 
 	void CSectorGrid::updateViewerCounts(SSectorCell center, bool isEntering) noexcept
 	{
-		const auto minX = center.m_x - (std::min)(center.m_x, m_viewRadius);
-		const auto minY = center.m_y - (std::min)(center.m_y, m_viewRadius);
-		const auto maxX = (std::min)(center.m_x + m_viewRadius, m_layout.m_columns - 1);
-		const auto maxY = (std::min)(center.m_y + m_viewRadius, m_layout.m_rows - 1);
+		uint32 viewMinY = getViewMin(center.m_y);
+		uint32 viewMaxY = getViewMax(center.m_y, m_layout.m_rows);
+		uint32 viewMinX = getViewMin(center.m_x);
+		uint32 viewMaxX = getViewMax(center.m_x, m_layout.m_columns);
 
-		for (uint32 y = minY; y <= maxY; ++y)
+		for (uint32 y = viewMinY; y <= viewMaxY; ++y)
 		{
-			for (uint32 x = minX; x <= maxX; ++x)
+			for (uint32 x = viewMinX; x <= viewMaxX; ++x)
 			{
 				auto &sector = getSector({x, y});
 				if (isEntering)

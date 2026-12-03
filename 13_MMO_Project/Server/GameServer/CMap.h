@@ -30,11 +30,16 @@ namespace GameServer
 		bool QueueWorldMove(PlayerId playerId, CCharacterPtr &&spCharacter, WorldMoveApproval &&approve);
 		void CloseWorldMoveQueue();
 
-		// 아래 두 함수는 완료 요청 처리에서 차례로 호출한다. 담당 워커에서만 호출한다.
+		// 아래 세 함수는 완료 요청 처리에서 차례로 호출한다. 담당 워커에서만 호출한다.
 		// - 입장 대기 중인 플레이어를 스폰 좌표에 놓고 그 캐릭터를 반환한다. 대기 중이 아니면 빈 값을 반환한다.
 		[[nodiscard]]
 		CCharacterPtr SpawnPendingPlayer(PlayerId playerId);
-		// - 완료 응답이 송신 큐에 접수된 뒤 호출한다. 스폰 좌표의 섹터에 등록하고 입장 대기를 끝낸다.
+		// - 스폰한 플레이어에게 주변에 있는 객체를 하나씩 알린다(NotiSpawn). 아직 섹터에 등록하기 전이라 본인은 들어가지 않는다.
+		//   하나라도 송신 큐에 접수되지 않으면 false를 반환한다.
+		[[nodiscard]]
+		bool SendObjectsInViewTo(PlayerId playerId);
+		// - 완료 응답이 송신 큐에 접수된 뒤 호출한다. 스폰 좌표의 섹터에 등록하고 입장 대기를 끝낸 다음,
+		//   주변 플레이어에게 이 플레이어의 입장을 알린다(NotiSpawn).
 		[[nodiscard]]
 		bool ActivatePlayer(PlayerId playerId);
 
@@ -50,6 +55,12 @@ namespace GameServer
 		// 입장 대기 기한이 지난 플레이어의 연결을 끊는다. 명단은 뒤따르는 단절 콜백이 정리한다.
 		void disconnectExpiredPendingPlayers();
 		void acceptWorldMove(PlayerId playerId, CCharacterPtr spCharacter, const WorldMoveApproval &approve);
+		// 섹터의 조회 범위에 있는 플레이어를 모아 반환한다.
+		// excludedPlayerId를 주면 그 플레이어는 넣지 않는다. 주지 않으면 범위의 모든 플레이어를 넣는다.
+		[[nodiscard]]
+		PlayerIdVec collectPlayersInView(SSectorCell cell, std::optional<PlayerId> excludedPlayerId = std::nullopt) const;
+		// 섹터에서 제거한 객체가 사라졌음을 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiDespawn).
+		void notifyDespawn(NetEntityId netEntityId, SSectorCell cell);
 
 	private:
 		[[nodiscard]]

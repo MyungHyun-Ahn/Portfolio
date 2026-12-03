@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "Player/PlayerPacketAll.g.h"
+#include "IncludePacketAll.g.h"
 #include "IncludeDbAll.h"
 #include "DbPacketConversions.h"
 #include "GameDataEnums.h"
@@ -30,5 +30,17 @@ namespace GameServer
 	const Database::GameDB::Player::SDbCharacter &CCharacter::GetRecord() const noexcept
 	{
 		return *m_upRecord;
+	}
+
+	Game::SObjectDataUPtr CCharacter::MakeSpawnData() const
+	{
+		const auto position = GetPosition();
+		auto upData = std::make_unique<Game::SCharacterObjectData>();
+		upData->m_netEntityId = static_cast<uint64>(GetNetEntityId());
+		upData->m_xCm = static_cast<int32>(position.m_xCm);
+		upData->m_yCm = static_cast<int32>(position.m_yCm);
+		// 닉네임 데이터가 생기기 전까지는 PlayerId를 숫자 문자열로 보낸다.
+		upData->m_nickname = std::to_wstring(static_cast<uint64>(m_playerId));
+		return upData;
 	}
 }

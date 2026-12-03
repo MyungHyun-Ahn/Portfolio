@@ -1,10 +1,5 @@
 #pragma once
 
-namespace Game
-{
-	struct SCharacterData;
-}
-
 namespace GameServer
 {
 	class CCharacter final : public CObject
@@ -19,6 +14,9 @@ namespace GameServer
 		Game::SCharacterData GetCharacterData() const noexcept;
 		[[nodiscard]]
 		const Database::GameDB::Player::SDbCharacter &GetRecord() const noexcept;
+
+		[[nodiscard]]
+		Game::SObjectDataUPtr MakeSpawnData() const override;
 
 	private:
 		const PlayerId 								m_playerId;

@@ -21,6 +21,8 @@ namespace GameServer
 		std::optional<PlayerId> GetPlayerId(uint64 sessionId) const noexcept;
 		[[nodiscard]]
 		std::optional<uint64> GetSessionId(PlayerId playerId) const noexcept;
+		// 목록의 플레이어 중 연결이 등록된 플레이어의 세션 ID만 outSessionIds 뒤에 덧붙인다. 락은 한 번만 잡는다.
+		void GetSessionIds(const PlayerIdVec &playerIds, SessionIdVec &outSessionIds) const;
 		[[nodiscard]]
 		std::optional<ContentsRuntimeLib::ContentsInstanceId> GetOwner(PlayerId playerId) const noexcept;
 

@@ -32,6 +32,22 @@ namespace GameServer
 		}
 		return connection->second;
 	}
+
+	void CPlayerSessionRegistry::GetSessionIds(const PlayerIdVec &playerIds, SessionIdVec &outSessionIds) const
+	{
+		outSessionIds.reserve(outSessionIds.size() + playerIds.size());
+
+		std::shared_lock playerSessionsLock(m_playerSessionsRWLock);
+		for (const auto playerId : playerIds)
+		{
+			const auto connection = m_sessionByPlayer.find(playerId);
+			if (connection != m_sessionByPlayer.end())
+			{
+				outSessionIds.push_back(connection->second);
+			}
+		}
+	}
+
 	std::optional<ContentsRuntimeLib::ContentsInstanceId> CPlayerSessionRegistry::GetOwner(PlayerId playerId) const noexcept
 	{
 		std::shared_lock playerSessionsLock(m_playerSessionsRWLock);

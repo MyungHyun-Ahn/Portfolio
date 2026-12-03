@@ -194,6 +194,33 @@ namespace GameServer
 		return true;
 	}
 
+	bool CGameServer::SendPacketToPlayer(PlayerId playerId, const ServerNetworkLib::SendPacketPtr &spPacket)
+	{
+		const auto sessionId = m_playerSessions.GetSessionId(playerId);
+		if (!sessionId)
+		{
+			return false;
+		}
+
+		return Game::CServerPacketSender::SendPacket(*sessionId, spPacket);
+	}
+
+	void CGameServer::SendPacketToPlayers(const PlayerIdVec &playerIds, const ServerNetworkLib::SendPacketPtr &spPacket)
+	{
+		if (playerIds.empty())
+		{
+			return;
+		}
+
+		// 락을 잡은 채로 보내지 않도록 세션 ID를 먼저 모은다.
+		SessionIdVec sessionIds;
+		m_playerSessions.GetSessionIds(playerIds, sessionIds);
+		for (const auto sessionId : sessionIds)
+		{
+			(void)Game::CServerPacketSender::SendPacket(sessionId, spPacket);
+		}
+	}
+
 	bool CGameServer::HandleReqLogin(uint64 sessionId, const Game::SReqLogin &packet) noexcept
 	{
 		const auto playerId = m_playerSessions.GetPlayerId(sessionId);
@@ -366,17 +393,19 @@ namespace GameServer
 		const auto spawnXCm = static_cast<int32>(position.m_xCm);
 		const auto spawnYCm = static_cast<int32>(position.m_yCm);
 
-		// 1. 내가 입장했음을 주변의 다른 유저에게 보낸다. (미구현)
+		// 1. 주변에 있는 다른 객체의 정보를 나에게 보낸다.
+		if (!map.SendObjectsInViewTo(*playerId))
+		{
+			return false;
+		}
 
-		// 2. 주변에 있는 다른 유저의 정보를 나에게 보낸다. (미구현)
-
-		// 3. 나에게 완료 응답을 보낸다. 지금은 본인의 NetEntityId와 스폰 좌표만 담는다.
+		// 2. 나에게 완료 응답을 보낸다.
 		if (!SendResWorldMoveCompletion(sessionId, GameData::EResultCode::Success, netEntityId, spawnXCm, spawnYCm))
 		{
 			return false;
 		}
 
-		// 응답이 송신 큐에 접수된 뒤에만 섹터에 등록하고 일반 요청을 허용한다.
+		// 3. 응답이 송신 큐에 접수된 뒤에만 섹터에 등록하고 일반 요청을 허용한다. 내가 입장했음을 주변의 다른 유저에게 보낸다.
 		if (!map.ActivatePlayer(*playerId))
 		{
 			return false;

@@ -15,6 +15,17 @@ using uint16 = std::uint16_t;
 using uint32 = std::uint32_t;
 using uint64 = std::uint64_t;
 
+// 패킷 타입의 전방 선언. 헤더에서 이름만 쓸 때 패킷 헤더를 끌어오지 않도록 여기에 모은다.
+namespace Game
+{
+	struct SCharacterData;
+	struct SObjectData;
+
+	using SObjectDataPtr = std::shared_ptr<SObjectData>;
+	using SObjectDataUPtr = std::unique_ptr<SObjectData>;
+	using SObjectDataWPtr = std::weak_ptr<SObjectData>;
+}
+
 namespace GameServer
 {
 	// 식별자. 서로 섞어 쓰지 못하도록 별칭이 아닌 강타입으로 둔다.
@@ -87,11 +98,19 @@ namespace GameServer
 	// 컨테이너와 콜백. 이름은 목적 + 컨테이너 종류(UMap·UMultiMap·USet·Vec·List·Deque·Queue)다.
 	// - 대상 맵 ID와 인스턴스 ID를 받아 월드 이동을 승인한다.
 	using WorldMoveApproval = std::function<bool(uint32, ContentsRuntimeLib::ContentsInstanceId)>;
+	// - 주변 조회가 조회 범위의 객체마다 부른다. 부르는 동안 섹터 명단을 고치지 않는다.
+	using ObjectVisitor = std::function<void(const CObject &)>;
+	// - 주변 조회가 조회 범위의 플레이어마다 부른다. 부르는 동안 섹터 명단을 고치지 않는다.
+	using PlayerVisitor = std::function<void(PlayerId)>;
 	using SectorObjectUMap = std::unordered_map<NetEntityId, CObjectPtr>;
 	using SectorVec = std::vector<CSector>;
 	using EntityCellUMap = std::unordered_map<NetEntityId, SSectorCell>;
 	using PlayerUMap = std::unordered_map<PlayerId, CCharacterPtr>;
 	using PlayerIdUSet = std::unordered_set<PlayerId>;
+	// - 같은 패킷을 받을 플레이어 목록.
+	using PlayerIdVec = std::vector<PlayerId>;
+	// - 플레이어 목록에서 찾아낸 세션 ID 목록. 네트워크 경계 안에서만 쓴다.
+	using SessionIdVec = std::vector<uint64>;
 	// - 입장 대기 중인 플레이어와 그 대기가 만료되는 시각.
 	using PendingPlayerUMap = std::unordered_map<PlayerId, std::chrono::steady_clock::time_point>;
 	using WorldMoveVec = std::vector<std::tuple<PlayerId, CCharacterPtr, WorldMoveApproval>>;

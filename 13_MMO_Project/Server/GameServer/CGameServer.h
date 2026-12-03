@@ -25,6 +25,14 @@ namespace GameServer
 		[[nodiscard]]
 		bool DisconnectPlayer(PlayerId playerId);
 
+		// 콘텐츠가 PlayerId로 패킷을 보낸다. 패킷은 Game::MakePacket()으로 만든다. 세션 ID는 이 안에서만 찾는다.
+		// 연결이 없거나 송신 큐가 받지 않으면 false를 반환한다.
+		[[nodiscard]]
+		bool SendPacketToPlayer(PlayerId playerId, const ServerNetworkLib::SendPacketPtr &spPacket);
+		// 목록의 플레이어들에게 같은 패킷을 보낸다. 세션 등록부 락은 한 번만 잡고, 모든 수신자가 같은 버퍼를 공유한다.
+		// 연결이 없는 플레이어는 건너뛴다. 수신자별 실패는 알리지 않으며, 끊긴 수신자는 자기 단절 경로로 정리된다.
+		void SendPacketToPlayers(const PlayerIdVec &playerIds, const ServerNetworkLib::SendPacketPtr &spPacket);
+
 	private:
 		// 소유 워커의 프레임이나 완료에서만 조회한 참조를 사용한다.
 		[[nodiscard]]

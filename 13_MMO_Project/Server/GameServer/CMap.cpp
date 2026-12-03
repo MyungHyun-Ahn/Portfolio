@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "IncludePacketAll.g.h"
 #include "IServerPacketHandler.g.h"
 #include "ServerPacketSend.g.h"
 #include "CPlayerSessionRegistry.h"
@@ -16,6 +17,17 @@
 
 namespace GameServer
 {
+	namespace
+	{
+		// 객체가 채운 내용으로 스폰 통지 패킷을 만든다. 만들지 못하면 빈 포인터를 반환한다.
+		ServerNetworkLib::SendPacketPtr MakeSpawnPacket(const CObject &object)
+		{
+			Game::SNotiSpawn packet;
+			packet.m_upObject = object.MakeSpawnData();
+			return Game::MakePacket(packet);
+		}
+	}
+
 	CMap::CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, const GameData::Server::World::SMapRow &mapData,
 		const GameData::Server::World::SMapSectorLayout &sectorLayout, uint32 sectorViewRadius,
 		CGameServer &server, CMapManager &mapManager)
@@ -186,17 +198,40 @@ namespace GameServer
 	{
 		if (!m_pendingPlayers.contains(playerId))
 		{
-			return {};
+			return nullptr;
 		}
 
 		const auto player = m_players.find(playerId);
 		if (player == m_players.end() || !player->second)
 		{
-			return {};
+			return nullptr;
 		}
 
 		player->second->SetPosition(m_spawnPosition);
 		return player->second;
+	}
+
+	bool CMap::SendObjectsInViewTo(PlayerId playerId)
+	{
+		const auto player = m_players.find(playerId);
+		if (player == m_players.end() || !player->second)
+		{
+			return false;
+		}
+
+		const auto cell = m_sectorGrid.FindCell(player->second->GetPosition());
+		if (!cell)
+		{
+			return false;
+		}
+
+		// 한 번 실패하면 남은 객체는 보내지 않는다. 호출부가 이 연결을 끊는다.
+		bool isAllSent = true;
+		m_sectorGrid.ForEachObjectInView(*cell, [this, playerId, &isAllSent](const CObject &object)
+		{
+			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, MakeSpawnPacket(object));
+		});
+		return isAllSent;
 	}
 
 	bool CMap::ActivatePlayer(PlayerId playerId)
@@ -207,13 +242,51 @@ namespace GameServer
 			return false;
 		}
 
-		if (!m_sectorGrid.EnterObject(player->second, player->second->GetPosition()))
+		const auto position = player->second->GetPosition();
+		const auto cell = m_sectorGrid.FindCell(position);
+		if (!cell || !m_sectorGrid.EnterObject(player->second, position))
 		{
 			return false;
 		}
 
 		m_pendingPlayers.erase(playerId);
+
+		// 등록한 뒤에 모으므로 본인도 조회 범위에 있다. 본인은 완료 응답으로 자기 값을 받으므로 뺀다.
+		const auto receivers = collectPlayersInView(*cell, playerId);
+		if (!receivers.empty())
+		{
+			m_server.SendPacketToPlayers(receivers, MakeSpawnPacket(*player->second));
+		}
 		return true;
+	}
+
+	PlayerIdVec CMap::collectPlayersInView(SSectorCell cell, std::optional<PlayerId> excludedPlayerId) const
+	{
+		PlayerIdVec playerIds;
+		m_sectorGrid.ForEachPlayerInView(cell, [&playerIds, excludedPlayerId](PlayerId playerId)
+		{
+			if (playerId == excludedPlayerId)
+			{
+				return;
+			}
+
+			playerIds.push_back(playerId);
+		});
+		return playerIds;
+	}
+
+	void CMap::notifyDespawn(NetEntityId netEntityId, SSectorCell cell)
+	{
+		// 제거한 뒤에 모으므로 사라진 객체 자신은 목록에 없다.
+		const auto receivers = collectPlayersInView(cell);
+		if (receivers.empty())
+		{
+			return;
+		}
+
+		Game::SNotiDespawn packet;
+		packet.m_netEntityId = static_cast<uint64>(netEntityId);
+		m_server.SendPacketToPlayers(receivers, Game::MakePacket(packet));
 	}
 
 	void CMap::OnPlayerDisconnected(PlayerId playerId)
@@ -221,8 +294,13 @@ namespace GameServer
 		const auto player = m_players.find(playerId);
 		if (player != m_players.end() && player->second)
 		{
-			// 입장 대기 중이었다면 섹터에 등록된 적이 없으므로 false가 정상이다.
-			(void)m_sectorGrid.LeaveObject(player->second->GetNetEntityId());
+			// 입장 대기 중이었다면 섹터에 등록된 적이 없어 빈 값이 정상이고, 공개된 적이 없으므로 퇴장도 알리지 않는다.
+			const auto netEntityId = player->second->GetNetEntityId();
+			const auto cell = m_sectorGrid.LeaveObject(netEntityId);
+			if (cell)
+			{
+				notifyDespawn(netEntityId, *cell);
+			}
 		}
 
 		m_pendingPlayers.erase(playerId);
@@ -245,7 +323,13 @@ namespace GameServer
 			return false;
 		}
 
-		(void)m_sectorGrid.LeaveObject(netEntityId);
+		// 입장을 마친 플레이어만 이동 요청이 통과하므로 여기서는 항상 섹터에 있다.
+		const auto cell = m_sectorGrid.LeaveObject(netEntityId);
+		if (cell)
+		{
+			notifyDespawn(netEntityId, *cell);
+		}
+
 		m_occupancy.fetch_sub(1);
 		return true;
 	}
