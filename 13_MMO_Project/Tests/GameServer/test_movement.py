@@ -118,11 +118,12 @@ def arrivals(log_path, net_entity_id, position):
                           rf'x_cm={position[0]} y_cm={position[1]} \|', text))
 
 
-def wait_arrival(server, log_path, net_entity_id, position):
+def wait_arrival(server, log_path, net_entity_id, position, count=1):
     """Arrival sends no packet, so the server log is the only place to see the arrival coordinate."""
-    deadline = time.monotonic() + 5
+    # 맵 한쪽 끝에서 반대쪽까지 걷는 시험도 있어 450 cm/s로 4,500 cm까지 기다린다.
+    deadline = time.monotonic() + 10
     while server.poll() is None and time.monotonic() < deadline:
-        if arrivals(log_path, net_entity_id, position) >= 1:
+        if arrivals(log_path, net_entity_id, position) >= count:
             return
         time.sleep(0.05)
     raise AssertionError(f'no arrival of {net_entity_id} at {position}')

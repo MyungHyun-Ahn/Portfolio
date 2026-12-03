@@ -166,6 +166,9 @@ namespace GameServer
 	{
 		const auto netEntityId = character.GetNetEntityId();
 		m_sectorGrid.MoveObject(netEntityId, newCell);
+		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+			L"event=sector_moved player_id=%llu net_entity_id=%llu from_x=%u from_y=%u to_x=%u to_y=%u | 섹터를 옮겼습니다.",
+			static_cast<uint64>(playerId), static_cast<uint64>(netEntityId), oldCell.m_x, oldCell.m_y, newCell.m_x, newCell.m_y);
 
 		// 이동한 플레이어 자신은 건너뛴다. 조회 반경보다 멀리 건너뛰면 새 범위에 자기 섹터가 들어간다.
 		// 상대 객체마다 이동한 플레이어에게 보내고, 상대가 플레이어면 받을 명단에 모아 이동한 쪽의 통지를 한 번에 보낸다.
