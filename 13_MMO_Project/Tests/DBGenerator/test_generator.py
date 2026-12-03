@@ -240,6 +240,91 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn('(signed_value).mysql_type: range mismatch; expected BIGINT', result.stderr)
         self.assertEqual(self.output.read_bytes(), header)
 
+    def test_extended_types_generate_matching_cpp_types(self):
+        columns = (
+            (b'int8', b'TINYINT', b'std::int8_t'), (b'uint8', b'TINYINT UNSIGNED', b'std::uint8_t'),
+            (b'int16', b'SMALLINT', b'std::int16_t'), (b'uint16', b'SMALLINT UNSIGNED', b'std::uint16_t'),
+            (b'int32', b'INT', b'std::int32_t'), (b'bool', b'TINYINT(1)', b'bool'),
+            (b'float', b'FLOAT', b'float'), (b'double', b'DOUBLE', b'double'),
+            (b'wstring', b'VARCHAR(1)', b'std::wstring'), (b'wstring', b'VARCHAR(16383)', b'std::wstring'),
+            (b'datetime', b'DATETIME(0)', b'std::chrono::sys_time<std::chrono::seconds>'),
+            (b'datetime', b'DATETIME(3)', b'std::chrono::sys_time<std::chrono::milliseconds>'),
+            (b'datetime', b'DATETIME(6)', b'std::chrono::sys_time<std::chrono::microseconds>'),
+        )
+        lines, expected = b'', []
+        for index, (cpp_type, mysql_type, generated) in enumerate(columns):
+            lines += (b'  - {name: extra_%d, field: m_extra%d, cpp_type: %s, mysql_type: "%s", nullable: false}\n'
+                      % (index, index, cpp_type, mysql_type))
+            lines += (b'  - {name: optional_%d, field: m_optional%d, cpp_type: %s, mysql_type: "%s", nullable: true, '
+                      b'default: null}\n' % (index, index, cpp_type, mysql_type))
+            expected += [b'\t%s m_extra%d{};' % (generated, index), b'\tstd::optional<%s> m_optional%d{};' % (generated, index)]
+        self.source.write_bytes(self.schema.replace(b'primary_key:', lines + b'primary_key:'))
+        header = self.verify_success().splitlines()
+        for line in expected:
+            self.assertIn(line, header)
+        self.assertNotIn(b'#include', b'\n'.join(header))
+
+    def test_datetime_columns_accept_current_timestamp_defaults(self):
+        header = self.verify_success()
+        self.assertIn(b'\tstd::chrono::sys_time<std::chrono::milliseconds> m_createDt{};', header)
+        self.assertIn(b'\tstd::chrono::sys_time<std::chrono::milliseconds> m_updateDt{};', header)
+        self.assertIn(b'\tstd::wstring m_nickname{};', header)
+
+    def test_unique_keys_do_not_change_the_storage_header(self):
+        with_keys = self.verify_success()
+        start = self.schema.index(b'unique_keys:')
+        end = self.schema.index(b'projection:')
+        self.source.write_bytes(self.schema[:start] + self.schema[end:])
+        self.assertEqual(self.verify_success(), with_keys)
+        composite = self.schema.replace(b'columns: [nickname] }',
+                                        b'columns: [nickname] }\n  - { name: uk_account_nickname, columns: [account_id, nickname] }')
+        self.source.write_bytes(composite)
+        self.assertEqual(self.verify_success(), with_keys)
+
+    def test_invalid_extended_columns_and_unique_keys_preserve_previous_output(self):
+        before = self.verify_success()
+        mtime = self.output.stat().st_mtime_ns
+        extra = b'  - {name: extra, field: m_extra, cpp_type: %s, mysql_type: "%s", nullable: false%s}\nprimary_key:'
+        unique = b'unique_keys:\n  - { name: uk_characters_nickname, columns: [nickname] }'
+        cases = (
+            (b'primary_key:', extra % (b'int32', b'INT UNSIGNED', b''), 'range mismatch; expected INT'),
+            (b'primary_key:', extra % (b'bool', b'TINYINT', b''), 'type mismatch; expected TINYINT(1)'),
+            (b'primary_key:', extra % (b'float', b'DOUBLE', b''), 'type mismatch; expected FLOAT'),
+            (b'primary_key:', extra % (b'float', b'FLOAT(7,2)', b''), 'type mismatch; expected FLOAT'),
+            (b'primary_key:', extra % (b'wstring', b'VARCHAR(0)', b''), 'VARCHAR(n)'),
+            (b'primary_key:', extra % (b'wstring', b'VARCHAR(16384)', b''), 'VARCHAR(n)'),
+            (b'primary_key:', extra % (b'wstring', b'VARCHAR(020)', b''), 'VARCHAR(n)'),
+            (b'primary_key:', extra % (b'wstring', b'BIGINT', b''), 'VARCHAR(n)'),
+            (b'primary_key:', extra % (b'datetime', b'DATETIME(2)', b''), 'DATETIME(0), DATETIME(3) or DATETIME(6)'),
+            (b'primary_key:', extra % (b'datetime', b'DATETIME(7)', b''), 'DATETIME(0), DATETIME(3) or DATETIME(6)'),
+            (b'primary_key:', extra % (b'datetime', b'DATETIME', b''), 'DATETIME(0), DATETIME(3) or DATETIME(6)'),
+            (b'primary_key:', extra % (b'int64', b'BIGINT', b', default: current_timestamp'), 'requires a datetime column'),
+            (b'primary_key:', extra % (b'datetime', b'DATETIME(3)', b', default: now'), 'use current_timestamp'),
+            (b'primary_key:', extra % (b'datetime', b'DATETIME(3)', b', on_update: current_timestamp'), 'on_update: requires'),
+            (b'primary_key:', extra % (b'datetime', b'DATETIME(3)', b', default: current_timestamp, on_update: now'),
+             'on_update: expected current_timestamp'),
+            (b'[character_id]', b'[nickname]', 'primary_key'),
+            (b'[character_id]', b'[create_dt]', 'primary_key'),
+            (unique, b'unique_keys: []', 'unique_keys: expected a nonempty list'),
+            (b'columns: [nickname]', b'columns: []', 'expected a nonempty list'),
+            (b'columns: [nickname]', b'columns: [absent]', 'unknown column'),
+            (b'columns: [nickname]', b'columns: [nickname, nickname]', 'duplicate column'),
+            (b'columns: [nickname]', b'columns: [character_id]', 'same columns as the primary key'),
+            (b'columns: [nickname]', b'columns: [create_dt]', 'cannot be part of a unique key'),
+            (b'name: uk_characters_nickname', b'name: Bad-Name', 'name: invalid name'),
+            (unique, unique + b'\n  - { name: uk_characters_nickname, columns: [account_id] }', 'duplicate unique key name'),
+            (unique, unique + b'\n  - { name: uk_other, columns: [nickname] }', 'same columns as the primary key or another'),
+            (unique, unique.replace(b'columns:', b'extra: 1, columns:'), 'unknown key'),
+        )
+        for old, new, diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic, replacement=new):
+                self.assertEqual(self.schema.count(old), 1)
+                self.source.write_bytes(self.schema.replace(old, new).replace(b'm_lastLogoutMap', b'm_changedMap'))
+                result = self.generate()
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertEqual((self.output.read_bytes(), self.output.stat().st_mtime_ns), (before, mtime))
+
     def test_crlf_header_remains_owned_and_regenerates_as_lf(self):
         before = self.verify_success()
         self.output.write_bytes(before.replace(b'\n', b'\r\n'))

@@ -10,7 +10,12 @@ columns:
   - { name: attack, field: m_attack, cpp_type: int64, mysql_type: "BIGINT", nullable: false }
   - { name: defense, field: m_defense, cpp_type: int64, mysql_type: "BIGINT", nullable: false }
   - { name: move_speed_cm_per_second, field: m_moveSpeedCmPerSecond, cpp_type: int64, mysql_type: "BIGINT", nullable: false }
+  - { name: nickname, field: m_nickname, cpp_type: wstring, mysql_type: "VARCHAR(20)", nullable: false }
+  - { name: create_dt, field: m_createDt, cpp_type: datetime, mysql_type: "DATETIME(3)", nullable: false, default: current_timestamp }
+  - { name: update_dt, field: m_updateDt, cpp_type: datetime, mysql_type: "DATETIME(3)", nullable: false, default: current_timestamp, on_update: current_timestamp }
 primary_key: [character_id]
+unique_keys:
+  - { name: uk_characters_nickname, columns: [nickname] }
 projection:
   schema: Game/Player/CharacterData.yaml
   fields:

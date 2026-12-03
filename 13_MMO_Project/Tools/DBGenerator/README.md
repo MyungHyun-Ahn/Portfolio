@@ -29,8 +29,20 @@ call Tools\DBGenerator\GenerateDb.bat
 
 - `record`는 `SDb`로 시작하는 C++ 타입명이며 `{record}.h`의 파일명이 된다. 논리 DB·카테고리는 경로와 `Database::{논리DB}::{카테고리}` 네임스페이스로 구분한다.
 - 각 저장 헤더는 같은 네임스페이스에 `{record}Ptr`(`std::shared_ptr`), `{record}UPtr`(`std::unique_ptr`), `{record}WPtr`(`std::weak_ptr`)을 생성한다. 접미사 `Ptr`·`UPtr`·`WPtr`는 별칭용으로 예약한다. 기본은 단독 소유이며, 실제 수명을 공유할 때만 `Ptr`을 쓴다.
-- 현재 `uint32`/`INT UNSIGNED`, `uint64`/`BIGINT UNSIGNED`, `int64`/`BIGINT`, `InnoDB`·`utf8mb4`·`utf8mb4_bin`, 단일 non-null 숫자 PK만 지원한다. nullable 컬럼은 `default: null`을 명시하고, non-null 컬럼은 `default`를 생략한다.
-- [프로젝트 헤더 규칙](../../Docs/Rule/002_Cpp_코딩컨벤션.md#포맷헤더)에 따라 개별 저장 헤더와 변환 헤더에는 `#include`를 쓰지 않는다. 집계 헤더 `IncludeDbAll.h`는 표준 타입 헤더와 개별 저장 헤더를 제공한다.
+- 테이블 옵션은 `InnoDB`·`utf8mb4`·`utf8mb4_bin`만, PK는 단일 non-null 정수 컬럼만 지원한다. `cpp_type`과 `mysql_type`은 아래 짝으로만 쓴다. 전체 규칙과 근거는 [저장 타입과 보조 키](../../Docs/Plan/Server/015_캐릭터_저장_구조와_DBGenerator_계획.md#저장-타입과-보조-키)를 따른다.
+
+| `cpp_type` | `mysql_type` | 생성 C++ 타입 |
+|---|---|---|
+| `int8`·`uint8`·`int16`·`uint16`·`int32`·`uint32`·`int64`·`uint64` | `TINYINT`·`SMALLINT`·`INT`·`BIGINT` (부호 없는 타입은 뒤에 `UNSIGNED`) | `std::int8_t` 등 같은 폭의 고정폭 정수 |
+| `bool` | `TINYINT(1)` | `bool` |
+| `float`, `double` | `FLOAT`, `DOUBLE` | `float`, `double` |
+| `wstring` | `VARCHAR(n)`, `n`은 1~16383 | `std::wstring` |
+| `datetime` | `DATETIME(0)`, `DATETIME(3)`, `DATETIME(6)` | `std::chrono::sys_time<seconds/milliseconds/microseconds>` |
+
+- nullable 컬럼은 `default: null`을 명시하고 `std::optional`로 생성한다. non-null 컬럼은 `default`를 생략한다. 예외로 `datetime` 컬럼만 `default: current_timestamp`를 쓸 수 있고, 그 컬럼에만 `on_update: current_timestamp`를 붙일 수 있다. 시각은 UTC로 저장한다.
+- `unique_keys`에 `{ name, columns }` 목록으로 UNIQUE 키를 선언한다. 선언된 컬럼만 쓰며 PK나 다른 키와 같은 컬럼 조합, 한 키 안의 중복, 실수·`datetime` 컬럼은 거절한다. UNIQUE 키는 C++ 생성물을 바꾸지 않고 4차 DDL에서 쓴다. 비교는 테이블 콜레이션을 따라 대소문자를 구분한다.
+- 정확해야 하는 값(좌표, 비율, 재화)은 정수 최소 단위로 저장하고 실수는 오차를 허용하는 값에만 쓴다. `VARCHAR(n)`의 `n`은 문자 수라 `std::wstring`의 UTF-16 길이와 BMP 밖 문자에서 다르다.
+- [프로젝트 헤더 규칙](../../Docs/Rule/002_Cpp_코딩컨벤션.md#포맷헤더)에 따라 개별 저장 헤더와 변환 헤더에는 `#include`를 쓰지 않는다. 집계 헤더 `IncludeDbAll.h`는 표준 타입 헤더(`<chrono>`, `<cstdint>`, `<memory>`, `<optional>`, `<string>`)와 개별 저장 헤더를 제공한다.
 - 같은 입력은 같은 바이트를 생성한다. 다른 원본의 헤더나 수기 파일을 덮어쓰지 않는다. 한 경로에 생성기를 동시에 실행하지 않는다. YAML 경로나 `record`를 바꿨을 때 더 이상 쓰지 않는 헤더는 검토 후 직접 정리한다.
 
 ## 공개 값 변환 생성
@@ -104,7 +116,7 @@ Visual Studio x64 Native Tools 명령 프롬프트에서 프로젝트 루트 기
 ```bat
 if not defined DB_GENERATOR_PYTHON set "DB_GENERATOR_PYTHON=python"
 "%DB_GENERATOR_PYTHON%" -B -m unittest discover -s Tests\DBGenerator -v
-cl /nologo /std:c++20 /permissive- /W4 /WX /utf-8 /Zs Tests\DBGenerator\CompileDbCharacter.cpp
+cl /nologo /std:c++20 /permissive- /W4 /WX /utf-8 /EHsc /Zs Tests\DBGenerator\CompileDbCharacter.cpp
 ```
 
 값 변환 실행 검증은 기존 x64 Release `NetworkCommonLib.lib`가 필요하다. 아래 명령은 생성된 함수를 호출할 뿐 패킷을 전송하지 않는다.

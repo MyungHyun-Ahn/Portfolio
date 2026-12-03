@@ -14,6 +14,9 @@ struct SDbCharacter
 	std::int64_t m_attack{};
 	std::int64_t m_defense{};
 	std::int64_t m_moveSpeedCmPerSecond{};
+	std::wstring m_nickname{};
+	std::chrono::sys_time<std::chrono::milliseconds> m_createDt{};
+	std::chrono::sys_time<std::chrono::milliseconds> m_updateDt{};
 };
 
 using SDbCharacterUPtr = std::unique_ptr<SDbCharacter>;

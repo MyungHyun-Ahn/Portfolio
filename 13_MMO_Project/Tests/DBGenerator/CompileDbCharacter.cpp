@@ -20,14 +20,20 @@ static_assert(std::is_same_v<decltype(SDbCharacter::m_maxHp), std::int64_t>);
 static_assert(std::is_same_v<decltype(SDbCharacter::m_attack), std::int64_t>);
 static_assert(std::is_same_v<decltype(SDbCharacter::m_defense), std::int64_t>);
 static_assert(std::is_same_v<decltype(SDbCharacter::m_moveSpeedCmPerSecond), std::int64_t>);
+static_assert(std::is_same_v<decltype(SDbCharacter::m_nickname), std::wstring>);
+static_assert(std::is_same_v<decltype(SDbCharacter::m_createDt), std::chrono::sys_time<std::chrono::milliseconds>>);
+static_assert(std::is_same_v<decltype(SDbCharacter::m_updateDt), std::chrono::sys_time<std::chrono::milliseconds>>);
 
-constexpr SDbCharacter kSavedCharacter{7, 11, 123, 37, 5'000'000'000LL, 5'000'000'001LL, 5'000'000'002LL, 5'000'000'003LL};
-static_assert(kSavedCharacter.m_characterId == 7);
-static_assert(kSavedCharacter.m_accountId == 11);
-static_assert(kSavedCharacter.m_lastLogoutMap.value() == 123);
-static_assert(kSavedCharacter.m_currentHp == 37);
-static_assert(kSavedCharacter.m_currentHp - 38 < 0);
-static_assert(kSavedCharacter.m_maxHp == 5'000'000'000LL);
-static_assert(kSavedCharacter.m_attack == 5'000'000'001LL);
-static_assert(kSavedCharacter.m_defense == 5'000'000'002LL);
-static_assert(kSavedCharacter.m_moveSpeedCmPerSecond == 5'000'000'003LL);
+// std::wstring 멤버가 있어 상수 객체로 둘 수 없으므로 상수 평가 안에서 만들고 확인한다.
+constexpr bool IsSavedCharacterCopied()
+{
+	const SDbCharacter saved{7, 11, 123, 37, 5'000'000'000LL, 5'000'000'001LL, 5'000'000'002LL, 5'000'000'003LL,
+		L"BOT_00001", std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{1'700'000'000'000LL}},
+		std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{1'700'000'000'123LL}}};
+	return saved.m_characterId == 7 && saved.m_accountId == 11 && saved.m_lastLogoutMap.value() == 123 &&
+		saved.m_currentHp == 37 && saved.m_currentHp - 38 < 0 && saved.m_maxHp == 5'000'000'000LL &&
+		saved.m_attack == 5'000'000'001LL && saved.m_defense == 5'000'000'002LL &&
+		saved.m_moveSpeedCmPerSecond == 5'000'000'003LL && saved.m_nickname == L"BOT_00001" &&
+		saved.m_updateDt - saved.m_createDt == std::chrono::milliseconds{123};
+}
+static_assert(IsSavedCharacterCopied());

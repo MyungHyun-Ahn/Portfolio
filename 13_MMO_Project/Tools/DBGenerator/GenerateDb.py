@@ -23,7 +23,19 @@ DEVICE_NAME = re.compile(r'CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]', re.IGNORECASE)
 SQL_NAME = re.compile(r'[a-z][a-z0-9_]{0,63}')
 FIELD_NAME = re.compile(r'm_[a-z][A-Za-z0-9]{0,61}')
 RECORD_NAME = re.compile(r'SDb[A-Z][A-Za-z0-9]{0,60}')
-INTEGER_TYPES = {'uint32': 'INT UNSIGNED', 'uint64': 'BIGINT UNSIGNED', 'int64': 'BIGINT'}
+INTEGER_TYPES = {'int8': 'TINYINT', 'uint8': 'TINYINT UNSIGNED', 'int16': 'SMALLINT', 'uint16': 'SMALLINT UNSIGNED',
+                 'int32': 'INT', 'uint32': 'INT UNSIGNED', 'int64': 'BIGINT', 'uint64': 'BIGINT UNSIGNED'}
+# MySQL 타입이 하나로 정해지는 타입이다. 정수는 범위, 나머지는 표기가 짝과 맞아야 한다.
+FIXED_TYPES = {**INTEGER_TYPES, 'bool': 'TINYINT(1)', 'float': 'FLOAT', 'double': 'DOUBLE'}
+FIXED_CPP_TYPES = {'bool': 'bool', 'float': 'float', 'double': 'double'}
+VARCHAR_TYPE = re.compile(r'VARCHAR\(([1-9][0-9]{0,4})\)')
+VARCHAR_MAX_LENGTH = 16383
+# 정밀도를 C++ chrono 단위와 정확히 맞출 수 있는 값만 허용한다.
+DATETIME_TYPE = re.compile(r'DATETIME\(([036])\)')
+DATETIME_UNITS = {'0': 'seconds', '3': 'milliseconds', '6': 'microseconds'}
+CPP_TYPES = (*FIXED_TYPES, 'wstring', 'datetime')
+CURRENT_TIMESTAMP = 'current_timestamp'
+UNIQUE_EXCLUDED_TYPES = {'float', 'double', 'datetime'}
 TABLE_OPTIONS = {'engine': 'InnoDB', 'charset': 'utf8mb4', 'collation': 'utf8mb4_bin'}
 GENERATED_MARKER = '// DBGenerator 생성 파일. 직접 수정하지 않는다.\n'
 
@@ -68,7 +80,7 @@ def read_schema(source):
     with source.open(encoding='utf-8') as stream:
         schema = yaml.load(stream, Loader=SchemaLoader)
 
-    require_keys(schema, 'schema', ('table', 'record', 'options', 'columns', 'primary_key'), ('projection',))
+    require_keys(schema, 'schema', ('table', 'record', 'options', 'columns', 'primary_key'), ('unique_keys', 'projection'))
     require_name(schema['table'], SQL_NAME, 'table')
     require_name(schema['record'], RECORD_NAME, 'record')
     if schema['record'].endswith('Ptr'):
@@ -79,47 +91,110 @@ def read_schema(source):
     columns = schema['columns']
     if not isinstance(columns, list) or not columns:
         raise SchemaError('columns: expected a nonempty list')
-    nullable_by_column = {}
+    columns_by_name = {}
     fields = set()
     for index, column in enumerate(columns, 1):
         context = f'columns[{index}]'
-        require_keys(column, context, ('name', 'field', 'cpp_type', 'mysql_type', 'nullable'), ('default',))
+        require_keys(column, context, ('name', 'field', 'cpp_type', 'mysql_type', 'nullable'), ('default', 'on_update'))
         name, field = column['name'], column['field']
         require_name(name, SQL_NAME, f'{context}.name')
         context += f' ({name})'
         require_name(field, FIELD_NAME, f'{context}.field')
-        if name in nullable_by_column:
+        if name in columns_by_name:
             raise SchemaError(f'{context}: duplicate column {name!r}')
         if field in fields:
             raise SchemaError(f'{context}: duplicate field {field!r}')
 
         cpp_type = column['cpp_type']
-        if not isinstance(cpp_type, str) or cpp_type not in INTEGER_TYPES:
-            raise SchemaError(f"{context}.cpp_type: expected one of {', '.join(INTEGER_TYPES)}")
-        if column['mysql_type'] != INTEGER_TYPES[cpp_type]:
-            raise SchemaError(f'{context}.mysql_type: range mismatch; expected {INTEGER_TYPES[cpp_type]}')
+        if not isinstance(cpp_type, str) or cpp_type not in CPP_TYPES:
+            raise SchemaError(f"{context}.cpp_type: expected one of {', '.join(CPP_TYPES)}")
+        column['cpp_name'] = read_mysql_type(column, context)
         nullable = column['nullable']
         if type(nullable) is not bool:
             raise SchemaError(f'{context}.nullable: expected a boolean')
-        if nullable and ('default' not in column or column['default'] is not None):
-            raise SchemaError(f'{context}.default: nullable columns require explicit null')
-        if not nullable and 'default' in column:
-            raise SchemaError(f'{context}.default: non-nullable columns must omit default')
-        nullable_by_column[name] = nullable
+        read_default(column, context)
+        columns_by_name[name] = column
         fields.add(field)
 
     primary_key = schema['primary_key']
-    if (not isinstance(primary_key, list) or len(primary_key) != 1 or not isinstance(primary_key[0], str)
-            or nullable_by_column.get(primary_key[0]) is not False):
+    key_column = None
+    if isinstance(primary_key, list) and len(primary_key) == 1 and isinstance(primary_key[0], str):
+        key_column = columns_by_name.get(primary_key[0])
+    if key_column is None or key_column['nullable'] or key_column['cpp_type'] not in INTEGER_TYPES:
         raise SchemaError('primary_key: expected exactly one declared non-nullable integer column')
+    if 'unique_keys' in schema:
+        read_unique_keys(schema['unique_keys'], columns_by_name, primary_key)
     return schema
+
+
+def read_mysql_type(column, context):
+    # MySQL 타입을 지원 목록으로 해석해 생성할 C++ 타입을 돌려준다. YAML 값을 SQL 조각으로 쓰지 않는다.
+    cpp_type, mysql_type = column['cpp_type'], column['mysql_type']
+    if cpp_type in FIXED_TYPES:
+        if mysql_type != FIXED_TYPES[cpp_type]:
+            mismatch = 'range mismatch' if cpp_type in INTEGER_TYPES else 'type mismatch'
+            raise SchemaError(f'{context}.mysql_type: {mismatch}; expected {FIXED_TYPES[cpp_type]}')
+        return FIXED_CPP_TYPES.get(cpp_type, f'std::{cpp_type}_t')
+    if cpp_type == 'wstring':
+        match = VARCHAR_TYPE.fullmatch(mysql_type) if isinstance(mysql_type, str) else None
+        if not match or int(match.group(1)) > VARCHAR_MAX_LENGTH:
+            raise SchemaError(f'{context}.mysql_type: expected VARCHAR(n) with n in 1..{VARCHAR_MAX_LENGTH}')
+        return 'std::wstring'
+    match = DATETIME_TYPE.fullmatch(mysql_type) if isinstance(mysql_type, str) else None
+    if not match:
+        raise SchemaError(f'{context}.mysql_type: expected DATETIME(0), DATETIME(3) or DATETIME(6)')
+    return f'std::chrono::sys_time<std::chrono::{DATETIME_UNITS[match.group(1)]}>'
+
+
+def read_default(column, context):
+    nullable, is_datetime = column['nullable'], column['cpp_type'] == 'datetime'
+    if nullable and ('default' not in column or column['default'] is not None):
+        raise SchemaError(f'{context}.default: nullable columns require explicit null')
+    if not nullable and 'default' in column:
+        # non-null 열은 기본값을 생략한다. DB가 채우는 시각 열만 예외다.
+        if column['default'] != CURRENT_TIMESTAMP:
+            raise SchemaError(f'{context}.default: non-nullable columns must omit default or use current_timestamp')
+        if not is_datetime:
+            raise SchemaError(f'{context}.default: current_timestamp requires a datetime column')
+    if 'on_update' in column:
+        if column['on_update'] != CURRENT_TIMESTAMP:
+            raise SchemaError(f'{context}.on_update: expected current_timestamp')
+        if not is_datetime or column.get('default') != CURRENT_TIMESTAMP:
+            raise SchemaError(f'{context}.on_update: requires a datetime column with default: current_timestamp')
+
+
+def read_unique_keys(unique_keys, columns_by_name, primary_key):
+    if not isinstance(unique_keys, list) or not unique_keys:
+        raise SchemaError('unique_keys: expected a nonempty list')
+    names, column_sets = set(), {frozenset(primary_key)}
+    for index, key in enumerate(unique_keys, 1):
+        context = f'unique_keys[{index}]'
+        require_keys(key, context, ('name', 'columns'))
+        require_name(key['name'], SQL_NAME, f'{context}.name')
+        context += f" ({key['name']})"
+        if key['name'] in names:
+            raise SchemaError(f'{context}: duplicate unique key name')
+        key_columns = key['columns']
+        if not isinstance(key_columns, list) or not key_columns:
+            raise SchemaError(f'{context}.columns: expected a nonempty list')
+        for name in key_columns:
+            if not isinstance(name, str) or name not in columns_by_name:
+                raise SchemaError(f'{context}.columns: unknown column {name!r}')
+            if columns_by_name[name]['cpp_type'] in UNIQUE_EXCLUDED_TYPES:
+                raise SchemaError(f'{context}.columns: {name!r} cannot be part of a unique key')
+        if len(set(key_columns)) != len(key_columns):
+            raise SchemaError(f'{context}.columns: duplicate column')
+        if frozenset(key_columns) in column_sets:
+            raise SchemaError(f'{context}.columns: same columns as the primary key or another unique key')
+        names.add(key['name'])
+        column_sets.add(frozenset(key_columns))
 
 
 def render_header(schema, namespace, origin):
     record = schema['record']
     lines = [f'{GENERATED_MARKER}{origin}', '#pragma once', '', f'namespace {namespace}', '{', f'struct {record}', '{']
     for column in schema['columns']:
-        cpp_type = f"std::{column['cpp_type']}_t"
+        cpp_type = column['cpp_name']
         if column['nullable']:
             cpp_type = f'std::optional<{cpp_type}>'
         lines.append(f"\t{cpp_type} {column['field']}{{}};")
@@ -352,7 +427,8 @@ def generate(selector, projection):
         if selector is None:
             names = sorted(output.relative_to(SERVER).as_posix() for output, _, _ in outputs)
             includes = '\n'.join(f'#include "{name}"' for name in names)
-            text = f'{prefix}\n#include <cstdint>\n#include <memory>\n#include <optional>\n\n{includes}\n'
+            text = (f'{prefix}\n#include <chrono>\n#include <cstdint>\n#include <memory>\n#include <optional>\n#include <string>\n\n'
+                    f'{includes}\n')
             outputs.append((SERVER / 'IncludeDbAll.h', text.encode('utf-8'), ALL_SCHEMAS))
     publish_headers(outputs)
     return [output.relative_to(DATABASE.parent).as_posix() for output, _, _ in outputs]
