@@ -7,6 +7,7 @@
 #include "GameLoginId.h"
 #include "SClientNetworkSettings.h"
 #include "GameLoginFacade.h"
+#include "Client/GameDataAll.g.h"
 
 namespace GameLoginBridge
 {
@@ -117,14 +118,53 @@ namespace GameLoginBridge
 
 			bool GetApprovedWorld(unsigned int& mapId, unsigned long long& instanceId) const noexcept override
 			{
-				if (!m_client || m_client->GetWorldMove().GetState() != Game::CWorldMoveResponse::EState::Loading) return false;
-				mapId = m_client->GetWorldMove().GetMapId();
-				instanceId = m_client->GetWorldMove().GetInstanceId();
+				if (!m_client) return false;
+				const auto& world = m_client->GetWorldMove();
+				// Approval remains valid after the loading handshake, until rejection or teardown.
+				using State = Game::CWorldMoveResponse::EState;
+				const State state = world.GetState();
+				if (state != State::Loading && state != State::AwaitingCompletion && state != State::Completed) return false;
+				mapId = world.GetMapId();
+				instanceId = world.GetInstanceId();
 				return true;
 			}
 			bool GetSelfSpawn(unsigned long long& id, int& x, int& y) const noexcept override
 			{
 				return m_client && m_client->GetWorldMove().GetSelfSpawn(id, x, y);
+			}
+			bool ConfigureMovement(const wchar_t* clientDataRoot, unsigned int mapId, double tickSeconds) noexcept override
+			{
+				if (!clientDataRoot || !*clientDataRoot || !m_client) return false;
+				const auto& world = m_client->GetWorldMove();
+				if (world.GetState() != Game::CWorldMoveResponse::EState::Loading || mapId != world.GetMapId()) return false;
+				try
+				{
+					namespace Data = GameData::Client;
+					// Copy the settings while the generated lookup bundle owns its rows.
+					const auto tables = Data::CGameDataTables::Load(clientDataRoot);
+					if (!tables) return false;
+					constexpr unsigned int kBaseCharacterStatsId = 1;
+					const auto* stats = Data::Player::CCharacterBaseStatsTable::Find(kBaseCharacterStatsId);
+					const auto* map = Data::World::CMapTable::Find(mapId);
+					return stats && map && m_client->ConfigureSelfMovement(stats->GetMoveSpeedCmPerSecond(), tickSeconds,
+						map->GetMinXCm(), map->GetMinYCm(), map->GetMaxXCm(), map->GetMaxYCm());
+				}
+				catch (const std::exception&)
+				{
+					return false;
+				}
+			}
+			bool StartSelfMove(double x, double y) noexcept override { return m_client && m_client->StartSelfMove(x, y); }
+			bool StopSelfMove() noexcept override { return m_client && m_client->StopSelfMove(); }
+			void StepSelfMovement() noexcept override { if (m_client) m_client->StepSelfMovement(); }
+			unsigned long long GetPendingMoveCount() const noexcept override { return m_client ? m_client->GetPendingMoveCount() : 0; }
+			bool GetSelfPosition(double& x, double& y) const noexcept override
+			{
+				if (!m_client || !m_client->GetSelfMovement()) return false;
+				const auto position = m_client->GetSelfMovement()->GetPosition();
+				x = position.m_xCm;
+				y = position.m_yCm;
+				return true;
 			}
 			bool RequestCompletion() noexcept override { return m_client && m_client->ReqWorldMoveCompletion(); }
 			Phase GetPhase() const noexcept override { return m_phase; }

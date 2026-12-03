@@ -22,6 +22,12 @@ namespace GameLoginBridge
 		virtual bool Submit(const wchar_t* pId) noexcept = 0;
 		virtual void Tick(INearbyActors* nearby) noexcept = 0;
 		virtual bool GetApprovedWorld(unsigned int& mapId, unsigned long long& instanceId) const noexcept = 0;
+		virtual bool ConfigureMovement(const wchar_t* clientDataRoot, unsigned int mapId, double tickSeconds) noexcept = 0;
+		virtual bool StartSelfMove(double x, double y) noexcept = 0;
+		virtual bool StopSelfMove() noexcept = 0;
+		virtual void StepSelfMovement() noexcept = 0;
+		virtual unsigned long long GetPendingMoveCount() const noexcept = 0;
+		virtual bool GetSelfPosition(double& x, double& y) const noexcept = 0;
 		virtual bool RequestCompletion() noexcept = 0;
 		virtual Phase GetPhase() const noexcept = 0;
 		virtual unsigned long long GetCharacterId() const noexcept = 0;

@@ -1,0 +1,13 @@
+#pragma once
+
+#include "Engine/DeveloperSettings.h"
+#include "MMOMovementSettings.generated.h"
+
+UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="MMO Movement"))
+class UMMOMovementSettings final : public UDeveloperSettings
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(Config, EditAnywhere, Category="Input", meta=(ClampMin="0.01", Units="s"))
+	float HoldIntervalSeconds = 0.2f;
+};

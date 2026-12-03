@@ -8,6 +8,13 @@
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
+
+namespace
+{
+	// Server/GameServer/Config.conf: ContentsRuntime.CONTENTS_FPS = 20.
+	constexpr double MovementTickSeconds = 1.0 / 20.0;
+}
 
 bool UGameLoginSubsystem::SubmitLoginId(const FString& Id)
 {
@@ -62,7 +69,7 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id)
 	return true;
 }
 
-bool UGameLoginSubsystem::TickSession(float)
+bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 {
 	check(IsInGameThread());
 	UWorld* World = GetGameInstance()->GetWorld();
@@ -77,16 +84,30 @@ bool UGameLoginSubsystem::TickSession(float)
 	unsigned long long InstanceId = 0;
 	if (!Session->GetApprovedWorld(MapId, InstanceId))
 	{
-		bTravelStarted = false;
+		bMovementConfigured = false;
+		MovementAccumulator = 0.0;
+		TravelMapId = 0;
+		TravelInstanceId = 0;
 		TravelTicket.Reset();
 		return true;
 	}
 	static const FString Target(TEXT("/Game/Maps/Lvl_FlatTest"));
 	if (!World || World->GetGameInstance() != GetGameInstance() || !World->IsGameWorld() || World->bIsTearingDown) return true;
-	if (!bTravelStarted)
+	if (TravelMapId != MapId || TravelInstanceId != InstanceId)
 	{
-		bTravelStarted = true;
+		TravelMapId = MapId;
+		TravelInstanceId = InstanceId;
 		CompletionWorld.Reset();
+		TravelTicket.Reset();
+		if (Nearby) Nearby->Clear();
+		Nearby.Reset();
+		MovementAccumulator = 0.0;
+		const FString DataRoot = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("GameData"));
+		bMovementConfigured = Session->ConfigureMovement(*DataRoot, MapId, MovementTickSeconds);
+		if (!bMovementConfigured)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("event=self_movement_disabled map=%u data_root=%s | 이동 데이터를 설정하지 못했습니다. 월드 입장은 계속합니다."), MapId, *DataRoot);
+		}
 		if (!FPackageName::DoesPackageExist(Target))
 		{
 			UE_LOG(LogTemp, Error, TEXT("event=world_package_missing package=%s"), *Target);
@@ -108,7 +129,38 @@ bool UGameLoginSubsystem::TickSession(float)
 		}
 		UE_LOG(LogTemp, Log, TEXT("event=world_ready map=%u instance=%llu submitted=%d"), MapId, InstanceId, bSubmitted);
 	}
+	if (CanMove(World))
+	{
+		MovementAccumulator += DeltaSeconds;
+		while (MovementAccumulator >= MovementTickSeconds)
+		{
+			Session->StepSelfMovement();
+			MovementAccumulator -= MovementTickSeconds;
+		}
+	}
+	else MovementAccumulator = 0.0;
 	return true;
+}
+
+bool UGameLoginSubsystem::CanMove(const UWorld* World) const
+{
+	return bMovementConfigured && World && World == CompletionWorld.Get() && World == GetGameInstance()->GetWorld() &&
+		!World->bIsTearingDown && Session && Session->GetPhase() == GameLoginBridge::Phase::Accepted;
+}
+
+bool UGameLoginSubsystem::StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample)
+{
+	return CanMove(World) && (!bHeldSample || Session->GetPendingMoveCount() == 0) && Session->StartSelfMove(X, Y);
+}
+
+void UGameLoginSubsystem::StopSelfMove(const UWorld* World)
+{
+	if (CanMove(World)) Session->StopSelfMove();
+}
+
+bool UGameLoginSubsystem::GetSelfPosition(const UWorld* World, double& X, double& Y) const
+{
+	return CanMove(World) && Session->GetSelfPosition(X, Y);
 }
 
 bool UGameLoginSubsystem::GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const
@@ -138,10 +190,13 @@ EGameLoginPhase UGameLoginSubsystem::GetLoginPhase() const
 
 void UGameLoginSubsystem::CloseSession()
 {
+	bMovementConfigured = false;
+	MovementAccumulator = 0.0;
 	if (Nearby) Nearby->Clear();
 	Nearby.Reset();
 	CompletionWorld.Reset();
-	bTravelStarted = false;
+	TravelMapId = 0;
+	TravelInstanceId = 0;
 	TravelTicket.Reset();
 	FWorldDelegates::OnWorldCleanup.RemoveAll(this);
 	if (GEngine) GEngine->OnTravelFailure().RemoveAll(this);

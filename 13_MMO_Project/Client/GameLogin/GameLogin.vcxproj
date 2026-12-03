@@ -13,11 +13,13 @@
   <ItemDefinitionGroup><ClCompile>
     <LanguageStandard>stdcpp20</LanguageStandard><RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
     <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
-    <AdditionalIncludeDirectories>$(ProjectDir);$(Root)\GameData\Generated\Common;$(Generated)\Client;$(Generated)\Common;$(Root)\Common\NetworkCommon;$(Root)\Client\ClientNetworkLib;$(Root)\Server\MHLib\includes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    <AdditionalIncludeDirectories>$(ProjectDir);$(Root)\Common;$(Root)\GameData;$(Root)\GameData\Generated;$(Root)\Common\GameCoreLib;$(Root)\GameData\Generated\Common;$(Generated)\Client;$(Generated)\Common;$(Root)\Common\NetworkCommon;$(Root)\Client\ClientNetworkLib;$(Root)\Server\MHLib\includes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     <PrecompiledHeader>Use</PrecompiledHeader><PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
   </ClCompile></ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
+    <ClCompile Include="CClientMovement.cpp" /><ClInclude Include="CClientMovement.h" />
+    <ClCompile Include="$(Root)\Common\GameData\CGameDataReader.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="GameClientHandlers.cpp" />
     <ClCompile Include="$(Generated)\Client\GameClient.g.cpp" />
     <ClCompile Include="$(Generated)\Client\ClientPacketDispatch.g.cpp" />

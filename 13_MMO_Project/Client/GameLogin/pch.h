@@ -12,3 +12,5 @@
 #include "CLoginResponse.h"
 #include "CWorldMoveResponse.h"
 #include "CObservedObjects.h"
+#include "GameCoreLibPch.h"
+#include "CClientMovement.h"

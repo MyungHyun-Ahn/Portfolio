@@ -1,0 +1,126 @@
+#include "pch.h"
+#include "CClientManager.h"
+#include "CClient.h"
+#include "GameClient.g.h"
+#include "SClientNetworkSettings.h"
+#include <cstdio>
+#include <cstdlib>
+
+namespace
+{
+	class CTestClient final : public Game::GameClient
+	{
+	public:
+		explicit CTestClient(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
+	private:
+		bool onConnect() noexcept override { return ReqLogin(L"407"); }
+		void onGameDisconnected(bool, DWORD) noexcept override {}
+	};
+
+	[[noreturn]] void Fail(const char* message)
+	{
+		std::fprintf(stderr, "SelfMovementTests: %s\n", message);
+		std::fflush(stderr);
+		std::_Exit(EXIT_FAILURE);
+	}
+
+	void Check(bool ok, const char* message)
+	{
+		if (!ok) Fail(message);
+	}
+
+	template<typename Predicate>
+	void Wait(CTestClient& client, const char* timeoutMessage, Predicate ready)
+	{
+		const auto deadline = GetTickCount64() + 5000;
+		while (!ready())
+		{
+			if (GetTickCount64() >= deadline) Fail(timeoutMessage);
+			client.Tick();
+			Sleep(1);
+		}
+	}
+}
+
+int main(void)
+{
+	ClientNetworkLib::CClientManager network;
+	ClientNetworkLib::SClientNetworkSettings settings;
+	settings.m_packetMode = NetworkCommonLib::EPacketMode::Lan;
+	Check(network.Init(settings), "network.Init(settings) failed");
+	CTestClient client(network);
+	const char* portText = std::getenv("TEST_PORT");
+	Check(portText != nullptr, "TEST_PORT missing");
+	char* end = nullptr;
+	const long port = std::strtol(portText, &end, 10);
+	Check(*end == '\0' && port > 0 && port <= 65535, "invalid TEST_PORT");
+	Check(client.Connect("127.0.0.1", static_cast<USHORT>(port), 0x77, 5000), "connect failed");
+	using State = Game::CWorldMoveResponse::EState;
+	Wait(client, "timed out waiting for Loading", [&]() { return client.GetWorldMove().GetState() == State::Loading; });
+	Check(client.ConfigureSelfMovement(100.0, 0.1, -100, -100, 100, 100), "self movement configuration failed");
+	Check(!client.GetSelfMovement(), "movement exists before world entry completed");
+	Check(client.ReqWorldMoveCompletion(), "world move completion request failed");
+	Wait(client, "timed out waiting for Completed", [&]() { return client.GetWorldMove().GetState() == State::Completed; });
+	auto position = [&](int x, int y) {
+		Check(client.GetSelfMovement().has_value(), "expected self movement to exist");
+		const auto pos = client.GetSelfMovement()->GetPosition();
+		if (pos.m_xCm != x || pos.m_yCm != y)
+		{
+			std::fprintf(stderr, "Expected (%d, %d), got (%.17g, %.17g)\n", x, y, pos.m_xCm, pos.m_yCm);
+			Fail("position mismatch");
+		}
+	};
+	auto stepTo = [&](int x, int y) {
+		(void)client.StepSelfMovement();
+		position(x, y);
+	};
+	auto waitForReplies = [&]() {
+		Wait(client, "timed out waiting for movement replies", [&]() { return !client.GetSelfMovement() || client.GetPendingMoveCount() == 0; });
+		Check(client.GetSelfMovement().has_value(), "disconnected before movement replies arrived");
+	};
+	position(-5, 2);
+	Check(client.GetPendingMoveCount() == 0, "expected pending move count: 0");
+
+	// Both branches receive the obsolete start correction. Only the second
+	// receives a correction for the stop itself, before its acknowledgement.
+	auto startThenStop = [&](int stopX, int finalX, int finalY) {
+		Check(client.StartSelfMove(65, 2), "StartSelfMove(65, 2) failed");
+		Check(client.GetPendingMoveCount() == 1, "expected pending move count: 1");
+		stepTo(stopX, 2);
+		Check(client.StopSelfMove(), "StopSelfMove() failed");
+		Check(client.GetPendingMoveCount() == 2, "expected pending move count: 2");
+		stepTo(stopX, 2);
+		waitForReplies();
+		position(finalX, finalY);
+		stepTo(finalX, finalY); // Correction must not restart a stopped command.
+	};
+	startThenStop(5, 5, 2);
+	startThenStop(15, 20, -8);
+
+	Check(client.StartSelfMove(30, -8), "StartSelfMove(30, -8) failed");
+	stepTo(30, -8);
+	Check(!client.GetSelfMovement()->GetDestination(), "destination still set after arrival");
+	Check(client.GetPendingMoveCount() == 1, "expected pending move count: 1");
+	waitForReplies();
+	position(10, -8);
+	stepTo(20, -8);
+	stepTo(30, -8);
+	Check(!client.GetSelfMovement()->GetDestination(), "destination still set after arrival");
+
+	Check(client.StartSelfMove(80, -8), "StartSelfMove(80, -8) failed");
+	stepTo(40, -8);
+	Check(client.StartSelfMove(40, 22), "StartSelfMove(40, 22) failed");
+	Check(client.GetPendingMoveCount() == 2, "expected pending move count: 2");
+	stepTo(40, 2);
+	waitForReplies();
+	position(40, 2);
+	stepTo(40, 12);
+	stepTo(40, 22);
+	Check(!client.GetSelfMovement()->GetDestination(), "destination still set after arrival");
+
+	Check(client.StartSelfMove(0, 22), "StartSelfMove(0, 22) failed");
+	Check(client.GetPendingMoveCount() == 1, "expected pending move count: 1");
+	Wait(client, "timed out waiting for disconnect", [&]() { return !client.GetSelfMovement(); });
+	Check(client.GetPendingMoveCount() == 0, "expected pending move count: 0");
+	network.Stop();
+}

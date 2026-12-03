@@ -2,6 +2,7 @@
 
 #include "MMO_ClientGameMode.h"
 #include "MMOSelfCharacter.h"
+#include "MMOEntryPlayerController.h"
 #include "GameLoginSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -16,6 +17,7 @@ AMMO_ClientGameMode::AMMO_ClientGameMode()
 
 AMMOEntryGameMode::AMMOEntryGameMode()
 {
+	PlayerControllerClass = AMMOEntryPlayerController::StaticClass();
 	DefaultPawnClass = nullptr;
 	SpectatorClass = nullptr;
 	bStartPlayersAsSpectators = true;
@@ -70,6 +72,15 @@ void AMMOEntryGameMode::Tick(float DeltaSeconds)
 			UE_LOG(LogTemp, Log, TEXT("event=self_despawned id=%llu"), Pawn->GetNetEntityId());
 			Pawn->Destroy();
 			Self.Reset();
+		}
+		return;
+	}
+	if (auto* Pawn = Self.Get())
+	{
+		double PredictedX, PredictedY;
+		if (PC && PC->GetPawn() == Pawn && Login->GetSelfPosition(World, PredictedX, PredictedY))
+		{
+			Pawn->SetActorLocation(FVector(PredictedX, PredictedY, Pawn->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
 		}
 		return;
 	}
