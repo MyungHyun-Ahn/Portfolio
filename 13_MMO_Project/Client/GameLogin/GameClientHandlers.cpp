@@ -1,6 +1,4 @@
 #include "pch.h"
-#include "MHLib/serialization/ISerializable.h"
-#include "IncludePacketAll.g.h"
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
@@ -15,27 +13,41 @@ namespace Game
 	{
 		if (!IsConnected() || !m_login.CanRequest() ||
 			!IsValidLoginId(loginId) || !SendReqLogin(loginId))
+		{
 			return false;
+		}
 		m_login.OnSubmitted();
 		return true;
 	}
 
 	bool GameClient::HandleResLogin(const SResLogin& packet) noexcept
 	{
-		if (!m_login.Apply(packet)) return false;
-		if (m_login.GetState() != ELoginState::Accepted) return true;
+		if (!m_login.Apply(packet))
+		{
+			return false;
+		}
+		if (m_login.GetState() != ELoginState::Accepted)
+		{
+			return true;
+		}
 		const auto mapId = m_login.GetData().m_lastLogoutMap;
-		if (!SendReqWorldMove(mapId, 0)) return false;
+		if (!SendReqWorldMove(mapId, 0))
+		{
+			return false;
+		}
 		m_worldMove.OnSubmitted(mapId);
 		return true;
 	}
 
 	bool GameClient::HandleResWorldMove(const SResWorldMove& packet) noexcept
 	{
-		if (!m_worldMove.Apply(packet)) return false;
+		if (!m_worldMove.Apply(packet))
+		{
+			return false;
+		}
 		if (m_worldMove.GetState() == CWorldMoveResponse::EState::Loading)
 		{
-			ResetWorldMovement();
+			resetWorldMovement();
 			m_observedObjects.Clear();
 			onObservedClear();
 		}
@@ -44,19 +56,28 @@ namespace Game
 
 	bool GameClient::ReqWorldMoveCompletion() noexcept
 	{
-		if (!IsConnected() || m_worldMove.GetState() != CWorldMoveResponse::EState::Loading || !SendReqWorldMoveCompletion()) return false;
+		if (!IsConnected() || m_worldMove.GetState() != CWorldMoveResponse::EState::Loading || !SendReqWorldMoveCompletion())
+		{
+			return false;
+		}
 		m_worldMove.OnCompletionSubmitted();
 		return true;
 	}
 
 	bool GameClient::HandleResWorldMoveCompletion(const SResWorldMoveCompletion& packet) noexcept
 	{
-		if (!m_worldMove.ApplyCompletion(packet)) return false;
-		if (!m_selfMovement && m_moveSpeed > 0 && m_worldMove.GetState() == CWorldMoveResponse::EState::Completed)
-			m_selfMovement.emplace(GameCoreLib::SCoord2D{double(packet.m_spawnXCm), double(packet.m_spawnYCm)}, m_moveSpeed, m_tickSeconds);
+		if (!m_worldMove.ApplyCompletion(packet))
+		{
+			return false;
+		}
+		if (!m_selfMovement && m_moveSpeedCmPerSecond > 0 && m_worldMove.GetState() == CWorldMoveResponse::EState::Completed)
+		{
+			m_selfMovement.emplace(GameCoreLib::SCoord2D{static_cast<double>(packet.m_spawnXCm), static_cast<double>(packet.m_spawnYCm)},
+				m_moveSpeedCmPerSecond, m_tickSeconds);
+		}
 		if (m_observedObjects.ClearIfRejected(m_worldMove))
 		{
-			ResetWorldMovement();
+			resetWorldMovement();
 			onObservedClear();
 		}
 		return true;
@@ -64,25 +85,41 @@ namespace Game
 
 	bool GameClient::HandleNotiSpawn(const SNotiSpawn& packet) noexcept
 	{
-		const SObservedObject* applied = nullptr;
-		if (!m_observedObjects.Apply(packet, m_worldMove, applied)) return false;
-		if (applied) onObservedSpawn(packet.m_upObject->m_netEntityId, *applied);
+		const SObservedObject* pApplied = nullptr;
+		if (!m_observedObjects.Apply(packet, m_worldMove, pApplied))
+		{
+			return false;
+		}
+		if (pApplied)
+		{
+			onObservedSpawn(packet.m_upObject->m_netEntityId, *pApplied);
+		}
 		return true;
 	}
 
 	bool GameClient::HandleNotiDespawn(const SNotiDespawn& packet) noexcept
 	{
 		if (m_observedObjects.Remove(packet.m_netEntityId, m_worldMove))
+		{
 			onObservedDespawn(packet.m_netEntityId);
+		}
 		return true;
 	}
 
-	bool GameClient::ConfigureSelfMovement(double speed, double seconds, int minX, int minY, int maxX, int maxY) noexcept
+	bool GameClient::ConfigureSelfMovement(double speedCmPerSecond, double tickSeconds,
+		int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept
 	{
-		if (m_worldMove.GetState() != CWorldMoveResponse::EState::Loading || !std::isfinite(speed) || speed <= 0 ||
-			!std::isfinite(seconds) || seconds <= 0 || minX >= maxX || minY >= maxY) return false;
-		m_moveSpeed = speed; m_tickSeconds = seconds;
-		m_minX = minX; m_minY = minY; m_maxX = maxX; m_maxY = maxY;
+		if (m_worldMove.GetState() != CWorldMoveResponse::EState::Loading || !std::isfinite(speedCmPerSecond) || speedCmPerSecond <= 0 ||
+			!std::isfinite(tickSeconds) || tickSeconds <= 0 || minXCm >= maxXCm || minYCm >= maxYCm)
+		{
+			return false;
+		}
+		m_moveSpeedCmPerSecond = speedCmPerSecond;
+		m_tickSeconds = tickSeconds;
+		m_minXCm = minXCm;
+		m_minYCm = minYCm;
+		m_maxXCm = maxXCm;
+		m_maxYCm = maxYCm;
 		return true;
 	}
 
@@ -106,12 +143,18 @@ namespace Game
 		{
 			return false;
 		}
-		if (!m_selfMovement || !IsConnected() || !std::isfinite(x) || !std::isfinite(y)) return false;
-		const int dx = static_cast<int>(std::clamp(std::round(x), double(m_minX), double(m_maxX)));
-		const int dy = static_cast<int>(std::clamp(std::round(y), double(m_minY), double(m_maxY)));
+		if (!m_selfMovement || !IsConnected() || !std::isfinite(x) || !std::isfinite(y))
+		{
+			return false;
+		}
+		const int dx = static_cast<int>(std::clamp(std::round(x), static_cast<double>(m_minXCm), static_cast<double>(m_maxXCm)));
+		const int dy = static_cast<int>(std::clamp(std::round(y), static_cast<double>(m_minYCm), static_cast<double>(m_maxYCm)));
 		const auto p = m_selfMovement->GetPosition();
-		if (!SendReqMoveStart(dx, dy, static_cast<int>(std::round(p.m_xCm)), static_cast<int>(std::round(p.m_yCm)))) return false;
-		m_lastMoveDestination = GameCoreLib::SCoord2D{double(dx), double(dy)};
+		if (!SendReqMoveStart(dx, dy, static_cast<int>(std::round(p.m_xCm)), static_cast<int>(std::round(p.m_yCm))))
+		{
+			return false;
+		}
+		m_lastMoveDestination = GameCoreLib::SCoord2D{static_cast<double>(dx), static_cast<double>(dy)};
 		m_selfMovement->SetDestination(*m_lastMoveDestination);
 		++m_pendingMoves;
 		return true;
@@ -119,11 +162,18 @@ namespace Game
 
 	bool GameClient::StopSelfMove() noexcept
 	{
-		if (!m_selfMovement || !IsConnected()) return false;
+		if (!m_selfMovement || !IsConnected())
+		{
+			return false;
+		}
 		const auto p = m_selfMovement->GetPosition();
-		const int x = static_cast<int>(std::round(p.m_xCm)), y = static_cast<int>(std::round(p.m_yCm));
-		if (!SendReqMoveStop(x, y)) return false;
-		m_selfMovement->StopAt({double(x), double(y)});
+		const int x = static_cast<int>(std::round(p.m_xCm));
+		const int y = static_cast<int>(std::round(p.m_yCm));
+		if (!SendReqMoveStop(x, y))
+		{
+			return false;
+		}
+		m_selfMovement->StopAt({static_cast<double>(x), static_cast<double>(y)});
 		m_lastMoveDestination.reset();
 		++m_pendingMoves;
 		return true;
@@ -131,21 +181,32 @@ namespace Game
 
 	bool GameClient::HandleResMoveStart(const SResMoveStart&) noexcept
 	{
-		if (m_pendingMoves) --m_pendingMoves;
+		if (m_pendingMoves)
+		{
+			--m_pendingMoves;
+		}
 		return true;
 	}
 
 	bool GameClient::HandleNotiMoveStart(const SNotiMoveStart& packet) noexcept
 	{
-		if (!m_observedObjects.Start(packet, m_worldMove)) return false;
+		if (!m_observedObjects.Start(packet, m_worldMove))
+		{
+			return false;
+		}
 		if (m_worldMove.AcceptsNearby() && GetObservedObjects().contains(packet.m_netEntityId))
+		{
 			onObservedPosition(packet.m_netEntityId, packet.m_startXCm, packet.m_startYCm, true);
+		}
 		return true;
 	}
 
 	bool GameClient::HandleResMoveStop(const SResMoveStop&) noexcept
 	{
-		if (m_pendingMoves) --m_pendingMoves;
+		if (m_pendingMoves)
+		{
+			--m_pendingMoves;
+		}
 		return true;
 	}
 
@@ -153,35 +214,44 @@ namespace Game
 	{
 		m_observedObjects.Stop(packet, m_worldMove);
 		if (m_worldMove.AcceptsNearby() && GetObservedObjects().contains(packet.m_netEntityId))
+		{
 			onObservedPosition(packet.m_netEntityId, packet.m_xCm, packet.m_yCm, true);
+		}
 		return true;
 	}
 
 	bool GameClient::HandleNotiMoveSync(const SNotiMoveSync& packet) noexcept
 	{
 		std::uint64_t id{};
-		int x{}, y{};
+		int x{};
+		int y{};
 		if (m_pendingMoves == 1 && m_selfMovement && m_worldMove.GetSelfSpawn(id, x, y) && packet.m_netEntityId == id)
 		{
-			m_selfMovement->StopAt({double(packet.m_xCm), double(packet.m_yCm)});
-			if (m_lastMoveDestination) m_selfMovement->SetDestination(*m_lastMoveDestination);
+			m_selfMovement->StopAt({static_cast<double>(packet.m_xCm), static_cast<double>(packet.m_yCm)});
+			if (m_lastMoveDestination)
+			{
+				m_selfMovement->SetDestination(*m_lastMoveDestination);
+			}
 		}
 		return true;
 	}
 
-	void GameClient::ResetWorldMovement() noexcept
+	void GameClient::resetWorldMovement() noexcept
 	{
 		m_selfMovement.reset();
 		m_pendingMoves = 0;
 		m_lastMoveDestination.reset();
-		m_moveSpeed = 0;
+		m_moveSpeedCmPerSecond = 0;
 		m_tickSeconds = 0;
-		m_minX = m_minY = m_maxX = m_maxY = 0;
+		m_minXCm = 0;
+		m_minYCm = 0;
+		m_maxXCm = 0;
+		m_maxYCm = 0;
 	}
 
 	void GameClient::onDisconnect(bool wasConnected, DWORD error) noexcept
 	{
-		ResetWorldMovement();
+		resetWorldMovement();
 		m_login = {};
 		m_worldMove = {};
 		m_observedObjects.Clear();

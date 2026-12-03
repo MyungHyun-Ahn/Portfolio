@@ -24,7 +24,7 @@
     <ClCompile Include="$(Generated)\Client\GameClient.g.cpp" />
     <ClCompile Include="$(Generated)\Client\ClientPacketDispatch.g.cpp" />
     <ClCompile Include="GameLoginFacade.cpp" /><ClInclude Include="GameLoginFacade.h" />
-    <ClInclude Include="CObservedObjects.h" /><ClInclude Include="GameLoginId.h" /><ClInclude Include="pch.h" /><None Include="GameClientMembers.inc" />
+    <ClInclude Include="CObservedObjects.h" /><ClInclude Include="GameLoginId.h" /><ClInclude Include="GameLoginTypes.h" /><ClInclude Include="pch.h" /><None Include="GameClientMembers.inc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

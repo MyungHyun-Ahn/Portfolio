@@ -1,9 +1,12 @@
 public:
 	void StepNearbyMovement() noexcept
 	{
-		m_observedObjects.Step(m_moveSpeed, m_tickSeconds, [this](auto id, auto p) { onObservedPosition(id, p.m_xCm, p.m_yCm, false); });
+		m_observedObjects.Step(m_moveSpeedCmPerSecond, m_tickSeconds, [this](std::uint64_t id, GameCoreLib::SCoord2D position)
+			{
+				onObservedPosition(id, position.m_xCm, position.m_yCm, false);
+			});
 	}
-	bool ConfigureSelfMovement(double speed, double seconds, int minX, int minY, int maxX, int maxY) noexcept;
+	bool ConfigureSelfMovement(double speedCmPerSecond, double tickSeconds, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept;
 	// 로드된 클라이언트 테이블에서 이동 속도와 현재 맵의 경계를 읽어 위 함수로 설정한다. 입장 대기(Loading) 중에만 성공한다.
 	// 테이블 묶음(CGameDataTables)은 프로세스에 하나만 둘 수 있으므로 앱이 시작할 때 한 번 로드해 끝까지 들고 있어야 한다.
 	[[nodiscard]]
@@ -12,38 +15,78 @@ public:
 	// 클릭 한 번(isHeld가 false)은 응답을 기다리지 않고 보낸다.
 	bool StartSelfMove(double x, double y, bool isHeld) noexcept;
 	bool StopSelfMove() noexcept;
-	EMovementStep StepSelfMovement() noexcept { return m_selfMovement ? m_selfMovement->Step() : EMovementStep::Idle; }
-	std::size_t GetPendingMoveCount() const noexcept { return m_pendingMoves; }
-	const std::optional<CClientMovement>& GetSelfMovement() const noexcept { return m_selfMovement; }
+	EMovementStep StepSelfMovement() noexcept
+	{
+		return m_selfMovement ? m_selfMovement->Step() : EMovementStep::Idle;
+	}
+	std::size_t GetPendingMoveCount() const noexcept
+	{
+		return m_pendingMoves;
+	}
+	const std::optional<CClientMovement>& GetSelfMovement() const noexcept
+	{
+		return m_selfMovement;
+	}
 	using ELoginState = CLoginResponse::EState;
 
 	[[nodiscard]]
 	bool ReqLogin(const std::wstring& loginId) noexcept;
-	[[nodiscard]] bool ReqWorldMoveCompletion() noexcept;
-	const CObservedObjects::Objects& GetObservedObjects() const noexcept { return m_observedObjects.GetObjects(); }
-	const CWorldMoveResponse& GetWorldMove() const noexcept { return m_worldMove; }
-	ELoginState GetLoginState() const noexcept { return m_login.GetState(); }
-	const SCharacterData& GetCharacterData() const noexcept { return m_login.GetData(); }
+	[[nodiscard]]
+	bool ReqWorldMoveCompletion() noexcept;
+	const ObservedObjectUMap& GetObservedObjects() const noexcept
+	{
+		return m_observedObjects.GetObjects();
+	}
+	const CWorldMoveResponse& GetWorldMove() const noexcept
+	{
+		return m_worldMove;
+	}
+	ELoginState GetLoginState() const noexcept
+	{
+		return m_login.GetState();
+	}
+	const SCharacterData& GetCharacterData() const noexcept
+	{
+		return m_login.GetData();
+	}
 
 protected:
-	double GetMoveSpeed() const noexcept { return m_moveSpeed; }
-	std::optional<GameCoreLib::SCoord2D> GetObservedDestination(std::uint64_t id) const noexcept { return m_observedObjects.GetDestination(id); }
-	virtual void onObservedPosition(std::uint64_t, double, double, bool) noexcept {}
-	virtual void onObservedSpawn(std::uint64_t, const SObservedObject&) noexcept {}
-	virtual void onObservedDespawn(std::uint64_t) noexcept {}
-	virtual void onObservedClear() noexcept {}
+	double GetMoveSpeedCmPerSecond() const noexcept
+	{
+		return m_moveSpeedCmPerSecond;
+	}
+	std::optional<GameCoreLib::SCoord2D> GetObservedDestination(std::uint64_t id) const noexcept
+	{
+		return m_observedObjects.GetDestination(id);
+	}
+	virtual void onObservedPosition(std::uint64_t, double, double, bool) noexcept
+	{
+	}
+	virtual void onObservedSpawn(std::uint64_t, const SObservedObject&) noexcept
+	{
+	}
+	virtual void onObservedDespawn(std::uint64_t) noexcept
+	{
+	}
+	virtual void onObservedClear() noexcept
+	{
+	}
 	virtual void onGameDisconnected(bool wasConnected, DWORD error) noexcept = 0;
 
 private:
 	void onDisconnect(bool wasConnected, DWORD error) noexcept override final;
-	void ResetWorldMovement() noexcept;
+	void resetWorldMovement() noexcept;
 
 private:
 	std::optional<CClientMovement> m_selfMovement;
 	std::optional<GameCoreLib::SCoord2D> m_lastMoveDestination;
 	std::size_t m_pendingMoves{};
-	double m_moveSpeed{}, m_tickSeconds{};
-	int m_minX{}, m_minY{}, m_maxX{}, m_maxY{};
+	double m_moveSpeedCmPerSecond{};
+	double m_tickSeconds{};
+	int m_minXCm{};
+	int m_minYCm{};
+	int m_maxXCm{};
+	int m_maxYCm{};
 	CLoginResponse m_login;
 	CWorldMoveResponse m_worldMove;
 	CObservedObjects m_observedObjects;

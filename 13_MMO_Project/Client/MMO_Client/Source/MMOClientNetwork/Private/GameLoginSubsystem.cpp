@@ -80,7 +80,7 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 	check(IsInGameThread());
 	UWorld* World = GetGameInstance()->GetWorld();
 	Session->Tick(World && World == CompletionWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr);
-	if (Nearby && Session->GetPhase() == GameLoginBridge::Phase::Failed)
+	if (Nearby && Session->GetPhase() == GameLoginBridge::EPhase::Failed)
 	{
 		Nearby->Clear();
 		Nearby.Reset();
@@ -150,7 +150,7 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 bool UGameLoginSubsystem::CanMove(const UWorld* World) const
 {
 	return bMovementConfigured && World && World == CompletionWorld.Get() && World == GetGameInstance()->GetWorld() &&
-		!World->bIsTearingDown && Session && Session->GetPhase() == GameLoginBridge::Phase::Accepted;
+		!World->bIsTearingDown && Session && Session->GetPhase() == GameLoginBridge::EPhase::Accepted;
 }
 
 bool UGameLoginSubsystem::StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample)
@@ -171,7 +171,7 @@ bool UGameLoginSubsystem::GetSelfMotion(const UWorld* World, double& X, double& 
 bool UGameLoginSubsystem::GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const
 {
 	return World && CompletionWorld.Get() == World && GetGameInstance()->GetWorld() == World &&
-		!World->bIsTearingDown && Session && Session->GetPhase() == GameLoginBridge::Phase::Accepted &&
+		!World->bIsTearingDown && Session && Session->GetPhase() == GameLoginBridge::EPhase::Accepted &&
 		Session->GetSelfSpawn(Id, X, Y);
 }
 
@@ -181,14 +181,14 @@ EGameLoginPhase UGameLoginSubsystem::GetLoginPhase() const
 	{
 		return bStartFailed ? EGameLoginPhase::Failed : EGameLoginPhase::Idle;
 	}
-	using GameLoginBridge::Phase;
+	using GameLoginBridge::EPhase;
 	switch (Session->GetPhase())
 	{
-	case Phase::Idle: return EGameLoginPhase::Idle;
-	case Phase::Connecting: return EGameLoginPhase::Connecting;
-	case Phase::Waiting: return EGameLoginPhase::Waiting;
-	case Phase::Rejected: return EGameLoginPhase::Rejected;
-	case Phase::Accepted: return EGameLoginPhase::Accepted;
+	case EPhase::Idle: return EGameLoginPhase::Idle;
+	case EPhase::Connecting: return EGameLoginPhase::Connecting;
+	case EPhase::Waiting: return EGameLoginPhase::Waiting;
+	case EPhase::Rejected: return EGameLoginPhase::Rejected;
+	case EPhase::Accepted: return EGameLoginPhase::Accepted;
 	default: return EGameLoginPhase::Failed;
 	}
 }

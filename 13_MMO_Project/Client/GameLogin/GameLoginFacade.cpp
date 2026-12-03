@@ -1,7 +1,5 @@
 #include "pch.h"
 #include <cmath>
-#include "MHLib/serialization/ISerializable.h"
-#include "IncludePacketAll.g.h"
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
@@ -18,151 +16,220 @@ namespace GameLoginBridge
 		constexpr DWORD kTimeoutMilliseconds = 10000;
 		using Clock = std::chrono::steady_clock;
 
-		GameCoreLib::SCoord2D TravelVelocity(double x, double y, const std::optional<GameCoreLib::SCoord2D>& destination, double speed) noexcept
+		GameCoreLib::SCoord2D TravelVelocity(double x, double y, const std::optional<GameCoreLib::SCoord2D>& destination,
+			double speedCmPerSecond) noexcept
 		{
-			if (!destination) return {};
-			const double dx = destination->m_xCm - x, dy = destination->m_yCm - y;
+			if (!destination)
+			{
+				return {};
+			}
+			const double dx = destination->m_xCm - x;
+			const double dy = destination->m_yCm - y;
 			const double distance = std::hypot(dx, dy);
-			return distance > 0 ? GameCoreLib::SCoord2D{speed * dx / distance, speed * dy / distance} : GameCoreLib::SCoord2D{};
+			if (distance <= 0)
+			{
+				return {};
+			}
+			return GameCoreLib::SCoord2D{speedCmPerSecond * dx / distance, speedCmPerSecond * dy / distance};
 		}
 
 		class CAttempt final : public Game::GameClient
 		{
 		public:
-			explicit CAttempt(ClientNetworkLib::CClientManager& network) noexcept : GameClient(network) {}
+			explicit CAttempt(ClientNetworkLib::CClientManager& network) noexcept
+				: GameClient(network)
+			{
+			}
 
-			using GameClient::GetMoveSpeed;
+			using GameClient::GetMoveSpeedCmPerSecond;
 			std::wstring m_loginId;
-			bool m_failed = false;
-			INearbyActors* m_nearby = nullptr; // Tick 호출 중에만 빌린다.
+			bool m_hasFailed = false;
+			INearbyActors* m_pNearby = nullptr; // Tick 호출 중에만 빌린다.
 
 		private:
 			void onObservedSpawn(std::uint64_t id, const Game::SObservedObject& object) noexcept override
 			{
-				if (!m_nearby) return;
-				m_nearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str());
+				if (!m_pNearby)
+				{
+					return;
+				}
+				m_pNearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str());
 				onObservedPosition(id, object.m_xCm, object.m_yCm, false);
 			}
-			void onObservedDespawn(std::uint64_t id) noexcept override { if (m_nearby) m_nearby->Despawn(id); }
-			void onObservedPosition(std::uint64_t id, double x, double y, bool correction) noexcept override
+			void onObservedDespawn(std::uint64_t id) noexcept override
 			{
-				if (!m_nearby) return;
-				const auto velocity = TravelVelocity(x, y, GetObservedDestination(id), GetMoveSpeed());
-				m_nearby->Move(id, x, y, correction, velocity.m_xCm, velocity.m_yCm);
+				if (m_pNearby)
+				{
+					m_pNearby->Despawn(id);
+				}
 			}
-			void onObservedClear() noexcept override { if (m_nearby) m_nearby->Clear(); }
+			void onObservedPosition(std::uint64_t id, double x, double y, bool isCorrection) noexcept override
+			{
+				if (!m_pNearby)
+				{
+					return;
+				}
+				const auto velocity = TravelVelocity(x, y, GetObservedDestination(id), GetMoveSpeedCmPerSecond());
+				m_pNearby->Move(id, x, y, isCorrection, velocity.m_xCm, velocity.m_yCm);
+			}
+			void onObservedClear() noexcept override
+			{
+				if (m_pNearby)
+				{
+					m_pNearby->Clear();
+				}
+			}
 			bool onConnect() noexcept override
 			{
-				m_failed = !ReqLogin(m_loginId);
-				return !m_failed;
+				m_hasFailed = !ReqLogin(m_loginId);
+				return !m_hasFailed;
 			}
-			void onRecvRejected() noexcept override { m_failed = true; }
-			void onGameDisconnected(bool, DWORD) noexcept override { m_failed = true; }
+			void onRecvRejected() noexcept override
+			{
+				m_hasFailed = true;
+			}
+			void onGameDisconnected(bool, DWORD) noexcept override
+			{
+				m_hasFailed = true;
+			}
 		};
 
 		class CLogin final : public ILogin
 		{
 		public:
-			explicit CLogin(unsigned short port) noexcept : m_port(port) {}
-			~CLogin() override { close(); }
+			explicit CLogin(unsigned short port) noexcept
+				: m_port(port)
+			{
+			}
+			~CLogin() override
+			{
+				close();
+			}
 
 			bool Submit(const wchar_t* pId) noexcept override
 			{
-				if (!pId || (m_phase != Phase::Idle && m_phase != Phase::Rejected && m_phase != Phase::Failed))
+				if (!pId || (m_phase != EPhase::Idle && m_phase != EPhase::Rejected && m_phase != EPhase::Failed))
+				{
 					return false;
+				}
 				size_t length = 0;
 				while (length <= Game::kMaxLoginIdUnits && pId[length] != 0)
+				{
 					++length;
+				}
 				if (!Game::IsValidLoginId({pId, length}))
+				{
 					return false;
+				}
 				try
 				{
-					if (!m_client)
+					if (!m_upClient)
 					{
 						ClientNetworkLib::SClientNetworkSettings settings;
 						settings.m_packetMode = NetworkCommonLib::EPacketMode::Lan;
 						if (!m_network.Init(settings))
+						{
 							return fail();
-						m_client = std::make_unique<CAttempt>(m_network);
+						}
+						m_upClient = std::make_unique<CAttempt>(m_network);
 					}
-					m_client->m_loginId.assign(pId, length);
+					m_upClient->m_loginId.assign(pId, length);
 				}
 				catch (const std::bad_alloc&)
 				{
 					return fail();
 				}
-				if (m_phase == Phase::Rejected)
+				if (m_phase == EPhase::Rejected)
 				{
-					if (!m_client->ReqLogin(m_client->m_loginId))
+					if (!m_upClient->ReqLogin(m_upClient->m_loginId))
+					{
 						return fail();
-					m_phase = Phase::Waiting;
+					}
+					m_phase = EPhase::Waiting;
 				}
 				else
 				{
-					if (!m_client->Connect("127.0.0.1", m_port, kPacketCode, kTimeoutMilliseconds))
+					if (!m_upClient->Connect("127.0.0.1", m_port, kPacketCode, kTimeoutMilliseconds))
+					{
 						return fail();
-					m_phase = Phase::Connecting;
+					}
+					m_phase = EPhase::Connecting;
 				}
 				m_deadline = Clock::now() + std::chrono::milliseconds(kTimeoutMilliseconds);
 				return true;
 			}
 
-			void Tick(INearbyActors* nearby) noexcept override
+			void Tick(INearbyActors* pNearby) noexcept override
 			{
-				if (!m_client)
+				if (!m_upClient)
+				{
 					return;
-				if ((m_phase == Phase::Connecting || m_phase == Phase::Waiting) && Clock::now() >= m_deadline)
+				}
+				if ((m_phase == EPhase::Connecting || m_phase == EPhase::Waiting) && Clock::now() >= m_deadline)
 				{
 					fail();
 					return;
 				}
-				m_client->m_nearby = nearby;
-				m_client->Tick();
-				m_client->m_nearby = nullptr;
-				if (m_client->m_failed)
+				m_upClient->m_pNearby = pNearby;
+				m_upClient->Tick();
+				m_upClient->m_pNearby = nullptr;
+				if (m_upClient->m_hasFailed)
 				{
 					fail();
 					return;
 				}
 				using State = Game::GameClient::ELoginState;
-				switch (m_client->GetLoginState())
+				switch (m_upClient->GetLoginState())
 				{
-				case State::Idle: break;
-				case State::Waiting: m_phase = Phase::Waiting; break;
-				case State::Rejected: m_phase = Phase::Rejected; break;
-				case State::Accepted: m_phase = Phase::Accepted; break;
+				case State::Idle:
+					break;
+				case State::Waiting:
+					m_phase = EPhase::Waiting;
+					break;
+				case State::Rejected:
+					m_phase = EPhase::Rejected;
+					break;
+				case State::Accepted:
+					m_phase = EPhase::Accepted;
+					break;
 				}
 			}
 
-			bool GetApprovedWorld(unsigned int& mapId, unsigned long long& instanceId) const noexcept override
+			bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept override
 			{
-				if (!m_client) return false;
-				const auto& world = m_client->GetWorldMove();
-				// Approval remains valid after the loading handshake, until rejection or teardown.
+				if (!m_upClient)
+				{
+					return false;
+				}
+				const auto& world = m_upClient->GetWorldMove();
+				// 로딩 응답을 주고받은 뒤에도 거절되거나 정리되기 전까지 승인은 유효하다.
 				using State = Game::CWorldMoveResponse::EState;
 				const State state = world.GetState();
-				if (state != State::Loading && state != State::AwaitingCompletion && state != State::Completed) return false;
-				mapId = world.GetMapId();
-				instanceId = world.GetInstanceId();
+				if (state != State::Loading && state != State::AwaitingCompletion && state != State::Completed)
+				{
+					return false;
+				}
+				outMapId = world.GetMapId();
+				outInstanceId = world.GetInstanceId();
 				return true;
 			}
-			bool GetSelfSpawn(unsigned long long& id, int& x, int& y) const noexcept override
+			bool GetSelfSpawn(unsigned long long& outId, int& outX, int& outY) const noexcept override
 			{
-				return m_client && m_client->GetWorldMove().GetSelfSpawn(id, x, y);
+				return m_upClient && m_upClient->GetWorldMove().GetSelfSpawn(outId, outX, outY);
 			}
-			bool LoadGameData(const wchar_t* clientDataRoot) noexcept override
+			bool LoadGameData(const wchar_t* pClientDataRoot) noexcept override
 			{
 				if (m_upGameData)
 				{
 					return true;
 				}
-				if (clientDataRoot == nullptr || *clientDataRoot == 0)
+				if (pClientDataRoot == nullptr || *pClientDataRoot == 0)
 				{
 					return false;
 				}
 				try
 				{
-					m_upGameData = GameData::Client::CGameDataTables::Load(clientDataRoot);
+					m_upGameData = GameData::Client::CGameDataTables::Load(pClientDataRoot);
 				}
 				catch (const std::exception&)
 				{
@@ -172,59 +239,86 @@ namespace GameLoginBridge
 			}
 			bool ConfigureMovement(unsigned int mapId, double tickSeconds) noexcept override
 			{
-				if (!m_client || !m_upGameData)
+				if (!m_upClient || !m_upGameData)
 				{
 					return false;
 				}
-				const auto& world = m_client->GetWorldMove();
+				const auto& world = m_upClient->GetWorldMove();
 				if (world.GetState() != Game::CWorldMoveResponse::EState::Loading || mapId != world.GetMapId())
 				{
 					return false;
 				}
-				return m_client->ConfigureSelfMovement(tickSeconds);
+				return m_upClient->ConfigureSelfMovement(tickSeconds);
 			}
 			bool StartSelfMove(double x, double y, bool isHeld) noexcept override
 			{
-				return m_client && m_client->StartSelfMove(x, y, isHeld);
+				return m_upClient && m_upClient->StartSelfMove(x, y, isHeld);
 			}
-			bool StopSelfMove() noexcept override { return m_client && m_client->StopSelfMove(); }
-			void StepMovement(INearbyActors* nearby) noexcept override
+			bool StopSelfMove() noexcept override
 			{
-				if (!m_client) return;
-				m_client->StepSelfMovement();
-				m_client->m_nearby = nearby;
-				m_client->StepNearbyMovement();
-				m_client->m_nearby = nullptr;
+				return m_upClient && m_upClient->StopSelfMove();
 			}
-			unsigned long long GetPendingMoveCount() const noexcept override { return m_client ? m_client->GetPendingMoveCount() : 0; }
-			bool GetSelfMotion(double& x, double& y, double& vx, double& vy) const noexcept override
+			void StepMovement(INearbyActors* pNearby) noexcept override
 			{
-				if (!m_client || !m_client->GetSelfMovement()) return false;
-				const auto position = m_client->GetSelfMovement()->GetPosition();
-				x = position.m_xCm;
-				y = position.m_yCm;
-				const auto velocity = TravelVelocity(x, y, m_client->GetSelfMovement()->GetDestination(), m_client->GetMoveSpeed());
-				vx = velocity.m_xCm;
-				vy = velocity.m_yCm;
+				if (!m_upClient)
+				{
+					return;
+				}
+				m_upClient->StepSelfMovement();
+				m_upClient->m_pNearby = pNearby;
+				m_upClient->StepNearbyMovement();
+				m_upClient->m_pNearby = nullptr;
+			}
+			unsigned long long GetPendingMoveCount() const noexcept override
+			{
+				return m_upClient ? m_upClient->GetPendingMoveCount() : 0;
+			}
+			bool GetSelfMotion(double& outX, double& outY, double& outVx, double& outVy) const noexcept override
+			{
+				if (!m_upClient || !m_upClient->GetSelfMovement())
+				{
+					return false;
+				}
+				const auto position = m_upClient->GetSelfMovement()->GetPosition();
+				outX = position.m_xCm;
+				outY = position.m_yCm;
+				const auto velocity = TravelVelocity(outX, outY, m_upClient->GetSelfMovement()->GetDestination(),
+					m_upClient->GetMoveSpeedCmPerSecond());
+				outVx = velocity.m_xCm;
+				outVy = velocity.m_yCm;
 				return true;
 			}
-			bool RequestCompletion() noexcept override { return m_client && m_client->ReqWorldMoveCompletion(); }
-			Phase GetPhase() const noexcept override { return m_phase; }
-			unsigned long long GetCharacterId() const noexcept override { return m_client ? m_client->GetCharacterData().m_characterId : 0; }
-			unsigned int GetLastLogoutMap() const noexcept override { return m_client ? m_client->GetCharacterData().m_lastLogoutMap : 0; }
+			bool RequestCompletion() noexcept override
+			{
+				return m_upClient && m_upClient->ReqWorldMoveCompletion();
+			}
+			EPhase GetPhase() const noexcept override
+			{
+				return m_phase;
+			}
+			unsigned long long GetCharacterId() const noexcept override
+			{
+				return m_upClient ? m_upClient->GetCharacterData().m_characterId : 0;
+			}
+			unsigned int GetLastLogoutMap() const noexcept override
+			{
+				return m_upClient ? m_upClient->GetCharacterData().m_lastLogoutMap : 0;
+			}
 
 		private:
 			void close() noexcept
 			{
-				if (m_client)
-					m_client->Disconnect();
+				if (m_upClient)
+				{
+					m_upClient->Disconnect();
+				}
 				m_network.Stop();
-				m_client.reset();
+				m_upClient.reset();
 			}
 			bool fail() noexcept
 			{
 				close();
-				m_phase = Phase::Failed;
+				m_phase = EPhase::Failed;
 				return false;
 			}
 
@@ -232,9 +326,9 @@ namespace GameLoginBridge
 			// 클라이언트 테이블 묶음은 프로세스에 하나라 세션이 끝날 때까지 한 번 로드한 것을 쓴다.
 			std::unique_ptr<GameData::Client::CGameDataTables> m_upGameData;
 			ClientNetworkLib::CClientManager m_network;
-			std::unique_ptr<CAttempt> m_client;
+			std::unique_ptr<CAttempt> m_upClient;
 			unsigned short m_port;
-			Phase m_phase = Phase::Idle;
+			EPhase m_phase = EPhase::Idle;
 			Clock::time_point m_deadline{};
 		};
 	}
@@ -244,5 +338,8 @@ namespace GameLoginBridge
 		return port ? new (std::nothrow) CLogin(port) : nullptr;
 	}
 
-	void Destroy(ILogin* pLogin) noexcept { delete pLogin; }
+	void Destroy(ILogin* pLogin) noexcept
+	{
+		delete pLogin;
+	}
 }

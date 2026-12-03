@@ -1,7 +1,5 @@
 #pragma once
 
-#include <unordered_map>
-
 namespace Game
 {
 	struct SObservedObject
@@ -15,8 +13,10 @@ namespace Game
 	class CObservedObjects final
 	{
 	public:
-		using Objects = std::unordered_map<std::uint64_t, SObservedObject>;
-		const Objects& GetObjects() const noexcept { return m_objects; }
+		const ObservedObjectUMap& GetObjects() const noexcept
+		{
+			return m_objects;
+		}
 
 		std::optional<GameCoreLib::SCoord2D> GetDestination(std::uint64_t id) const noexcept
 		{
@@ -25,22 +25,34 @@ namespace Game
 		}
 
 		// true + nullptr: 유효한 통지지만 현재 단계에서는 표시하지 않는다.
-		bool Apply(const SNotiSpawn& packet, const CWorldMoveResponse& world, const SObservedObject*& applied) noexcept
+		bool Apply(const SNotiSpawn& packet, const CWorldMoveResponse& world, const SObservedObject*& outApplied) noexcept
 		{
-			applied = nullptr;
+			outApplied = nullptr;
 			const auto& object = packet.m_upObject;
-			if (!object || !object->m_netEntityId || object->m_objectType != GameData::EObjectType::Character) return false;
-			if (!world.AcceptsNearby()) return true;
+			if (!object || !object->m_netEntityId || object->m_objectType != GameData::EObjectType::Character)
+			{
+				return false;
+			}
+			if (!world.AcceptsNearby())
+			{
+				return true;
+			}
 			// ReadFrom이 종류에 맞게 만든 객체에서 값만 복사한다. 패킷은 디스패치가 끝나면 소멸한다.
 			const auto& character = static_cast<const SCharacterObjectData&>(*packet.m_upObject);
 			try
 			{
-				auto it = m_objects.insert_or_assign(character.m_netEntityId, SObservedObject{
-					character.m_objectType, double(character.m_xCm), double(character.m_yCm), character.m_nickname }).first;
+				auto it = m_objects.insert_or_assign(character.m_netEntityId, SObservedObject{ character.m_objectType,
+					static_cast<double>(character.m_xCm), static_cast<double>(character.m_yCm), character.m_nickname }).first;
 				if (character.m_isMoving && (character.m_xCm != character.m_destXCm || character.m_yCm != character.m_destYCm))
-					m_moving[character.m_netEntityId].SetDestination({double(character.m_destXCm), double(character.m_destYCm)});
-				else m_moving.erase(character.m_netEntityId);
-				applied = &it->second;
+				{
+					m_moving[character.m_netEntityId].SetDestination(
+						{static_cast<double>(character.m_destXCm), static_cast<double>(character.m_destYCm)});
+				}
+				else
+				{
+					m_moving.erase(character.m_netEntityId);
+				}
+				outApplied = &it->second;
 				return true;
 			}
 			catch (const std::bad_alloc&)
@@ -51,28 +63,45 @@ namespace Game
 
 		bool Remove(std::uint64_t netEntityId, const CWorldMoveResponse& world) noexcept
 		{
-			if (!world.AcceptsNearby()) return false;
+			if (!world.AcceptsNearby())
+			{
+				return false;
+			}
 			m_objects.erase(netEntityId);
 			m_moving.erase(netEntityId);
 			return true;
 		}
 		bool ClearIfRejected(const CWorldMoveResponse& world) noexcept
 		{
-			if (world.GetState() != CWorldMoveResponse::EState::Rejected) return false;
+			if (world.GetState() != CWorldMoveResponse::EState::Rejected)
+			{
+				return false;
+			}
 			Clear();
 			return true;
 		}
 		bool Start(const SNotiMoveStart& packet, const CWorldMoveResponse& world) noexcept
 		{
 			auto it = m_objects.find(packet.m_netEntityId);
-			if (!world.AcceptsNearby() || it == m_objects.end()) return true;
+			if (!world.AcceptsNearby() || it == m_objects.end())
+			{
+				return true;
+			}
 			try
 			{
 				if (packet.m_startXCm == packet.m_destXCm && packet.m_startYCm == packet.m_destYCm)
+				{
 					m_moving.erase(it->first);
-				else m_moving[it->first].SetDestination({double(packet.m_destXCm), double(packet.m_destYCm)});
+				}
+				else
+				{
+					m_moving[it->first].SetDestination({static_cast<double>(packet.m_destXCm), static_cast<double>(packet.m_destYCm)});
+				}
 			}
-			catch (const std::bad_alloc&) { return false; }
+			catch (const std::bad_alloc&)
+			{
+				return false;
+			}
 			it->second.m_xCm = packet.m_startXCm;
 			it->second.m_yCm = packet.m_startYCm;
 			return true;
@@ -80,35 +109,51 @@ namespace Game
 		void Stop(const SNotiMoveStop& packet, const CWorldMoveResponse& world) noexcept
 		{
 			auto it = m_objects.find(packet.m_netEntityId);
-			if (!world.AcceptsNearby() || it == m_objects.end()) return;
+			if (!world.AcceptsNearby() || it == m_objects.end())
+			{
+				return;
+			}
 			it->second.m_xCm = packet.m_xCm;
 			it->second.m_yCm = packet.m_yCm;
 			m_moving.erase(it->first);
 		}
-		template<typename F>
-		void Step(double speed, double seconds, F&& moved) noexcept
+		template<typename TOnMoved>
+		void Step(double speedCmPerSecond, double tickSeconds, TOnMoved&& onMoved) noexcept
 		{
-			if (speed <= 0 || seconds <= 0) return;
+			if (speedCmPerSecond <= 0 || tickSeconds <= 0)
+			{
+				return;
+			}
 			for (auto it = m_moving.begin(); it != m_moving.end(); )
 			{
 				auto& object = m_objects.at(it->first);
 				auto& movement = it->second;
-				const auto next = movement.Update({object.m_xCm, object.m_yCm}, speed, seconds);
+				const auto next = movement.Update({object.m_xCm, object.m_yCm}, speedCmPerSecond, tickSeconds);
 				if (next)
 				{
 					object.m_xCm = next->m_xCm;
 					object.m_yCm = next->m_yCm;
 					movement.OnPositionCommitted(*next);
-					moved(it->first, *next);
+					onMoved(it->first, *next);
 				}
-				if (!movement.GetDestination()) it = m_moving.erase(it);
-				else ++it;
+				if (!movement.GetDestination())
+				{
+					it = m_moving.erase(it);
+				}
+				else
+				{
+					++it;
+				}
 			}
 		}
-		void Clear() noexcept { m_moving.clear(); m_objects.clear(); }
+		void Clear() noexcept
+		{
+			m_moving.clear();
+			m_objects.clear();
+		}
 
 	private:
-		Objects m_objects;
-		std::unordered_map<std::uint64_t, GameCoreLib::CMovementComponent> m_moving;
+		ObservedObjectUMap m_objects;
+		MovingObjectUMap m_moving;
 	};
 }

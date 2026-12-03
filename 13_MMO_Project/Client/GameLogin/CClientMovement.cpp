@@ -1,8 +1,4 @@
 #include "pch.h"
-#include "GameCoreLibPch.h"
-#include "SCoord2D.h"
-#include "CMovementComponent.h"
-#include "CClientMovement.h"
 
 namespace Game
 {
@@ -22,7 +18,9 @@ namespace Game
 	{
 		const auto next = m_movement.Update(m_position, m_speedCmPerSecond, m_tickSeconds);
 		if (!next)
+		{
 			return EMovementStep::Idle;
+		}
 
 		m_position = *next;
 		m_movement.OnPositionCommitted(m_position);

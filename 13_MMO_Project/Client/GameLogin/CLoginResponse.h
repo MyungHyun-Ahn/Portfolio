@@ -6,16 +6,37 @@ namespace Game
 	class CLoginResponse final
 	{
 	public:
-		enum class EState { Idle, Waiting, Rejected, Accepted };
+		enum class EState
+		{
+			Idle,
+			Waiting,
+			Rejected,
+			Accepted
+		};
 
-		bool CanRequest() const noexcept { return m_state == EState::Idle || m_state == EState::Rejected; }
-		void OnSubmitted() noexcept { m_state = EState::Waiting; }
-		EState GetState() const noexcept { return m_state; }
-		const SCharacterData& GetData() const noexcept { return m_data; }
+		bool CanRequest() const noexcept
+		{
+			return m_state == EState::Idle || m_state == EState::Rejected;
+		}
+		void OnSubmitted() noexcept
+		{
+			m_state = EState::Waiting;
+		}
+		EState GetState() const noexcept
+		{
+			return m_state;
+		}
+		const SCharacterData& GetData() const noexcept
+		{
+			return m_data;
+		}
 
 		bool Apply(const SResLogin& packet) noexcept
 		{
-			if (m_state != EState::Waiting) return false;
+			if (m_state != EState::Waiting)
+			{
+				return false;
+			}
 			const auto& data = packet.m_characterData;
 			using Result = GameData::EResultCode;
 			if ((packet.m_result == Result::Rejected || packet.m_result == Result::InvalidLoginId ||
@@ -24,7 +45,10 @@ namespace Game
 				m_state = EState::Rejected;
 				return true;
 			}
-			if (packet.m_result != GameData::EResultCode::Success || !data.m_characterId || !data.m_lastLogoutMap) return false;
+			if (packet.m_result != GameData::EResultCode::Success || !data.m_characterId || !data.m_lastLogoutMap)
+			{
+				return false;
+			}
 			m_data = data;
 			m_state = EState::Accepted;
 			return true;
