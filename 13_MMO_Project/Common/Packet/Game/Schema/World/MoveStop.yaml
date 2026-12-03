@@ -1,0 +1,20 @@
+packets:
+  - name: ReqMoveStop
+    kind: req
+    id: 12
+    fields:
+      - {name: client_x_cm, type: int32}
+      - {name: client_y_cm, type: int32}
+  - name: ResMoveStop
+    kind: res
+    id: 13
+    fields:
+      - {name: result, type: 'enum:EResultCode', wire: uint8}
+  - name: NotiMoveStop
+    kind: noti
+    id: 14
+    direction: server_to_client
+    fields:
+      - {name: net_entity_id, type: uint64}
+      - {name: x_cm, type: int32}
+      - {name: y_cm, type: int32}

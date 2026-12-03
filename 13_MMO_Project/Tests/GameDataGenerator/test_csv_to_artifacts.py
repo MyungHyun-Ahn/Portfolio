@@ -378,7 +378,9 @@ class CsvToArtifactsTests(unittest.TestCase):
                 ('Client', {'LevelAssetPath': 'World/Town'}, False),
                 ('Client', {'LevelAssetPath': '/Game/'}, False),
                 ('Client', {'LevelAssetPath': '/Game//Town'}, False),
-                ('Client', {'LevelAssetPath': '/Game/World/Town.umap'}, False)):
+                ('Client', {'LevelAssetPath': '/Game/World/Town.umap'}, False),
+                # 클라이언트는 목적지를 맵 경계로 자르므로 경계도 검증한다.
+                ('Client', {'MinXCm': '5001'}, False), ('Client', {'MaxYCm': '-5000'}, False)):
             with self.subTest(target=target, changes=changes):
                 second = rows[-1].copy()
                 for field, value in {'MapId': '2', **changes}.items():
@@ -404,6 +406,12 @@ class CsvToArtifactsTests(unittest.TestCase):
                 self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', str(expected))
 
         town_key[value_column] = '1'
+        # KeyId 3(이동 좌표 허용 오차)이 없으면 서버 묶음을 거절한다.
+        with self.subTest(missing_move_tolerance=True):
+            write_csv(self.input / 'GlobalKey.csv',
+                      [row for row in key_rows if not (row[0] == '' and row[key_fields.index('KeyId')] == '3')])
+            self.run_emit('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey')
+            self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '0')
         write_csv(self.input / 'GlobalKey.csv', key_rows)
         for field in ('MaxUserCount', 'IdleTimeoutSeconds'):
             with self.subTest(invalid_runtime_map_field=field):

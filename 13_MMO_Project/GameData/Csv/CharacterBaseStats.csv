@@ -1,8 +1,8 @@
 #Table,CharacterBaseStats,,,,
-#Target,Server,,,,
+#Target,Shared,,,,
 #Workbook,Player,,,,
 #Key,Primary,,,,
-#Scope,Shared,Server,Server,Server,Server
+#Scope,Shared,Server,Server,Server,Shared
 #Type,uint32,uint32,uint32,uint32,uint32
 #Required,true,true,true,true,true
 #Min,1,1,,,1

@@ -13,5 +13,12 @@ namespace Game
 		ResWorldMoveCompletion = 6,
 		NotiSpawn = 7,
 		NotiDespawn = 8,
+		ReqMoveStart = 9,
+		ResMoveStart = 10,
+		NotiMoveStart = 11,
+		ReqMoveStop = 12,
+		ResMoveStop = 13,
+		NotiMoveStop = 14,
+		NotiMoveSync = 15,
 	};
 }

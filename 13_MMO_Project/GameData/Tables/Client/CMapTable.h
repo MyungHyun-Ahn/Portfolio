@@ -12,13 +12,19 @@ namespace GameData::Client::World
 			return true;
 		}
 
-		// 프로젝트 레벨의 패키지 경로 형식을 확인한다.
+		// 프로젝트 레벨의 패키지 경로 형식과 목적지를 자를 맵 경계를 확인한다.
 		[[nodiscard]]
 		bool Validate() const override
 		{
 			for (const auto& entry : GetRows())
 			{
-				const auto& path = entry.second.GetLevelAssetPath();
+				const auto& row = entry.second;
+				if (row.GetMinXCm() >= row.GetMaxXCm() || row.GetMinYCm() >= row.GetMaxYCm())
+				{
+					return false;
+				}
+
+				const auto& path = row.GetLevelAssetPath();
 				if (!path.starts_with("/Game/") || path.back() == '/' || path.find("//") != path.npos ||
 					path.find_first_of("\\.:*?\"<>|' ,&!~@#(){}[]=;^%$`") != path.npos)
 				{

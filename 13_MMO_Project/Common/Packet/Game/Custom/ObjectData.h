@@ -1,6 +1,7 @@
 // 손으로 쓰는 패킷 타입이다. PacketGenerator가 만들지 않으며, 스키마의 ptr 필드가 이 헤더를 참조한다.
 // NotiSpawn은 객체 종류마다 내용이 달라서 기반 타입의 포인터로 담는다.
 // 전송 순서: 객체 종류(uint8) → 공통 필드 → 종류별 필드.
+// 공통 필드: NetEntityId(uint64), X·Y(int32 cm), 이동 중 여부(uint8 0/1), 목적지 X·Y(int32 cm).
 #pragma once
 
 namespace Game
@@ -18,7 +19,8 @@ namespace Game
 		[[nodiscard]]
 		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
-			buffer << static_cast<std::uint8_t>(m_objectType) << m_netEntityId << m_xCm << m_yCm;
+			buffer << static_cast<std::uint8_t>(m_objectType) << m_netEntityId << m_xCm << m_yCm << static_cast<std::uint8_t>(m_isMoving)
+				<< m_destXCm << m_destYCm;
 			return buffer.IsValid() && writeExtra(buffer);
 		}
 
@@ -36,6 +38,10 @@ namespace Game
 		std::uint64_t m_netEntityId{};
 		std::int32_t m_xCm{};
 		std::int32_t m_yCm{};
+		// 이동 중이면 목적지로 이어서 시뮬레이션한다. 멈춰 있으면 목적지는 쓰지 않는다.
+		bool m_isMoving{};
+		std::int32_t m_destXCm{};
+		std::int32_t m_destYCm{};
 
 	protected:
 		explicit SObjectData(::GameData::EObjectType objectType) noexcept
@@ -56,8 +62,14 @@ namespace Game
 		[[nodiscard]]
 		bool readCommon(TInput &input) noexcept
 		{
-			input >> m_netEntityId >> m_xCm >> m_yCm;
-			return input.IsValid();
+			std::uint8_t isMoving{};
+			input >> m_netEntityId >> m_xCm >> m_yCm >> isMoving >> m_destXCm >> m_destYCm;
+			if (!input.IsValid() || isMoving > 1)
+			{
+				return false;
+			}
+			m_isMoving = isMoving == 1;
+			return true;
 		}
 	};
 

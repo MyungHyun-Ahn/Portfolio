@@ -61,6 +61,32 @@ namespace Game
 		return true;
 	}
 
+	// 이동 처리는 클라이언트 작업에서 채운다(016 4절). 지금은 받기만 한다.
+	bool GameClient::HandleResMoveStart(const SResMoveStart&) noexcept
+	{
+		return true;
+	}
+
+	bool GameClient::HandleNotiMoveStart(const SNotiMoveStart&) noexcept
+	{
+		return true;
+	}
+
+	bool GameClient::HandleResMoveStop(const SResMoveStop&) noexcept
+	{
+		return true;
+	}
+
+	bool GameClient::HandleNotiMoveStop(const SNotiMoveStop&) noexcept
+	{
+		return true;
+	}
+
+	bool GameClient::HandleNotiMoveSync(const SNotiMoveSync&) noexcept
+	{
+		return true;
+	}
+
 	void GameClient::onDisconnect(bool wasConnected, DWORD error) noexcept
 	{
 		m_login = {};

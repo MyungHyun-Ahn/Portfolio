@@ -6,11 +6,17 @@
 namespace Game
 {
 	struct SReqLogin;
+	struct SReqMoveStart;
+	struct SReqMoveStop;
 	struct SReqWorldMove;
 	struct SReqWorldMoveCompletion;
 
 	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqLogin(
 		const SReqLogin &packet) noexcept;
+	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMoveStart(
+		const SReqMoveStart &packet) noexcept;
+	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMoveStop(
+		const SReqMoveStop &packet) noexcept;
 	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqWorldMove(
 		const SReqWorldMove &packet) noexcept;
 	[[nodiscard]] std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqWorldMoveCompletion(
@@ -21,6 +27,14 @@ namespace Game
 	public:
 		[[nodiscard]] bool SendReqLogin(
 			const std::wstring &loginId) noexcept;
+		[[nodiscard]] bool SendReqMoveStart(
+			std::int32_t destXCm,
+			std::int32_t destYCm,
+			std::int32_t clientXCm,
+			std::int32_t clientYCm) noexcept;
+		[[nodiscard]] bool SendReqMoveStop(
+			std::int32_t clientXCm,
+			std::int32_t clientYCm) noexcept;
 		[[nodiscard]] bool SendReqWorldMove(
 			std::uint32_t mapId,
 			std::uint64_t instanceId) noexcept;
@@ -33,6 +47,11 @@ namespace Game
 	private:
 		bool onRecv(NetworkCommonLib::CSerializableBuffer &message) noexcept override final;
 		bool HandleResLogin(const SResLogin &packet) noexcept override final;
+		bool HandleResMoveStart(const SResMoveStart &packet) noexcept override final;
+		bool HandleNotiMoveStart(const SNotiMoveStart &packet) noexcept override final;
+		bool HandleResMoveStop(const SResMoveStop &packet) noexcept override final;
+		bool HandleNotiMoveStop(const SNotiMoveStop &packet) noexcept override final;
+		bool HandleNotiMoveSync(const SNotiMoveSync &packet) noexcept override final;
 		bool HandleNotiDespawn(const SNotiDespawn &packet) noexcept override final;
 		bool HandleNotiSpawn(const SNotiSpawn &packet) noexcept override final;
 		bool HandleResWorldMove(const SResWorldMove &packet) noexcept override final;

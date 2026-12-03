@@ -1,0 +1,24 @@
+packets:
+  - name: ReqMoveStart
+    kind: req
+    id: 9
+    fields:
+      - {name: dest_x_cm, type: int32}
+      - {name: dest_y_cm, type: int32}
+      - {name: client_x_cm, type: int32}
+      - {name: client_y_cm, type: int32}
+  - name: ResMoveStart
+    kind: res
+    id: 10
+    fields:
+      - {name: result, type: 'enum:EResultCode', wire: uint8}
+  - name: NotiMoveStart
+    kind: noti
+    id: 11
+    direction: server_to_client
+    fields:
+      - {name: net_entity_id, type: uint64}
+      - {name: start_x_cm, type: int32}
+      - {name: start_y_cm, type: int32}
+      - {name: dest_x_cm, type: int32}
+      - {name: dest_y_cm, type: int32}

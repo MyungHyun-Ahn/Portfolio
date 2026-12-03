@@ -11,6 +11,11 @@ namespace Game
 	struct SCharacterData;
 	struct SObjectData;
 	struct SResLogin;
+	struct SResMoveStart;
+	struct SNotiMoveStart;
+	struct SResMoveStop;
+	struct SNotiMoveStop;
+	struct SNotiMoveSync;
 	struct SNotiDespawn;
 	struct SNotiSpawn;
 	struct SResWorldMove;
@@ -19,6 +24,11 @@ namespace Game
 	template<typename TPacket>
 		requires (
 			std::same_as<TPacket, SResLogin> ||
+			std::same_as<TPacket, SResMoveStart> ||
+			std::same_as<TPacket, SNotiMoveStart> ||
+			std::same_as<TPacket, SResMoveStop> ||
+			std::same_as<TPacket, SNotiMoveStop> ||
+			std::same_as<TPacket, SNotiMoveSync> ||
 			std::same_as<TPacket, SNotiDespawn> ||
 			std::same_as<TPacket, SNotiSpawn> ||
 			std::same_as<TPacket, SResWorldMove> ||
@@ -45,6 +55,29 @@ namespace Game
 			UINT64 sessionId,
 			::GameData::EResultCode result,
 			const SCharacterData &characterData) noexcept;
+		bool SendResMoveStart(
+			UINT64 sessionId,
+			::GameData::EResultCode result) noexcept;
+		bool SendNotiMoveStart(
+			UINT64 sessionId,
+			std::uint64_t netEntityId,
+			std::int32_t startXCm,
+			std::int32_t startYCm,
+			std::int32_t destXCm,
+			std::int32_t destYCm) noexcept;
+		bool SendResMoveStop(
+			UINT64 sessionId,
+			::GameData::EResultCode result) noexcept;
+		bool SendNotiMoveStop(
+			UINT64 sessionId,
+			std::uint64_t netEntityId,
+			std::int32_t xCm,
+			std::int32_t yCm) noexcept;
+		bool SendNotiMoveSync(
+			UINT64 sessionId,
+			std::uint64_t netEntityId,
+			std::int32_t xCm,
+			std::int32_t yCm) noexcept;
 		bool SendNotiDespawn(
 			UINT64 sessionId,
 			std::uint64_t netEntityId) noexcept;

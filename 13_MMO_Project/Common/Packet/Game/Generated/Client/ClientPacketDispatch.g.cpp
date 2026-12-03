@@ -27,9 +27,19 @@ namespace Game
 		// 수신 방향의 패킷 핸들러를 opcode별로 한 번 등록한다.
 		std::vector<PacketFunction> MakePacketFunctionTable()
 		{
-			std::vector<PacketFunction> funcTable(9);
+			std::vector<PacketFunction> funcTable(16);
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResLogin)] =
 				HandlePacket<SResLogin, &IClientPacketHandler::HandleResLogin>;
+			funcTable[static_cast<std::uint16_t>(EPacketType::ResMoveStart)] =
+				HandlePacket<SResMoveStart, &IClientPacketHandler::HandleResMoveStart>;
+			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMoveStart)] =
+				HandlePacket<SNotiMoveStart, &IClientPacketHandler::HandleNotiMoveStart>;
+			funcTable[static_cast<std::uint16_t>(EPacketType::ResMoveStop)] =
+				HandlePacket<SResMoveStop, &IClientPacketHandler::HandleResMoveStop>;
+			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMoveStop)] =
+				HandlePacket<SNotiMoveStop, &IClientPacketHandler::HandleNotiMoveStop>;
+			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMoveSync)] =
+				HandlePacket<SNotiMoveSync, &IClientPacketHandler::HandleNotiMoveSync>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiDespawn)] =
 				HandlePacket<SNotiDespawn, &IClientPacketHandler::HandleNotiDespawn>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiSpawn)] =

@@ -29,6 +29,38 @@ namespace Game
 		return spBuffer;
 	}
 
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMoveStart(const SReqMoveStart &packet) noexcept
+	{
+		auto spBuffer = NetworkCommonLib::CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr)
+		{
+			return nullptr;
+		}
+
+		*spBuffer << static_cast<std::uint16_t>(EPacketType::ReqMoveStart) << packet;
+		if (!spBuffer->IsValid())
+		{
+			return nullptr;
+		}
+		return spBuffer;
+	}
+
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMoveStop(const SReqMoveStop &packet) noexcept
+	{
+		auto spBuffer = NetworkCommonLib::CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr)
+		{
+			return nullptr;
+		}
+
+		*spBuffer << static_cast<std::uint16_t>(EPacketType::ReqMoveStop) << packet;
+		if (!spBuffer->IsValid())
+		{
+			return nullptr;
+		}
+		return spBuffer;
+	}
+
 	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqWorldMove(const SReqWorldMove &packet) noexcept
 	{
 		auto spBuffer = NetworkCommonLib::CSerializableBuffer::MakeShared();
@@ -79,6 +111,30 @@ namespace Game
 			return false;
 		}
 		return this->sendPacket(MakePacketReqLogin(packet));
+	}
+
+	bool GameClient::SendReqMoveStart(
+		std::int32_t destXCm,
+		std::int32_t destYCm,
+		std::int32_t clientXCm,
+		std::int32_t clientYCm) noexcept
+	{
+		SReqMoveStart packet;
+		packet.m_destXCm = destXCm;
+		packet.m_destYCm = destYCm;
+		packet.m_clientXCm = clientXCm;
+		packet.m_clientYCm = clientYCm;
+		return this->sendPacket(MakePacketReqMoveStart(packet));
+	}
+
+	bool GameClient::SendReqMoveStop(
+		std::int32_t clientXCm,
+		std::int32_t clientYCm) noexcept
+	{
+		SReqMoveStop packet;
+		packet.m_clientXCm = clientXCm;
+		packet.m_clientYCm = clientYCm;
+		return this->sendPacket(MakePacketReqMoveStop(packet));
 	}
 
 	bool GameClient::SendReqWorldMove(

@@ -1,0 +1,9 @@
+packets:
+  - name: NotiMoveSync
+    kind: noti
+    id: 15
+    direction: server_to_client
+    fields:
+      - {name: net_entity_id, type: uint64}
+      - {name: x_cm, type: int32}
+      - {name: y_cm, type: int32}

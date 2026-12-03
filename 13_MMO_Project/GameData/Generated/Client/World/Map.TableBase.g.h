@@ -51,6 +51,22 @@ namespace GameData::Client::World
 			{
 				return false;
 			}
+			if (!reader.ReadValue(outRow.m_minXCm))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_minYCm))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_maxXCm))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_maxYCm))
+			{
+				return false;
+			}
 			return true;
 		}
 

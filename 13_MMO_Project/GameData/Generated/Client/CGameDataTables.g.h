@@ -4,6 +4,7 @@ namespace GameData::Client
 {
 	class CGameDataTables
 	{
+		friend class ::GameData::Client::Player::CCharacterBaseStatsTableBase;
 		friend class ::GameData::Client::World::CMapTableBase;
 
 	public:
@@ -35,6 +36,8 @@ namespace GameData::Client
 			sm_pTables = pTables.get();
 			pTables->m_tables =
 			{{
+				{ "Player/CharacterBaseStats.cdat",
+					std::make_unique<::GameData::Client::Player::CCharacterBaseStatsTable>() },
 				{ "World/Map.cdat",
 					std::make_unique<::GameData::Client::World::CMapTable>() },
 			}};
@@ -116,16 +119,35 @@ namespace GameData::Client
 		};
 
 		inline static const CGameDataTables* sm_pTables = nullptr;
-		std::array<STableEntry, 1> m_tables{};
+		std::array<STableEntry, 2> m_tables{};
 		bool m_hasLoadedTables = false;
 	};
+}
+
+namespace GameData::Client::Player
+{
+	inline const CCharacterBaseStatsTableBase* CCharacterBaseStatsTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CCharacterBaseStatsTableBase*>(::GameData::Client::CGameDataTables::getTable(0));
+	}
+
+	inline const SCharacterBaseStatsRow* CCharacterBaseStatsTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
 }
 
 namespace GameData::Client::World
 {
 	inline const CMapTableBase* CMapTableBase::GetCurrentTable() noexcept
 	{
-		return static_cast<const CMapTableBase*>(::GameData::Client::CGameDataTables::getTable(0));
+		return static_cast<const CMapTableBase*>(::GameData::Client::CGameDataTables::getTable(1));
 	}
 
 	inline const SMapRow* CMapTableBase::Find(std::uint32_t id)

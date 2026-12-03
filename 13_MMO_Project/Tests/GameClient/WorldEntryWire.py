@@ -168,7 +168,7 @@ def nearby(case, directory):
 
     def spawn(conn, entity, x, y, name):
         raw = name.encode('utf-16le')
-        transmit(conn, f'HBQiiI{len(raw)}s', 7, 1, entity, x, y, len(raw)//2, raw)
+        transmit(conn, f'HBQiiBiiI{len(raw)}s', 7, 1, entity, x, y, 0, 0, 0, len(raw)//2, raw)
 
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))

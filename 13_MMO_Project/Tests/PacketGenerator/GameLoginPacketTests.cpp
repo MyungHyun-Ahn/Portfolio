@@ -63,11 +63,44 @@ namespace
 			m_spawnXCm = character.m_xCm;
 			m_spawnYCm = character.m_yCm;
 			m_spawnNickname = character.m_nickname;
+			m_spawnIsMoving = character.m_isMoving;
+			m_spawnDestXCm = character.m_destXCm;
+			m_spawnDestYCm = character.m_destYCm;
 			return true;
 		}
 		bool HandleNotiDespawn(const Game::SNotiDespawn &packet) noexcept override
 		{
 			m_despawnNetEntityId = packet.m_netEntityId;
+			return true;
+		}
+		bool HandleResMoveStart(const Game::SResMoveStart &packet) noexcept override
+		{
+			++m_moveCalls;
+			m_resMoveStart = packet;
+			return true;
+		}
+		bool HandleNotiMoveStart(const Game::SNotiMoveStart &packet) noexcept override
+		{
+			++m_moveCalls;
+			m_notiMoveStart = packet;
+			return true;
+		}
+		bool HandleResMoveStop(const Game::SResMoveStop &packet) noexcept override
+		{
+			++m_moveCalls;
+			m_resMoveStop = packet;
+			return true;
+		}
+		bool HandleNotiMoveStop(const Game::SNotiMoveStop &packet) noexcept override
+		{
+			++m_moveCalls;
+			m_notiMoveStop = packet;
+			return true;
+		}
+		bool HandleNotiMoveSync(const Game::SNotiMoveSync &packet) noexcept override
+		{
+			++m_moveCalls;
+			m_notiMoveSync = packet;
 			return true;
 		}
 
@@ -77,7 +110,16 @@ namespace
 		std::int32_t m_spawnXCm = 0;
 		std::int32_t m_spawnYCm = 0;
 		std::wstring m_spawnNickname;
+		bool m_spawnIsMoving = false;
+		std::int32_t m_spawnDestXCm = 0;
+		std::int32_t m_spawnDestYCm = 0;
 		std::uint64_t m_despawnNetEntityId = 0;
+		int m_moveCalls = 0;
+		Game::SResMoveStart m_resMoveStart{};
+		Game::SNotiMoveStart m_notiMoveStart{};
+		Game::SResMoveStop m_resMoveStop{};
+		Game::SNotiMoveStop m_notiMoveStop{};
+		Game::SNotiMoveSync m_notiMoveSync{};
 		Game::SResLogin m_packet{};
 		int m_worldMoveCalls = 0;
 		Game::SResWorldMove m_worldMove{};
@@ -178,7 +220,7 @@ namespace
 
 namespace
 {
-	// 객체 종류가 맨 앞에 오고, 공통 필드 뒤에 종류별 필드(닉네임)가 붙는다.
+	// 객체 종류가 맨 앞에 오고, 공통 필드(이동 상태 포함) 뒤에 종류별 필드(닉네임)가 붙는다.
 	[[nodiscard]]
 	bool CheckSpawn() noexcept
 	{
@@ -186,6 +228,9 @@ namespace
 		upCharacter->m_netEntityId = 0x0102030405060708;
 		upCharacter->m_xCm = 125;
 		upCharacter->m_yCm = -250;
+		upCharacter->m_isMoving = true;
+		upCharacter->m_destXCm = -375;
+		upCharacter->m_destYCm = 500;
 		upCharacter->m_nickname = L"42";
 		Game::SNotiSpawn outgoing;
 		outgoing.m_upObject = std::move(upCharacter);
@@ -195,8 +240,8 @@ namespace
 			return false;
 		}
 		*spBuffer << static_cast<std::uint16_t>(Game::SNotiSpawn::kPacketType) << outgoing;
-		constexpr std::array<unsigned char, 27> kExpected{7, 0, 1, 8, 7, 6, 5, 4, 3, 2, 1, 125, 0, 0, 0, 0x06, 0xff, 0xff, 0xff,
-			2, 0, 0, 0, '4', 0, '2', 0};
+		constexpr std::array<unsigned char, 36> kExpected{7, 0, 1, 8, 7, 6, 5, 4, 3, 2, 1, 125, 0, 0, 0, 0x06, 0xff, 0xff, 0xff,
+			1, 0x89, 0xfe, 0xff, 0xff, 0xf4, 0x01, 0, 0, 2, 0, 0, 0, '4', 0, '2', 0};
 		CSerializableBufferView view;
 		if (!spBuffer->IsValid() || spBuffer->GetDataSize() != static_cast<int>(kExpected.size()) ||
 			std::memcmp(spBuffer->GetContentBufferPtr(), kExpected.data(), kExpected.size()) != 0 ||
@@ -218,7 +263,18 @@ namespace
 		CLoginHandler handler;
 		if (!Game::DispatchClientPacket(*spBuffer, handler) || handler.m_spawnCalls != 1 ||
 			handler.m_spawnNetEntityId != 0x0102030405060708 || handler.m_spawnXCm != 125 || handler.m_spawnYCm != -250 ||
-			handler.m_spawnNickname != L"42")
+			handler.m_spawnNickname != L"42" || !handler.m_spawnIsMoving || handler.m_spawnDestXCm != -375 ||
+			handler.m_spawnDestYCm != 500)
+		{
+			return false;
+		}
+
+		// 이동 중 여부는 0 또는 1만 받는다.
+		spBuffer->Clear();
+		*spBuffer << std::uint16_t{7} << std::uint8_t{1} << std::uint64_t{1} << std::int32_t{0} << std::int32_t{0} << std::uint8_t{2} <<
+			std::int32_t{0} << std::int32_t{0} << std::uint32_t{0};
+		CLoginHandler invalidMoving;
+		if (!spBuffer->IsValid() || Game::DispatchClientPacket(*spBuffer, invalidMoving) || invalidMoving.m_spawnCalls != 0)
 		{
 			return false;
 		}
@@ -237,6 +293,151 @@ namespace
 	}
 }
 
+namespace
+{
+	constexpr std::uint64_t kMoveNetEntityId = 0x0102030405060708;
+
+	// 패킷을 opcode와 함께 직렬화하고 기대 바이트와 비교한다.
+	template<typename TPacket, std::size_t N>
+	[[nodiscard]]
+	std::shared_ptr<CSerializableBuffer> SerializeAndCompare(const TPacket &packet, const std::array<unsigned char, N> &expected) noexcept
+	{
+		auto spBuffer = CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr)
+		{
+			return nullptr;
+		}
+		*spBuffer << static_cast<std::uint16_t>(TPacket::kPacketType) << packet;
+		if (!spBuffer->IsValid() || spBuffer->GetDataSize() != static_cast<int>(N) ||
+			std::memcmp(spBuffer->GetContentBufferPtr(), expected.data(), N) != 0)
+		{
+			return nullptr;
+		}
+		return spBuffer;
+	}
+
+	// 클라이언트가 보내는 이동 요청을 서버 수신 View 경로로 읽는다.
+	[[nodiscard]]
+	bool CheckMoveRequests() noexcept
+	{
+		Game::SReqMoveStart start;
+		start.m_destXCm = 1000;
+		start.m_destYCm = -2000;
+		start.m_clientXCm = 10;
+		start.m_clientYCm = -20;
+		const auto spStart = SerializeAndCompare(start, std::array<unsigned char, 18>{9, 0, 0xe8, 0x03, 0, 0, 0x30, 0xf8, 0xff, 0xff,
+			10, 0, 0, 0, 0xec, 0xff, 0xff, 0xff});
+		CSerializableBufferView startView;
+		if (spStart == nullptr || !ServerNetworkLib::CSession::LoadView(startView, *spStart))
+		{
+			return false;
+		}
+		std::uint16_t opcode{};
+		startView >> opcode;
+		Game::SReqMoveStart decodedStart;
+		if (opcode != 9 || !decodedStart.Deserialize(startView) || startView.GetDataSize() != 0 || decodedStart.m_destXCm != 1000 ||
+			decodedStart.m_destYCm != -2000 || decodedStart.m_clientXCm != 10 || decodedStart.m_clientYCm != -20)
+		{
+			return false;
+		}
+
+		Game::SReqMoveStop stop;
+		stop.m_clientXCm = 10;
+		stop.m_clientYCm = -20;
+		const auto spStop = SerializeAndCompare(stop, std::array<unsigned char, 10>{12, 0, 10, 0, 0, 0, 0xec, 0xff, 0xff, 0xff});
+		CSerializableBufferView stopView;
+		if (spStop == nullptr || !ServerNetworkLib::CSession::LoadView(stopView, *spStop))
+		{
+			return false;
+		}
+		stopView >> opcode;
+		Game::SReqMoveStop decodedStop;
+		return opcode == 12 && decodedStop.Deserialize(stopView) && stopView.GetDataSize() == 0 && decodedStop.m_clientXCm == 10 &&
+			decodedStop.m_clientYCm == -20;
+	}
+
+	// 서버가 보내는 이동 응답과 통지를 클라이언트 디스패치로 읽는다.
+	[[nodiscard]]
+	bool CheckMoveResponses() noexcept
+	{
+		CLoginHandler handler;
+
+		Game::SResMoveStart resStart;
+		resStart.m_result = EResultCode::Rejected;
+		const auto spResStart = SerializeAndCompare(resStart,
+			std::array<unsigned char, 3>{10, 0, static_cast<unsigned char>(EResultCode::Rejected)});
+		if (spResStart == nullptr || !Game::DispatchClientPacket(*spResStart, handler) || handler.m_resMoveStart.m_result != EResultCode::Rejected)
+		{
+			return false;
+		}
+
+		Game::SNotiMoveStart notiStart;
+		notiStart.m_netEntityId = kMoveNetEntityId;
+		notiStart.m_startXCm = 125;
+		notiStart.m_startYCm = -250;
+		notiStart.m_destXCm = 1000;
+		notiStart.m_destYCm = -2000;
+		const auto spNotiStart = SerializeAndCompare(notiStart, std::array<unsigned char, 26>{11, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			125, 0, 0, 0, 0x06, 0xff, 0xff, 0xff, 0xe8, 0x03, 0, 0, 0x30, 0xf8, 0xff, 0xff});
+		if (spNotiStart == nullptr || !Game::DispatchClientPacket(*spNotiStart, handler) ||
+			handler.m_notiMoveStart.m_netEntityId != kMoveNetEntityId || handler.m_notiMoveStart.m_startXCm != 125 ||
+			handler.m_notiMoveStart.m_startYCm != -250 || handler.m_notiMoveStart.m_destXCm != 1000 || handler.m_notiMoveStart.m_destYCm != -2000)
+		{
+			return false;
+		}
+
+		Game::SResMoveStop resStop;
+		resStop.m_result = EResultCode::Success;
+		const auto spResStop = SerializeAndCompare(resStop, std::array<unsigned char, 3>{13, 0, 0});
+		if (spResStop == nullptr || !Game::DispatchClientPacket(*spResStop, handler) || handler.m_resMoveStop.m_result != EResultCode::Success)
+		{
+			return false;
+		}
+
+		Game::SNotiMoveStop notiStop;
+		notiStop.m_netEntityId = kMoveNetEntityId;
+		notiStop.m_xCm = 125;
+		notiStop.m_yCm = -250;
+		const auto spNotiStop = SerializeAndCompare(notiStop, std::array<unsigned char, 18>{14, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			125, 0, 0, 0, 0x06, 0xff, 0xff, 0xff});
+		if (spNotiStop == nullptr || !Game::DispatchClientPacket(*spNotiStop, handler) ||
+			handler.m_notiMoveStop.m_netEntityId != kMoveNetEntityId || handler.m_notiMoveStop.m_xCm != 125 || handler.m_notiMoveStop.m_yCm != -250)
+		{
+			return false;
+		}
+
+		Game::SNotiMoveSync notiSync;
+		notiSync.m_netEntityId = kMoveNetEntityId;
+		notiSync.m_xCm = -375;
+		notiSync.m_yCm = 500;
+		const auto spNotiSync = SerializeAndCompare(notiSync, std::array<unsigned char, 18>{15, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			0x89, 0xfe, 0xff, 0xff, 0xf4, 0x01, 0, 0});
+		if (spNotiSync == nullptr || !Game::DispatchClientPacket(*spNotiSync, handler) ||
+			handler.m_notiMoveSync.m_netEntityId != kMoveNetEntityId || handler.m_notiMoveSync.m_xCm != -375 || handler.m_notiMoveSync.m_yCm != 500 ||
+			handler.m_moveCalls != 5)
+		{
+			return false;
+		}
+
+		// 필드가 모자라거나 결과 값이 정의되지 않았으면 핸들러를 부르지 않고 거절한다.
+		auto spBuffer = CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr)
+		{
+			return false;
+		}
+		*spBuffer << std::uint16_t{11} << kMoveNetEntityId << std::int32_t{0} << std::int32_t{0} << std::int32_t{0};
+		CLoginHandler truncated;
+		if (!spBuffer->IsValid() || Game::DispatchClientPacket(*spBuffer, truncated) || truncated.m_moveCalls != 0)
+		{
+			return false;
+		}
+		spBuffer->Clear();
+		*spBuffer << std::uint16_t{10} << std::uint8_t{0xff};
+		CLoginHandler undefined;
+		return spBuffer->IsValid() && !Game::DispatchClientPacket(*spBuffer, undefined) && undefined.m_moveCalls == 0;
+	}
+}
+
 int main(void)
 {
 	return CheckRequest() && CheckResponse(EResultCode::Success, ToCharacterData(SDbCharacter{1001, 91, 12})) &&
@@ -244,5 +445,5 @@ int main(void)
 		CheckResponse(EResultCode::Rejected, Game::SCharacterData{}) &&
 		CheckResponse(EResultCode::InvalidLoginId, Game::SCharacterData{}) &&
 		CheckResponse(EResultCode::DuplicateLogin, Game::SCharacterData{}) && CheckUndefinedResult() && CheckWorldMoveResponse() &&
-		CheckSpawn() ? 0 : 1;
+		CheckSpawn() && CheckMoveRequests() && CheckMoveResponses() ? 0 : 1;
 }

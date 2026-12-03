@@ -417,6 +417,17 @@ namespace GameServer
 		return true;
 	}
 
+	// 이동 처리는 016 3단계에서 맵에 연결한다. 그 전에는 받기만 하고 연결을 유지한다.
+	bool CGameServer::HandleReqMoveStart(uint64, const Game::SReqMoveStart &) noexcept
+	{
+		return true;
+	}
+
+	bool CGameServer::HandleReqMoveStop(uint64, const Game::SReqMoveStop &) noexcept
+	{
+		return true;
+	}
+
 	void CGameServer::OnError(int32 errorCode, WCHAR *) noexcept
 	{
 		g_pLogger->WriteLog(ELogLevel::Error, L"GameServer", 0, std::source_location::current(),

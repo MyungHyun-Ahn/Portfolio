@@ -32,6 +32,67 @@ namespace Game
 		return SendPacket(sessionId, MakePacket(packet));
 	}
 
+	bool CServerPacketSender::SendResMoveStart(
+		UINT64 sessionId,
+		::GameData::EResultCode result) noexcept
+	{
+		SResMoveStart packet;
+		packet.m_result = result;
+		return SendPacket(sessionId, MakePacket(packet));
+	}
+
+	bool CServerPacketSender::SendNotiMoveStart(
+		UINT64 sessionId,
+		std::uint64_t netEntityId,
+		std::int32_t startXCm,
+		std::int32_t startYCm,
+		std::int32_t destXCm,
+		std::int32_t destYCm) noexcept
+	{
+		SNotiMoveStart packet;
+		packet.m_netEntityId = netEntityId;
+		packet.m_startXCm = startXCm;
+		packet.m_startYCm = startYCm;
+		packet.m_destXCm = destXCm;
+		packet.m_destYCm = destYCm;
+		return SendPacket(sessionId, MakePacket(packet));
+	}
+
+	bool CServerPacketSender::SendResMoveStop(
+		UINT64 sessionId,
+		::GameData::EResultCode result) noexcept
+	{
+		SResMoveStop packet;
+		packet.m_result = result;
+		return SendPacket(sessionId, MakePacket(packet));
+	}
+
+	bool CServerPacketSender::SendNotiMoveStop(
+		UINT64 sessionId,
+		std::uint64_t netEntityId,
+		std::int32_t xCm,
+		std::int32_t yCm) noexcept
+	{
+		SNotiMoveStop packet;
+		packet.m_netEntityId = netEntityId;
+		packet.m_xCm = xCm;
+		packet.m_yCm = yCm;
+		return SendPacket(sessionId, MakePacket(packet));
+	}
+
+	bool CServerPacketSender::SendNotiMoveSync(
+		UINT64 sessionId,
+		std::uint64_t netEntityId,
+		std::int32_t xCm,
+		std::int32_t yCm) noexcept
+	{
+		SNotiMoveSync packet;
+		packet.m_netEntityId = netEntityId;
+		packet.m_xCm = xCm;
+		packet.m_yCm = yCm;
+		return SendPacket(sessionId, MakePacket(packet));
+	}
+
 	bool CServerPacketSender::SendNotiDespawn(
 		UINT64 sessionId,
 		std::uint64_t netEntityId) noexcept

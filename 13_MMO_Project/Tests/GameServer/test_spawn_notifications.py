@@ -26,10 +26,11 @@ def read_packet(peer):
     if opcode == 6:
         return ('completion', *struct.unpack_from('<BQii', body, 2))
     if opcode == 7:
-        # 객체 종류 -> 공통 필드 -> 종류별 필드(캐릭터는 닉네임) 순서다.
-        object_type, net_entity_id, x_cm, y_cm, code_units = struct.unpack_from('<BQiiI', body, 2)
-        assert size == 23 + code_units * 2, 'a character spawn carries exactly one nickname after the common fields'
-        return ('spawn', object_type, net_entity_id, x_cm, y_cm, body[23:].decode('utf-16-le'))
+        # 객체 종류 -> 공통 필드(이동 상태 포함) -> 종류별 필드(캐릭터는 닉네임) 순서다.
+        object_type, net_entity_id, x_cm, y_cm, is_moving, _, _, code_units = struct.unpack_from('<BQiiBiiI', body, 2)
+        assert size == 32 + code_units * 2, 'a character spawn carries exactly one nickname after the common fields'
+        assert is_moving == 0, 'players do not move before movement sync is implemented'
+        return ('spawn', object_type, net_entity_id, x_cm, y_cm, body[32:].decode('utf-16-le'))
     if opcode == 8:
         assert size == 10
         return ('despawn', struct.unpack_from('<Q', body, 2)[0])

@@ -4,6 +4,11 @@
 namespace Game
 {
 	struct SResLogin;
+	struct SResMoveStart;
+	struct SNotiMoveStart;
+	struct SResMoveStop;
+	struct SNotiMoveStop;
+	struct SNotiMoveSync;
 	struct SNotiDespawn;
 	struct SNotiSpawn;
 	struct SResWorldMove;
