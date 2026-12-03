@@ -53,9 +53,21 @@
   <ItemGroup>
     <ClCompile Include="pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClCompile Include="Main.cpp" />
+    <ClCompile Include="SDummyClientConfig.cpp" />
+    <ClCompile Include="CDummyClient.cpp" />
+    <ClCompile Include="CDummyRunner.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
+    <ClInclude Include="DummyClientTypes.h" />
+    <ClInclude Include="SDummyClientConfig.h" />
+    <ClInclude Include="SDummyRunStats.h" />
+    <ClInclude Include="IDummyBehavior.h" />
+    <ClInclude Include="CDummyClient.h" />
+    <ClInclude Include="CDummyRunner.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="DummyClientConfig.conf" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\GameLogin\GameLogin.vcxproj">
@@ -72,4 +84,12 @@
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="CopyDummyClientFiles" AfterTargets="Build">
+    <Copy SourceFiles="$(ProjectDir)DummyClientConfig.conf" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <ClientGameData Include="Player\CharacterBaseStats.cdat;World\Map.cdat" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ClientGameData->'$(Root)\GameData\Generated\Data\Client\%(Identity)')"
+          DestinationFiles="@(ClientGameData->'$(OutDir)Data\Client\%(Identity)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

@@ -1,0 +1,128 @@
+#include "pch.h"
+#include "GameLoginId.h"
+#include "SClientNetworkSettings.h"
+#include "SDummyClientConfig.h"
+
+namespace Game
+{
+	namespace
+	{
+		constexpr auto kSection = L"DummyClient";
+
+		// 키가 없으면 기본값을 유지한다. 필수 키가 없거나 값이 범위를 벗어나면 실패한다.
+		template<class TValue>
+		bool LoadNumber(MHLib::utils::CFileLoader &loader, const WCHAR *pKey, INT64 minValue, INT64 maxValue,
+			TValue &outValue, bool isRequired = false)
+		{
+			std::wstring text;
+			if (!loader.Load(kSection, pKey, &text))
+			{
+				return !isRequired;
+			}
+			INT64 number = 0;
+			if (!loader.Load(kSection, pKey, &number) || number < minValue || number > maxValue)
+			{
+				return false;
+			}
+			outValue = static_cast<TValue>(number);
+			return true;
+		}
+
+		// 기존 로더에 넘기기 전에 파일 존재와 UTF-16LE BOM만 확인한다.
+		bool IsUtf16ConfigFile(const std::filesystem::path &path)
+		{
+			HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+				nullptr);
+			if (file == INVALID_HANDLE_VALUE)
+			{
+				return false;
+			}
+			LARGE_INTEGER size{};
+			BYTE bom[2]{};
+			DWORD bytes = 0;
+			const bool isValid = GetFileSizeEx(file, &size) && size.QuadPart >= 4 && size.QuadPart % 2 == 0
+				&& ReadFile(file, bom, sizeof(bom), &bytes, nullptr) && bytes == sizeof(bom) && bom[0] == 0xff && bom[1] == 0xfe;
+			CloseHandle(file);
+			return isValid;
+		}
+	}
+
+	const char *SDummyClientConfig::Load(const std::filesystem::path &path, ClientNetworkLib::SClientNetworkSettings &outNetwork,
+		SDummyClientConfig &outConfig)
+	{
+		if (!IsUtf16ConfigFile(path))
+		{
+			return "config_file_unreadable_or_invalid_encoding";
+		}
+		MHLib::utils::CFileLoader loader;
+		if (!loader.Parse(path.c_str()))
+		{
+			return "config_parse_failed";
+		}
+
+		SDummyClientConfig config;
+		std::wstring text;
+		IN_ADDR address{};
+		if (!loader.Load(kSection, L"IP", &text) || InetPtonW(AF_INET, text.c_str(), &address) != 1
+			|| address.S_un.S_un_b.s_b1 != 127)
+		{
+			return "config_loopback_required";
+		}
+		config.m_ip = ToAsciiString(text);
+
+		ClientNetworkLib::SClientNetworkSettings network{};
+		const wchar_t *pError = nullptr;
+		if (!ClientNetworkLib::SClientNetworkSettings::Load(loader, network, pError))
+		{
+			return pError == ClientNetworkLib::SClientNetworkSettings::kPacketModeError
+				? "config_packet_mode_invalid" : "config_network_limits_invalid";
+		}
+
+		if (!LoadNumber(loader, L"PORT", 1, 65535, config.m_port, true)
+			|| !LoadNumber(loader, L"CLIENT_COUNT", 1, kMaxBotNumber, config.m_clientCount))
+		{
+			return "config_port_or_client_count_invalid";
+		}
+
+		// 로그인 ID는 접두사 + 5자리 번호이며 서버의 로그인 ID 규칙(영문·숫자·_ 1~20자)을 지켜야 한다.
+		if (loader.Load(kSection, L"BOT_PREFIX", &text))
+		{
+			config.m_botPrefix = text;
+		}
+		if (config.m_botPrefix.empty()
+			|| !IsValidLoginId(config.m_botPrefix + std::wstring(kBotNumberDigits, L'0')))
+		{
+			return "config_bot_prefix_invalid";
+		}
+		if (!LoadNumber(loader, L"ACCOUNT_BASE", 1, kMaxBotNumber - (config.m_clientCount - 1), config.m_accountBase))
+		{
+			return "config_account_base_invalid";
+		}
+
+		if (!LoadNumber(loader, L"APP_WORKER_COUNT", 1, 16, config.m_appWorkerCount))
+		{
+			return "config_app_worker_count_invalid";
+		}
+		if (!LoadNumber(loader, L"CONNECT_INTERVAL_MS", 1, MAXDWORD, config.m_connectIntervalMilliseconds)
+			|| !LoadNumber(loader, L"CONNECT_ATTEMPTS_PER_INTERVAL", 1, MAXDWORD, config.m_connectAttemptsPerInterval))
+		{
+			return "config_connect_schedule_invalid";
+		}
+		if (!LoadNumber(loader, L"CONNECT_TIMEOUT_MS", 1, MAXDWORD, config.m_connectTimeoutMilliseconds)
+			|| !LoadNumber(loader, L"LOGIN_TIMEOUT_MS", 1, MAXDWORD, config.m_loginTimeoutMilliseconds)
+			|| !LoadNumber(loader, L"WORLD_ENTRY_TIMEOUT_MS", 1, MAXDWORD, config.m_worldEntryTimeoutMilliseconds)
+			|| !LoadNumber(loader, L"DRAIN_TIMEOUT_MS", 1, MAXDWORD, config.m_drainTimeoutMilliseconds))
+		{
+			return "config_timeout_invalid";
+		}
+		if (!LoadNumber(loader, L"TICK_INTERVAL_MS", 1, 100, config.m_tickIntervalMilliseconds)
+			|| !LoadNumber(loader, L"MOVE_TICK_MS", 1, 1000, config.m_moveTickMilliseconds)
+			|| !LoadNumber(loader, L"RUN_DURATION_MS", 1, MAXDWORD, config.m_runDurationMilliseconds))
+		{
+			return "config_schedule_invalid";
+		}
+		outNetwork = network;
+		outConfig = std::move(config);
+		return nullptr;
+	}
+}

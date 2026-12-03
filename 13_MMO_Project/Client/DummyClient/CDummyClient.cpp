@@ -1,0 +1,222 @@
+#include "pch.h"
+#include "CClientManager.h"
+#include "CClient.h"
+#include "GameClient.g.h"
+#include "IDummyBehavior.h"
+#include "SDummyClientConfig.h"
+#include "SDummyRunStats.h"
+#include "CDummyClient.h"
+
+namespace Game
+{
+	namespace
+	{
+		// GameServer·UE 클라이언트와 같은 패킷 코드
+		constexpr BYTE kPacketCode = 0x77;
+	}
+
+	CDummyClient::CDummyClient(ClientNetworkLib::CClientManager &network, const SDummyClientConfig &config, SDummyRunStats &stats,
+		DWORD botNumber)
+		: GameClient(network)
+		, m_config(config)
+		, m_stats(stats)
+		, m_botNumber(botNumber)
+		, m_loginId(MakeLoginId(config.m_botPrefix, botNumber))
+	{
+	}
+
+	CDummyClient::~CDummyClient() = default;
+
+	void CDummyClient::AddBehavior(std::unique_ptr<IDummyBehavior> upBehavior)
+	{
+		m_behaviors.push_back(std::move(upBehavior));
+	}
+
+	bool CDummyClient::Start() noexcept
+	{
+		if (!Connect(m_config.m_ip.c_str(), m_config.m_port, kPacketCode, m_config.m_connectTimeoutMilliseconds))
+		{
+			m_stats.Fail("connect_submit_failed", m_botNumber, m_phase);
+			return false;
+		}
+		setPhase(EDummyPhase::ConnectRequested);
+		return true;
+	}
+
+	void CDummyClient::Close() noexcept
+	{
+		if (m_phase == EDummyPhase::Idle || m_phase == EDummyPhase::Closing || m_phase == EDummyPhase::Terminal)
+		{
+			return;
+		}
+		leaveReady();
+		setPhase(EDummyPhase::Closing);
+		Disconnect();
+	}
+
+	void CDummyClient::Pump() noexcept
+	{
+		Tick();
+		const auto now = TClock::now();
+		updatePhase(now);
+		if (m_phase != EDummyPhase::Ready)
+		{
+			return;
+		}
+		for (auto &upBehavior : m_behaviors)
+		{
+			upBehavior->OnUpdate(*this, now);
+		}
+	}
+
+	bool CDummyClient::IsReady() const noexcept
+	{
+		return m_phase == EDummyPhase::Ready;
+	}
+
+	bool CDummyClient::IsEntering() const noexcept
+	{
+		return m_phase >= EDummyPhase::ConnectRequested && m_phase < EDummyPhase::Ready;
+	}
+
+	std::wstring CDummyClient::MakeLoginId(const std::wstring &botPrefix, DWORD botNumber)
+	{
+		wchar_t digits[SDummyClientConfig::kBotNumberDigits + 1]{};
+		swprintf_s(digits, L"%05lu", botNumber);
+		return botPrefix + digits;
+	}
+
+	bool CDummyClient::onConnect() noexcept
+	{
+		setPhase(EDummyPhase::Connected);
+		if (!ReqLogin(m_loginId))
+		{
+			fail("login_send_failed");
+			return false;
+		}
+		setPhase(EDummyPhase::LoginPending, m_config.m_loginTimeoutMilliseconds);
+		m_pTimeoutReason = "login_timeout";
+		return true;
+	}
+
+	void CDummyClient::onRecvRejected() noexcept
+	{
+		// 공용 핸들러가 패킷을 거절했다(역직렬화 실패, 단계에 맞지 않는 응답 등). 첫 건만 기록하고 연결을 닫는다.
+		fail("recv_rejected");
+	}
+
+	void CDummyClient::onGameDisconnected(bool wasConnected, DWORD error) noexcept
+	{
+		if (m_phase != EDummyPhase::Closing)
+		{
+			m_stats.Fail(wasConnected ? "unexpected_disconnect" : "connect_failed", m_botNumber, m_phase, error);
+		}
+		leaveReady();
+		setPhase(EDummyPhase::Terminal);
+	}
+
+	// 응답 핸들러는 공용 코드의 final 함수라서, Tick 직후 공용 상태를 조회해 전이를 판단한다.
+	void CDummyClient::updatePhase(TClock::time_point now) noexcept
+	{
+		using EWorldState = CWorldMoveResponse::EState;
+		const EWorldState worldState = GetWorldMove().GetState();
+		switch (m_phase)
+		{
+		case EDummyPhase::LoginPending:
+			if (GetLoginState() == ELoginState::Rejected)
+			{
+				fail("login_rejected");
+				return;
+			}
+			if (GetLoginState() != ELoginState::Accepted)
+			{
+				break;
+			}
+			// 공용 HandleResLogin은 로그인 성공 시 ReqWorldMove까지 보낸다. 한 번의 Tick에서 이동 응답까지 처리됐을 수 있으므로
+			// 월드 이동 상태(Waiting, Loading, Rejected)는 이어서 바로 확인한다.
+			setPhase(EDummyPhase::WorldMovePending, m_config.m_worldEntryTimeoutMilliseconds);
+			m_pTimeoutReason = "world_entry_timeout";
+			[[fallthrough]];
+		case EDummyPhase::WorldMovePending:
+			if (worldState == EWorldState::Rejected)
+			{
+				fail("world_move_rejected");
+				return;
+			}
+			if (worldState == EWorldState::Loading)
+			{
+				// 더미는 불러올 레벨이 없으므로 이동 설정 직후 바로 완료를 보낸다. 입장 기한은 이어서 적용한다.
+				constexpr double kMillisecondsPerSecond = 1000.0;
+				if (!ConfigureSelfMovement(m_config.m_moveTickMilliseconds / kMillisecondsPerSecond))
+				{
+					fail("self_movement_config_failed");
+					return;
+				}
+				if (!ReqWorldMoveCompletion())
+				{
+					fail("world_completion_send_failed");
+					return;
+				}
+				m_phase = EDummyPhase::CompletionPending;
+				++m_stats.m_stages[static_cast<size_t>(m_phase)];
+			}
+			break;
+		case EDummyPhase::CompletionPending:
+			if (worldState == EWorldState::Rejected)
+			{
+				fail("world_completion_rejected");
+				return;
+			}
+			if (worldState == EWorldState::Completed)
+			{
+				enterReady(now);
+				return;
+			}
+			break;
+		default:
+			return;
+		}
+		if (m_deadline != TClock::time_point{} && now >= m_deadline)
+		{
+			fail(m_pTimeoutReason);
+		}
+	}
+
+	void CDummyClient::enterReady(TClock::time_point now) noexcept
+	{
+		setPhase(EDummyPhase::Ready);
+		for (auto &upBehavior : m_behaviors)
+		{
+			upBehavior->OnReady(*this, now);
+		}
+	}
+
+	void CDummyClient::leaveReady() noexcept
+	{
+		if (m_phase != EDummyPhase::Ready)
+		{
+			return;
+		}
+		for (auto &upBehavior : m_behaviors)
+		{
+			upBehavior->OnLeave(*this);
+		}
+	}
+
+	void CDummyClient::setPhase(EDummyPhase phase, DWORD timeoutMilliseconds) noexcept
+	{
+		m_phase = phase;
+		++m_stats.m_stages[static_cast<size_t>(phase)];
+		m_deadline = timeoutMilliseconds == 0 ? TClock::time_point{} : TClock::now() + TMilliseconds(timeoutMilliseconds);
+	}
+
+	void CDummyClient::fail(const char *pReason, DWORD error) noexcept
+	{
+		if (m_phase == EDummyPhase::Closing || m_phase == EDummyPhase::Terminal)
+		{
+			return;
+		}
+		m_stats.Fail(pReason, m_botNumber, m_phase, error);
+		Close();
+	}
+}

@@ -5,3 +5,9 @@
 #pragma warning(disable: 4100 4324)
 #include "GameLogin/pch.h"
 #pragma warning(pop)
+#include <array>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "DummyClientTypes.h"
