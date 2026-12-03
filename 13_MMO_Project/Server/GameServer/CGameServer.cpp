@@ -247,8 +247,11 @@ namespace GameServer
 			return false;
 		}
 
+		// 로그인 ID는 ASCII 영문 대소문자·숫자·'_'만 1~20자 허용한다. 클라이언트의 IsValidLoginId와 같은 규칙이다.
+		constexpr std::wstring_view kLoginIdCharacters = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+		constexpr std::size_t kMaxLoginIdUnits = 20;
 		const auto &id = packet.m_loginId;
-		if (id.empty() || id.size() > 20 || id.find_first_not_of(L"0123456789") != std::wstring::npos)
+		if (id.empty() || id.size() > kMaxLoginIdUnits || id.find_first_not_of(kLoginIdCharacters) != std::wstring::npos)
 		{
 			(void)SendResLogin(*replySessionId, GameData::EResultCode::InvalidLoginId, {});
 			return false;

@@ -34,7 +34,7 @@ void SGameLogin::Construct(const FArguments& Args)
 	Form->AddSlot().AutoHeight().Padding(0, 8, 0, 24)[Label(TEXT("Ashen Gate"), 36, Ivory, TEXT("Light"))];
 	Form->AddSlot().AutoHeight().Padding(0, 0, 0, 7)[Label(TEXT("ACCOUNT ID"), 10, Brass, TEXT("Bold"))];
 	Form->AddSlot().AutoHeight()[SAssignNew(IdField, SEditableTextBox)
-		.HintText(INVTEXT("1–20 digits")).Padding(FMargin(10, 8)).IsEnabled(this, &SGameLogin::CanSubmit)
+		.HintText(INVTEXT("1–20 letters, digits or _")).Padding(FMargin(10, 8)).IsEnabled(this, &SGameLogin::CanSubmit)
 		.OnTextChanged(this, &SGameLogin::OnIdChanged).OnTextCommitted(this, &SGameLogin::OnCommitted)];
 	Form->AddSlot().AutoHeight().Padding(0, 16, 0, 7)[Label(TEXT("PASSWORD   /   OPTIONAL"), 10, Brass, TEXT("Bold"))];
 	// 시험 비밀번호는 마스킹만 하고 위젯 바깥으로 읽지 않는다.
@@ -73,9 +73,14 @@ FReply SGameLogin::Submit()
 {
 	if (!CanSubmit()) return FReply::Handled();
 	const FString Id = IdField->GetText().ToString();
-	if (Id.IsEmpty() || Id.Len() > 20 || !Algo::AllOf(Id, [](TCHAR C) { return C >= TEXT('0') && C <= TEXT('9'); }))
+	// 서버·공용 IsValidLoginId와 같은 규칙이다. ASCII 영문 대소문자·숫자·'_'만 허용한다.
+	const auto IsLoginIdChar = [](TCHAR C)
 	{
-		InputError = INVTEXT("Enter 1–20 digits (0–9) for your account ID.");
+		return (C >= TEXT('0') && C <= TEXT('9')) || (C >= TEXT('A') && C <= TEXT('Z')) || (C >= TEXT('a') && C <= TEXT('z')) || C == TEXT('_');
+	};
+	if (Id.IsEmpty() || Id.Len() > 20 || !Algo::AllOf(Id, IsLoginIdChar))
+	{
+		InputError = INVTEXT("Enter 1–20 letters, digits or _ for your account ID.");
 	}
 	else if (!Session->SubmitLoginId(Id))
 	{

@@ -43,7 +43,7 @@ bool FGameLoginFormTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Initial focus is the ID"), Screen->InitialFocus() == Fields[0]);
 	TestTrue(TEXT("Password is masked"), StaticCastSharedRef<SEditableTextBox>(Fields[1])->IsPassword());
 	// 유효하지 않은 입력만 사용한다. 실제 연결이나 시험용 승인 분기를 만들지 않는다.
-	for (const TCHAR* Value : { TEXT(""), TEXT(" "), TEXT("123x"), TEXT("１２３"), TEXT("123456789012345678901") })
+	for (const TCHAR* Value : { TEXT(""), TEXT(" "), TEXT("12-3"), TEXT("１２３"), TEXT("BOT 1"), TEXT("123456789012345678901") })
 	{
 		Id->SetText(FText::FromString(Value));
 		StaticCastSharedRef<SButton>(Buttons[0])->SimulateClick();
@@ -51,7 +51,7 @@ bool FGameLoginFormTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Rejected before starting a connection"), Session->GetLoginPhase() == EGameLoginPhase::Idle);
 		const bool bShowsError = Labels.ContainsByPredicate([](const TSharedRef<SWidget>& Widget)
 		{
-			return StaticCastSharedRef<STextBlock>(Widget)->GetText().ToString().Contains(TEXT("Enter 1–20 digits"));
+			return StaticCastSharedRef<STextBlock>(Widget)->GetText().ToString().Contains(TEXT("Enter 1–20 letters, digits or _"));
 		});
 		TestTrue(TEXT("Inline validation explains the error"), bShowsError);
 	}

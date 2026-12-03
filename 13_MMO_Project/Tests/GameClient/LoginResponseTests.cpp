@@ -23,7 +23,14 @@ int main(void)
 		attempt.OnSubmitted();
 		if (!attempt.Apply(decoded) || attempt.GetState() != State::Rejected || !attempt.CanRequest()) return 13;
 	}
-	if (!Game::IsValidLoginId(L"00123") || Game::IsValidLoginId(L"12a")) return 1;
+	for (const wchar_t* pValid : {L"00123", L"BOT_00001", L"12a", L"_", L"abcdefghijABCDEFGHIJ"})
+	{
+		if (!Game::IsValidLoginId(pValid)) return 1;
+	}
+	for (const wchar_t* pInvalid : {L"", L"12-3", L"BOT 1", L"\xFF22OT", L"\x00E91", L"abcdefghijABCDEFGHIJK"})
+	{
+		if (Game::IsValidLoginId(pInvalid)) return 1;
+	}
 	CLoginResponse login;
 	Game::SResLogin packet{};
 	packet.m_result = GameData::EResultCode::Success;

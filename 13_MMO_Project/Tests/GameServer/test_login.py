@@ -301,7 +301,7 @@ def run(executable, workspace, worker_count=2):
         server = subprocess.Popen([str(executable)], cwd=workspace, stdin=subprocess.PIPE,
                                   stdout=log, stderr=subprocess.STDOUT)
         try:
-            invalid_ids = ('', 'a123', ' 123', '１２３', '1' * 21)
+            invalid_ids = ('', 'BOT-1', ' 123', '１２３', 'ＢＯＴ_1', 'é1', 'A' * 21)
             for player_id, invalid in enumerate(invalid_ids, start=1):
                 with connect(port, server) as peer:
                     peer.sendall(login_frame(invalid) + login_frame('123'))
@@ -322,7 +322,7 @@ def run(executable, workspace, worker_count=2):
                 assert_rejected_and_closed(peer, 3)
             wait_player_disconnected(server, log_path, first_id, 1)
             with connect(port, server) as reconnected:
-                send_login(reconnected, '0')
+                send_login(reconnected, 'BOT_00001')
                 assert read_login(reconnected) == (0, first_id + 2, expected_town_map_id), 'reconnect must get a fresh PlayerId'
             wait_player_disconnected(server, log_path, first_id + 2, 1)
             assert read_disconnects(log_path) == (
