@@ -5,6 +5,7 @@
 #include "CClient.h"
 #include "GameClient.g.h"
 #include "GameLoginId.h"
+#include "Client/GameDataAll.g.h"
 #include <algorithm>
 #include <cmath>
 
@@ -85,8 +86,26 @@ namespace Game
 		return true;
 	}
 
-	bool GameClient::StartSelfMove(double x, double y) noexcept
+	bool GameClient::ConfigureSelfMovement(double tickSeconds) noexcept
 	{
+		namespace Data = GameData::Client;
+		const auto *pStats = Data::Player::CCharacterBaseStatsTable::FindDefault();
+		const auto *pMap = Data::World::CMapTable::Find(m_worldMove.GetMapId());
+		if (pStats == nullptr || pMap == nullptr)
+		{
+			return false;
+		}
+
+		return ConfigureSelfMovement(pStats->GetMoveSpeedCmPerSecond(), tickSeconds,
+			pMap->GetMinXCm(), pMap->GetMinYCm(), pMap->GetMaxXCm(), pMap->GetMaxYCm());
+	}
+
+	bool GameClient::StartSelfMove(double x, double y, bool isHeld) noexcept
+	{
+		if (isHeld && m_pendingMoves != 0)
+		{
+			return false;
+		}
 		if (!m_selfMovement || !IsConnected() || !std::isfinite(x) || !std::isfinite(y)) return false;
 		const int dx = static_cast<int>(std::clamp(std::round(x), double(m_minX), double(m_maxX)));
 		const int dy = static_cast<int>(std::clamp(std::round(y), double(m_minY), double(m_maxY)));

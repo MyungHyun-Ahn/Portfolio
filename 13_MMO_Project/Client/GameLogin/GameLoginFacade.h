@@ -23,8 +23,10 @@ namespace GameLoginBridge
 		virtual bool Submit(const wchar_t* pId) noexcept = 0;
 		virtual void Tick(INearbyActors* nearby) noexcept = 0;
 		virtual bool GetApprovedWorld(unsigned int& mapId, unsigned long long& instanceId) const noexcept = 0;
-		virtual bool ConfigureMovement(const wchar_t* clientDataRoot, unsigned int mapId, double tickSeconds) noexcept = 0;
-		virtual bool StartSelfMove(double x, double y) noexcept = 0;
+		// 클라이언트 게임 데이터를 한 번 로드해 세션이 끝날 때까지 들고 있다. 이미 로드했으면 true다.
+		virtual bool LoadGameData(const wchar_t* clientDataRoot) noexcept = 0;
+		virtual bool ConfigureMovement(unsigned int mapId, double tickSeconds) noexcept = 0;
+		virtual bool StartSelfMove(double x, double y, bool isHeld) noexcept = 0;
 		virtual bool StopSelfMove() noexcept = 0;
 		virtual void StepMovement(INearbyActors* nearby) noexcept = 0;
 		virtual unsigned long long GetPendingMoveCount() const noexcept = 0;

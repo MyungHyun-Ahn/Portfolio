@@ -5,10 +5,28 @@ namespace GameData::Client::Player
 	class CCharacterBaseStatsTable final : public CCharacterBaseStatsTableBase
 	{
 	public:
-		// 모든 테이블을 읽은 뒤 필요한 파생 데이터를 준비한다.
+		~CCharacterBaseStatsTable() override
+		{
+			if (m_ownsDefault)
+			{
+				sm_defaultId = 0;
+			}
+		}
+
+		// 단일 행을 기본 행으로 기억한다. 서버 테이블과 같은 규칙이다.
 		[[nodiscard]]
 		bool Init() override
 		{
+			if (GetRows().size() == 1)
+			{
+				const auto &entry = *GetRows().begin();
+				// 독립 검증용 테이블은 현재 묶음의 기본 키를 바꾸지 않는다.
+				if (Find(entry.first) == &entry.second)
+				{
+					sm_defaultId = entry.first;
+					m_ownsDefault = true;
+				}
+			}
 			return true;
 		}
 
@@ -22,5 +40,15 @@ namespace GameData::Client::Player
 			}
 			return GetRows().begin()->second.GetMoveSpeedCmPerSecond() > 0;
 		}
+
+		[[nodiscard]]
+		static const SCharacterBaseStatsRow *FindDefault()
+		{
+			return Find(sm_defaultId);
+		}
+
+	private:
+		inline static std::uint32_t sm_defaultId{};
+		bool m_ownsDefault{};
 	};
 }

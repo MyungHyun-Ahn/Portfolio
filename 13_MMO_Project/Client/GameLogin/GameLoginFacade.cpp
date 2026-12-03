@@ -150,29 +150,43 @@ namespace GameLoginBridge
 			{
 				return m_client && m_client->GetWorldMove().GetSelfSpawn(id, x, y);
 			}
-			bool ConfigureMovement(const wchar_t* clientDataRoot, unsigned int mapId, double tickSeconds) noexcept override
+			bool LoadGameData(const wchar_t* clientDataRoot) noexcept override
 			{
-				if (!clientDataRoot || !*clientDataRoot || !m_client) return false;
-				const auto& world = m_client->GetWorldMove();
-				if (world.GetState() != Game::CWorldMoveResponse::EState::Loading || mapId != world.GetMapId()) return false;
+				if (m_upGameData)
+				{
+					return true;
+				}
+				if (clientDataRoot == nullptr || *clientDataRoot == 0)
+				{
+					return false;
+				}
 				try
 				{
-					namespace Data = GameData::Client;
-					// Copy the settings while the generated lookup bundle owns its rows.
-					const auto tables = Data::CGameDataTables::Load(clientDataRoot);
-					if (!tables) return false;
-					constexpr unsigned int kBaseCharacterStatsId = 1;
-					const auto* stats = Data::Player::CCharacterBaseStatsTable::Find(kBaseCharacterStatsId);
-					const auto* map = Data::World::CMapTable::Find(mapId);
-					return stats && map && m_client->ConfigureSelfMovement(stats->GetMoveSpeedCmPerSecond(), tickSeconds,
-						map->GetMinXCm(), map->GetMinYCm(), map->GetMaxXCm(), map->GetMaxYCm());
+					m_upGameData = GameData::Client::CGameDataTables::Load(clientDataRoot);
 				}
 				catch (const std::exception&)
 				{
 					return false;
 				}
+				return m_upGameData != nullptr;
 			}
-			bool StartSelfMove(double x, double y) noexcept override { return m_client && m_client->StartSelfMove(x, y); }
+			bool ConfigureMovement(unsigned int mapId, double tickSeconds) noexcept override
+			{
+				if (!m_client || !m_upGameData)
+				{
+					return false;
+				}
+				const auto& world = m_client->GetWorldMove();
+				if (world.GetState() != Game::CWorldMoveResponse::EState::Loading || mapId != world.GetMapId())
+				{
+					return false;
+				}
+				return m_client->ConfigureSelfMovement(tickSeconds);
+			}
+			bool StartSelfMove(double x, double y, bool isHeld) noexcept override
+			{
+				return m_client && m_client->StartSelfMove(x, y, isHeld);
+			}
 			bool StopSelfMove() noexcept override { return m_client && m_client->StopSelfMove(); }
 			void StepMovement(INearbyActors* nearby) noexcept override
 			{
@@ -215,6 +229,8 @@ namespace GameLoginBridge
 			}
 
 		private:
+			// 클라이언트 테이블 묶음은 프로세스에 하나라 세션이 끝날 때까지 한 번 로드한 것을 쓴다.
+			std::unique_ptr<GameData::Client::CGameDataTables> m_upGameData;
 			ClientNetworkLib::CClientManager m_network;
 			std::unique_ptr<CAttempt> m_client;
 			unsigned short m_port;

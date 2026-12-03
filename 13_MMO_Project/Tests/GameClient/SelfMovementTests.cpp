@@ -3,7 +3,9 @@
 #include "CClient.h"
 #include "GameClient.g.h"
 #include "SClientNetworkSettings.h"
+#include "Client/GameDataAll.g.h"
 #include <cstdio>
+#include <filesystem>
 #include <cstdlib>
 
 namespace
@@ -57,6 +59,14 @@ int main(void)
 	Check(client.Connect("127.0.0.1", static_cast<USHORT>(port), 0x77, 5000), "connect failed");
 	using State = Game::CWorldMoveResponse::EState;
 	Wait(client, "timed out waiting for Loading", [&]() { return client.GetWorldMove().GetState() == State::Loading; });
+	// 데이터로 설정하는 경로: 테이블을 로드하기 전에는 실패하고, 로드한 뒤에는 현재 맵(7)이 클라이언트 데이터에 없어 실패한다.
+	Check(!client.ConfigureSelfMovement(0.1), "configured from data before the client tables were loaded");
+	const auto dataRoot = std::filesystem::path(__FILE__).parent_path() / "../../GameData/Generated/Data/Client";
+	const auto upGameData = GameData::Client::CGameDataTables::Load(dataRoot);
+	Check(upGameData != nullptr, "client game data failed to load");
+	const auto* pStats = GameData::Client::Player::CCharacterBaseStatsTable::FindDefault();
+	Check(pStats != nullptr && pStats->GetMoveSpeedCmPerSecond() > 0, "default character stats row missing");
+	Check(!client.ConfigureSelfMovement(0.1), "configured from data for a map missing in the client data");
 	Check(client.ConfigureSelfMovement(100.0, 0.1, -100, -100, 100, 100), "self movement configuration failed");
 	Check(!client.GetSelfMovement(), "movement exists before world entry completed");
 	Check(client.ReqWorldMoveCompletion(), "world move completion request failed");
@@ -94,7 +104,7 @@ int main(void)
 	// Both branches receive the obsolete start correction. Only the second
 	// receives a correction for the stop itself, before its acknowledgement.
 	auto startThenStop = [&](int stopX, int finalX, int finalY) {
-		Check(client.StartSelfMove(65, 2), "StartSelfMove(65, 2) failed");
+		Check(client.StartSelfMove(65, 2, false), "StartSelfMove(65, 2) failed");
 		Check(client.GetPendingMoveCount() == 1, "expected pending move count: 1");
 		stepTo(stopX, 2);
 		Check(client.StopSelfMove(), "StopSelfMove() failed");
@@ -110,7 +120,11 @@ int main(void)
 		"stop or despawn was not retained");
 	startThenStop(15, 20, -8);
 
-	Check(client.StartSelfMove(30, -8), "StartSelfMove(30, -8) failed");
+	Check(client.StartSelfMove(30, -8, false), "StartSelfMove(30, -8) failed");
+	// 누르고 있는 동안의 주기 전송은 응답이 남아 있으면 보내지 않는다.
+	Check(!client.StartSelfMove(90, -8, true), "held sample sent while a reply is pending");
+	Check(client.GetPendingMoveCount() == 1 && client.GetSelfMovement()->GetDestination()->m_xCm == 30,
+		"rejected held sample changed the pending count or destination");
 	stepTo(30, -8);
 	Check(!client.GetSelfMovement()->GetDestination(), "destination still set after arrival");
 	Check(client.GetPendingMoveCount() == 1, "expected pending move count: 1");
@@ -120,9 +134,10 @@ int main(void)
 	stepTo(30, -8);
 	Check(!client.GetSelfMovement()->GetDestination(), "destination still set after arrival");
 
-	Check(client.StartSelfMove(80, -8), "StartSelfMove(80, -8) failed");
+	// 응답을 모두 받은 뒤에는 주기 전송도 보낸다. 바로 뒤의 클릭은 응답을 기다리지 않는다.
+	Check(client.StartSelfMove(80, -8, true), "held sample rejected with no pending reply");
 	stepTo(40, -8);
-	Check(client.StartSelfMove(40, 22), "StartSelfMove(40, 22) failed");
+	Check(client.StartSelfMove(40, 22, false), "StartSelfMove(40, 22) failed");
 	Check(client.GetPendingMoveCount() == 2, "expected pending move count: 2");
 	stepTo(40, 2);
 	waitForReplies();
@@ -131,7 +146,7 @@ int main(void)
 	stepTo(40, 22);
 	Check(!client.GetSelfMovement()->GetDestination(), "destination still set after arrival");
 
-	Check(client.StartSelfMove(0, 22), "StartSelfMove(0, 22) failed");
+	Check(client.StartSelfMove(0, 22, false), "StartSelfMove(0, 22) failed");
 	Check(client.GetPendingMoveCount() == 1, "expected pending move count: 1");
 	Wait(client, "timed out waiting for disconnect", [&]() { return !client.GetSelfMovement(); });
 	Check(client.GetPendingMoveCount() == 0, "expected pending move count: 0");

@@ -57,13 +57,13 @@ int main()
 	CHECK(client.ConfigureSelfMovement(100, 0.1, -100, -100, 100, 100));
 	CHECK(client.ReqWorldMoveCompletion());
 	wait(State::Completed);
-	CHECK(client.StartSelfMove(90, 20));
+	CHECK(client.StartSelfMove(90, 20, false));
 	CHECK(client.GetPendingMoveCount() == 1 && client.GetSelfMovement()->GetDestination());
 	client.RequestSecondWorld();
 	wait(State::Loading);
 	CHECK(client.GetWorldMove().GetInstanceId() == 0x200000001ULL);
 	CHECK(!client.GetSelfMovement() && client.GetPendingMoveCount() == 0);
-	CHECK(!client.StartSelfMove(1, 2) && !client.StopSelfMove());
+	CHECK(!client.StartSelfMove(1, 2, false) && !client.StopSelfMove());
 	// No Configure for B: completion must not instantiate A's configuration.
 	CHECK(client.ReqWorldMoveCompletion());
 	wait(State::Completed);

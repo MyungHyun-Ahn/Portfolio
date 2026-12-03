@@ -49,6 +49,12 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id)
 		{
 			return false;
 		}
+		// 클라이언트 게임 데이터는 세션을 만들 때 한 번 로드한다. 실패해도 접속은 하고 이동만 끈다.
+		const FString DataRoot = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("GameData"));
+		if (!Session->LoadGameData(*DataRoot))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("event=game_data_load_failed data_root=%s | 클라이언트 게임 데이터를 읽지 못했습니다. 이동은 꺼집니다."), *DataRoot);
+		}
 		FWorldDelegates::OnWorldCleanup.AddWeakLambda(this, [this](UWorld* World, bool, bool)
 		{
 			// 출발 월드의 여행은 연결을 유지하고 입장 월드의 종료만 정리한다.
@@ -102,11 +108,10 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 		if (Nearby) Nearby->Clear();
 		Nearby.Reset();
 		MovementAccumulator = 0.0;
-		const FString DataRoot = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("GameData"));
-		bMovementConfigured = Session->ConfigureMovement(*DataRoot, MapId, MovementTickSeconds);
+		bMovementConfigured = Session->ConfigureMovement(MapId, MovementTickSeconds);
 		if (!bMovementConfigured)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("event=self_movement_disabled map=%u data_root=%s | 이동 데이터를 설정하지 못했습니다. 월드 입장은 계속합니다."), MapId, *DataRoot);
+			UE_LOG(LogTemp, Warning, TEXT("event=self_movement_disabled map=%u | 이동 데이터를 설정하지 못했습니다. 월드 입장은 계속합니다."), MapId);
 		}
 		if (!FPackageName::DoesPackageExist(Target))
 		{
@@ -150,7 +155,7 @@ bool UGameLoginSubsystem::CanMove(const UWorld* World) const
 
 bool UGameLoginSubsystem::StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample)
 {
-	return CanMove(World) && (!bHeldSample || Session->GetPendingMoveCount() == 0) && Session->StartSelfMove(X, Y);
+	return CanMove(World) && Session->StartSelfMove(X, Y, bHeldSample);
 }
 
 void UGameLoginSubsystem::StopSelfMove(const UWorld* World)
