@@ -7,6 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from LocomotionPose import verify_pose
 from WorldEntryWire import ROOT, command, frame, send
 
 MAP = 1
@@ -127,6 +128,7 @@ def run():
         listener.settimeout(60)
         cmd = [arg for arg in command(listener, log) if not arg.startswith('-seconds=')]
         cmd += ['-NearbyWire', '-seconds=25', '-FPS=60']
+        cmd.append("-PoseWire")
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         try:
             conn, _ = listener.accept()
@@ -134,6 +136,7 @@ def run():
                 conn.settimeout(35)
                 scenario(conn, log)
             assert proc.wait(timeout=30) == 0
+            verify_pose(log, "Remote", [(-347, 91), (-247, 91)])
         finally:
             if proc.poll() is None:
                 proc.kill()

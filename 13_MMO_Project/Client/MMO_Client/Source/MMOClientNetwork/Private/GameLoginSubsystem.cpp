@@ -158,9 +158,9 @@ void UGameLoginSubsystem::StopSelfMove(const UWorld* World)
 	if (CanMove(World)) Session->StopSelfMove();
 }
 
-bool UGameLoginSubsystem::GetSelfPosition(const UWorld* World, double& X, double& Y) const
+bool UGameLoginSubsystem::GetSelfMotion(const UWorld* World, double& X, double& Y, double& VX, double& VY) const
 {
-	return CanMove(World) && Session->GetSelfPosition(X, Y);
+	return CanMove(World) && Session->GetSelfMotion(X, Y, VX, VY);
 }
 
 bool UGameLoginSubsystem::GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const

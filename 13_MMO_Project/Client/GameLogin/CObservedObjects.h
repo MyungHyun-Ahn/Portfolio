@@ -18,6 +18,12 @@ namespace Game
 		using Objects = std::unordered_map<std::uint64_t, SObservedObject>;
 		const Objects& GetObjects() const noexcept { return m_objects; }
 
+		std::optional<GameCoreLib::SCoord2D> GetDestination(std::uint64_t id) const noexcept
+		{
+			const auto it = m_moving.find(id);
+			return it == m_moving.end() ? std::nullopt : it->second.GetDestination();
+		}
+
 		// true + nullptr: 유효한 통지지만 현재 단계에서는 표시하지 않는다.
 		bool Apply(const SNotiSpawn& packet, const CWorldMoveResponse& world, const SObservedObject*& applied) noexcept
 		{

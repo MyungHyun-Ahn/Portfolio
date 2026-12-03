@@ -10,7 +10,7 @@ namespace GameLoginBridge
 	public:
 		virtual void Spawn(unsigned long long id, int x, int y, const wchar_t* nickname) = 0;
 		virtual void Despawn(unsigned long long id) = 0;
-		virtual void Move(unsigned long long id, double x, double y, bool correction) = 0;
+		virtual void Move(unsigned long long id, double x, double y, bool correction, double vx, double vy) = 0;
 		virtual void Clear() = 0;
 	protected:
 		~INearbyActors() = default;
@@ -28,7 +28,7 @@ namespace GameLoginBridge
 		virtual bool StopSelfMove() noexcept = 0;
 		virtual void StepMovement(INearbyActors* nearby) noexcept = 0;
 		virtual unsigned long long GetPendingMoveCount() const noexcept = 0;
-		virtual bool GetSelfPosition(double& x, double& y) const noexcept = 0;
+		virtual bool GetSelfMotion(double& x, double& y, double& vx, double& vy) const noexcept = 0;
 		virtual bool RequestCompletion() noexcept = 0;
 		virtual Phase GetPhase() const noexcept = 0;
 		virtual unsigned long long GetCharacterId() const noexcept = 0;

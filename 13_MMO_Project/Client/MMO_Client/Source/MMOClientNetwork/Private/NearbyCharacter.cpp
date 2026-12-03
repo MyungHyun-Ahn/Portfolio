@@ -1,4 +1,5 @@
 #include "NearbyCharacter.h"
+#include "CharacterLocomotion.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -8,13 +9,16 @@ ANearbyCharacter::ANearbyCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
-	auto* Body = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Body"));
-	SetRootComponent(Body);
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+	Body = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Body"));
+	Body->SetupAttachment(GetRootComponent());
+	Body->SetRelativeRotation(FRotator(0, -90, 0));
+	CharacterLocomotion::Configure(*Body);
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Mesh(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
 	Body->SetSkeletalMeshAsset(Mesh.Object);
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	NameLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Nickname"));
-	NameLabel->SetupAttachment(Body);
+	NameLabel->SetupAttachment(GetRootComponent());
 	NameLabel->SetRelativeLocation(FVector(0, 0, 195));
 	NameLabel->SetHorizontalAlignment(EHTA_Center);
 }
@@ -33,8 +37,9 @@ void ANearbyCharacter::ResetMovement(const FVector& Position)
 	SetActorLocation(Position);
 }
 
-void ANearbyCharacter::ApplyMovement(double X, double Y, bool bCorrection)
+void ANearbyCharacter::ApplyMovement(double X, double Y, bool bCorrection, double VX, double VY)
 {
+	CharacterLocomotion::Update(*Body, VX, VY);
 	const FVector Current = GetActorLocation();
 	MovementTarget = FVector(X, Y, Current.Z);
 	if (bCorrection)

@@ -2,6 +2,7 @@
 
 #include "MMO_ClientGameMode.h"
 #include "MMOSelfCharacter.h"
+#include "CharacterLocomotion.h"
 #include "MMOEntryPlayerController.h"
 #include "GameLoginSubsystem.h"
 #include "Components/CapsuleComponent.h"
@@ -77,9 +78,10 @@ void AMMOEntryGameMode::Tick(float DeltaSeconds)
 	}
 	if (auto* Pawn = Self.Get())
 	{
-		double PredictedX, PredictedY;
-		if (PC && PC->GetPawn() == Pawn && Login->GetSelfPosition(World, PredictedX, PredictedY))
+		double PredictedX, PredictedY, VX, VY;
+		if (PC && PC->GetPawn() == Pawn && Login->GetSelfMotion(World, PredictedX, PredictedY, VX, VY))
 		{
+			CharacterLocomotion::Update(*Pawn->GetMesh(), VX, VY);
 			Pawn->SetActorLocation(FVector(PredictedX, PredictedY, Pawn->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
 		}
 		return;

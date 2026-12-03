@@ -1,4 +1,5 @@
 #include "MMOSelfCharacter.h"
+#include "CharacterLocomotion.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -10,6 +11,7 @@ AMMOSelfCharacter::AMMOSelfCharacter()
 {
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Body(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
 	GetMesh()->SetSkeletalMeshAsset(Body.Object);
+	CharacterLocomotion::Configure(*GetMesh());
 	GetMesh()->SetRelativeLocation(FVector(0, 0, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
 	GetMesh()->SetRelativeRotation(FRotator(0, -90, 0));
 	GetCharacterMovement()->DefaultLandMovementMode = MOVE_None;

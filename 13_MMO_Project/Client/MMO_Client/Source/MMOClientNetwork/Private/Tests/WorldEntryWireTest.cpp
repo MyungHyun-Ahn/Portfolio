@@ -3,6 +3,8 @@
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 #include "GameLoginSubsystem.h"
 #include "NearbyCharacter.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "EngineUtils.h"
 #include "Engine/Engine.h"
@@ -15,6 +17,21 @@
 
 namespace
 {
+	void SamplePose(AActor& Actor, const TCHAR* Role)
+	{
+		auto* Mesh = Actor.FindComponentByClass<USkeletalMeshComponent>();
+		if (!Mesh) return;
+		// NullRHI has no visible meshes. Allow normal world ticks to evaluate bones; never advance playback here.
+		Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+		auto* Node = Mesh->GetSingleNodeInstance();
+		FVector Input(0), Filtered(0);
+		if (Node) Node->GetBlendSpaceState(Input, Filtered);
+		const auto Foot = Mesh->GetSocketTransform(TEXT("foot_l"), RTS_Component).GetLocation();
+		const auto P = Actor.GetActorLocation();
+		UE_LOG(LogTemp, Display, TEXT("event=pose role=%s id=%u xy=%.2f:%.2f asset=%s speed=%.2f time=%.5f foot=%.4f"),
+			Role, Actor.GetUniqueID(), P.X, P.Y, *GetNameSafe(Node ? Node->GetCurrentAsset() : nullptr), Input.Y,
+			Node ? Node->GetCurrentTime() : 0.f, Foot.X);
+	}
 	// 테스트 러너가 소유한 loopback peer로만 실행한다. 승인이나 완료는 주입하지 않는다.
 	FAutoConsoleCommandWithWorld StartWireTest(TEXT("MMO.Test.WorldEntry"), TEXT("Exercise world entry with a test-owned peer"),
 		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
@@ -32,6 +49,13 @@ namespace
 				{
 					if (FParse::Param(FCommandLine::Get(), TEXT("TestWrongTicket"))) Context->TravelURL = TEXT("/Game/Maps/Lvl_FlatTest?MMOEntry=obsolete?game=/Script/MMO_Client.MMOEntryGameMode");
 					if (FParse::Param(FCommandLine::Get(), TEXT("TestMissingLevel"))) Context->TravelURL = TEXT("/Game/Maps/NonexistentStep2Test");
+				}
+				if (FParse::Param(FCommandLine::Get(), TEXT("PoseWire")) && Current->URL.HasOption(TEXT("MMOEntry=")))
+				{
+					auto* PC = Current->GetFirstPlayerController();
+					if (PC && PC->GetPawn()) SamplePose(*PC->GetPawn(), TEXT("Self"));
+					for (TActorIterator<ANearbyCharacter> It(Current); It; ++It)
+						SamplePose(**It, *It->FindComponentByClass<UTextRenderComponent>()->Text.ToString());
 				}
 				if (FParse::Param(FCommandLine::Get(), TEXT("NearbyWire")) && Current->HasBegunPlay() && Current->URL.HasOption(TEXT("MMOEntry=")))
 				{
