@@ -49,6 +49,8 @@
     <ClCompile Include="SWorldSettings.cpp" />
     <ClInclude Include="SProfileSettings.h" />
     <ClCompile Include="SProfileSettings.cpp" />
+    <ClInclude Include="SGameServerConfig.h" />
+    <ClCompile Include="SGameServerConfig.cpp" />
     <ClInclude Include="CGameServer.h" />
     <ClCompile Include="CGameServer.cpp" />
     <ClInclude Include="CPlayerSessionRegistry.h" />

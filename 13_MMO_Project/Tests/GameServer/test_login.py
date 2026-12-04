@@ -75,8 +75,9 @@ def check_contents_receive_boundary():
     assert found and route, 'skip unmapped players before acquiring the receive scope'
     scope = re.search(rf'const auto (\w+) = AcquireRecvSession\(\*{route[1]}\);', before_loop[route.end():])
     assert scope and body.count('AcquireRecvSession(') == 1, 'acquire one session reference outside the loop'
-    assert re.search(rf'{scope[1]}\.PopRecvPacket\(\);\s*if \(!\w+\)\s*\{{\s*break;\s*\}}\s*'
+    assert re.search(rf'{scope[1]}\.PopRecvPacket\(\);\s*if \(!\w+\)\s*\{{\s*return;\s*\}}\s*'
                      r'uint16 opcode = 0;\s*'
+                     r'std::chrono::steady_clock::duration elapsed\{\};\s*'
                      r'if \(!Game::DispatchServerPacket\(', loop), 'pop and dispatch one packet at a time'
     assert 'TryPopRecvPacket(' not in body, 'do not acquire a new session reference for each packet'
     assert re.search(r'if \(!Game::DispatchServerPacket\([^\n]+\)\)\s*\{\s*(?://[^\n]*\n\s*)?'

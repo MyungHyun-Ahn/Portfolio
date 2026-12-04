@@ -15,7 +15,18 @@ namespace GameServer
 			outError = intervalError.c_str();
 			return false;
 		}
+		constexpr int64 kMaxSlowHandlerMilliseconds = 1000;
+		int64 slowHandlerMilliseconds = 0;
+		if (!loader.Load(L"Profile", L"SLOW_HANDLER_LOG_MS", &slowHandlerMilliseconds) || slowHandlerMilliseconds < 0
+			|| slowHandlerMilliseconds > kMaxSlowHandlerMilliseconds)
+		{
+			static const std::wstring slowHandlerError = L"Profile: SLOW_HANDLER_LOG_MS must be an integer (0.."
+				+ std::to_wstring(kMaxSlowHandlerMilliseconds) + L")";
+			outError = slowHandlerError.c_str();
+			return false;
+		}
 		outSettings.m_interval = std::chrono::seconds(intervalSeconds);
+		outSettings.m_slowHandlerThreshold = std::chrono::milliseconds(slowHandlerMilliseconds);
 		outError = nullptr;
 		return true;
 	}

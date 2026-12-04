@@ -270,8 +270,13 @@ CServer *g_pServer = nullptr;
 		const bool isAccepted = pSession->SendPacket(pSBuffer);
 		if (isAccepted)
 			pSession->PostSend();
-		else
-			Disconnect(sessionId);
+		else if (Disconnect(sessionId))
+		{
+			// 이 세션을 처음 끊는 호출만 TRUE라 세션당 한 번만 남는다.
+			g_pLogger->WriteLog(ELogLevel::Error, L"NetworkLib", sessionId, std::source_location::current(),
+				L"event=send_queue_overflow session_id=%llu limit=%d | 송신 큐 상한을 넘어 연결을 끊습니다.",
+				sessionId, kWsasendMaxBufferCount);
+		}
 
 		if (InterlockedDecrement(&pSession->m_ioCountAndRelease) == 0)
 		{

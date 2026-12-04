@@ -2,12 +2,15 @@
 
 namespace GameServer
 {
+	struct SGameServerConfig;
+
 	class CGameServer final : public ServerNetworkLib::CServer, private Game::IServerPacketHandler, private Game::CServerPacketSender
 	{
 	public:
 		using ServerNetworkLib::CServer::SendPacket;
 
-		CGameServer(std::size_t workerCount, std::chrono::milliseconds frameInterval, uint32 sectorViewRadius);
+		// config는 서버보다 오래 살아야 한다(Main이 소유한다).
+		explicit CGameServer(const SGameServerConfig &config);
 
 		// 게임 서버 시작 시 등록되는 콘텐츠를 초기화하고 런타임을 시작한다.
 		[[nodiscard]]
@@ -74,5 +77,6 @@ namespace GameServer
 		// 세션 ID와 PlayerId를 매핑하는 레지스트리
 		CPlayerSessionRegistry 		m_playerSessions;
 		std::atomic<EStartupState> 	m_startupState{EStartupState::Starting};
+		const SGameServerConfig 	&m_config;
 	};
 }

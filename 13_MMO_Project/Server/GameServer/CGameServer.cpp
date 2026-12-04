@@ -1,4 +1,9 @@
 #include "pch.h"
+#include "SContentsRuntimeSettings.h"
+#include "MHLib/utils/SLoggingSettings.h"
+#include "SWorldSettings.h"
+#include "SProfileSettings.h"
+#include "SGameServerConfig.h"
 #include "IncludePacketAll.g.h"
 #include "IncludeDbAll.h"
 #include "IServerPacketHandler.g.h"
@@ -21,10 +26,11 @@ namespace GameServer
 	using MHLib::utils::ELogLevel;
 	using MHLib::utils::g_pLogger;
 
-	CGameServer::CGameServer(std::size_t workerCount, std::chrono::milliseconds frameInterval, uint32 sectorViewRadius)
+	CGameServer::CGameServer(const SGameServerConfig &config)
 		: Game::CServerPacketSender(static_cast<ServerNetworkLib::CServer &>(*this))
-		, m_runtime(workerCount, frameInterval)
-		, m_mapManager(m_runtime, *this, CWorldHubContents::kInstanceId + 1, sectorViewRadius)
+		, m_runtime(config.m_contents.m_workerCount, config.m_contents.m_frameInterval)
+		, m_mapManager(m_runtime, *this, CWorldHubContents::kInstanceId + 1, config.m_world.m_sectorViewRadius)
+		, m_config(config)
 	{
 	}
 
@@ -126,6 +132,9 @@ namespace GameServer
 			return;
 		}
 		m_hub->get().RegisterPlayer(playerId);
+		g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
+			L"event=player_admitted player_id=%llu session_id=%llu | 접속을 플레이어로 등록했습니다.",
+			static_cast<uint64>(playerId), sessionId);
 	}
 	bool CGameServer::releaseSession(uint64 sessionId)
 	{
@@ -163,15 +172,27 @@ namespace GameServer
 			auto upPacket = recvSession.PopRecvPacket();
 			if (!upPacket)
 			{
-				break;
+				return;
 			}
 			uint16 opcode = 0;
-			if (!Game::DispatchServerPacket(*sessionId, *upPacket, *this, &opcode))
+			std::chrono::steady_clock::duration elapsed{};
+			if (!Game::DispatchServerPacket(*sessionId, *upPacket, *this, &opcode, &elapsed))
 			{
 				// 단절 콜백을 기다리는 동안 다음 프레임에서 남은 패킷을 읽지 않는다.
 				(void)releaseSession(*sessionId);
 				Disconnect(*sessionId);
 				return;
+			}
+			const auto slowHandlerThreshold = m_config.m_profile.m_slowHandlerThreshold;
+			if (slowHandlerThreshold.count() != 0 && elapsed > slowHandlerThreshold)
+			{
+				const char *pPacketName = Game::ToString(static_cast<Game::EPacketType>(opcode));
+				g_pLogger->WriteLog(ELogLevel::Error, L"GameServer", 0, std::source_location::current(),
+					L"event=slow_packet_handler player_id=%llu session_id=%llu packet=%hs elapsed_us=%lld limit_ms=%lld"
+					L" | 패킷 처리가 기준 시간을 넘었습니다.",
+					static_cast<uint64>(playerId), *sessionId, pPacketName,
+					static_cast<int64>(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()),
+					static_cast<int64>(slowHandlerThreshold.count()));
 			}
 			if (opcode == static_cast<uint16>(Game::EPacketType::ReqWorldMove))
 			{
@@ -179,6 +200,10 @@ namespace GameServer
 				return;
 			}
 		}
+		// 남은 패킷은 다음 프레임에서 꺼낸다.
+		g_pLogger->WriteLog(ELogLevel::Error, L"GameServer", 0, std::source_location::current(),
+			L"event=player_packet_drain_limited player_id=%llu limit=%d | 한 프레임의 세션당 패킷 처리 상한에 걸렸습니다.",
+			static_cast<uint64>(playerId), kMaxPacketsPerSession);
 	}
 
 	bool CGameServer::DisconnectPlayer(PlayerId playerId)
