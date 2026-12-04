@@ -83,7 +83,30 @@ namespace
 		return s_point;
 	}
 
-	// 구간별 건수·백분위·최대값과 CSV 머리줄. 주기 0이면 Stop 때 한 번만 쓴다. 기록이 없는 자리는 all 행만 남는다.
+	enum class ETestRequest : std::uint16_t
+	{
+		None = 0,
+		Load = 1,
+		Save = 2,
+	};
+
+	// 측정하지 않는 값(None)은 nullptr
+	const char *ToString(ETestRequest request) noexcept
+	{
+		switch (request)
+		{
+		case ETestRequest::Load:
+			return "Test.Load";
+		case ETestRequest::Save:
+			return "Test.Save";
+		default:
+			return nullptr;
+		}
+	}
+
+	PROFILE_INIT(s_requestPoints, ETestRequest, 3, ToString);
+
+	// 구간별 건수·백분위·최대값과 CSV 머리줄. 주기 0이면 Stop 때 한 번만 쓴다. 기록이 없는 자리는 행을 쓰지 않는다.
 	void ChecksBucketsAndCsv()
 	{
 		const auto directory = MakeDirectory("buckets");
@@ -113,9 +136,8 @@ namespace
 		Check(FindRows(lines, "all,Test.Buckets,") == std::vector<std::string>{"all," + values}, "all row");
 		const std::string threadPrefix = std::to_string(GetCurrentThreadId()) + ",";
 		Check(FindRows(lines, threadPrefix + "Test.Buckets,") == std::vector<std::string>{threadPrefix + values}, "thread row");
-		Check(FindRows(lines, "all,Test.Poll,") == std::vector<std::string>{"all,Test.Poll,0,0,,,,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0"},
-			"empty point row");
-		Check(FindRows(lines, threadPrefix + "Test.Poll,").empty(), "no thread row without records");
+		Check(FindRows(lines, "all,Test.Poll,").empty() && FindRows(lines, threadPrefix + "Test.Poll,").empty(),
+			"no rows without records");
 	}
 
 	// 주기가 지나야 Poll이 쓴다. 파일마다 그 주기의 값만 담는다. PROFILE_SCOPE로 기록한다.
@@ -143,7 +165,7 @@ namespace
 			return;
 		}
 		Check(FindRows(ReadLines(files.front()), "all,Test.Scope,1,").size() == 1, "first file has the record");
-		Check(FindRows(ReadLines(files.back()), "all,Test.Scope,0,0,").size() == 1, "final file starts from zero");
+		Check(FindRows(ReadLines(files.back()), "all,Test.Scope,").empty(), "final file starts from zero");
 	}
 
 	// 여러 스레드가 동시에 기록해도 건수가 빠지지 않는다. 스레드마다 자기 행이 생긴다.
@@ -185,6 +207,47 @@ namespace
 				return line.find(",Test.Concurrent,10000,") != std::string::npos && !line.starts_with("all,");
 			}) == kThreadCount, "one row per thread");
 	}
+
+	// PROFILE_SCOPE의 out 인자와 enum 표: 값마다 행이 나뉘고 경과 시간을 돌려받는다.
+	void RecordsByEnumWithElapsed()
+	{
+		const auto directory = MakeDirectory("enum");
+		CProfiler profiler;
+		MHLib::utils::g_pProfiler = &profiler;
+		Check(profiler.Start(directory, 0s), "start enum");
+		std::chrono::steady_clock::duration scopeElapsed{};
+		{
+			PROFILE_SCOPE("Test.Elapsed", scopeElapsed);
+			std::this_thread::sleep_for(2ms);
+		}
+		Check(scopeElapsed >= 2ms, "scope elapsed");
+		std::chrono::steady_clock::duration loadElapsed{};
+		for (const ETestRequest request : {ETestRequest::Load, ETestRequest::Load, ETestRequest::Save})
+		{
+			if (request == ETestRequest::Load)
+			{
+				PROFILE_SCOPE_ENUM(s_requestPoints, request, loadElapsed);
+				std::this_thread::sleep_for(1ms);
+			}
+			else
+			{
+				PROFILE_SCOPE_ENUM(s_requestPoints, request);
+			}
+		}
+		Check(loadElapsed >= 1ms, "enum elapsed");
+		profiler.Stop();
+		MHLib::utils::g_pProfiler = nullptr;
+		const auto files = ListCsv(directory);
+		Check(files.size() == 1, "enum file");
+		if (files.size() != 1)
+		{
+			return;
+		}
+		const auto lines = ReadLines(files[0]);
+		Check(FindRows(lines, "all,Test.Elapsed,1,").size() == 1, "elapsed row");
+		Check(FindRows(lines, "all,Test.Load,2,").size() == 1, "load row");
+		Check(FindRows(lines, "all,Test.Save,1,").size() == 1, "save row");
+	}
 }
 
 int main()
@@ -192,6 +255,7 @@ int main()
 	ChecksBucketsAndCsv();
 	WritesOnPollAfterInterval();
 	CountsConcurrentRecords();
+	RecordsByEnumWithElapsed();
 	if (g_failureCount != 0)
 	{
 		return 1;

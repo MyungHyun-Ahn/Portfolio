@@ -209,7 +209,7 @@ namespace MHLib::utils
 			return *slot.m_pInfo;
 		}
 
-		// 측정 자리마다 스레드 합계 행(all)과 이번 주기에 기록한 스레드의 행을 쓴다.
+		// 이번 주기에 기록이 있는 측정 자리마다 스레드 합계 행(all)과 기록한 스레드의 행을 쓴다.
 		[[nodiscard]]
 		bool writeCsv() noexcept
 		{
@@ -253,6 +253,11 @@ namespace MHLib::utils
 					total.Add(interval);
 					threadIntervals.emplace_back(pInfo->m_threadId, interval);
 				}
+				// 이번 주기에 기록이 없는 측정 자리는 행을 쓰지 않는다.
+				if (total.m_count == 0)
+				{
+					continue;
+				}
 				writeRow(file, "all", pName, total);
 				for (const auto &[threadId, interval] : threadIntervals)
 				{
@@ -283,22 +288,15 @@ namespace MHLib::utils
 			return interval;
 		}
 
+		// interval.m_count는 0이 아니어야 한다.
 		static void writeRow(std::ofstream &file, const char *pThread, const char *pName, const SInterval &interval) noexcept
 		{
 			const double maxMicroseconds = static_cast<double>(interval.m_maxNanoseconds) / SProfile::kNanosecondsPerMicrosecond;
+			const double totalMicroseconds = static_cast<double>(interval.m_totalNanoseconds) / SProfile::kNanosecondsPerMicrosecond;
 			char line[256]{};
-			if (interval.m_count == 0)
-			{
-				std::snprintf(line, sizeof(line), "%s,%s,0,0,,,,,", pThread, pName);
-			}
-			else
-			{
-				const double totalMicroseconds =
-					static_cast<double>(interval.m_totalNanoseconds) / SProfile::kNanosecondsPerMicrosecond;
-				std::snprintf(line, sizeof(line), "%s,%s,%llu,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", pThread, pName, interval.m_count,
-					totalMicroseconds, totalMicroseconds / interval.m_count, getPercentile(interval, 50, maxMicroseconds),
-					getPercentile(interval, 95, maxMicroseconds), getPercentile(interval, 99, maxMicroseconds), maxMicroseconds);
-			}
+			std::snprintf(line, sizeof(line), "%s,%s,%llu,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", pThread, pName, interval.m_count,
+				totalMicroseconds, totalMicroseconds / interval.m_count, getPercentile(interval, 50, maxMicroseconds),
+				getPercentile(interval, 95, maxMicroseconds), getPercentile(interval, 99, maxMicroseconds), maxMicroseconds);
 			file << line;
 			for (const UINT64 bucketCount : interval.m_buckets)
 			{
@@ -347,17 +345,72 @@ namespace MHLib::utils
 			(std::max)(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count(), 0LL));
 		pProfiler->getThreadInfo().m_profiles[m_index].Record(elapsedNanoseconds);
 	}
+
+	// enum 값마다 측정 자리 하나를 두는 표. 같은 코드 위치에서 enum 값(패킷 종류, DB 요청 종류 등)별로 나눠 잴 때 쓴다.
+	// 직접 쓰지 않고 PROFILE_INIT·PROFILE_SCOPE_ENUM 매크로로 쓴다. 이름은 nameOf(값)이 돌려주는 정적 수명 문자열이고,
+	// nullptr을 돌려주는 값은 측정 자리를 만들지 않는다.
+	template<typename TEnum, size_t Count>
+	class CProfilePointTable final
+	{
+	public:
+		template<typename TNameOf>
+		explicit CProfilePointTable(TNameOf nameOf) noexcept
+		{
+			for (size_t index = 0; index < Count; ++index)
+			{
+				if (const char *pName = nameOf(static_cast<TEnum>(index)))
+				{
+					m_points[index].emplace(pName);
+				}
+			}
+		}
+
+		CProfilePointTable(const CProfilePointTable &) = delete;
+		CProfilePointTable &operator=(const CProfilePointTable &) = delete;
+
+		// 측정 자리가 없는 값은 호출자 버그로 보고 멈춘다.
+		[[nodiscard]]
+		CProfilePoint &At(TEnum value) noexcept
+		{
+			const auto index = static_cast<size_t>(value);
+			if (index >= Count || !m_points[index].has_value())
+			{
+				__debugbreak();
+			}
+			return *m_points[index];
+		}
+
+	private:
+		std::array<std::optional<CProfilePoint>, Count> m_points;
+	};
 }
 
 // 현재 블록이 끝날 때까지의 시간을 name 측정 자리에 기록한다. 측정 자리(정적 CProfilePoint)와 RAII 측정기를 만든다.
+// 두 번째 인자로 duration 변수를 넘기면 경과 시간을 거기에도 쓴다(블록이 끝난 뒤에 읽는다).
 //   {
 //       PROFILE_SCOPE("Net.WSASend");
 //       retVal = WSASend(...);
 //   }
-// 변수 이름은 줄 번호로 구분하므로 한 블록에 여러 개를 둘 수 있다(한 줄에는 하나). name은 문자열 리터럴이어야 한다.
+//   std::chrono::steady_clock::duration elapsed{};
+//   {
+//       PROFILE_SCOPE("Map.Update", elapsed);
+//       ...
+//   }
+// 변수 이름은 줄 번호로 구분하므로 한 블록에 여러 개를 둘 수 있다(한 줄에는 하나).
+// 측정 자리는 처음 지날 때의 name으로 한 번 정해진다. name은 문자열 리터럴이어야 한다.
 #define MHLIB_PROFILE_CONCAT_INNER(a, b) a##b
 #define MHLIB_PROFILE_CONCAT(a, b) MHLIB_PROFILE_CONCAT_INNER(a, b)
-#define PROFILE_SCOPE(name)                                                                                       \
+#define PROFILE_SCOPE(name, ...)                                                                                  \
 	static MHLib::utils::CProfilePoint MHLIB_PROFILE_CONCAT(s_profilePoint, __LINE__)(name);                      \
 	MHLib::utils::CScopedExecutionTimer MHLIB_PROFILE_CONCAT(profileTimer, __LINE__)(                             \
-		MHLIB_PROFILE_CONCAT(s_profilePoint, __LINE__))
+		MHLIB_PROFILE_CONCAT(s_profilePoint, __LINE__), ##__VA_ARGS__)
+
+// enum 값별 측정 자리 표(정적 CProfilePointTable)를 만든다. count는 표 크기(enum 최댓값 + 1),
+// nameOf는 enum 값을 정적 수명 문자열로 바꾸는 함수다(생성기의 ToString 등). 이름이 nullptr인 값은 측정하지 않는다.
+//   PROFILE_INIT(s_packetPoints, EPacketType, kMaxPacketType + 1, ToString);
+#define PROFILE_INIT(table, TEnum, count, nameOf) static MHLib::utils::CProfilePointTable<TEnum, count> table(nameOf)
+
+// 현재 블록이 끝날 때까지의 시간을 표에서 value에 해당하는 측정 자리에 기록한다. 두 번째 이후 인자는 PROFILE_SCOPE와 같다.
+//   PROFILE_SCOPE_ENUM(s_packetPoints, static_cast<EPacketType>(opcode), elapsed);
+#define PROFILE_SCOPE_ENUM(table, value, ...)                                                                     \
+	MHLib::utils::CScopedExecutionTimer MHLIB_PROFILE_CONCAT(profileTimer, __LINE__)((table).At(value), ##__VA_ARGS__)
