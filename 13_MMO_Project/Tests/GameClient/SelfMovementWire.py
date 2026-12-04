@@ -46,6 +46,7 @@ with socket.socket() as listener:
                         send(conn, 'HQ', 8, 7)
                         send(conn, 'HQiiii', 11, 7, 0, 0, 1, 1)
                         send(conn, 'HQii', 14, 7, 10, 10)
+                        send(conn, 'HQii', 15, nearby, 1, 1)  # 다른 개체 대상 보정은 훅을 부르지 않는다.
                     send(conn, 'HQii', 15, entity, -70, 40)
                     send(conn, 'HB', 10, 0)
                     if correct_stop:
@@ -62,7 +63,7 @@ with socket.socket() as listener:
                 expect(conn, 'Hiiii', 9, 40, 22, 40, -8)
                 send(conn, 'HQii', 15, entity, -60, -50)
                 send(conn, 'HB', 10, 0)
-                send(conn, 'HB', 10, 0)
+                send(conn, 'HB', 10, 1)  # 거절 응답도 미응답 수를 줄이고 결과를 훅에 넘긴다.
                 expect(conn, 'Hiiii', 9, 0, 22, 40, 22)
                 # Close with that final request still pending.
             assert proc.wait(timeout=8) == 0

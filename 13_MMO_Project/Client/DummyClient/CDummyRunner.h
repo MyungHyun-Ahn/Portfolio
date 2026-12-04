@@ -22,8 +22,8 @@ namespace Game
 		};
 
 		void runClients(const ClientNetworkLib::SClientNetworkSettings &networkSettings, TClock::time_point deadline);
-		// 설정에서 켠 기능별 행동을 봇에 붙인다. 1단계에는 붙일 행동이 없다.
-		void addBehaviors(CDummyClient &client) const;
+		// 설정에서 켠 기능별 행동을 봇에 붙인다.
+		void addBehaviors(CDummyClient &client, SDummyRunStats &stats) const;
 
 		[[nodiscard]]
 		bool saveSummary(const std::filesystem::path &path, const std::string &runId,

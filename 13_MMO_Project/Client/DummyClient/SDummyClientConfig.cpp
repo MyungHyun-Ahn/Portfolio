@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "GameLoginId.h"
 #include "SClientNetworkSettings.h"
+#include "SMoveBehaviorConfig.h"
 #include "SDummyClientConfig.h"
 
 namespace Game
@@ -8,19 +9,20 @@ namespace Game
 	namespace
 	{
 		constexpr auto kSection = L"DummyClient";
+		constexpr auto kMoveSection = L"Move";
 
 		// 키가 없으면 기본값을 유지한다. 필수 키가 없거나 값이 범위를 벗어나면 실패한다.
 		template<class TValue>
 		bool LoadNumber(MHLib::utils::CFileLoader &loader, const WCHAR *pKey, INT64 minValue, INT64 maxValue,
-			TValue &outValue, bool isRequired = false)
+			TValue &outValue, bool isRequired = false, const WCHAR *pSection = kSection)
 		{
 			std::wstring text;
-			if (!loader.Load(kSection, pKey, &text))
+			if (!loader.Load(pSection, pKey, &text))
 			{
 				return !isRequired;
 			}
 			INT64 number = 0;
-			if (!loader.Load(kSection, pKey, &number) || number < minValue || number > maxValue)
+			if (!loader.Load(pSection, pKey, &number) || number < minValue || number > maxValue)
 			{
 				return false;
 			}
@@ -121,6 +123,25 @@ namespace Game
 		{
 			return "config_schedule_invalid";
 		}
+		// Move 구역: 거리와 대기 시간은 최소가 최대 이하여야 한다.
+		auto &move = config.m_move;
+		DWORD isMoveEnabled = move.m_isEnabled ? 1 : 0;
+		constexpr DWORD kMaxMoveDistanceCm = 100000;
+		if (!LoadNumber(loader, L"ENABLED", 0, 1, isMoveEnabled, false, kMoveSection)
+			|| !LoadNumber(loader, L"MOVE_MIN_DISTANCE_CM", 1, kMaxMoveDistanceCm, move.m_minDistanceCm, false, kMoveSection)
+			|| !LoadNumber(loader, L"MOVE_MAX_DISTANCE_CM", 1, kMaxMoveDistanceCm, move.m_maxDistanceCm, false, kMoveSection)
+			|| !LoadNumber(loader, L"DECISION_INTERVAL_MS", 1, MAXDWORD, move.m_decisionIntervalMilliseconds, false, kMoveSection)
+			|| !LoadNumber(loader, L"REDIRECT_PROBABILITY_BPS", 0, SMoveBehaviorConfig::kProbabilityScale,
+				move.m_redirectProbabilityBps, false, kMoveSection)
+			|| !LoadNumber(loader, L"IDLE_MIN_MS", 0, MAXDWORD, move.m_idleMinMilliseconds, false, kMoveSection)
+			|| !LoadNumber(loader, L"IDLE_MAX_MS", 0, MAXDWORD, move.m_idleMaxMilliseconds, false, kMoveSection)
+			|| !LoadNumber(loader, L"SELF_SPEED_PERCENT", 10, 1000, move.m_selfSpeedPercent, false, kMoveSection)
+			|| move.m_minDistanceCm > move.m_maxDistanceCm || move.m_idleMinMilliseconds > move.m_idleMaxMilliseconds)
+		{
+			return "config_move_invalid";
+		}
+		move.m_isEnabled = isMoveEnabled != 0;
+
 		outNetwork = network;
 		outConfig = std::move(config);
 		return nullptr;

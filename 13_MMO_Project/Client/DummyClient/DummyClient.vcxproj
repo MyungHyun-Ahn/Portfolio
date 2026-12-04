@@ -56,6 +56,7 @@
     <ClCompile Include="SDummyClientConfig.cpp" />
     <ClCompile Include="CDummyClient.cpp" />
     <ClCompile Include="CDummyRunner.cpp" />
+    <ClCompile Include="CMoveBehavior.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
@@ -65,6 +66,9 @@
     <ClInclude Include="IDummyBehavior.h" />
     <ClInclude Include="CDummyClient.h" />
     <ClInclude Include="CDummyRunner.h" />
+    <ClInclude Include="SMoveBehaviorConfig.h" />
+    <ClInclude Include="SMoveStats.h" />
+    <ClInclude Include="CMoveBehavior.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="DummyClientConfig.conf" />

@@ -10,13 +10,27 @@
 
 namespace
 {
+	struct SSyncCall
+	{
+		GameCoreLib::SCoord2D m_before;
+		GameCoreLib::SCoord2D m_synced;
+		bool m_isApplied;
+	};
+
 	class CTestClient final : public Game::GameClient
 	{
 	public:
 		explicit CTestClient(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
+		std::vector<GameData::EResultCode> m_moveStartResults;
+		std::vector<SSyncCall> m_syncCalls;
 	private:
 		bool onConnect() noexcept override { return ReqLogin(L"407"); }
 		void onGameDisconnected(bool, DWORD) noexcept override {}
+		void onMoveStartResponse(GameData::EResultCode result) noexcept override { m_moveStartResults.push_back(result); }
+		void onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept override
+		{
+			m_syncCalls.push_back({before, synced, isApplied});
+		}
 	};
 
 	[[noreturn]] void Fail(const char* message)
@@ -145,6 +159,23 @@ int main(void)
 	stepTo(40, 12);
 	stepTo(40, 22);
 	Check(!client.GetSelfMovement()->GetDestination(), "destination still set after arrival");
+
+	// 훅: 응답 결과를 그대로 넘기고, 내 캐릭터의 보정만 적용 전 위치·서버 위치·적용 여부와 함께 넘긴다.
+	using GameData::EResultCode;
+	const std::vector<EResultCode> expectedResults{EResultCode::Success, EResultCode::Success, EResultCode::Success,
+		EResultCode::Success, EResultCode::Rejected};
+	Check(client.m_moveStartResults == expectedResults, "move start response hook results");
+	const SSyncCall expectedSyncs[]{{{5, 2}, {-70, 40}, false}, {{15, 2}, {-70, 40}, false}, {{15, 2}, {20, -8}, true},
+		{{30, -8}, {10, -8}, true}, {{40, 2}, {-60, -50}, false}};
+	Check(client.m_syncCalls.size() == std::size(expectedSyncs), "self move sync hook count");
+	for (size_t index = 0; index < std::size(expectedSyncs); ++index)
+	{
+		const auto& actual = client.m_syncCalls[index];
+		const auto& expected = expectedSyncs[index];
+		Check(actual.m_before.m_xCm == expected.m_before.m_xCm && actual.m_before.m_yCm == expected.m_before.m_yCm &&
+			actual.m_synced.m_xCm == expected.m_synced.m_xCm && actual.m_synced.m_yCm == expected.m_synced.m_yCm &&
+			actual.m_isApplied == expected.m_isApplied, "self move sync hook arguments");
+	}
 
 	Check(client.StartSelfMove(0, 22, false), "StartSelfMove(0, 22) failed");
 	Check(client.GetPendingMoveCount() == 1, "expected pending move count: 1");

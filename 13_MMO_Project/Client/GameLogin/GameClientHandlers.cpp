@@ -179,12 +179,13 @@ namespace Game
 		return true;
 	}
 
-	bool GameClient::HandleResMoveStart(const SResMoveStart&) noexcept
+	bool GameClient::HandleResMoveStart(const SResMoveStart& packet) noexcept
 	{
 		if (m_pendingMoves)
 		{
 			--m_pendingMoves;
 		}
+		onMoveStartResponse(packet.m_result);
 		return true;
 	}
 
@@ -225,14 +226,22 @@ namespace Game
 		std::uint64_t id{};
 		int x{};
 		int y{};
-		if (m_pendingMoves == 1 && m_selfMovement && m_worldMove.GetSelfSpawn(id, x, y) && packet.m_netEntityId == id)
+		if (!m_selfMovement || !m_worldMove.GetSelfSpawn(id, x, y) || packet.m_netEntityId != id)
 		{
-			m_selfMovement->StopAt({static_cast<double>(packet.m_xCm), static_cast<double>(packet.m_yCm)});
+			return true;
+		}
+		const auto before = m_selfMovement->GetPosition();
+		const GameCoreLib::SCoord2D synced{static_cast<double>(packet.m_xCm), static_cast<double>(packet.m_yCm)};
+		const bool isApplied = m_pendingMoves == 1;
+		if (isApplied)
+		{
+			m_selfMovement->StopAt(synced);
 			if (m_lastMoveDestination)
 			{
 				m_selfMovement->SetDestination(*m_lastMoveDestination);
 			}
 		}
+		onSelfMoveSync(before, synced, isApplied);
 		return true;
 	}
 

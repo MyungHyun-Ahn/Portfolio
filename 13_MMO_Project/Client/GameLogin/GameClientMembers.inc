@@ -71,6 +71,15 @@ protected:
 	virtual void onObservedClear() noexcept
 	{
 	}
+	// 이동 시작 응답을 공통 처리(미응답 수 감소)한 뒤 부른다.
+	virtual void onMoveStartResponse(GameData::EResultCode) noexcept
+	{
+	}
+	// 내 캐릭터의 보정 통지를 공통 처리한 뒤 부른다. before는 적용 전 로컬 위치, synced는 서버 위치다.
+	// isApplied는 실제로 위치를 고쳤는지다. 미응답 요청이 1건일 때만 고친다.
+	virtual void onSelfMoveSync(GameCoreLib::SCoord2D, GameCoreLib::SCoord2D, bool) noexcept
+	{
+	}
 	virtual void onGameDisconnected(bool wasConnected, DWORD error) noexcept = 0;
 
 private:

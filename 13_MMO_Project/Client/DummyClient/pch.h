@@ -6,7 +6,9 @@
 #include "GameLogin/pch.h"
 #pragma warning(pop)
 #include <array>
+#include <deque>
 #include <filesystem>
+#include <random>
 #include <string>
 #include <vector>
 

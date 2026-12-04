@@ -7,7 +7,7 @@ namespace ClientNetworkLib
 
 namespace Game
 {
-	// DummyClient 구역의 공통 설정. 기능별 설정(Move: 등)은 해당 기능을 붙일 때 별도 구역으로 추가한다.
+	// DummyClient 구역의 공통 설정과 기능별 구역(Move: 등) 설정
 	struct SDummyClientConfig
 	{
 		static constexpr DWORD kMaxBotNumber = 99999;
@@ -28,6 +28,7 @@ namespace Game
 		DWORD m_moveTickMilliseconds = 50;
 		DWORD m_runDurationMilliseconds = 60000;
 		DWORD m_drainTimeoutMilliseconds = 5000;
+		SMoveBehaviorConfig m_move;
 
 		// 설정을 한 번 읽고 검증한다. 실패하면 결과 파일에 기록할 사유를 반환한다.
 		[[nodiscard]]

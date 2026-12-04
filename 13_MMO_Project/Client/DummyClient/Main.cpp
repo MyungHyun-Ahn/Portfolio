@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "SClientNetworkSettings.h"
+#include "SMoveBehaviorConfig.h"
 #include "SDummyClientConfig.h"
+#include "SMoveStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyRunner.h"
 

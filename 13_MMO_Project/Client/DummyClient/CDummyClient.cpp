@@ -2,8 +2,11 @@
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
+#include "Client/GameDataAll.g.h"
 #include "IDummyBehavior.h"
+#include "SMoveBehaviorConfig.h"
 #include "SDummyClientConfig.h"
+#include "SMoveStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyClient.h"
 
@@ -69,6 +72,21 @@ namespace Game
 		}
 	}
 
+	void CDummyClient::BeginDrain() noexcept
+	{
+		m_isDraining = true;
+	}
+
+	bool CDummyClient::IsDraining() const noexcept
+	{
+		return m_isDraining;
+	}
+
+	bool CDummyClient::HasPendingWork() const noexcept
+	{
+		return IsEntering() || (IsReady() && GetPendingMoveCount() != 0);
+	}
+
 	bool CDummyClient::IsReady() const noexcept
 	{
 		return m_phase == EDummyPhase::Ready;
@@ -91,7 +109,7 @@ namespace Game
 		setPhase(EDummyPhase::Connected);
 		if (!ReqLogin(m_loginId))
 		{
-			fail("login_send_failed");
+			Fail("login_send_failed");
 			return false;
 		}
 		setPhase(EDummyPhase::LoginPending, m_config.m_loginTimeoutMilliseconds);
@@ -102,7 +120,7 @@ namespace Game
 	void CDummyClient::onRecvRejected() noexcept
 	{
 		// 공용 핸들러가 패킷을 거절했다(역직렬화 실패, 단계에 맞지 않는 응답 등). 첫 건만 기록하고 연결을 닫는다.
-		fail("recv_rejected");
+		Fail("recv_rejected");
 	}
 
 	void CDummyClient::onGameDisconnected(bool wasConnected, DWORD error) noexcept
@@ -115,6 +133,22 @@ namespace Game
 		setPhase(EDummyPhase::Terminal);
 	}
 
+	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept
+	{
+		for (auto &upBehavior : m_behaviors)
+		{
+			upBehavior->OnMoveStartResponse(*this, result);
+		}
+	}
+
+	void CDummyClient::onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept
+	{
+		for (auto &upBehavior : m_behaviors)
+		{
+			upBehavior->OnSelfMoveSync(*this, before, synced, isApplied);
+		}
+	}
+
 	// 응답 핸들러는 공용 코드의 final 함수라서, Tick 직후 공용 상태를 조회해 전이를 판단한다.
 	void CDummyClient::updatePhase(TClock::time_point now) noexcept
 	{
@@ -125,7 +159,7 @@ namespace Game
 		case EDummyPhase::LoginPending:
 			if (GetLoginState() == ELoginState::Rejected)
 			{
-				fail("login_rejected");
+				Fail("login_rejected");
 				return;
 			}
 			if (GetLoginState() != ELoginState::Accepted)
@@ -140,21 +174,20 @@ namespace Game
 		case EDummyPhase::WorldMovePending:
 			if (worldState == EWorldState::Rejected)
 			{
-				fail("world_move_rejected");
+				Fail("world_move_rejected");
 				return;
 			}
 			if (worldState == EWorldState::Loading)
 			{
 				// 더미는 불러올 레벨이 없으므로 이동 설정 직후 바로 완료를 보낸다. 입장 기한은 이어서 적용한다.
-				constexpr double kMillisecondsPerSecond = 1000.0;
-				if (!ConfigureSelfMovement(m_config.m_moveTickMilliseconds / kMillisecondsPerSecond))
+				if (!configureSelfMovement())
 				{
-					fail("self_movement_config_failed");
+					Fail("self_movement_config_failed");
 					return;
 				}
 				if (!ReqWorldMoveCompletion())
 				{
-					fail("world_completion_send_failed");
+					Fail("world_completion_send_failed");
 					return;
 				}
 				m_phase = EDummyPhase::CompletionPending;
@@ -164,7 +197,7 @@ namespace Game
 		case EDummyPhase::CompletionPending:
 			if (worldState == EWorldState::Rejected)
 			{
-				fail("world_completion_rejected");
+				Fail("world_completion_rejected");
 				return;
 			}
 			if (worldState == EWorldState::Completed)
@@ -178,8 +211,29 @@ namespace Game
 		}
 		if (m_deadline != TClock::time_point{} && now >= m_deadline)
 		{
-			fail(m_pTimeoutReason);
+			Fail(m_pTimeoutReason);
 		}
+	}
+
+	// 기본(100%)은 UE와 같은 공용 설정 경로를 쓴다. 비율을 바꾸면 같은 테이블 값에서 속도만 바꿔 서버와 일부러 어긋나게 한다.
+	bool CDummyClient::configureSelfMovement() noexcept
+	{
+		constexpr double kMillisecondsPerSecond = 1000.0;
+		constexpr double kPercentScale = 100.0;
+		const double tickSeconds = m_config.m_moveTickMilliseconds / kMillisecondsPerSecond;
+		const DWORD speedPercent = m_config.m_move.m_selfSpeedPercent;
+		if (speedPercent == SMoveBehaviorConfig::kDefaultSelfSpeedPercent)
+		{
+			return ConfigureSelfMovement(tickSeconds);
+		}
+		const auto *pStats = GameData::Client::Player::CCharacterBaseStatsTable::FindDefault();
+		const auto *pMap = GameData::Client::World::CMapTable::Find(GetWorldMove().GetMapId());
+		if (pStats == nullptr || pMap == nullptr)
+		{
+			return false;
+		}
+		return ConfigureSelfMovement(pStats->GetMoveSpeedCmPerSecond() * speedPercent / kPercentScale, tickSeconds,
+			pMap->GetMinXCm(), pMap->GetMinYCm(), pMap->GetMaxXCm(), pMap->GetMaxYCm());
 	}
 
 	void CDummyClient::enterReady(TClock::time_point now) noexcept
@@ -210,7 +264,7 @@ namespace Game
 		m_deadline = timeoutMilliseconds == 0 ? TClock::time_point{} : TClock::now() + TMilliseconds(timeoutMilliseconds);
 	}
 
-	void CDummyClient::fail(const char *pReason, DWORD error) noexcept
+	void CDummyClient::Fail(const char *pReason, DWORD error) noexcept
 	{
 		if (m_phase == EDummyPhase::Closing || m_phase == EDummyPhase::Terminal)
 		{

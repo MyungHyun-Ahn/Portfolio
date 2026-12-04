@@ -24,11 +24,22 @@ namespace Game
 		// 쌓인 네트워크 이벤트를 처리한 뒤 단계 전이와 기한을 확인하고, Ready면 행동을 돌린다.
 		void Pump() noexcept;
 
+		// 실행 기한이 지나면 부른다. 행동은 새 요청을 멈추고, Runner는 미응답 요청이 0이 될 때까지 기다린 뒤 닫는다.
+		void BeginDrain() noexcept;
+		[[nodiscard]]
+		bool IsDraining() const noexcept;
+		// 입장 중이거나, Ready인데 응답을 기다리는 이동 요청이 있다.
+		[[nodiscard]]
+		bool HasPendingWork() const noexcept;
+
 		[[nodiscard]]
 		bool IsReady() const noexcept;
 		// 접속을 시작했고 아직 Ready나 종료에 이르지 않은 상태
 		[[nodiscard]]
 		bool IsEntering() const noexcept;
+
+		// 실패를 기록하고 연결을 닫는다. 이미 닫는 중이면 무시한다. 행동도 이 함수로 실패를 알린다.
+		void Fail(const char *pReason, DWORD error = 0) noexcept;
 
 		// 접두사 + 5자리 번호 (예: BOT_00001)
 		[[nodiscard]]
@@ -42,12 +53,15 @@ namespace Game
 		bool onConnect() noexcept override;
 		void onRecvRejected() noexcept override;
 		void onGameDisconnected(bool wasConnected, DWORD error) noexcept override;
+		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
+		void onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept override;
 
 		void updatePhase(TClock::time_point now) noexcept;
+		[[nodiscard]]
+		bool configureSelfMovement() noexcept;
 		void enterReady(TClock::time_point now) noexcept;
 		void leaveReady() noexcept;
 		void setPhase(EDummyPhase phase, DWORD timeoutMilliseconds = 0) noexcept;
-		void fail(const char *pReason, DWORD error = 0) noexcept;
 
 	private:
 		const SDummyClientConfig 						&m_config;
@@ -57,6 +71,7 @@ namespace Game
 		EDummyPhase 									m_phase = EDummyPhase::Idle;
 		TClock::time_point 								m_deadline{};
 		const char 										*m_pTimeoutReason = nullptr;
+		bool 											m_isDraining = false;
 		std::vector<std::unique_ptr<IDummyBehavior>> 	m_behaviors;
 	};
 }

@@ -7,9 +7,12 @@
 #include "GameClient.g.h"
 #include "Client/GameDataAll.g.h"
 #include "IDummyBehavior.h"
+#include "SMoveBehaviorConfig.h"
 #include "SDummyClientConfig.h"
+#include "SMoveStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyClient.h"
+#include "CMoveBehavior.h"
 #include "CDummyRunner.h"
 
 namespace Game
@@ -41,8 +44,12 @@ namespace Game
 		}
 	}
 
-	void CDummyRunner::addBehaviors(CDummyClient &) const
+	void CDummyRunner::addBehaviors(CDummyClient &client, SDummyRunStats &stats) const
 	{
+		if (m_config.m_move.m_isEnabled)
+		{
+			client.AddBehavior(std::make_unique<CMoveBehavior>(m_config.m_move, m_config.m_moveTickMilliseconds, stats.m_move));
+		}
 	}
 
 	void CDummyRunner::runClients(const ClientNetworkLib::SClientNetworkSettings &networkSettings, TClock::time_point deadline)
@@ -68,7 +75,7 @@ namespace Game
 				auto &batch = work[index % appWorkerCount];
 				const DWORD botNumber = m_config.m_accountBase + static_cast<DWORD>(index);
 				batch.m_clients.push_back(std::make_unique<CDummyClient>(network, m_config, batch.m_stats, botNumber));
-				addBehaviors(*batch.m_clients.back());
+				addBehaviors(*batch.m_clients.back(), batch.m_stats);
 			}
 		}
 		catch (const std::exception &)
@@ -152,11 +159,11 @@ namespace Game
 							hasFailed = true;
 						}
 					};
-				const auto hasEnteringClients = [&]
+				const auto hasPendingWork = [&]
 					{
 						return std::any_of(clients.begin(), clients.end(), [](const auto &upClient)
 							{
-								return upClient->IsEntering();
+								return upClient->HasPendingWork();
 							});
 					};
 				const auto hasActiveClients = [&]
@@ -181,16 +188,21 @@ namespace Game
 					}
 				}
 
-				// 새 접속은 멈추고, 이미 접속을 시작한 봇은 Ready나 실패까지 처리한다.
-				const auto enterDeadline = TClock::now() + drainTimeout;
-				while (!hasFailed && hasEnteringClients() && TClock::now() < enterDeadline)
+				// 새 접속과 새 요청은 멈추고, 입장 중인 봇은 Ready나 실패까지, Ready인 봇은 미응답 요청이 0이 될 때까지 처리한다.
+				// 미응답이 0이면 이동 중이어도 닫는다.
+				for (auto &upClient : clients)
+				{
+					upClient->BeginDrain();
+				}
+				const auto drainDeadline = TClock::now() + drainTimeout;
+				while (!hasFailed && hasPendingWork() && TClock::now() < drainDeadline)
 				{
 					pump();
 					pause();
 				}
-				if (!hasFailed && hasEnteringClients())
+				if (!hasFailed && hasPendingWork())
 				{
-					stats.Fail("entry_drain_timeout");
+					stats.Fail("drain_timeout");
 					hasFailed = true;
 				}
 
@@ -260,13 +272,74 @@ namespace Game
 			<< ", \"drain_timeout_ms\": " << m_config.m_drainTimeoutMilliseconds
 			<< ", \"tick_interval_ms\": " << m_config.m_tickIntervalMilliseconds
 			<< ", \"move_tick_ms\": " << m_config.m_moveTickMilliseconds
-			<< ", \"run_duration_ms\": " << m_config.m_runDurationMilliseconds << "},\n  \"stages\": {";
+			<< ", \"run_duration_ms\": " << m_config.m_runDurationMilliseconds
+			<< ", \"move\": {\"enabled\": " << (m_config.m_move.m_isEnabled ? "true" : "false")
+			<< ", \"min_distance_cm\": " << m_config.m_move.m_minDistanceCm << ", \"max_distance_cm\": " << m_config.m_move.m_maxDistanceCm
+			<< ", \"decision_interval_ms\": " << m_config.m_move.m_decisionIntervalMilliseconds
+			<< ", \"redirect_probability_bps\": " << m_config.m_move.m_redirectProbabilityBps
+			<< ", \"idle_min_ms\": " << m_config.m_move.m_idleMinMilliseconds
+			<< ", \"idle_max_ms\": " << m_config.m_move.m_idleMaxMilliseconds
+			<< ", \"self_speed_percent\": " << m_config.m_move.m_selfSpeedPercent
+			<< "}},\n  \"stages\": {";
 		const size_t phaseCount = kDummyPhaseNames.size();
 		for (size_t index = 1; index < phaseCount; ++index)
 		{
 			file << (index == 1 ? "" : ", ") << '"' << kDummyPhaseNames[index] << "\": " << m_stats.m_stages[index];
 		}
-		file << "},\n  \"failure_count\": " << m_stats.m_failureCount << ",\n  \"failures\": [";
+		const auto &move = m_stats.m_move;
+		constexpr double kPerThousand = 1000.0;
+		file << "},\n  \"move\": {\"requested\": " << move.m_requested << ", \"redirected\": " << move.m_redirected
+			<< ", \"arrived\": " << move.m_arrived << ", \"responded\": " << move.m_responded << ", \"rejected\": " << move.m_rejected
+			<< ", \"unexpected_responses\": " << move.m_unexpectedResponses << ", \"unanswered\": " << move.m_unanswered
+			<< ", \"sync_received\": " << move.m_syncReceived << ", \"sync_applied\": " << move.m_syncApplied
+			<< ", \"sync_per_1000_moves\": ";
+		if (move.m_requested == 0)
+		{
+			file << "null";
+		}
+		else
+		{
+			file << move.m_syncReceived * kPerThousand / move.m_requested;
+		}
+		file << ",\n    \"response_time_ms\": {\"count\": " << move.m_responded;
+		if (move.m_responded == 0)
+		{
+			file << ", \"mean\": null, \"p50\": null, \"p95\": null, \"p99\": null, \"max\": null";
+		}
+		else
+		{
+			constexpr double kMicrosecondsPerMillisecond = 1000.0;
+			file << ", \"mean\": " << move.m_responseTimeSumMicroseconds / kMicrosecondsPerMillisecond / move.m_responded
+				<< ", \"p50\": " << move.GetResponseTimePercentileMicroseconds(50) / kMicrosecondsPerMillisecond
+				<< ", \"p95\": " << move.GetResponseTimePercentileMicroseconds(95) / kMicrosecondsPerMillisecond
+				<< ", \"p99\": " << move.GetResponseTimePercentileMicroseconds(99) / kMicrosecondsPerMillisecond
+				<< ", \"max\": " << move.m_responseTimeMaxMicroseconds / kMicrosecondsPerMillisecond;
+		}
+		file << "},\n    \"sync_distance_cm\": {\"count\": " << move.m_syncReceived;
+		if (move.m_syncReceived == 0)
+		{
+			file << ", \"mean\": null, \"max\": null";
+		}
+		else
+		{
+			file << ", \"mean\": " << move.m_syncDistanceSumCm / move.m_syncReceived << ", \"max\": " << move.m_syncDistanceMaxCm;
+		}
+		file << ", \"buckets\": [";
+		const size_t bucketCount = move.m_syncDistanceBuckets.size();
+		for (size_t index = 0; index < bucketCount; ++index)
+		{
+			file << (index == 0 ? "" : ", ") << "{\"le\": ";
+			if (index < SMoveStats::kSyncDistanceBucketUpperCm.size())
+			{
+				file << SMoveStats::kSyncDistanceBucketUpperCm[index];
+			}
+			else
+			{
+				file << "null";
+			}
+			file << ", \"count\": " << move.m_syncDistanceBuckets[index] << '}';
+		}
+		file << "]}},\n  \"failure_count\": " << m_stats.m_failureCount << ",\n  \"failures\": [";
 		for (size_t index = 0; index < m_stats.m_failureCount && index < m_stats.m_failures.size(); ++index)
 		{
 			const auto &failure = m_stats.m_failures[index];
@@ -342,6 +415,11 @@ namespace Game
 			if (m_stats.m_stages[static_cast<size_t>(EDummyPhase::Ready)] < m_config.m_clientCount)
 			{
 				m_stats.Fail("ready_count_short");
+			}
+			// 정리 후에도 응답을 받지 못한 이동 요청이 남았으면 실패다.
+			if (m_stats.m_move.m_unanswered != 0)
+			{
+				m_stats.Fail("move_response_missing");
 			}
 			exitCode = m_stats.m_failureCount == 0 ? 0 : 1;
 		}
