@@ -60,7 +60,7 @@ namespace Game
 		}
 		if (m_config.m_view.m_isEnabled)
 		{
-			client.AddValidator(std::make_unique<CViewValidator>(m_config.m_botPrefix, stats.m_view));
+			client.AddValidator(std::make_unique<CViewValidator>(m_config.m_view, m_config.m_botPrefix, stats.m_view));
 		}
 	}
 
@@ -98,7 +98,34 @@ namespace Game
 		file << "},\n    \"inconsistencies\": {\"duplicate_spawn\": " << getInconsistencies(EObservedInconsistency::DuplicateSpawn)
 			<< ", \"unknown_despawn\": " << getInconsistencies(EObservedInconsistency::UnknownDespawn)
 			<< ", \"unknown_move\": " << getInconsistencies(EObservedInconsistency::UnknownMove)
-			<< "}, \"duplicate_nickname_visible\": " << view.m_duplicateNicknameVisible << '}';
+			<< "}, \"duplicate_nickname_visible\": " << view.m_duplicateNicknameVisible;
+		file << ",\n    \"observer_drift_cm\": {\"count\": " << view.m_driftCount << ", \"exceeded\": " << view.m_driftExceeded;
+		if (view.m_driftCount == 0)
+		{
+			file << ", \"mean\": null, \"p50\": null, \"p95\": null, \"p99\": null, \"max\": null";
+		}
+		else
+		{
+			file << ", \"mean\": " << view.m_driftSumCm / view.m_driftCount << ", \"p50\": " << view.GetDriftPercentileCm(50)
+				<< ", \"p95\": " << view.GetDriftPercentileCm(95) << ", \"p99\": " << view.GetDriftPercentileCm(99)
+				<< ", \"max\": " << view.m_driftMaxCm;
+		}
+		file << ", \"buckets\": [";
+		const size_t bucketCount = view.m_driftBuckets.size();
+		for (size_t index = 0; index < bucketCount; ++index)
+		{
+			file << (index == 0 ? "" : ", ") << "{\"le\": ";
+			if (index < SViewStats::kDriftBucketUpperCm.size())
+			{
+				file << SViewStats::kDriftBucketUpperCm[index];
+			}
+			else
+			{
+				file << "null";
+			}
+			file << ", \"count\": " << view.m_driftBuckets[index] << '}';
+		}
+		file << "]}}";
 	}
 
 	void CDummyRunner::runClients(const ClientNetworkLib::SClientNetworkSettings &networkSettings, TClock::time_point deadline)
@@ -412,6 +439,8 @@ namespace Game
 			<< ", \"disconnect_count_per_interval\": " << m_config.m_reconnect.m_disconnectCountPerInterval
 			<< ", \"disconnect_mode\": \"" << kDisconnectModeNames[static_cast<size_t>(m_config.m_reconnect.m_disconnectMode)] << '"'
 			<< "}, \"view\": {\"enabled\": " << (m_config.m_view.m_isEnabled ? "true" : "false")
+			<< ", \"observer_drift_check\": " << (m_config.m_view.m_isObserverDriftChecked ? "true" : "false")
+			<< ", \"observer_drift_limit_cm\": " << m_config.m_view.m_observerDriftLimitCm
 			<< "}},\n  \"stages\": {";
 		const size_t phaseCount = kDummyPhaseNames.size();
 		for (size_t index = 1; index < phaseCount; ++index)

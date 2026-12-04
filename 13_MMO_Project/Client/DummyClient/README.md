@@ -73,6 +73,8 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | 키 | 기본값 | 의미 |
 | --- | --- | --- |
 | `ENABLED` | `1` | 봇마다 시야 검증기(`CViewValidator`)를 붙인다. 시야 통지 수신 수·보이는 객체 수를 집계하고, 보이는 목록과 모순되는 통지는 실패로 본다. |
+| `OBSERVER_DRIFT_CHECK` | `1` | 관찰자 화면 오차 측정. 보이는 봇의 이동 시작·정지 통지를 받을 때, 그때까지 시뮬레이션하던 좌표와 통지 좌표의 거리를 잰다. 사람 캐릭터는 재지 않는다. |
+| `OBSERVER_DRIFT_LIMIT_CM` | `300` | 화면 오차 한도. 넘으면 `observer_drift_exceeded` 실패. 루프백 기준선은 대부분 0, 최대 약 45 cm다. |
 
 봇·사람 구분은 대상 닉네임이 `BOT_PREFIX`로 시작하는지로 한다(봇 캐릭터의 닉네임은 로그인 ID다).
 
@@ -101,7 +103,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `settings` | 실행에 쓴 설정 전체(`move`, `view`, `reconnect` 포함) |
 | `stages` | 단계별 누적 진입 수. 재접속하면 다시 센다. |
 | `move` | 이동 요청·방향 전환·도착·응답·거절, 대기 요청 없는 응답(`unexpected_responses`), 미응답(`unanswered`), 강제 종료로 버린 요청(`abandoned`), Sync 수신·적용·이동 1000건당 비율, 응답 시간(ms) 분포, 보정 거리(cm) 분포 |
-| `view` | 시야 통지 수신 수(`spawns`, `despawns`, `move_starts`, `move_stops`, 각각 봇·사람), 고정 스텝마다 뜬 보이는 객체 수 표본의 평균·최대(`visible_mean`, `visible_max`), 일관성 오류 종류별 수(`inconsistencies`), 같은 닉네임이 서로 다른 객체로 동시에 보이게 된 횟수(`duplicate_nickname_visible`, 자기 닉네임의 이전 캐릭터 포함, 실패로 보지 않음) |
+| `view` | 시야 통지 수신 수(`spawns`, `despawns`, `move_starts`, `move_stops`, 각각 봇·사람), 고정 스텝마다 뜬 보이는 객체 수 표본의 평균·최대(`visible_mean`, `visible_max`), 일관성 오류 종류별 수(`inconsistencies`), 같은 닉네임이 서로 다른 객체로 동시에 보이게 된 횟수(`duplicate_nickname_visible`, 자기 닉네임의 이전 캐릭터 포함, 실패로 보지 않음), 관찰자 화면 오차(`observer_drift_cm`: 건수, 한도 초과 수, 평균·p50·p95·p99·최대, 구간 분포. 백분위는 구간 상한) |
 | `reconnect` | 처음 `Ready`가 된 봇 수(`first_ready`), 정상·강제로 끊은 수, 재접속 시작 수, 다시 `Ready`가 된 수, 재접속 중 실패 수 |
 | `failure_count`, `failures` | 실패 건수와 샘플(사유, 봇 로그인 ID, 단계, 오류 코드, 사유별 추가 값 `detail`) |
 | `app_workers` | 워커별 스레드 ID, 봇 수, 처음 `Ready`가 된 수, 종료 이벤트 수 |
@@ -120,6 +122,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `move_response_unexpected` | 대기 중인 요청이 없는데 이동 응답이 옴 |
 | `move_response_missing` | 정리 뒤에도 응답을 받지 못한 이동 요청이 남음 |
 | `view_duplicate_spawn`, `view_unknown_despawn`, `view_unknown_move` | 시야 통지가 보이는 목록과 모순(이미 보이는 객체의 입장, 안 보이는 객체의 퇴장·이동). 서버 시야 처리 오류로 보며 `detail`에 객체 ID를 남긴다. |
+| `observer_drift_exceeded` | 관찰자 화면 오차가 `OBSERVER_DRIFT_LIMIT_CM`을 넘음. `error`에 거리(cm, 올림), `detail`에 대상 객체 ID |
 | `graceful_disconnect_timeout` | 정상 종료 재접속에서 미응답이 `DRAIN_TIMEOUT_MS` 안에 비지 않음 |
 | `drain_timeout`, `terminal_timeout` | 실행 끝 정리나 연결 종료 대기가 기한 안에 끝나지 않음 |
 | `ready_count_short` | 처음 `Ready`가 된 봇 수가 `CLIENT_COUNT`보다 적음(실행 시간이 너무 짧은 경우 포함) |
@@ -136,7 +139,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `IDummyValidator` | 기능별 검증기 인터페이스. 서버 응답·통지를 관찰해 집계하고 실패를 판정한다. 여러 개를 등록하면 모두 검증한다. 콜백은 `OnEvent(client, event)` 하나이고, 검증기는 `event.m_type`으로 나눠 필요한 이벤트만 처리한다. |
 | `SDummyEvent.h` | 행동·검증기 공용 이벤트 종류(`EDummyEvent`)와 이벤트별 구조체. 구조체가 종류를 직접 정하므로 종류와 내용이 어긋나지 않고, `event.As<SObservedSpawnEvent>()`처럼 꺼낸다. |
 | `CMoveBehavior` | 이동 행동. 무작위 클릭 이동, 방향 전환, 도착 후 대기 |
-| `CViewValidator` | 시야 검증. 시야 통지 수신 수(봇·사람), 보이는 객체 수 표본, 일관성 오류 실패, 같은 닉네임 동시 표시 횟수 |
+| `CViewValidator` | 시야 검증. 시야 통지 수신 수(봇·사람), 보이는 객체 수 표본, 일관성 오류 실패, 같은 닉네임 동시 표시 횟수, 관찰자 화면 오차 |
 | `CMoveValidator` | 이동 검증. 요청·응답 짝짓기, 응답 시간, 거절·짝 없는 응답·미응답·버린 요청, 보정 집계 |
 | `SDummyClientConfig`, `SMoveBehaviorConfig`, `SViewConfig`, `SReconnectConfig` | 설정 구역별 값 |
 | `SDummyRunStats`, `SMoveStats`, `SViewStats` | 워커별 집계와 합산 |

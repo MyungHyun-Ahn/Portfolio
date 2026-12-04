@@ -147,12 +147,19 @@ namespace Game
 		move.m_isEnabled = isMoveEnabled != 0;
 
 		// View 구역
-		DWORD isViewEnabled = config.m_view.m_isEnabled ? 1 : 0;
-		if (!LoadNumber(loader, L"ENABLED", 0, 1, isViewEnabled, false, kViewSection))
+		auto &view = config.m_view;
+		DWORD isViewEnabled = view.m_isEnabled ? 1 : 0;
+		DWORD isObserverDriftChecked = view.m_isObserverDriftChecked ? 1 : 0;
+		constexpr DWORD kMaxObserverDriftLimitCm = 100000;
+		if (!LoadNumber(loader, L"ENABLED", 0, 1, isViewEnabled, false, kViewSection)
+			|| !LoadNumber(loader, L"OBSERVER_DRIFT_CHECK", 0, 1, isObserverDriftChecked, false, kViewSection)
+			|| !LoadNumber(loader, L"OBSERVER_DRIFT_LIMIT_CM", 1, kMaxObserverDriftLimitCm, view.m_observerDriftLimitCm, false,
+				kViewSection))
 		{
 			return "config_view_invalid";
 		}
-		config.m_view.m_isEnabled = isViewEnabled != 0;
+		view.m_isEnabled = isViewEnabled != 0;
+		view.m_isObserverDriftChecked = isObserverDriftChecked != 0;
 
 		// Reconnect 구역: 끊는 수가 0이면 재접속하지 않는다.
 		auto &reconnect = config.m_reconnect;

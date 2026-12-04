@@ -4,10 +4,11 @@ namespace Game
 {
 	// 시야 검증. 서버 시야 통지(입장·퇴장·이동)를 봇·사람으로 나눠 세고, 보이는 객체 수를 고정 스텝마다 표본으로 뜬다.
 	// 보이는 목록과 모순되는 통지는 서버 시야 처리 오류이므로 실패다. 같은 닉네임의 동시 표시는 숫자만 센다.
+	// 보이는 봇의 이동 통지마다 시뮬레이션 좌표와 통지 좌표의 거리(관찰자 화면 오차)를 재고, 한도를 넘으면 실패다.
 	class CViewValidator final : public IDummyValidator
 	{
 	public:
-		CViewValidator(const std::wstring &botPrefix, SViewStats &stats);
+		CViewValidator(const SViewConfig &config, const std::wstring &botPrefix, SViewStats &stats);
 
 		void OnEvent(CDummyClient &client, const SDummyEvent &event) noexcept override;
 
@@ -15,13 +16,14 @@ namespace Game
 		void onSpawn(CDummyClient &client, const SObservedSpawnEvent &event) noexcept;
 		void onDespawn(const SObservedDespawnEvent &event) noexcept;
 		void onClear() noexcept;
-		void onCorrection(const SObservedCorrectionEvent &event) noexcept;
+		void onCorrection(CDummyClient &client, const SObservedCorrectionEvent &event) noexcept;
 		void onInconsistency(CDummyClient &client, const SObservedInconsistencyEvent &event) noexcept;
 		[[nodiscard]]
 		SViewStats::EOwner getOwner(const std::wstring &nickname) const noexcept;
 		void removeVisible(std::uint64_t id) noexcept;
 
 	private:
+		const SViewConfig 									&m_config;
 		const std::wstring 									&m_botPrefix;
 		SViewStats 											&m_stats;
 		// 공용 퇴장 훅은 객체를 지운 뒤에 불리므로 닉네임을 입장 때 기록해 둔다.

@@ -1,17 +1,20 @@
 #include "pch.h"
+#include <cmath>
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
 #include "SDummyEvent.h"
 #include "IDummyValidator.h"
+#include "SViewConfig.h"
 #include "SViewStats.h"
 #include "CDummyClient.h"
 #include "CViewValidator.h"
 
 namespace Game
 {
-	CViewValidator::CViewValidator(const std::wstring &botPrefix, SViewStats &stats)
-		: m_botPrefix(botPrefix)
+	CViewValidator::CViewValidator(const SViewConfig &config, const std::wstring &botPrefix, SViewStats &stats)
+		: m_config(config)
+		, m_botPrefix(botPrefix)
 		, m_stats(stats)
 	{
 	}
@@ -33,7 +36,7 @@ namespace Game
 			onClear();
 			break;
 		case EDummyEvent::ObservedCorrection:
-			onCorrection(event.As<SObservedCorrectionEvent>());
+			onCorrection(client, event.As<SObservedCorrectionEvent>());
 			break;
 		case EDummyEvent::ObservedInconsistency:
 			onInconsistency(client, event.As<SObservedInconsistencyEvent>());
@@ -81,15 +84,30 @@ namespace Game
 		m_visibleCounts = {};
 	}
 
-	void CViewValidator::onCorrection(const SObservedCorrectionEvent &event) noexcept
+	// 사람 캐릭터는 입력 방식이 달라 기준선을 흐리므로 화면 오차는 봇만 잰다(사람은 수신 수만 센다).
+	void CViewValidator::onCorrection(CDummyClient &client, const SObservedCorrectionEvent &event) noexcept
 	{
 		const auto it = m_visibleNicknames.find(event.m_id);
 		if (it == m_visibleNicknames.end())
 		{
 			return;
 		}
+		const auto owner = getOwner(it->second);
 		auto &counts = event.m_isStop ? m_stats.m_moveStops : m_stats.m_moveStarts;
-		++counts[getOwner(it->second)];
+		++counts[owner];
+		if (!m_config.m_isObserverDriftChecked || owner != SViewStats::Bot)
+		{
+			return;
+		}
+		const double driftCm = std::hypot(event.m_notified.m_xCm - event.m_simulated.m_xCm,
+			event.m_notified.m_yCm - event.m_simulated.m_yCm);
+		m_stats.RecordDrift(driftCm);
+		if (driftCm > m_config.m_observerDriftLimitCm)
+		{
+			// 샘플의 error에 거리(cm, 올림), detail에 대상 객체 ID를 남긴다.
+			++m_stats.m_driftExceeded;
+			client.Fail("observer_drift_exceeded", static_cast<DWORD>(std::ceil(driftCm)), event.m_id);
+		}
 	}
 
 	// 사람 객체의 모순도 서버 시야 처리 오류이므로 똑같이 실패로 본다. 샘플에는 객체 ID를 남긴다.
