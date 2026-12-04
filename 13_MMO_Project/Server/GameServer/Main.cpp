@@ -4,6 +4,8 @@
 #include "SWorldSettings.h"
 #include "SProfileSettings.h"
 #include "IServerPacketHandler.g.h"
+#include "PacketTypes.g.h"
+#include "ServerPacketDispatch.g.h"
 #include "ServerPacketSend.g.h"
 #include "CPlayerSessionRegistry.h"
 #include "CMapManager.h"
@@ -68,6 +70,10 @@ int main(void)
 		return 1;
 	}
 	MHLib::utils::g_pProfiler = &profiler;
+
+	// 패킷 수. 생성 dispatch가 결과별로 센다(지표 출력은 6-5).
+	Game::SPacketCounters packetCounters;
+	Game::g_pPacketCounters = &packetCounters;
 	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
 		L"event=profiler_started interval_sec=%lld | 프로파일러를 시작했습니다.", static_cast<int64>(profile.m_interval.count()));
 

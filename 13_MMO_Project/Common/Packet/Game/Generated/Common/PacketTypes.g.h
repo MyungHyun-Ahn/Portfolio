@@ -21,4 +21,47 @@ namespace Game
 		NotiMoveStop = 14,
 		NotiMoveSync = 15,
 	};
+
+	inline constexpr std::uint16_t kMaxPacketType = 15;
+
+	// 패킷 종류의 이름. 로그·프로파일·지표 라벨에 쓴다. 모르는 값은 nullptr이다.
+	[[nodiscard]]
+	constexpr const char *ToString(EPacketType type) noexcept
+	{
+		switch (type)
+		{
+		case EPacketType::ReqLogin:
+			return "ReqLogin";
+		case EPacketType::ResLogin:
+			return "ResLogin";
+		case EPacketType::ReqWorldMove:
+			return "ReqWorldMove";
+		case EPacketType::ResWorldMove:
+			return "ResWorldMove";
+		case EPacketType::ReqWorldMoveCompletion:
+			return "ReqWorldMoveCompletion";
+		case EPacketType::ResWorldMoveCompletion:
+			return "ResWorldMoveCompletion";
+		case EPacketType::NotiSpawn:
+			return "NotiSpawn";
+		case EPacketType::NotiDespawn:
+			return "NotiDespawn";
+		case EPacketType::ReqMoveStart:
+			return "ReqMoveStart";
+		case EPacketType::ResMoveStart:
+			return "ResMoveStart";
+		case EPacketType::NotiMoveStart:
+			return "NotiMoveStart";
+		case EPacketType::ReqMoveStop:
+			return "ReqMoveStop";
+		case EPacketType::ResMoveStop:
+			return "ResMoveStop";
+		case EPacketType::NotiMoveStop:
+			return "NotiMoveStop";
+		case EPacketType::NotiMoveSync:
+			return "NotiMoveSync";
+		default:
+			return nullptr;
+		}
+	}
 }

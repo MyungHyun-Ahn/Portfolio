@@ -215,10 +215,8 @@ namespace GameServer
 		// 락을 잡은 채로 보내지 않도록 세션 ID를 먼저 모은다.
 		SessionIdVec sessionIds;
 		m_playerSessions.GetSessionIds(playerIds, sessionIds);
-		for (const auto sessionId : sessionIds)
-		{
-			(void)Game::CServerPacketSender::SendPacket(sessionId, spPacket);
-		}
+		// 같은 버퍼를 여러 세션에 보낼 때는 세션 목록 송신을 쓴다(송신 수를 셀 opcode를 보내기 전에 읽는다).
+		(void)Game::CServerPacketSender::SendPacket(sessionIds, spPacket);
 	}
 
 	bool CGameServer::HandleReqLogin(uint64 sessionId, const Game::SReqLogin &packet) noexcept

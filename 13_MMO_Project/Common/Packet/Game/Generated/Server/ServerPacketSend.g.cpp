@@ -4,6 +4,7 @@
 #include "CSerializableBuffer.h"
 #include "MHLib/serialization/ISerializable.h"
 #include "IncludePacketAll.g.h"
+#include "ServerPacketDispatch.g.h"
 #include "ServerPacketSend.g.h"
 
 namespace Game
@@ -20,7 +21,52 @@ namespace Game
 		{
 			return false;
 		}
-		return m_server.SendPacket(sessionId, pPacket);
+		const std::uint16_t opcode = g_pPacketCounters != nullptr ? peekOpcode(*pPacket) : 0;
+		return sendPacket(sessionId, pPacket, opcode);
+	}
+
+	size_t CServerPacketSender::SendPacket(const std::vector<UINT64> &sessionIds, const ServerNetworkLib::SendPacketPtr &spPacket) noexcept
+	{
+		auto *pPacket = spPacket.GetRealPtr();
+		if (pPacket == nullptr)
+		{
+			return 0;
+		}
+		// 아무에게도 보내기 전에 읽는다.
+		const std::uint16_t opcode = g_pPacketCounters != nullptr ? peekOpcode(*pPacket) : 0;
+		size_t acceptedCount = 0;
+		for (const UINT64 sessionId : sessionIds)
+		{
+			if (sendPacket(sessionId, pPacket, opcode))
+			{
+				++acceptedCount;
+			}
+		}
+		return acceptedCount;
+	}
+
+	bool CServerPacketSender::sendPacket(UINT64 sessionId, NetworkCommonLib::CSerializableBuffer *pPacket, std::uint16_t opcode) noexcept
+	{
+		if (pPacket == nullptr || !m_server.SendPacket(sessionId, pPacket))
+		{
+			return false;
+		}
+		SPacketCounters *pCounters = g_pPacketCounters;
+		if (pCounters != nullptr && opcode <= kMaxPacketType)
+		{
+			pCounters->m_sent[opcode].fetch_add(1, std::memory_order_relaxed);
+		}
+		return true;
+	}
+
+	std::uint16_t CServerPacketSender::peekOpcode(const NetworkCommonLib::CSerializableBuffer &packet) noexcept
+	{
+		std::uint16_t opcode = 0;
+		if (packet.GetDataSize() >= static_cast<int>(sizeof(opcode)))
+		{
+			std::memcpy(&opcode, packet.GetContentBufferPtr(), sizeof(opcode));
+		}
+		return opcode;
 	}
 
 	ServerNetworkLib::SendPacketPtr MakePacketResLogin(
@@ -136,14 +182,16 @@ namespace Game
 		::GameData::EResultCode result,
 		const SCharacterData &characterData) noexcept
 	{
-		return SendPacket(sessionId, MakePacketResLogin(result, characterData));
+		const auto spPacket = MakePacketResLogin(result, characterData);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::ResLogin));
 	}
 
 	bool CServerPacketSender::SendResMoveStart(
 		UINT64 sessionId,
 		::GameData::EResultCode result) noexcept
 	{
-		return SendPacket(sessionId, MakePacketResMoveStart(result));
+		const auto spPacket = MakePacketResMoveStart(result);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::ResMoveStart));
 	}
 
 	bool CServerPacketSender::SendNotiMoveStart(
@@ -154,14 +202,16 @@ namespace Game
 		std::int32_t destXCm,
 		std::int32_t destYCm) noexcept
 	{
-		return SendPacket(sessionId, MakePacketNotiMoveStart(netEntityId, startXCm, startYCm, destXCm, destYCm));
+		const auto spPacket = MakePacketNotiMoveStart(netEntityId, startXCm, startYCm, destXCm, destYCm);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiMoveStart));
 	}
 
 	bool CServerPacketSender::SendResMoveStop(
 		UINT64 sessionId,
 		::GameData::EResultCode result) noexcept
 	{
-		return SendPacket(sessionId, MakePacketResMoveStop(result));
+		const auto spPacket = MakePacketResMoveStop(result);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::ResMoveStop));
 	}
 
 	bool CServerPacketSender::SendNotiMoveStop(
@@ -170,7 +220,8 @@ namespace Game
 		std::int32_t xCm,
 		std::int32_t yCm) noexcept
 	{
-		return SendPacket(sessionId, MakePacketNotiMoveStop(netEntityId, xCm, yCm));
+		const auto spPacket = MakePacketNotiMoveStop(netEntityId, xCm, yCm);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiMoveStop));
 	}
 
 	bool CServerPacketSender::SendNotiMoveSync(
@@ -179,21 +230,24 @@ namespace Game
 		std::int32_t xCm,
 		std::int32_t yCm) noexcept
 	{
-		return SendPacket(sessionId, MakePacketNotiMoveSync(netEntityId, xCm, yCm));
+		const auto spPacket = MakePacketNotiMoveSync(netEntityId, xCm, yCm);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiMoveSync));
 	}
 
 	bool CServerPacketSender::SendNotiDespawn(
 		UINT64 sessionId,
 		std::uint64_t netEntityId) noexcept
 	{
-		return SendPacket(sessionId, MakePacketNotiDespawn(netEntityId));
+		const auto spPacket = MakePacketNotiDespawn(netEntityId);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiDespawn));
 	}
 
 	bool CServerPacketSender::SendNotiSpawn(
 		UINT64 sessionId,
 		std::unique_ptr<SObjectData> upObject) noexcept
 	{
-		return SendPacket(sessionId, MakePacketNotiSpawn(std::move(upObject)));
+		const auto spPacket = MakePacketNotiSpawn(std::move(upObject));
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiSpawn));
 	}
 
 	bool CServerPacketSender::SendResWorldMove(
@@ -202,7 +256,8 @@ namespace Game
 		std::uint32_t mapId,
 		std::uint64_t instanceId) noexcept
 	{
-		return SendPacket(sessionId, MakePacketResWorldMove(result, mapId, instanceId));
+		const auto spPacket = MakePacketResWorldMove(result, mapId, instanceId);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::ResWorldMove));
 	}
 
 	bool CServerPacketSender::SendResWorldMoveCompletion(
@@ -212,6 +267,7 @@ namespace Game
 		std::int32_t spawnXCm,
 		std::int32_t spawnYCm) noexcept
 	{
-		return SendPacket(sessionId, MakePacketResWorldMoveCompletion(result, netEntityId, spawnXCm, spawnYCm));
+		const auto spPacket = MakePacketResWorldMoveCompletion(result, netEntityId, spawnXCm, spawnYCm);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::ResWorldMoveCompletion));
 	}
 }

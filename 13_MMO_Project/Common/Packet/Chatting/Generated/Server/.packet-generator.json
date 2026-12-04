@@ -1,10 +1,10 @@
 {
   "files": {
     "IServerPacketHandler.g.h": "fe4453090d050a7982a74f2face7914658f970db6fce618168fe1d4295128e9c",
-    "ServerPacketDispatch.g.cpp": "a8a8ced611d7dd78535e665fef7cabbdfa1c1394e04833853a0ad9b33c46e2ac",
-    "ServerPacketDispatch.g.h": "2ae3afea06ec26a72b8e5707a678c64fe7edcb757a395ca3841b2248cecd1b16",
-    "ServerPacketSend.g.cpp": "c4866a69b3b89e34cb1c22d0b2820d2eeef68a49d551e7d646a2ea6c242461af",
-    "ServerPacketSend.g.h": "dd779486af394ee8a8ba1fcf9ffced3c0ecef27dafbe8c96c159f7a6b655ddaa"
+    "ServerPacketDispatch.g.cpp": "42b3b4cff2f4ed4fc736da27927d3354efc614c042484025103f9a2bd9bc63a6",
+    "ServerPacketDispatch.g.h": "07d996d8a5f1cddafd55df6f6321d0bfa1a3e19444185340109c19fdfac6c180",
+    "ServerPacketSend.g.cpp": "4f515e106330ceba407ead9612ceed57a7fafef15eca9e36bca7f79dc96634c6",
+    "ServerPacketSend.g.h": "a115966ceaa1ba28474719c669adb76d08a404938152fe243e137c61b6096725"
   },
   "role": "Server",
   "version": 1

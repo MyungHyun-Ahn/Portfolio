@@ -271,7 +271,7 @@ class GeneratorTests(unittest.TestCase):
         interface = (self.server / 'IServerPacketHandler.g.h').read_text(encoding='utf-8')
         self.assertIn('virtual bool HandlePulseNoti(UINT64 sessionId, const SPulseNoti &packet) noexcept = 0;', interface)
         self.assertIn('&IServerPacketHandler::HandlePulseNoti', dispatch)
-        self.assertIn('return kFuncTable[opcode](sessionId, message, handler);', dispatch)
+        self.assertIn('isHandled = kFuncTable[opcode](sessionId, message, handler);', dispatch)
         self.assertNotIn('[handler', header + dispatch)
         self.assertNotIn('BindPulseNoti', header + dispatch)
         self.assertNotIn('switch', dispatch)
@@ -284,7 +284,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn('Deserialize(NetworkCommonLib::CSerializableBufferView &view) noexcept', dto)
         self.assertRegex(dto, r'view\s*>> m_accountNo;\s*return view\.IsValid\(\);')
         self.assertNotIn('view.Dequeue', dto)
-        self.assertIn('packet.Deserialize(message) && message.GetDataSize() == 0', dispatch)
+        self.assertIn('if (!packet.Deserialize(message) || message.GetDataSize() != 0)', dispatch)
         self.assertNotIn('ReadField', dispatch)
         self.assertNotIn('DecodeServerPulseNoti', dispatch)
         self.assertNotIn('m_accountNo', dispatch)
@@ -469,7 +469,10 @@ class GeneratorTests(unittest.TestCase):
                 else:
                     self.assertIn('opcode >= kFuncTable.size() || !kFuncTable[opcode]', dispatch)
                     self.assertRegex(login, r'view\s*>> m_accountNo\s*>> m_id\s*>> m_nickname\s*>> m_sessionKey;')
-                    self.assertIn('packet.Deserialize(message) && message.GetDataSize() == 0 && (handler.*Handler)(sessionId, packet)', dispatch)
+                    self.assertIn('if (!packet.Deserialize(message) || message.GetDataSize() != 0)', dispatch)
+                    self.assertIn('const bool isHandled = (handler.*Handler)(sessionId, packet);', dispatch)
+                    self.assertIn('PROFILE_SCOPE_ENUM(s_profilePoints, static_cast<EPacketType>(opcode), elapsed);', dispatch)
+                    self.assertIn('inline SPacketCounters *g_pPacketCounters = nullptr;', dispatch_header)
                     self.assertNotIn('CSerializableBuffer::MakeShared', dispatch)
                 for obsolete in ('PacketCodec', 'PacketBufferAdapter', 'CPacketBufferWriter', 'CPacketBufferReader'):
                     self.assertNotIn(obsolete, send + dispatch)
@@ -512,15 +515,17 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn('bool SendPacket(UINT64 sessionId, const ServerNetworkLib::SendPacketPtr &spPacket) noexcept;', server)
         self.assertIn('explicit CServerPacketSender(ServerNetworkLib::CServer &server) noexcept;', server)
         self.assertNotIn('virtual bool sendPacket(', server)
-        self.assertIn('return m_server.SendPacket(sessionId, pPacket);', server_cpp)
+        self.assertIn('if (pPacket == nullptr || !m_server.SendPacket(sessionId, pPacket))', server_cpp)
         # 서버 송신 함수는 필드로 버퍼를 만드는 MakePacket<패킷 이름>을 불러 보내기만 한다. 매개변수는 sessionId를 뺀 필드다.
         self.assertIn('return MakePacket(packet);', server_cpp)
         self.assertNotIn('return SendPacket(sessionId, MakePacket(packet));', server_cpp)
         self.assertRegex(server, r'\[\[nodiscard\]\]\s*ServerNetworkLib::SendPacketPtr MakePacketResSectorMove\(\s*std::int64_t accountNo,')
-        self.assertIn('return SendPacket(sessionId, MakePacketResMessage(accountNo, id, nickname, message));', server_cpp)
+        self.assertIn('const auto spPacket = MakePacketResMessage(accountNo, id, nickname, message);', server_cpp)
+        self.assertIn('return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::ResMessage));',
+                      server_cpp)
         for name in ('ResLogin', 'ResSectorMove', 'ResMessage', 'MessageNoti'):
             self.assertIn(f'ServerNetworkLib::SendPacketPtr MakePacket{name}(', server_cpp)
-            self.assertIn(f'return SendPacket(sessionId, MakePacket{name}(', server_cpp)
+            self.assertIn(f'const auto spPacket = MakePacket{name}(', server_cpp)
         # 클라이언트가 보내는 패킷은 서버에 패킷 생성 함수가 없다.
         self.assertNotRegex(server, r'\bMakePacket(?:Req\w+|HeartbeatNoti)\(')
         self.assertNotIn('submitPreparedPacket', server + server_cpp)

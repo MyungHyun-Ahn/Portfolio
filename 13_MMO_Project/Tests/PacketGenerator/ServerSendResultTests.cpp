@@ -3,7 +3,9 @@
 #include <MSWSock.h>
 #include <Windows.h>
 #include <array>
+#include <atomic>
 #include <bit>
+#include <chrono>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +41,7 @@ namespace ServerNetworkLib
 #include "CServer.h"
 #include "MHLib/serialization/ISerializable.h"
 #include "IncludePacketAll.g.h"
+#include "ServerPacketDispatch.g.h"
 #include "ServerPacketSend.g.h"
 
 namespace
@@ -49,6 +52,7 @@ namespace
 		bool m_shouldAccept = false;
 		int m_calls = 0;
 		UINT64 m_sessionId = 0;
+		UINT64 m_rejectedSessionId = 0;	// 이 세션은 큐 접수를 거절한다
 
 	private:
 		bool OnConnectionRequest(const WCHAR *, USHORT) noexcept override
@@ -76,7 +80,7 @@ bool ServerNetworkLib::CServer::SendPacket(UINT64 sessionId, NetworkCommonLib::C
 	auto &probe = static_cast<CSendProbe &>(*this);
 	++probe.m_calls;
 	probe.m_sessionId = sessionId;
-	return pPacket != nullptr && probe.m_shouldAccept;
+	return pPacket != nullptr && probe.m_shouldAccept && sessionId != probe.m_rejectedSessionId;
 }
 
 int main(void)
@@ -119,5 +123,29 @@ int main(void)
 	{
 		return 5;
 	}
+
+	// 송신 수: 개별 송신은 생성된 패킷 종류로, 버퍼 송신은 보내기 전에 읽은 opcode로 큐에 접수된 세션마다 센다.
+	Game::SPacketCounters counters;
+	Game::g_pPacketCounters = &counters;
+	const auto countOf = [&counters](Game::EPacketType type)
+		{
+			return counters.m_sent[static_cast<size_t>(type)].load();
+		};
+	if (!sender.SendResLogin(kSessionId, GameData::EResultCode::Rejected, characterData) || countOf(Game::EPacketType::ResLogin) != 1)
+	{
+		return 6;
+	}
+	server.m_rejectedSessionId = 2;
+	if (sender.SendPacket(std::vector<UINT64>{1, 2, 3}, Game::MakePacketNotiMoveStop(7, -125, 250)) != 2 ||
+		countOf(Game::EPacketType::NotiMoveStop) != 2)
+	{
+		return 7;
+	}
+	if (!sender.SendPacket(1, Game::MakePacketNotiDespawn(9)) || sender.SendPacket(2, Game::MakePacketNotiDespawn(9)) ||
+		countOf(Game::EPacketType::NotiDespawn) != 1)
+	{
+		return 8;
+	}
+	Game::g_pPacketCounters = nullptr;
 	return 0;
 }

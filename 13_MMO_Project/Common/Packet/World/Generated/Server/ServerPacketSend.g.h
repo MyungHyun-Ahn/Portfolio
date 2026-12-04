@@ -47,7 +47,13 @@ namespace WorldServer
 		explicit CServerPacketSender(ServerNetworkLib::CServer &server) noexcept;
 
 		// 버퍼 준비가 실패하면 false, 그 외에는 네트워크 서버의 큐 접수 결과를 반환한다.
+		// g_pPacketCounters가 있으면 버퍼 본문의 opcode를 읽어 센다. 첫 송신 뒤에는 본문이 인코딩될 수 있으므로(Net 모드)
+		// 아직 아무에게도 보내지 않은 버퍼만 넘긴다. 같은 버퍼를 여러 세션에 보낼 때는 세션 목록을 받는 SendPacket을 쓴다.
 		bool SendPacket(UINT64 sessionId, const ServerNetworkLib::SendPacketPtr &spPacket) noexcept;
+
+		// 같은 버퍼를 여러 세션에 보낸다. 보내기 전에 opcode를 한 번 읽어 두고 큐에 접수된 세션마다 센다.
+		// 접수된 세션 수를 반환한다.
+		size_t SendPacket(const std::vector<UINT64> &sessionIds, const ServerNetworkLib::SendPacketPtr &spPacket) noexcept;
 
 		bool SendResAdd(
 			UINT64 sessionId,
@@ -64,6 +70,14 @@ namespace WorldServer
 			std::uint64_t mapId,
 			std::uint64_t characterValue,
 			std::uint16_t result) noexcept;
+
+	private:
+		// 큐에 접수되면 opcode로 송신 수를 센다. pPacket이 nullptr이면 false다.
+		bool sendPacket(UINT64 sessionId, NetworkCommonLib::CSerializableBuffer *pPacket, std::uint16_t opcode) noexcept;
+
+		// 버퍼 본문 첫 2바이트(opcode). 읽을 수 없으면 0이다.
+		[[nodiscard]]
+		static std::uint16_t peekOpcode(const NetworkCommonLib::CSerializableBuffer &packet) noexcept;
 
 	private:
 		ServerNetworkLib::CServer &m_server;

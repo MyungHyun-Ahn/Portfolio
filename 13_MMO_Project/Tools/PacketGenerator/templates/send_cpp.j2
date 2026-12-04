@@ -13,6 +13,9 @@
 #include "CSerializableBuffer.h"
 #include "MHLib/serialization/ISerializable.h"
 #include "IncludePacketAll.g.h"
+{% if side == 'Server' %}
+#include "ServerPacketDispatch.g.h"
+{% endif %}
 {% if side == 'Client' %}
 #include "CClientManager.h"
 #include "CClient.h"
@@ -61,7 +64,52 @@ namespace {{ namespace }}
 		{
 			return false;
 		}
-		return m_server.SendPacket(sessionId, pPacket);
+		const std::uint16_t opcode = g_pPacketCounters != nullptr ? peekOpcode(*pPacket) : 0;
+		return sendPacket(sessionId, pPacket, opcode);
+	}
+
+	size_t CServerPacketSender::SendPacket(const std::vector<UINT64> &sessionIds, const ServerNetworkLib::SendPacketPtr &spPacket) noexcept
+	{
+		auto *pPacket = spPacket.GetRealPtr();
+		if (pPacket == nullptr)
+		{
+			return 0;
+		}
+		// 아무에게도 보내기 전에 읽는다.
+		const std::uint16_t opcode = g_pPacketCounters != nullptr ? peekOpcode(*pPacket) : 0;
+		size_t acceptedCount = 0;
+		for (const UINT64 sessionId : sessionIds)
+		{
+			if (sendPacket(sessionId, pPacket, opcode))
+			{
+				++acceptedCount;
+			}
+		}
+		return acceptedCount;
+	}
+
+	bool CServerPacketSender::sendPacket(UINT64 sessionId, NetworkCommonLib::CSerializableBuffer *pPacket, std::uint16_t opcode) noexcept
+	{
+		if (pPacket == nullptr || !m_server.SendPacket(sessionId, pPacket))
+		{
+			return false;
+		}
+		SPacketCounters *pCounters = g_pPacketCounters;
+		if (pCounters != nullptr && opcode <= kMaxPacketType)
+		{
+			pCounters->m_sent[opcode].fetch_add(1, std::memory_order_relaxed);
+		}
+		return true;
+	}
+
+	std::uint16_t CServerPacketSender::peekOpcode(const NetworkCommonLib::CSerializableBuffer &packet) noexcept
+	{
+		std::uint16_t opcode = 0;
+		if (packet.GetDataSize() >= static_cast<int>(sizeof(opcode)))
+		{
+			std::memcpy(&opcode, packet.GetContentBufferPtr(), sizeof(opcode));
+		}
+		return opcode;
 	}
 {% for packet in packets %}
 
@@ -90,7 +138,8 @@ namespace {{ namespace }}
 {% endif %}
 	{
 {% if side == 'Server' %}
-		return SendPacket(sessionId, MakePacket{{ packet.name }}({% for field in packet.fields %}{{ field.argument }}{{ ', ' if not loop.last }}{% endfor %}));
+		const auto spPacket = MakePacket{{ packet.name }}({% for field in packet.fields %}{{ field.argument }}{{ ', ' if not loop.last }}{% endfor %});
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::{{ packet.name }}));
 {% else %}
 		S{{ packet.name }} packet;
 {% for field in packet.fields if field.cpp_type != 'std::wstring' %}
