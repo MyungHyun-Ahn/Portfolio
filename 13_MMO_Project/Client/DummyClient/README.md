@@ -33,8 +33,9 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 
 ### 동시 접속 한도
 
-- 마을 맵 한 인스턴스의 정원은 100명(`Map.csv` `MaxUserCount`)이다. 넘으면 새 인스턴스로 들어가 서로 보이지 않는다.
-- GameServer 동시 접속은 `MAX_SESSION_COUNT`(128)까지다.
+- 마을 맵 한 인스턴스의 정원은 1500명(`Map.csv` `MaxUserCount`)이다. 넘으면 새 인스턴스로 들어가 서로 보이지 않는다.
+- GameServer 동시 접속은 `MAX_SESSION_COUNT`(5000)까지다.
+- 봇을 한꺼번에 넣으면 스폰 지점 한 시야에 몰린다. 수백 명 이상은 `CONNECT_ATTEMPTS_PER_INTERVAL`을 낮춰 천천히 넣는다(한 시야 512명을 넘으면 송신·수신 대기열 상한으로 끊긴다).
 - UE로 같은 맵에 직접 들어가 보려면 봇을 99명 이하로 둔다. 봇과 사람은 닉네임 접두사(`BOT_PREFIX`)로 구분한다.
 
 ## 설정 (`DummyClientConfig.conf`, UTF-16LE BOM)
