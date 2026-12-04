@@ -7,6 +7,7 @@
 #include "GameClient.g.h"
 #include "Client/GameDataAll.g.h"
 #include "IDummyBehavior.h"
+#include "IDummyValidator.h"
 #include "SMoveBehaviorConfig.h"
 #include "SReconnectConfig.h"
 #include "SDummyClientConfig.h"
@@ -14,6 +15,7 @@
 #include "SDummyRunStats.h"
 #include "CDummyClient.h"
 #include "CMoveBehavior.h"
+#include "CMoveValidator.h"
 #include "CDummyRunner.h"
 
 namespace Game
@@ -49,7 +51,8 @@ namespace Game
 	{
 		if (m_config.m_move.m_isEnabled)
 		{
-			client.AddBehavior(std::make_unique<CMoveBehavior>(m_config.m_move, m_config.m_moveTickMilliseconds, stats.m_move));
+			client.AddBehavior(std::make_unique<CMoveBehavior>(m_config.m_move, stats.m_move));
+			client.AddValidator(std::make_unique<CMoveValidator>(stats.m_move));
 		}
 	}
 

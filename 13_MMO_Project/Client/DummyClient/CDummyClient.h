@@ -3,10 +3,12 @@
 namespace Game
 {
 	class IDummyBehavior;
+	class IDummyValidator;
 	struct SDummyClientConfig;
 	struct SDummyRunStats;
 
-	// 봇 하나. 공용 GameClient의 로그인·월드 입장 처리를 그대로 쓰고, 세션 수명(단계 전이, 기한, 단절)만 맡는다.
+	// 봇 하나(본체). 공용 GameClient의 로그인·월드 입장 처리를 그대로 쓰고, 세션 수명(단계 전이, 기한, 단절)과
+	// 위치 진행(자기·주변 이동 고정 스텝)을 맡는다. 무엇을 할지는 행동이, 응답·통지 판정은 검증기가 맡는다.
 	// 모든 호출은 이 봇을 담당하는 앱 워커 한 곳에서 한다.
 	class CDummyClient final : public GameClient
 	{
@@ -16,12 +18,13 @@ namespace Game
 		~CDummyClient() override;
 
 		void AddBehavior(std::unique_ptr<IDummyBehavior> upBehavior);
+		void AddValidator(std::unique_ptr<IDummyValidator> upValidator);
 
 		[[nodiscard]]
 		bool Start() noexcept;
 		void Close() noexcept;
 
-		// 쌓인 네트워크 이벤트를 처리한 뒤 단계 전이와 기한을 확인하고, Ready면 행동을 돌린다.
+		// 쌓인 네트워크 이벤트를 처리한 뒤 단계 전이와 기한을 확인하고, Ready면 위치를 진행한 뒤 행동을 돌린다.
 		void Pump() noexcept;
 
 		// 실행 기한이 지나면 부른다. 행동은 새 요청을 멈추고, Runner는 미응답 요청이 0이 될 때까지 기다린 뒤 닫는다.
@@ -35,7 +38,7 @@ namespace Game
 		// 재접속을 위해 끊었고 종료 이벤트까지 처리해 다시 접속할 수 있다.
 		[[nodiscard]]
 		bool IsWaitingToReconnect() const noexcept;
-		// 지금 닫는 연결이 강제 종료인가. 행동이 남은 요청을 미응답과 버린 요청으로 나눌 때 쓴다.
+		// 지금 닫는 연결이 강제 종료인가. 검증기가 남은 요청을 미응답과 버린 요청으로 나눌 때 쓴다.
 		[[nodiscard]]
 		bool IsAbruptClose() const noexcept;
 		// 입장 중이거나, Ready인데 응답을 기다리는 이동 요청이 있다.
@@ -48,7 +51,11 @@ namespace Game
 		[[nodiscard]]
 		bool IsEntering() const noexcept;
 
-		// 실패를 기록하고 연결을 닫는다. 이미 닫는 중이면 무시한다. 행동도 이 함수로 실패를 알린다.
+		// 행동이 이동을 보내는 통로. 보냈으면 검증기에 OnMoveRequested를 알린다.
+		[[nodiscard]]
+		bool RequestMove(double targetXCm, double targetYCm) noexcept;
+
+		// 실패를 기록하고 연결을 닫는다. 이미 닫는 중이면 무시한다. 행동·검증기도 이 함수로 실패를 알린다.
 		void Fail(const char *pReason, DWORD error = 0) noexcept;
 
 		// 접두사 + 5자리 번호 (예: BOT_00001)
@@ -69,6 +76,7 @@ namespace Game
 		void updatePhase(TClock::time_point now) noexcept;
 		[[nodiscard]]
 		bool configureSelfMovement() noexcept;
+		void stepMovement(TClock::time_point now) noexcept;
 		void enterReady(TClock::time_point now) noexcept;
 		void leaveReady() noexcept;
 		void setPhase(EDummyPhase phase, DWORD timeoutMilliseconds = 0) noexcept;
@@ -88,6 +96,10 @@ namespace Game
 		bool 											m_isWaitingToReconnect = false;
 		bool 											m_isReconnecting = false;		// 재접속을 시작했고 아직 Ready가 아니다
 		TClock::time_point 								m_leaveDeadline{};
+		const TClock::duration 							m_moveTick;
+		TClock::time_point 								m_lastStepTime{};
+		TClock::duration 								m_unsteppedTime{};
 		std::vector<std::unique_ptr<IDummyBehavior>> 	m_behaviors;
+		std::vector<std::unique_ptr<IDummyValidator>> 	m_validators;
 	};
 }

@@ -4,6 +4,7 @@
 #include "GameClient.g.h"
 #include "Client/GameDataAll.g.h"
 #include "IDummyBehavior.h"
+#include "IDummyValidator.h"
 #include "SMoveBehaviorConfig.h"
 #include "SReconnectConfig.h"
 #include "SDummyClientConfig.h"
@@ -26,6 +27,7 @@ namespace Game
 		, m_stats(stats)
 		, m_botNumber(botNumber)
 		, m_loginId(MakeLoginId(config.m_botPrefix, botNumber))
+		, m_moveTick(TMilliseconds(config.m_moveTickMilliseconds))
 	{
 	}
 
@@ -34,6 +36,11 @@ namespace Game
 	void CDummyClient::AddBehavior(std::unique_ptr<IDummyBehavior> upBehavior)
 	{
 		m_behaviors.push_back(std::move(upBehavior));
+	}
+
+	void CDummyClient::AddValidator(std::unique_ptr<IDummyValidator> upValidator)
+	{
+		m_validators.push_back(std::move(upValidator));
 	}
 
 	bool CDummyClient::Start() noexcept
@@ -90,6 +97,7 @@ namespace Game
 				return;
 			}
 		}
+		stepMovement(now);
 		for (auto &upBehavior : m_behaviors)
 		{
 			upBehavior->OnUpdate(*this, now);
@@ -195,19 +203,53 @@ namespace Game
 		m_isReconnecting = false;
 	}
 
+	bool CDummyClient::RequestMove(double targetXCm, double targetYCm) noexcept
+	{
+		if (!StartSelfMove(targetXCm, targetYCm, false))
+		{
+			return false;
+		}
+		const auto now = TClock::now();
+		for (auto &upValidator : m_validators)
+		{
+			upValidator->OnMoveRequested(*this, now);
+		}
+		return true;
+	}
+
 	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept
 	{
-		for (auto &upBehavior : m_behaviors)
+		for (auto &upValidator : m_validators)
 		{
-			upBehavior->OnMoveStartResponse(*this, result);
+			upValidator->OnMoveStartResponse(*this, result);
 		}
 	}
 
 	void CDummyClient::onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept
 	{
-		for (auto &upBehavior : m_behaviors)
+		for (auto &upValidator : m_validators)
 		{
-			upBehavior->OnSelfMoveSync(*this, before, synced, isApplied);
+			upValidator->OnSelfMoveSync(*this, before, synced, isApplied);
+		}
+	}
+
+	// 프레임마다가 아니라 서버와 같은 고정 스텝으로 쌓아서 진행한다. 스텝이 어긋나면 서버와 위치가 벌어져 가짜 보정이 생긴다.
+	void CDummyClient::stepMovement(TClock::time_point now) noexcept
+	{
+		m_unsteppedTime += now - m_lastStepTime;
+		m_lastStepTime = now;
+		while (m_unsteppedTime >= m_moveTick)
+		{
+			m_unsteppedTime -= m_moveTick;
+			StepNearbyMovement();
+			if (StepSelfMovement() != EMovementStep::Arrived)
+			{
+				continue;
+			}
+			for (auto &upBehavior : m_behaviors)
+			{
+				upBehavior->OnSelfArrived(*this, now);
+			}
 		}
 	}
 
@@ -311,6 +353,8 @@ namespace Game
 			m_isReconnecting = false;
 			++m_stats.m_reconnectReady;
 		}
+		m_lastStepTime = now;
+		m_unsteppedTime = {};
 		for (auto &upBehavior : m_behaviors)
 		{
 			upBehavior->OnReady(*this, now);
@@ -322,6 +366,10 @@ namespace Game
 		if (m_phase != EDummyPhase::Ready)
 		{
 			return;
+		}
+		for (auto &upValidator : m_validators)
+		{
+			upValidator->OnLeave(*this);
 		}
 		for (auto &upBehavior : m_behaviors)
 		{

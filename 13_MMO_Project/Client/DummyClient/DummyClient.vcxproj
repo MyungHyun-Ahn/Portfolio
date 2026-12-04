@@ -57,6 +57,7 @@
     <ClCompile Include="CDummyClient.cpp" />
     <ClCompile Include="CDummyRunner.cpp" />
     <ClCompile Include="CMoveBehavior.cpp" />
+    <ClCompile Include="CMoveValidator.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
@@ -64,12 +65,14 @@
     <ClInclude Include="SDummyClientConfig.h" />
     <ClInclude Include="SDummyRunStats.h" />
     <ClInclude Include="IDummyBehavior.h" />
+    <ClInclude Include="IDummyValidator.h" />
     <ClInclude Include="CDummyClient.h" />
     <ClInclude Include="CDummyRunner.h" />
     <ClInclude Include="SMoveBehaviorConfig.h" />
     <ClInclude Include="SMoveStats.h" />
     <ClInclude Include="SReconnectConfig.h" />
     <ClInclude Include="CMoveBehavior.h" />
+    <ClInclude Include="CMoveValidator.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="DummyClientConfig.conf" />

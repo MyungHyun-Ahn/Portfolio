@@ -2,21 +2,19 @@
 
 namespace Game
 {
-	// 봇 하나의 이동 행동. 자기 이동과 주변 객체 이동을 고정 스텝으로 진행하고, 대기·이동·방향 전환을 정한다.
+	// 봇 하나의 이동 시나리오(입력). 대기 후 무작위 지점을 클릭하고, 이동 중에는 확률적으로 방향을 바꾼다.
+	// 위치 진행은 봇 본체가, 요청 결과 검증은 CMoveValidator가 맡는다.
 	class CMoveBehavior final : public IDummyBehavior
 	{
 	public:
-		CMoveBehavior(const SMoveBehaviorConfig &config, DWORD moveTickMilliseconds, SMoveStats &stats);
+		CMoveBehavior(const SMoveBehaviorConfig &config, SMoveStats &stats);
 
 		void OnReady(CDummyClient &client, TClock::time_point now) noexcept override;
 		void OnUpdate(CDummyClient &client, TClock::time_point now) noexcept override;
 		void OnLeave(CDummyClient &client) noexcept override;
-		void OnMoveStartResponse(CDummyClient &client, GameData::EResultCode result) noexcept override;
-		void OnSelfMoveSync(CDummyClient &client, GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced,
-			bool isApplied) noexcept override;
+		void OnSelfArrived(CDummyClient &client, TClock::time_point now) noexcept override;
 
 	private:
-		void stepMovement(CDummyClient &client, TClock::time_point now) noexcept;
 		void startMove(CDummyClient &client, TClock::time_point now) noexcept;
 		void startIdle(TClock::time_point now) noexcept;
 		[[nodiscard]]
@@ -25,14 +23,9 @@ namespace Game
 	private:
 		const SMoveBehaviorConfig 	&m_config;
 		SMoveStats 					&m_stats;
-		const TClock::duration 		m_moveTick;
 		std::minstd_rand 			m_random;
-		TClock::time_point 			m_lastStepTime{};
-		TClock::duration 			m_unsteppedTime{};
 		TClock::time_point 			m_idleUntil{};
 		TClock::time_point 			m_nextDecision{};
 		bool 						m_isMoving = false;
-		// 응답을 기다리는 이동 요청의 송신 시각. 서버는 요청 순서대로 응답하므로 응답마다 앞에서 하나씩 꺼낸다.
-		std::deque<TClock::time_point> 	m_pendingSendTimes;
 	};
 }

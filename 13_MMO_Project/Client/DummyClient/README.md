@@ -120,10 +120,12 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | 파일 | 역할 |
 | --- | --- |
 | `Main.cpp` | 로거 설정 → `CDummyRunner::Run()` → 종료 코드로 `ExitProcess` |
-| `CDummyRunner` | 설정·게임 데이터 1회 로드, 앱 워커 실행, 접속·끊기 예산 분배, 종료 정리, 결과 파일 저장. `addBehaviors`에서 설정에 따라 봇에 행동을 붙인다. |
-| `CDummyClient` | 봇 하나. `Game::GameClient`를 상속하고 세션 수명(단계 전이, 기한, 단절, 재접속)만 맡는다. 공용 훅을 받아 행동들에 넘긴다. |
-| `IDummyBehavior` | 기능별 행동 인터페이스 |
-| `CMoveBehavior` | 이동 행동. 50 ms 고정 스텝, 무작위 클릭 이동, 방향 전환, 요청·응답 짝짓기 |
+| `CDummyRunner` | 설정·게임 데이터 1회 로드, 앱 워커 실행, 접속·끊기 예산 분배, 종료 정리, 결과 파일 저장. `addBehaviors`에서 설정에 따라 봇에 행동과 검증기를 붙인다. |
+| `CDummyClient` | 봇 본체. `Game::GameClient`를 상속하고 세션 수명(단계 전이, 기한, 단절, 재접속)과 위치 진행(자기·주변 이동 50 ms 고정 스텝)을 맡는다. 공용 훅을 받아 검증기들에 먼저, 행동들에 나중에 넘긴다. 행동의 이동 요청 통로(`RequestMove`)를 제공한다. |
+| `IDummyBehavior` | 기능별 행동(입력) 인터페이스. 무엇을 언제 요청할지만 정한다. |
+| `IDummyValidator` | 기능별 검증기 인터페이스. 서버 응답·통지를 관찰해 집계하고 실패를 판정한다. 여러 개를 등록하면 모두 검증한다. |
+| `CMoveBehavior` | 이동 행동. 무작위 클릭 이동, 방향 전환, 도착 후 대기 |
+| `CMoveValidator` | 이동 검증. 요청·응답 짝짓기, 응답 시간, 거절·짝 없는 응답·미응답·버린 요청, 보정 집계 |
 | `SDummyClientConfig`, `SMoveBehaviorConfig`, `SReconnectConfig` | 설정 구역별 값 |
 | `SDummyRunStats`, `SMoveStats` | 워커별 집계와 합산 |
 | `DummyClientTypes.h` | 시계 별칭, 봇 단계(`EDummyPhase`), ASCII 변환 |
@@ -131,7 +133,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 ### 스레드 규칙
 
 - 봇 하나는 담당 앱 워커 한 곳에서만 다룬다. `CClient`는 앱 스레드 전용이라 다른 스레드에서 봇을 닫거나 요청을 보내면 안 된다.
-- 행동 객체는 봇마다 하나씩 만들어 봇이 소유한다. 그래서 봇별 상태를 행동 안에 락 없이 둔다.
+- 행동·검증기 객체는 봇마다 하나씩 만들어 봇이 소유한다. 그래서 봇별 상태를 그 안에 락 없이 둔다.
 - 집계(`SDummyRunStats`)도 워커별로 하나씩 두고 그 워커에서만 갱신한다. 합산은 워커가 모두 합류한 뒤에 한다.
 - 여러 워커가 나눠 쓰는 것은 접속·끊기 예산뿐이고, Runner의 락 하나로 보호한다.
 
@@ -140,11 +142,15 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 `ConnectRequested → Connected → LoginPending → WorldMovePending → CompletionPending → Ready → Closing → Terminal`
 
 - 공용 응답 핸들러는 `final`이라 끼어들 수 없다. 단계 전이는 `Pump()`에서 `Tick()` 직후 공용 상태(`GetLoginState`, `GetWorldMove`)를 조회해 정한다.
-- 행동은 `Ready`인 동안에만 돈다. 행동이 새 요청을 보내도 되는지는 `CanStartAction()`으로 확인한다(실행 정리 중이거나 정상 종료 재접속을 기다리는 중이면 false).
+- `Ready`인 동안 `Pump()`는 위치를 고정 스텝으로 진행하고(도착하면 행동에 `OnSelfArrived`) 행동의 `OnUpdate`를 부른다. 행동은 `Ready`인 동안에만 돈다. 행동이 새 요청을 보내도 되는지는 `CanStartAction()`으로 확인한다(실행 정리 중이거나 정상 종료 재접속을 기다리는 중이면 false).
 
 ## 새 행동 추가하기
 
-공격을 예로 든다. 이동 행동(`CMoveBehavior`, `SMoveBehaviorConfig`, `SMoveStats`)이 같은 구조라 그대로 따라 하면 된다.
+공격을 예로 든다. 이동(`CMoveBehavior`, `CMoveValidator`, `SMoveBehaviorConfig`, `SMoveStats`)이 같은 구조라 그대로 따라 하면 된다.
+
+- 행동은 입력만 정한다(언제 누구를 공격할지). 위치 진행은 본체가 하므로 행동에서 `StepSelfMovement`·`StepNearbyMovement`를 부르지 않는다.
+- 서버 응답·통지의 판정과 집계는 검증기에 둔다. 다른 행동이 같은 패킷을 보내도(예: 공격 행동의 접근 이동) 검증은 한 곳에서 한 번만 한다.
+- 세션 수명 검사(접속·로그인·입장·단절)는 본체가 하므로 새로 만들지 않는다.
 
 1. **설정 구조체** `SAttackBehaviorConfig.h`
    - 켜기·끄기(`m_isEnabled`)와 행동에 필요한 값을 기본값과 함께 둔다.
@@ -157,20 +163,23 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
    - 셀 항목과 `Merge()`를 둔다. 분포가 필요하면 `SMoveStats`의 구간 집계를 참고한다.
    - `SDummyRunStats`에 멤버(`m_attack`)를 추가하고 `Merge()`에서 합친다.
 4. **행동 클래스** `CAttackBehavior.h/.cpp` (`IDummyBehavior` 상속)
-   - 생성자에서 설정과 집계 참조를 받는다.
+   - 생성자에서 설정과 (결정에 관한) 집계 참조를 받는다.
    - `OnReady(client, now)`: 입장(재입장 포함) 직후 상태를 초기화한다.
    - `OnUpdate(client, now)`: `Pump`마다 불린다. `client.CanStartAction()`이 false면 새 요청을 보내지 않는다.
-   - `OnLeave(client)`: 단절·재접속·종료로 `Ready`에서 벗어날 때. 남은 요청을 미응답 또는(강제 종료면 `client.IsAbruptClose()`) 버린 요청으로 센다.
+   - `OnLeave(client)`: 단절·재접속·종료로 `Ready`에서 벗어날 때 시나리오 상태를 비운다.
+   - 요청은 본체의 요청 함수로 보낸다. 새 요청이면 `CDummyClient::RequestMove`처럼 `RequestAttack`을 본체에 두고, 보낸 직후 검증기들에 `OnAttackRequested`를 알린다.
+5. **검증기 클래스** `CAttackValidator.h/.cpp` (`IDummyValidator` 상속)
+   - 요청 이벤트(`OnAttackRequested`)와 응답·통지 이벤트를 받아 집계한다. 요청마다 응답이 하나씩 오는 패킷이면 `CMoveValidator`처럼 송신 시각을 순서대로 보관해 응답과 짝짓고, 짝이 없는 응답·거절을 실패로 본다.
+   - `OnLeave(client)`: 남은 요청을 미응답 또는(강제 종료면 `client.IsAbruptClose()`) 버린 요청으로 센다.
    - 실패는 `client.Fail("attack_...")`로 알린다. 연결을 닫고 결과 파일 샘플에 남는다.
-5. **패킷 이벤트 연결** (응답·통지를 써야 할 때)
+6. **패킷 이벤트 연결** (응답·통지를 써야 할 때)
    - 공용 `GameClient`(`Client/GameLogin/GameClientMembers.inc`)에 공통 처리 뒤 부르는 가상 훅 `on~()`을 추가한다. 기본 구현은 빈 함수로 두어 UE 동작이 바뀌지 않게 한다(규칙 002).
-   - `IDummyBehavior`에 같은 이벤트 함수를 기본 빈 구현으로 추가한다. 이 이벤트를 쓰지 않는 행동은 구현하지 않는다.
-   - `CDummyClient`가 그 훅을 재정의해 모든 행동에 넘긴다(`onMoveStartResponse`, `onSelfMoveSync` 참고).
-   - 요청마다 응답이 하나씩 오는 패킷이면 `CMoveBehavior`처럼 송신 시각을 순서대로 보관해 응답과 짝짓고, 짝이 없는 응답·거절·미응답을 실패로 본다.
-6. **봇에 붙이기** `CDummyRunner::addBehaviors`
-   - `if (m_config.m_attack.m_isEnabled)`이면 `client.AddBehavior(std::make_unique<CAttackBehavior>(m_config.m_attack, stats.m_attack));`
+   - `IDummyValidator`에 같은 이벤트 함수를 기본 빈 구현으로 추가한다. 이 이벤트를 쓰지 않는 검증기는 구현하지 않는다. 행동이 이벤트로 결정을 바꿔야 할 때만(예: 도착 후 대기) `IDummyBehavior`에도 추가한다.
+   - `CDummyClient`가 그 훅을 재정의해 모든 검증기에 넘긴다(`onMoveStartResponse`, `onSelfMoveSync` 참고).
+7. **봇에 붙이기** `CDummyRunner::addBehaviors`
+   - `if (m_config.m_attack.m_isEnabled)`이면 `client.AddBehavior(std::make_unique<CAttackBehavior>(m_config.m_attack, stats.m_attack));`와 `client.AddValidator(std::make_unique<CAttackValidator>(stats.m_attack));`
    - 행동끼리 같은 공용 상태를 바꾸는 경우(예: 공격 전 정지) 붙이는 순서와 서로의 조건을 정해 둔다.
-7. **결과 파일과 마무리** `CDummyRunner::saveSummary`
+8. **결과 파일과 마무리** `CDummyRunner::saveSummary`
    - `settings`에 `attack` 설정을, 본문에 `attack` 집계를 추가한다.
    - 실행 종료 판정이 필요한 항목(예: 미응답이 남으면 실패)은 `Run()`의 판정에 추가한다.
    - `DummyClient.vcxproj`에 새 파일을 추가하고, 새 헤더를 include하는 `.cpp`의 include 순서를 맞춘다(일반 헤더에는 `#include`를 두지 않는다).
