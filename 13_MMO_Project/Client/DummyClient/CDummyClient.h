@@ -26,8 +26,18 @@ namespace Game
 
 		// 실행 기한이 지나면 부른다. 행동은 새 요청을 멈추고, Runner는 미응답 요청이 0이 될 때까지 기다린 뒤 닫는다.
 		void BeginDrain() noexcept;
+		// 행동이 새 요청을 보내도 되는가. 실행 정리 중이거나 정상 종료로 끊기를 기다리는 중이면 false다.
 		[[nodiscard]]
-		bool IsDraining() const noexcept;
+		bool CanStartAction() const noexcept;
+
+		// 재접속을 위해 끊는다. 정상 종료는 미응답이 0이 된 뒤 Pump에서 닫고, 강제 종료는 바로 닫는다.
+		void DisconnectForReconnect(bool isAbrupt) noexcept;
+		// 재접속을 위해 끊었고 종료 이벤트까지 처리해 다시 접속할 수 있다.
+		[[nodiscard]]
+		bool IsWaitingToReconnect() const noexcept;
+		// 지금 닫는 연결이 강제 종료인가. 행동이 남은 요청을 미응답과 버린 요청으로 나눌 때 쓴다.
+		[[nodiscard]]
+		bool IsAbruptClose() const noexcept;
 		// 입장 중이거나, Ready인데 응답을 기다리는 이동 요청이 있다.
 		[[nodiscard]]
 		bool HasPendingWork() const noexcept;
@@ -72,6 +82,12 @@ namespace Game
 		TClock::time_point 								m_deadline{};
 		const char 										*m_pTimeoutReason = nullptr;
 		bool 											m_isDraining = false;
+		bool 											m_hasBeenReady = false;
+		bool 											m_isLeaving = false;			// 정상 종료로 끊기를 기다리는 중
+		bool 											m_isAbruptClose = false;
+		bool 											m_isWaitingToReconnect = false;
+		bool 											m_isReconnecting = false;		// 재접속을 시작했고 아직 Ready가 아니다
+		TClock::time_point 								m_leaveDeadline{};
 		std::vector<std::unique_ptr<IDummyBehavior>> 	m_behaviors;
 	};
 }

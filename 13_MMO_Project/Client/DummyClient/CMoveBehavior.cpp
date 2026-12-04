@@ -32,7 +32,7 @@ namespace Game
 	void CMoveBehavior::OnUpdate(CDummyClient &client, TClock::time_point now) noexcept
 	{
 		stepMovement(client, now);
-		if (client.IsDraining())
+		if (!client.CanStartAction())
 		{
 			return;
 		}
@@ -55,11 +55,19 @@ namespace Game
 		}
 	}
 
-	void CMoveBehavior::OnLeave(CDummyClient &) noexcept
+	void CMoveBehavior::OnLeave(CDummyClient &client) noexcept
 	{
 		// 자기 이동 상태는 공용 GameClient가 단절·재입장 때 초기화한다. 응답을 받지 못한 요청은 미응답으로 센다.
+		// 강제 종료는 응답을 기다리지 않고 닫는 것이므로 버린 요청으로 따로 센다.
 		m_isMoving = false;
-		m_stats.m_unanswered += m_pendingSendTimes.size();
+		if (client.IsAbruptClose())
+		{
+			m_stats.m_abandoned += m_pendingSendTimes.size();
+		}
+		else
+		{
+			m_stats.m_unanswered += m_pendingSendTimes.size();
+		}
 		m_pendingSendTimes.clear();
 	}
 

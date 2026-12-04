@@ -5,6 +5,7 @@
 #include "Client/GameDataAll.g.h"
 #include "IDummyBehavior.h"
 #include "SMoveBehaviorConfig.h"
+#include "SReconnectConfig.h"
 #include "SDummyClientConfig.h"
 #include "SMoveStats.h"
 #include "SDummyRunStats.h"
@@ -40,7 +41,17 @@ namespace Game
 		if (!Connect(m_config.m_ip.c_str(), m_config.m_port, kPacketCode, m_config.m_connectTimeoutMilliseconds))
 		{
 			m_stats.Fail("connect_submit_failed", m_botNumber, m_phase);
+			if (m_isWaitingToReconnect)
+			{
+				++m_stats.m_reconnectFailures;
+			}
 			return false;
+		}
+		if (m_isWaitingToReconnect)
+		{
+			m_isWaitingToReconnect = false;
+			m_isReconnecting = true;
+			++m_stats.m_reconnectStarted;
 		}
 		setPhase(EDummyPhase::ConnectRequested);
 		return true;
@@ -66,6 +77,19 @@ namespace Game
 		{
 			return;
 		}
+		if (m_isLeaving)
+		{
+			if (GetPendingMoveCount() == 0)
+			{
+				Close();
+				return;
+			}
+			if (now >= m_leaveDeadline)
+			{
+				Fail("graceful_disconnect_timeout");
+				return;
+			}
+		}
 		for (auto &upBehavior : m_behaviors)
 		{
 			upBehavior->OnUpdate(*this, now);
@@ -77,9 +101,34 @@ namespace Game
 		m_isDraining = true;
 	}
 
-	bool CDummyClient::IsDraining() const noexcept
+	bool CDummyClient::CanStartAction() const noexcept
 	{
-		return m_isDraining;
+		return IsReady() && !m_isDraining && !m_isLeaving;
+	}
+
+	void CDummyClient::DisconnectForReconnect(bool isAbrupt) noexcept
+	{
+		m_isWaitingToReconnect = true;
+		if (isAbrupt)
+		{
+			++m_stats.m_abruptDisconnects;
+			m_isAbruptClose = true;
+			Close();
+			return;
+		}
+		++m_stats.m_gracefulDisconnects;
+		m_isLeaving = true;
+		m_leaveDeadline = TClock::now() + TMilliseconds(m_config.m_drainTimeoutMilliseconds);
+	}
+
+	bool CDummyClient::IsWaitingToReconnect() const noexcept
+	{
+		return m_isWaitingToReconnect && m_phase == EDummyPhase::Terminal && !IsActive();
+	}
+
+	bool CDummyClient::IsAbruptClose() const noexcept
+	{
+		return m_isAbruptClose;
 	}
 
 	bool CDummyClient::HasPendingWork() const noexcept
@@ -125,12 +174,25 @@ namespace Game
 
 	void CDummyClient::onGameDisconnected(bool wasConnected, DWORD error) noexcept
 	{
-		if (m_phase != EDummyPhase::Closing)
+		// 세션은 처음 닫힌 사유 하나만 남긴다. 우리가 Disconnect로 닫았으면 ERROR_OPERATION_ABORTED이고,
+		// 닫기 전에 이미 다른 이유(서버 종료, 소켓 오류 등)로 끊겼으면 그 사유가 남는다. 이벤트를 늦게 꺼내 Closing이어도 구분된다.
+		const bool isClosedByUs = m_phase == EDummyPhase::Closing && error == ERROR_OPERATION_ABORTED;
+		if (!isClosedByUs)
 		{
-			m_stats.Fail(wasConnected ? "unexpected_disconnect" : "connect_failed", m_botNumber, m_phase, error);
+			const char *pReason = m_phase == EDummyPhase::Closing ? "disconnected_before_close"
+				: wasConnected ? "unexpected_disconnect" : "connect_failed";
+			m_stats.Fail(pReason, m_botNumber, m_phase, error);
+			m_isWaitingToReconnect = false;
+			if (m_isReconnecting)
+			{
+				++m_stats.m_reconnectFailures;
+			}
 		}
 		leaveReady();
 		setPhase(EDummyPhase::Terminal);
+		m_isLeaving = false;
+		m_isAbruptClose = false;
+		m_isReconnecting = false;
 	}
 
 	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept
@@ -239,6 +301,16 @@ namespace Game
 	void CDummyClient::enterReady(TClock::time_point now) noexcept
 	{
 		setPhase(EDummyPhase::Ready);
+		if (!m_hasBeenReady)
+		{
+			m_hasBeenReady = true;
+			++m_stats.m_firstReady;
+		}
+		if (m_isReconnecting)
+		{
+			m_isReconnecting = false;
+			++m_stats.m_reconnectReady;
+		}
 		for (auto &upBehavior : m_behaviors)
 		{
 			upBehavior->OnReady(*this, now);
@@ -271,6 +343,12 @@ namespace Game
 			return;
 		}
 		m_stats.Fail(pReason, m_botNumber, m_phase, error);
+		if (m_isReconnecting)
+		{
+			++m_stats.m_reconnectFailures;
+		}
+		// 실패로 닫는 연결은 다시 접속하지 않는다.
+		m_isWaitingToReconnect = false;
 		Close();
 	}
 }

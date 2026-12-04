@@ -29,6 +29,7 @@ namespace Game
 		DWORD m_runDurationMilliseconds = 60000;
 		DWORD m_drainTimeoutMilliseconds = 5000;
 		SMoveBehaviorConfig m_move;
+		SReconnectConfig m_reconnect;
 
 		// 설정을 한 번 읽고 검증한다. 실패하면 결과 파일에 기록할 사유를 반환한다.
 		[[nodiscard]]

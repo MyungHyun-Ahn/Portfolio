@@ -16,6 +16,12 @@ namespace Game
 	{
 		std::array<UINT64, kDummyPhaseNames.size()> m_stages{};
 		SMoveStats m_move;
+		UINT64 m_firstReady = 0;			// 처음 Ready가 된 봇 수 (재입장 제외)
+		UINT64 m_gracefulDisconnects = 0;	// 재접속을 위해 정상 종료로 끊은 수
+		UINT64 m_abruptDisconnects = 0;		// 재접속을 위해 강제 종료로 끊은 수
+		UINT64 m_reconnectStarted = 0;
+		UINT64 m_reconnectReady = 0;
+		UINT64 m_reconnectFailures = 0;		// 재접속을 시작한 뒤 다시 Ready가 되기 전에 난 실패
 		UINT64 m_failureCount = 0;
 		std::array<SDummyFailure, 16> m_failures{};
 
@@ -33,6 +39,12 @@ namespace Game
 			}
 			m_failureCount += stats.m_failureCount;
 			m_move.Merge(stats.m_move);
+			m_firstReady += stats.m_firstReady;
+			m_gracefulDisconnects += stats.m_gracefulDisconnects;
+			m_abruptDisconnects += stats.m_abruptDisconnects;
+			m_reconnectStarted += stats.m_reconnectStarted;
+			m_reconnectReady += stats.m_reconnectReady;
+			m_reconnectFailures += stats.m_reconnectFailures;
 		}
 
 		void Fail(const char *pReason, DWORD botNumber = 0, EDummyPhase phase = EDummyPhase::Idle, DWORD error = 0) noexcept

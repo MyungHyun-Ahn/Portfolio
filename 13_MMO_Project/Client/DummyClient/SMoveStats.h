@@ -16,6 +16,7 @@ namespace Game
 		UINT64 m_rejected = 0;
 		UINT64 m_unexpectedResponses = 0;	// 대기 중인 요청이 없는데 온 응답
 		UINT64 m_unanswered = 0;	// Ready에서 벗어날 때 응답을 받지 못한 요청
+		UINT64 m_abandoned = 0;		// 강제 종료로 응답을 기다리지 않고 버린 요청
 		UINT64 m_responseTimeSumMicroseconds = 0;
 		UINT64 m_responseTimeMaxMicroseconds = 0;
 		std::array<UINT64, kResponseTimeBucketUpperMicroseconds.size() + 1> m_responseTimeBuckets{};
@@ -91,6 +92,7 @@ namespace Game
 			m_rejected += stats.m_rejected;
 			m_unexpectedResponses += stats.m_unexpectedResponses;
 			m_unanswered += stats.m_unanswered;
+			m_abandoned += stats.m_abandoned;
 			m_responseTimeSumMicroseconds += stats.m_responseTimeSumMicroseconds;
 			if (stats.m_responseTimeMaxMicroseconds > m_responseTimeMaxMicroseconds)
 			{

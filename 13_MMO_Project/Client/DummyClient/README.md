@@ -1,0 +1,185 @@
+# DummyClient (게임 더미 클라이언트)
+
+GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이동 → 재접속을 반복하며, 기능 검증과 부하 관측 결과를 파일로 남기는 콘솔 프로그램이다. 시험 도구지만 게임에 기능과 패킷이 추가될 때마다 행동을 붙여 계속 키운다.
+
+- 설계와 결정 기록: [017 더미 클라이언트 계획](../../Docs/Plan/Server/017_더미_클라이언트_계획.md)
+- 요청·응답 처리는 UE 클라이언트와 같은 공용 `Game::GameClient`(`Client/GameLogin`)를 상속해 쓴다(규칙 003). 더미 전용 정책만 이 프로젝트에 둔다.
+- 채팅 서버용 더미(`Tests/Chatting/DummyClient`)와는 별개다. 코드를 공유하지 않는다.
+
+## 빌드
+
+- 솔루션: `Client/MMO_Dummy.sln` (x64 Debug·Release). `DummyClient`, `GameLogin`, `ClientNetworkLib`, `NetworkCommonLib`, `GameCoreLib`, `MHLib`이 들어 있다.
+- 출력: `Build/Client/<구성>/DummyClient/`
+- 빌드 후 실행 파일 옆에 다음이 복사된다.
+  - `DummyClientConfig.conf`
+  - 클라이언트 게임 데이터 `Data/Client/` (`GameData/Generated/Data/Client`에서 복사)
+- 경고 수준은 W4이고 경고를 오류로 처리한다. 포팅 코드(MHLib) 헤더 경고는 `pch.h`에서만 끈다.
+
+## 실행
+
+1. GameServer를 먼저 띄운다(`Build/Server/<구성>/GameServer/GameServer.exe`, 루프백 `127.0.0.1:26011`).
+2. `Build/Client/<구성>/DummyClient/DummyClient.exe`를 실행한다. 인자는 없고, 실행 파일 옆의 `DummyClientConfig.conf`를 읽는다.
+3. 끝나면 실행 파일 옆 `DummyReports/<run_id>/RunSummary.json`에 결과가 남는다. 로그 파일은 `LogFile/` 아래에 쌓인다.
+
+설정을 바꿔 여러 번 돌릴 때는 실행 파일, 설정 파일, `Data/` 폴더를 다른 폴더로 복사해서 돌리면 프로젝트 설정을 건드리지 않아도 된다.
+
+### 종료 코드
+
+| 코드 | 의미 |
+| --- | --- |
+| 0 | 정상. 모든 봇이 처음 `Ready`에 도달했고 실패가 0건이다. |
+| 1 | 검증 실패. 실패 사유와 샘플(최대 16개)은 결과 파일의 `failures`에 있다. |
+| 2 | 설정 오류 또는 게임 데이터 로드 실패. 접속을 시작하지 않는다. |
+
+### 동시 접속 한도
+
+- 마을 맵 한 인스턴스의 정원은 100명(`Map.csv` `MaxUserCount`)이다. 넘으면 새 인스턴스로 들어가 서로 보이지 않는다.
+- GameServer 동시 접속은 `MAX_SESSION_COUNT`(128)까지다.
+- UE로 같은 맵에 직접 들어가 보려면 봇을 99명 이하로 둔다. 봇과 사람은 닉네임 접두사(`BOT_PREFIX`)로 구분한다.
+
+## 설정 (`DummyClientConfig.conf`, UTF-16LE BOM)
+
+키가 없으면 기본값을 쓴다. 범위를 벗어나거나 형식이 틀리면 종료 코드 2로 끝난다.
+
+### `DummyClient:` 공통
+
+| 키 | 기본값 | 의미 |
+| --- | --- | --- |
+| `IP`, `PORT` | 필수 | 서버 주소. 루프백(127.x.x.x)만 허용한다. |
+| `CLIENT_COUNT` | `1` | 봇 수 |
+| `BOT_PREFIX` | `BOT_` | 로그인 ID = 접두사 + 5자리 번호(예: `BOT_00001`). 영문·숫자·`_`, 합쳐서 20자 이하 |
+| `ACCOUNT_BASE` | `1` | 첫 봇 번호. 마지막 번호가 99999를 넘으면 오류 |
+| `APP_WORKER_COUNT` | `1` | 봇을 나눠 맡는 앱 워커 스레드 수(1~16) |
+| `CONNECT_INTERVAL_MS`, `CONNECT_ATTEMPTS_PER_INTERVAL` | `100`, `50` | 접속 분산. 모든 워커가 주기마다 이 한도를 나눠 쓴다(재접속 포함). |
+| `CONNECT_TIMEOUT_MS`, `LOGIN_TIMEOUT_MS`, `WORLD_ENTRY_TIMEOUT_MS` | `5000` | 단계별 기한 |
+| `DRAIN_TIMEOUT_MS` | `5000` | 종료 정리(입장·미응답 정리)와 연결 종료 대기에 각각 적용. 정상 종료 재접속의 대기 한도로도 쓴다. |
+| `TICK_INTERVAL_MS` | `1` | 앱 워커가 한 바퀴 돌고 쉬는 시간 |
+| `MOVE_TICK_MS` | `50` | 이동 고정 스텝. 서버 `CONTENTS_FPS`(20)와 맞춘다. |
+| `RUN_DURATION_MS` | `60000` | 프로세스 시작부터 새 접속·요청을 멈추고 정리를 시작할 때까지의 시간 |
+
+### `Move:` 이동 행동
+
+| 키 | 기본값 | 의미 |
+| --- | --- | --- |
+| `ENABLED` | `1` | 0이면 이동하지 않고 서 있는다. |
+| `MOVE_MIN_DISTANCE_CM`, `MOVE_MAX_DISTANCE_CM` | `300`, `1500` | 한 번 클릭할 목적지까지의 거리. 맵 밖은 경계로 잘린다. |
+| `DECISION_INTERVAL_MS` | `500` | 이동 중 방향 전환 판정 간격 |
+| `REDIRECT_PROBABILITY_BPS` | `2000` | 판정마다 방향을 바꿀 확률(10000 = 100 %) |
+| `IDLE_MIN_MS`, `IDLE_MAX_MS` | `500`, `2000` | 도착 후 다음 클릭까지 쉬는 시간 |
+| `SELF_SPEED_PERCENT` | `100` | 자기 이동 속도 비율(10~1000). 100이 아니면 서버와 일부러 어긋나게 걸어 보정(`NotiMoveSync`) 경로를 시험한다. 주변 객체 이동 속도도 같이 바뀐다. |
+
+### `Reconnect:` 재접속
+
+| 키 | 기본값 | 의미 |
+| --- | --- | --- |
+| `DISCONNECT_INTERVAL_MS` | `1000` | 끊는 주기 |
+| `DISCONNECT_COUNT_PER_INTERVAL` | `0` | 주기마다 끊을 봇 수. 0이면 재접속하지 않는다. |
+| `DISCONNECT_MODE` | `Graceful` | `Graceful`: 새 이동을 멈추고 미응답이 0이 되면 닫기. `Abrupt`: 이동 중이어도 바로 닫기(남은 요청은 `abandoned`). `Mixed`: 번갈아 반씩 |
+
+끊긴 봇은 종료 이벤트를 처리한 뒤 같은 로그인 ID로 다시 접속 → 로그인 → 월드 입장을 거쳐 `Ready`가 된다. 실행 기한이 지나면 새로 끊지 않고, 시작하지 않은 재접속도 하지 않는다.
+
+### `ClientNetwork:` 네트워크
+
+| 키 | 기본값 | 의미 |
+| --- | --- | --- |
+| `WORKER_COUNT` | `1` | 네트워크 IOCP 워커 스레드 |
+| `RECV_BUFFER_BYTES` | `4096` | 수신 버퍼 |
+| `PACKET_MODE` | `Net` | `Lan`(평문) 또는 `Net`(암호화·체크섬). GameServer와 같아야 한다. 지금 배포 설정은 `Lan`이다. |
+
+## 결과 파일 (`RunSummary.json`)
+
+| 항목 | 내용 |
+| --- | --- |
+| `settings` | 실행에 쓴 설정 전체(`move`, `reconnect` 포함) |
+| `stages` | 단계별 누적 진입 수. 재접속하면 다시 센다. |
+| `move` | 이동 요청·방향 전환·도착·응답·거절, 대기 요청 없는 응답(`unexpected_responses`), 미응답(`unanswered`), 강제 종료로 버린 요청(`abandoned`), Sync 수신·적용·이동 1000건당 비율, 응답 시간(ms) 분포, 보정 거리(cm) 분포 |
+| `reconnect` | 처음 `Ready`가 된 봇 수(`first_ready`), 정상·강제로 끊은 수, 재접속 시작 수, 다시 `Ready`가 된 수, 재접속 중 실패 수 |
+| `failure_count`, `failures` | 실패 건수와 샘플(사유, 봇 로그인 ID, 단계, 오류 코드) |
+| `app_workers` | 워커별 스레드 ID, 봇 수, 처음 `Ready`가 된 수, 종료 이벤트 수 |
+
+### 주요 실패 사유
+
+| 사유 | 뜻 |
+| --- | --- |
+| `connect_failed` | TCP 접속 실패(서버가 안 떠 있음 등). 오류 코드 1225는 연결 거부 |
+| `login_rejected`, `world_move_rejected`, `world_completion_rejected` | 서버가 로그인·월드 이동·입장 완료를 거절 |
+| `login_timeout`, `world_entry_timeout` | 단계 기한 초과 |
+| `recv_rejected` | 공용 핸들러가 받은 패킷을 거절(역직렬화 실패, 단계에 맞지 않는 응답 등) |
+| `unexpected_disconnect` | 더미가 닫지 않았는데 끊김 |
+| `disconnected_before_close` | 더미가 닫는 중이었지만 종료 사유가 더미의 닫기(`ERROR_OPERATION_ABORTED`)가 아님. 그 전에 다른 원인으로 이미 끊김 |
+| `move_start_rejected` | 이동 요청 거절. 시나리오의 클릭은 모두 유효하므로 서버 오류로 본다. |
+| `move_response_unexpected` | 대기 중인 요청이 없는데 이동 응답이 옴 |
+| `move_response_missing` | 정리 뒤에도 응답을 받지 못한 이동 요청이 남음 |
+| `graceful_disconnect_timeout` | 정상 종료 재접속에서 미응답이 `DRAIN_TIMEOUT_MS` 안에 비지 않음 |
+| `drain_timeout`, `terminal_timeout` | 실행 끝 정리나 연결 종료 대기가 기한 안에 끝나지 않음 |
+| `ready_count_short` | 처음 `Ready`가 된 봇 수가 `CLIENT_COUNT`보다 적음(실행 시간이 너무 짧은 경우 포함) |
+| `config_*`, `game_data_load_failed` | 설정 오류·데이터 로드 실패(종료 코드 2) |
+
+## 구조
+
+| 파일 | 역할 |
+| --- | --- |
+| `Main.cpp` | 로거 설정 → `CDummyRunner::Run()` → 종료 코드로 `ExitProcess` |
+| `CDummyRunner` | 설정·게임 데이터 1회 로드, 앱 워커 실행, 접속·끊기 예산 분배, 종료 정리, 결과 파일 저장. `addBehaviors`에서 설정에 따라 봇에 행동을 붙인다. |
+| `CDummyClient` | 봇 하나. `Game::GameClient`를 상속하고 세션 수명(단계 전이, 기한, 단절, 재접속)만 맡는다. 공용 훅을 받아 행동들에 넘긴다. |
+| `IDummyBehavior` | 기능별 행동 인터페이스 |
+| `CMoveBehavior` | 이동 행동. 50 ms 고정 스텝, 무작위 클릭 이동, 방향 전환, 요청·응답 짝짓기 |
+| `SDummyClientConfig`, `SMoveBehaviorConfig`, `SReconnectConfig` | 설정 구역별 값 |
+| `SDummyRunStats`, `SMoveStats` | 워커별 집계와 합산 |
+| `DummyClientTypes.h` | 시계 별칭, 봇 단계(`EDummyPhase`), ASCII 변환 |
+
+### 스레드 규칙
+
+- 봇 하나는 담당 앱 워커 한 곳에서만 다룬다. `CClient`는 앱 스레드 전용이라 다른 스레드에서 봇을 닫거나 요청을 보내면 안 된다.
+- 행동 객체는 봇마다 하나씩 만들어 봇이 소유한다. 그래서 봇별 상태를 행동 안에 락 없이 둔다.
+- 집계(`SDummyRunStats`)도 워커별로 하나씩 두고 그 워커에서만 갱신한다. 합산은 워커가 모두 합류한 뒤에 한다.
+- 여러 워커가 나눠 쓰는 것은 접속·끊기 예산뿐이고, Runner의 락 하나로 보호한다.
+
+### 봇 단계
+
+`ConnectRequested → Connected → LoginPending → WorldMovePending → CompletionPending → Ready → Closing → Terminal`
+
+- 공용 응답 핸들러는 `final`이라 끼어들 수 없다. 단계 전이는 `Pump()`에서 `Tick()` 직후 공용 상태(`GetLoginState`, `GetWorldMove`)를 조회해 정한다.
+- 행동은 `Ready`인 동안에만 돈다. 행동이 새 요청을 보내도 되는지는 `CanStartAction()`으로 확인한다(실행 정리 중이거나 정상 종료 재접속을 기다리는 중이면 false).
+
+## 새 행동 추가하기
+
+공격을 예로 든다. 이동 행동(`CMoveBehavior`, `SMoveBehaviorConfig`, `SMoveStats`)이 같은 구조라 그대로 따라 하면 된다.
+
+1. **설정 구조체** `SAttackBehaviorConfig.h`
+   - 켜기·끄기(`m_isEnabled`)와 행동에 필요한 값을 기본값과 함께 둔다.
+   - `SDummyClientConfig`에 멤버(`m_attack`)를 추가한다.
+2. **설정 읽기** `SDummyClientConfig.cpp`
+   - `Attack:` 구역 이름 상수를 두고 `LoadNumber(..., false, kAttackSection)`로 읽는다.
+   - 값 사이의 관계(최소 ≤ 최대 등)를 검사하고, 틀리면 `config_attack_invalid`를 반환한다.
+   - 배포 설정 `DummyClientConfig.conf`에 `Attack:` 구역과 설명 주석을 추가한다(UTF-16LE BOM 유지).
+3. **집계 구조체** `SAttackStats.h`
+   - 셀 항목과 `Merge()`를 둔다. 분포가 필요하면 `SMoveStats`의 구간 집계를 참고한다.
+   - `SDummyRunStats`에 멤버(`m_attack`)를 추가하고 `Merge()`에서 합친다.
+4. **행동 클래스** `CAttackBehavior.h/.cpp` (`IDummyBehavior` 상속)
+   - 생성자에서 설정과 집계 참조를 받는다.
+   - `OnReady(client, now)`: 입장(재입장 포함) 직후 상태를 초기화한다.
+   - `OnUpdate(client, now)`: `Pump`마다 불린다. `client.CanStartAction()`이 false면 새 요청을 보내지 않는다.
+   - `OnLeave(client)`: 단절·재접속·종료로 `Ready`에서 벗어날 때. 남은 요청을 미응답 또는(강제 종료면 `client.IsAbruptClose()`) 버린 요청으로 센다.
+   - 실패는 `client.Fail("attack_...")`로 알린다. 연결을 닫고 결과 파일 샘플에 남는다.
+5. **패킷 이벤트 연결** (응답·통지를 써야 할 때)
+   - 공용 `GameClient`(`Client/GameLogin/GameClientMembers.inc`)에 공통 처리 뒤 부르는 가상 훅 `on~()`을 추가한다. 기본 구현은 빈 함수로 두어 UE 동작이 바뀌지 않게 한다(규칙 002).
+   - `IDummyBehavior`에 같은 이벤트 함수를 기본 빈 구현으로 추가한다. 이 이벤트를 쓰지 않는 행동은 구현하지 않는다.
+   - `CDummyClient`가 그 훅을 재정의해 모든 행동에 넘긴다(`onMoveStartResponse`, `onSelfMoveSync` 참고).
+   - 요청마다 응답이 하나씩 오는 패킷이면 `CMoveBehavior`처럼 송신 시각을 순서대로 보관해 응답과 짝짓고, 짝이 없는 응답·거절·미응답을 실패로 본다.
+6. **봇에 붙이기** `CDummyRunner::addBehaviors`
+   - `if (m_config.m_attack.m_isEnabled)`이면 `client.AddBehavior(std::make_unique<CAttackBehavior>(m_config.m_attack, stats.m_attack));`
+   - 행동끼리 같은 공용 상태를 바꾸는 경우(예: 공격 전 정지) 붙이는 순서와 서로의 조건을 정해 둔다.
+7. **결과 파일과 마무리** `CDummyRunner::saveSummary`
+   - `settings`에 `attack` 설정을, 본문에 `attack` 집계를 추가한다.
+   - 실행 종료 판정이 필요한 항목(예: 미응답이 남으면 실패)은 `Run()`의 판정에 추가한다.
+   - `DummyClient.vcxproj`에 새 파일을 추가하고, 새 헤더를 include하는 `.cpp`의 include 순서를 맞춘다(일반 헤더에는 `#include`를 두지 않는다).
+   - 017 계획의 설정·집계 표와 이 문서의 설정·실패 사유 표를 갱신한다.
+
+### 확인
+
+- `MMO_Dummy.sln` Debug·Release 경고 0
+- 새 행동 `ENABLED=0`일 때 기존 결과(실패 0)가 그대로인지
+- 실제 서버에서 봇 30명 정도로 돌려 실패 0과 집계 값이 맞는지. 서버 집계와 대조하려면 서버 사본의 `FILE_LOG_LEVEL`을 `Debug`로 두고 서버 로그의 이벤트 수를 센다.
+- 실패 경로(거절, 짝 없는 응답, 미응답)는 응답을 조작하는 간단한 가짜 서버로 봇 1명을 돌려 확인한다.
+- 공용 훅을 추가했다면 `Client/MMO_Client/Source/MMOClientNetwork/BuildNative.cmd`와 `Tests/GameClient`의 클라이언트 시험, UE 빌드도 확인한다.

@@ -68,10 +68,12 @@
     <ClInclude Include="CDummyRunner.h" />
     <ClInclude Include="SMoveBehaviorConfig.h" />
     <ClInclude Include="SMoveStats.h" />
+    <ClInclude Include="SReconnectConfig.h" />
     <ClInclude Include="CMoveBehavior.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="DummyClientConfig.conf" />
+    <None Include="README.md" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\GameLogin\GameLogin.vcxproj">

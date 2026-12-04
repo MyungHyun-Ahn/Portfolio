@@ -2,6 +2,7 @@
 #include "GameLoginId.h"
 #include "SClientNetworkSettings.h"
 #include "SMoveBehaviorConfig.h"
+#include "SReconnectConfig.h"
 #include "SDummyClientConfig.h"
 
 namespace Game
@@ -10,6 +11,7 @@ namespace Game
 	{
 		constexpr auto kSection = L"DummyClient";
 		constexpr auto kMoveSection = L"Move";
+		constexpr auto kReconnectSection = L"Reconnect";
 
 		// 키가 없으면 기본값을 유지한다. 필수 키가 없거나 값이 범위를 벗어나면 실패한다.
 		template<class TValue>
@@ -141,6 +143,35 @@ namespace Game
 			return "config_move_invalid";
 		}
 		move.m_isEnabled = isMoveEnabled != 0;
+
+		// Reconnect 구역: 끊는 수가 0이면 재접속하지 않는다.
+		auto &reconnect = config.m_reconnect;
+		if (!LoadNumber(loader, L"DISCONNECT_INTERVAL_MS", 1, MAXDWORD, reconnect.m_disconnectIntervalMilliseconds, false,
+				kReconnectSection)
+			|| !LoadNumber(loader, L"DISCONNECT_COUNT_PER_INTERVAL", 0, kMaxBotNumber, reconnect.m_disconnectCountPerInterval, false,
+				kReconnectSection))
+		{
+			return "config_reconnect_invalid";
+		}
+		if (loader.Load(kReconnectSection, L"DISCONNECT_MODE", &text))
+		{
+			if (text == L"Graceful")
+			{
+				reconnect.m_disconnectMode = EDisconnectMode::Graceful;
+			}
+			else if (text == L"Abrupt")
+			{
+				reconnect.m_disconnectMode = EDisconnectMode::Abrupt;
+			}
+			else if (text == L"Mixed")
+			{
+				reconnect.m_disconnectMode = EDisconnectMode::Mixed;
+			}
+			else
+			{
+				return "config_disconnect_mode_invalid";
+			}
+		}
 
 		outNetwork = network;
 		outConfig = std::move(config);

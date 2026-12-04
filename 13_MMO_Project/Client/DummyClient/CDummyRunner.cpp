@@ -8,6 +8,7 @@
 #include "Client/GameDataAll.g.h"
 #include "IDummyBehavior.h"
 #include "SMoveBehaviorConfig.h"
+#include "SReconnectConfig.h"
 #include "SDummyClientConfig.h"
 #include "SMoveStats.h"
 #include "SDummyRunStats.h"
@@ -102,7 +103,11 @@ namespace Game
 		std::mutex connectScheduleLock;
 		TClock::time_point nextConnectInterval{};
 		DWORD remainingConnectAttempts = 0;
+		TClock::time_point nextDisconnectInterval{};
+		DWORD remainingDisconnects = 0;
+		bool isNextMixedAbrupt = false;
 		const TMilliseconds connectInterval(m_config.m_connectIntervalMilliseconds);
+		const TMilliseconds disconnectInterval(m_config.m_reconnect.m_disconnectIntervalMilliseconds);
 		const TMilliseconds drainTimeout(m_config.m_drainTimeoutMilliseconds);
 		const auto pause = [this]
 			{
@@ -134,6 +139,41 @@ namespace Game
 				}
 				hasFailed = true;
 				return false;
+			};
+
+		// 모든 앱 워커가 주기마다 같은 끊기 한도를 나눠 쓴다. 한도를 얻으면 끊는 방식(강제 종료 여부)을 정해 돌려준다.
+		const auto tryTakeDisconnect = [&](bool &outIsAbrupt)
+			{
+				std::lock_guard scheduleLock(connectScheduleLock);
+				const auto now = TClock::now();
+				if (hasFailed || now >= deadline)
+				{
+					return false;
+				}
+				if (now >= nextDisconnectInterval)
+				{
+					nextDisconnectInterval = now + disconnectInterval;
+					remainingDisconnects = m_config.m_reconnect.m_disconnectCountPerInterval;
+				}
+				if (remainingDisconnects == 0)
+				{
+					return false;
+				}
+				--remainingDisconnects;
+				switch (m_config.m_reconnect.m_disconnectMode)
+				{
+				case EDisconnectMode::Graceful:
+					outIsAbrupt = false;
+					break;
+				case EDisconnectMode::Abrupt:
+					outIsAbrupt = true;
+					break;
+				case EDisconnectMode::Mixed:
+					outIsAbrupt = isNextMixedAbrupt;
+					isNextMixedAbrupt = !isNextMixedAbrupt;
+					break;
+				}
+				return true;
 			};
 
 		const auto runWorker = [&](size_t workerIndex) noexcept
@@ -174,6 +214,44 @@ namespace Game
 							});
 					};
 
+				// 재접속은 종료 이벤트까지 처리한 봇만 다시 접속한다. 끊을 봇은 다음 차례부터 돌아가며 고른다.
+				const auto reconnectClients = [&]
+					{
+						for (auto &upClient : clients)
+						{
+							if (upClient->IsWaitingToReconnect() && !tryStartConnection(*upClient))
+							{
+								return;
+							}
+						}
+					};
+				const size_t clientCount = clients.size();
+				size_t nextDisconnect = 0;
+				const auto disconnectClients = [&]
+					{
+						if (m_config.m_reconnect.m_disconnectCountPerInterval == 0)
+						{
+							return;
+						}
+						for (size_t visited = 0; visited < clientCount; ++visited)
+						{
+							// 한도가 없으면 현재 후보에서 멈춘다. 부적격이거나 실제로 끊었을 때만 다음 봇으로 넘어가 모든 봇을 돌아가며 끊는다.
+							auto &client = *clients[nextDisconnect];
+							if (!client.CanStartAction())
+							{
+								nextDisconnect = (nextDisconnect + 1) % clientCount;
+								continue;
+							}
+							bool isAbrupt = false;
+							if (!tryTakeDisconnect(isAbrupt))
+							{
+								return;
+							}
+							client.DisconnectForReconnect(isAbrupt);
+							nextDisconnect = (nextDisconnect + 1) % clientCount;
+						}
+					};
+
 				size_t nextConnect = 0;
 				while (!hasFailed && TClock::now() < deadline)
 				{
@@ -182,6 +260,8 @@ namespace Game
 					{
 						++nextConnect;
 					}
+					reconnectClients();
+					disconnectClients();
 					if (!hasFailed)
 					{
 						pause();
@@ -220,7 +300,7 @@ namespace Game
 				{
 					stats.Fail("terminal_timeout");
 				}
-				result.m_readyCount = stats.m_stages[static_cast<size_t>(EDummyPhase::Ready)];
+				result.m_readyCount = stats.m_firstReady;
 				result.m_terminalCount = stats.m_stages[static_cast<size_t>(EDummyPhase::Terminal)];
 			};
 
@@ -279,7 +359,10 @@ namespace Game
 			<< ", \"redirect_probability_bps\": " << m_config.m_move.m_redirectProbabilityBps
 			<< ", \"idle_min_ms\": " << m_config.m_move.m_idleMinMilliseconds
 			<< ", \"idle_max_ms\": " << m_config.m_move.m_idleMaxMilliseconds
-			<< ", \"self_speed_percent\": " << m_config.m_move.m_selfSpeedPercent
+			<< ", \"self_speed_percent\": " << m_config.m_move.m_selfSpeedPercent << "}"
+			<< ", \"reconnect\": {\"disconnect_interval_ms\": " << m_config.m_reconnect.m_disconnectIntervalMilliseconds
+			<< ", \"disconnect_count_per_interval\": " << m_config.m_reconnect.m_disconnectCountPerInterval
+			<< ", \"disconnect_mode\": \"" << kDisconnectModeNames[static_cast<size_t>(m_config.m_reconnect.m_disconnectMode)] << '"'
 			<< "}},\n  \"stages\": {";
 		const size_t phaseCount = kDummyPhaseNames.size();
 		for (size_t index = 1; index < phaseCount; ++index)
@@ -291,6 +374,7 @@ namespace Game
 		file << "},\n  \"move\": {\"requested\": " << move.m_requested << ", \"redirected\": " << move.m_redirected
 			<< ", \"arrived\": " << move.m_arrived << ", \"responded\": " << move.m_responded << ", \"rejected\": " << move.m_rejected
 			<< ", \"unexpected_responses\": " << move.m_unexpectedResponses << ", \"unanswered\": " << move.m_unanswered
+			<< ", \"abandoned\": " << move.m_abandoned
 			<< ", \"sync_received\": " << move.m_syncReceived << ", \"sync_applied\": " << move.m_syncApplied
 			<< ", \"sync_per_1000_moves\": ";
 		if (move.m_requested == 0)
@@ -339,7 +423,12 @@ namespace Game
 			}
 			file << ", \"count\": " << move.m_syncDistanceBuckets[index] << '}';
 		}
-		file << "]}},\n  \"failure_count\": " << m_stats.m_failureCount << ",\n  \"failures\": [";
+		file << "]}},\n  \"reconnect\": {\"first_ready\": " << m_stats.m_firstReady
+			<< ", \"graceful_disconnects\": " << m_stats.m_gracefulDisconnects
+			<< ", \"abrupt_disconnects\": " << m_stats.m_abruptDisconnects
+			<< ", \"started\": " << m_stats.m_reconnectStarted << ", \"ready\": " << m_stats.m_reconnectReady
+			<< ", \"failures\": " << m_stats.m_reconnectFailures << "}"
+			<< ",\n  \"failure_count\": " << m_stats.m_failureCount << ",\n  \"failures\": [";
 		for (size_t index = 0; index < m_stats.m_failureCount && index < m_stats.m_failures.size(); ++index)
 		{
 			const auto &failure = m_stats.m_failures[index];
@@ -412,7 +501,7 @@ namespace Game
 		{
 			runClients(networkSettings, processStart + TMilliseconds(m_config.m_runDurationMilliseconds));
 			// 완료 기준은 전원 Ready다. 실행 기한 안에 접속하지 못한 봇도 미도달로 실패 처리한다.
-			if (m_stats.m_stages[static_cast<size_t>(EDummyPhase::Ready)] < m_config.m_clientCount)
+			if (m_stats.m_firstReady < m_config.m_clientCount)
 			{
 				m_stats.Fail("ready_count_short");
 			}
