@@ -71,6 +71,16 @@ protected:
 	virtual void onObservedClear() noexcept
 	{
 	}
+	// 서버 시야 통지가 보이는 목록과 모순될 때 공통 처리 뒤에 부른다. 처리 결과는 바꾸지 않고 알리기만 한다.
+	// 월드 입장 전(AcceptsNearby가 false)이라 무시하는 통지는 알리지 않는다.
+	virtual void onObservedInconsistency(EObservedInconsistency, std::uint64_t) noexcept
+	{
+	}
+	// 보이는 객체의 NotiMoveStart·NotiMoveStop을 적용한 뒤 부른다. simulated는 적용 직전까지 시뮬레이션한 좌표,
+	// notified는 통지 좌표(출발·정지 좌표)다. isStop은 NotiMoveStop인지다.
+	virtual void onObservedCorrection(std::uint64_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D, bool) noexcept
+	{
+	}
 	// 이동 시작 응답을 공통 처리(미응답 수 감소)한 뒤 부른다.
 	virtual void onMoveStartResponse(GameData::EResultCode) noexcept
 	{
@@ -85,6 +95,8 @@ protected:
 private:
 	void onDisconnect(bool wasConnected, DWORD error) noexcept override final;
 	void resetWorldMovement() noexcept;
+	[[nodiscard]]
+	std::optional<GameCoreLib::SCoord2D> findObservedPosition(std::uint64_t id) const noexcept;
 
 private:
 	std::optional<CClientMovement> m_selfMovement;

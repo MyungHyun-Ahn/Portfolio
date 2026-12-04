@@ -10,6 +10,15 @@ namespace Game
 		std::wstring m_nickname;
 	};
 
+	// 서버 시야 통지가 보이는 목록과 모순되는 경우. 보이는 목록은 서버 입장·퇴장 통지만으로 만들어지고
+	// 한 세션의 패킷 순서는 보장되므로, 월드 입장 뒤에 이 경우가 생기면 서버 시야 처리의 오류다.
+	enum class EObservedInconsistency
+	{
+		DuplicateSpawn,	// 이미 보이는 객체의 NotiSpawn
+		UnknownDespawn,	// 보이지 않는 객체의 NotiDespawn
+		UnknownMove		// 보이지 않는 객체의 NotiMoveStart·NotiMoveStop
+	};
+
 	class CObservedObjects final
 	{
 	public:

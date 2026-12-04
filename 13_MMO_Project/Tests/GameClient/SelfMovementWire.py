@@ -46,6 +46,9 @@ with socket.socket() as listener:
                         send(conn, 'HQ', 8, 7)
                         send(conn, 'HQiiii', 11, 7, 0, 0, 1, 1)
                         send(conn, 'HQii', 14, 7, 10, 10)
+                        # 모순 통지: 퇴장한 객체의 재퇴장, 이미 보이는 객체의 재입장(같은 정지 좌표라 이후 상태는 같다).
+                        send(conn, 'HQ', 8, 7)
+                        spawn(nearby, -11, -9, 0, -11, -9)
                         send(conn, 'HQii', 15, nearby, 1, 1)  # 다른 개체 대상 보정은 훅을 부르지 않는다.
                     send(conn, 'HQii', 15, entity, -70, 40)
                     send(conn, 'HB', 10, 0)

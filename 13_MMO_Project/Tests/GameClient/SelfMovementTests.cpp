@@ -23,6 +23,8 @@ namespace
 		explicit CTestClient(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
 		std::vector<GameData::EResultCode> m_moveStartResults;
 		std::vector<SSyncCall> m_syncCalls;
+		std::vector<std::pair<Game::EObservedInconsistency, std::uint64_t>> m_inconsistencies;
+		std::vector<std::pair<std::uint64_t, SSyncCall>> m_corrections;	// m_isApplied 자리에 isStop을 담는다.
 	private:
 		bool onConnect() noexcept override { return ReqLogin(L"407"); }
 		void onGameDisconnected(bool, DWORD) noexcept override {}
@@ -30,6 +32,15 @@ namespace
 		void onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept override
 		{
 			m_syncCalls.push_back({before, synced, isApplied});
+		}
+		void onObservedInconsistency(Game::EObservedInconsistency kind, std::uint64_t id) noexcept override
+		{
+			m_inconsistencies.emplace_back(kind, id);
+		}
+		void onObservedCorrection(std::uint64_t id, GameCoreLib::SCoord2D simulated, GameCoreLib::SCoord2D notified,
+			bool isStop) noexcept override
+		{
+			m_corrections.push_back({id, {simulated, notified, isStop}});
 		}
 	};
 
@@ -175,6 +186,25 @@ int main(void)
 		Check(actual.m_before.m_xCm == expected.m_before.m_xCm && actual.m_before.m_yCm == expected.m_before.m_yCm &&
 			actual.m_synced.m_xCm == expected.m_synced.m_xCm && actual.m_synced.m_yCm == expected.m_synced.m_yCm &&
 			actual.m_isApplied == expected.m_isApplied, "self move sync hook arguments");
+	}
+
+	// 시야 훅: 보이는 객체의 이동 통지는 적용 전 시뮬레이션 좌표와 통지 좌표를, 모순 통지는 종류와 ID를 넘긴다.
+	using Game::EObservedInconsistency;
+	const std::vector<std::pair<EObservedInconsistency, std::uint64_t>> expectedInconsistencies{
+		{EObservedInconsistency::UnknownMove, 7}, {EObservedInconsistency::UnknownMove, 7},
+		{EObservedInconsistency::UnknownDespawn, 7}, {EObservedInconsistency::DuplicateSpawn, nearbyId}};
+	Check(client.m_inconsistencies == expectedInconsistencies, "observed inconsistency hook calls");
+	const std::pair<std::uint64_t, SSyncCall> expectedCorrections[]{
+		{nearbyId, {{1, 4}, {-30, 17}, false}}, {nearbyId, {{0, 17}, {-11, -9}, true}}};
+	Check(client.m_corrections.size() == std::size(expectedCorrections), "observed correction hook count");
+	for (size_t index = 0; index < std::size(expectedCorrections); ++index)
+	{
+		const auto& [actualId, actual] = client.m_corrections[index];
+		const auto& [expectedId, expected] = expectedCorrections[index];
+		Check(actualId == expectedId && actual.m_before.m_xCm == expected.m_before.m_xCm &&
+			actual.m_before.m_yCm == expected.m_before.m_yCm && actual.m_synced.m_xCm == expected.m_synced.m_xCm &&
+			actual.m_synced.m_yCm == expected.m_synced.m_yCm && actual.m_isApplied == expected.m_isApplied,
+			"observed correction hook arguments");
 	}
 
 	Check(client.StartSelfMove(0, 22, false), "StartSelfMove(0, 22) failed");

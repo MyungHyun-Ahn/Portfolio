@@ -85,6 +85,7 @@ namespace Game
 
 	bool GameClient::HandleNotiSpawn(const SNotiSpawn& packet) noexcept
 	{
+		const bool isVisible = packet.m_upObject && GetObservedObjects().contains(packet.m_upObject->m_netEntityId);
 		const SObservedObject* pApplied = nullptr;
 		if (!m_observedObjects.Apply(packet, m_worldMove, pApplied))
 		{
@@ -93,15 +94,24 @@ namespace Game
 		if (pApplied)
 		{
 			onObservedSpawn(packet.m_upObject->m_netEntityId, *pApplied);
+			if (isVisible)
+			{
+				onObservedInconsistency(EObservedInconsistency::DuplicateSpawn, packet.m_upObject->m_netEntityId);
+			}
 		}
 		return true;
 	}
 
 	bool GameClient::HandleNotiDespawn(const SNotiDespawn& packet) noexcept
 	{
+		const bool isVisible = GetObservedObjects().contains(packet.m_netEntityId);
 		if (m_observedObjects.Remove(packet.m_netEntityId, m_worldMove))
 		{
 			onObservedDespawn(packet.m_netEntityId);
+			if (!isVisible)
+			{
+				onObservedInconsistency(EObservedInconsistency::UnknownDespawn, packet.m_netEntityId);
+			}
 		}
 		return true;
 	}
@@ -191,14 +201,23 @@ namespace Game
 
 	bool GameClient::HandleNotiMoveStart(const SNotiMoveStart& packet) noexcept
 	{
+		const auto simulated = findObservedPosition(packet.m_netEntityId);
 		if (!m_observedObjects.Start(packet, m_worldMove))
 		{
 			return false;
 		}
-		if (m_worldMove.AcceptsNearby() && GetObservedObjects().contains(packet.m_netEntityId))
+		if (!m_worldMove.AcceptsNearby())
 		{
-			onObservedPosition(packet.m_netEntityId, packet.m_startXCm, packet.m_startYCm, true);
+			return true;
 		}
+		if (!simulated)
+		{
+			onObservedInconsistency(EObservedInconsistency::UnknownMove, packet.m_netEntityId);
+			return true;
+		}
+		onObservedPosition(packet.m_netEntityId, packet.m_startXCm, packet.m_startYCm, true);
+		onObservedCorrection(packet.m_netEntityId, *simulated,
+			{static_cast<double>(packet.m_startXCm), static_cast<double>(packet.m_startYCm)}, false);
 		return true;
 	}
 
@@ -213,11 +232,20 @@ namespace Game
 
 	bool GameClient::HandleNotiMoveStop(const SNotiMoveStop& packet) noexcept
 	{
+		const auto simulated = findObservedPosition(packet.m_netEntityId);
 		m_observedObjects.Stop(packet, m_worldMove);
-		if (m_worldMove.AcceptsNearby() && GetObservedObjects().contains(packet.m_netEntityId))
+		if (!m_worldMove.AcceptsNearby())
 		{
-			onObservedPosition(packet.m_netEntityId, packet.m_xCm, packet.m_yCm, true);
+			return true;
 		}
+		if (!simulated)
+		{
+			onObservedInconsistency(EObservedInconsistency::UnknownMove, packet.m_netEntityId);
+			return true;
+		}
+		onObservedPosition(packet.m_netEntityId, packet.m_xCm, packet.m_yCm, true);
+		onObservedCorrection(packet.m_netEntityId, *simulated,
+			{static_cast<double>(packet.m_xCm), static_cast<double>(packet.m_yCm)}, true);
 		return true;
 	}
 
@@ -243,6 +271,18 @@ namespace Game
 		}
 		onSelfMoveSync(before, synced, isApplied);
 		return true;
+	}
+
+	// 보이는 객체의 현재(시뮬레이션) 좌표. 이동 통지를 적용하기 전에 읽어 화면 오차 측정에 쓴다.
+	std::optional<GameCoreLib::SCoord2D> GameClient::findObservedPosition(std::uint64_t id) const noexcept
+	{
+		const auto& objects = GetObservedObjects();
+		const auto it = objects.find(id);
+		if (it == objects.end())
+		{
+			return std::nullopt;
+		}
+		return GameCoreLib::SCoord2D{it->second.m_xCm, it->second.m_yCm};
 	}
 
 	void GameClient::resetWorldMovement() noexcept
