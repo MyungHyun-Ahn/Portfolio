@@ -243,7 +243,6 @@ namespace ServerNetworkLib
 
 		DWORD flag = 0;
 		{
-			// PROFILE_BEGIN(0, "WSARecv");
 			retVal = WSARecv(m_sessionSocket, &wsaBuf, 1, nullptr, &flag, (LPWSAOVERLAPPED)(m_pMyOverlappedStartAddr + 1), NULL);
 		}
 		if (retVal == SOCKET_ERROR)
@@ -358,7 +357,8 @@ namespace ServerNetworkLib
 		ZeroMemory((m_pMyOverlappedStartAddr + 2), sizeof(OVERLAPPED));
 		InterlockedIncrement64(&g_networkCounters.m_sendCallCount);
 		{
-			PROFILE_BEGIN(0, "WSASend");
+			// 프로파일러를 쓰지 않는 서버(g_pProfiler가 없음)에서는 기록하지 않는다.
+			PROFILE_SCOPE("Net.WSASend");
 			retVal = WSASend(m_sessionSocket, wsaBuf, m_sendCount, nullptr, 0, (LPOVERLAPPED)(m_pMyOverlappedStartAddr + 2), NULL);
 		}
 		if (retVal == SOCKET_ERROR)

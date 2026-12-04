@@ -1,36 +1,14 @@
 #include "pch.h"
 #include "SContentsRuntimeSettings.h"
 #include "MHLib/utils/SLoggingSettings.h"
+#include "SWorldSettings.h"
+#include "SProfileSettings.h"
 #include "IServerPacketHandler.g.h"
 #include "ServerPacketSend.g.h"
 #include "CPlayerSessionRegistry.h"
 #include "CMapManager.h"
 #include "CGameServer.h"
 #include "Server/GameDataAll.g.h"
-
-namespace
-{
-	struct SWorldSettings
-	{
-		uint32 m_sectorViewRadius;
-
-		static bool Load(MHLib::utils::CFileLoader &loader, SWorldSettings &outSettings, const wchar_t *&outError)
-		{
-			constexpr int64 kMaxSectorViewRadius = 4;
-			int64 radius = 0;
-			if (!loader.Load(L"World", L"SECTOR_VIEW_RADIUS", &radius) || radius < 0 || radius > kMaxSectorViewRadius)
-			{
-				static const std::wstring radiusError = L"World: SECTOR_VIEW_RADIUS must be an integer (0.."
-					+ std::to_wstring(kMaxSectorViewRadius) + L")";
-				outError = radiusError.c_str();
-				return false;
-			}
-			outSettings.m_sectorViewRadius = static_cast<uint32>(radius);
-			outError = nullptr;
-			return true;
-		}
-	};
-}
 
 int main(void)
 {
@@ -47,12 +25,14 @@ int main(void)
 	ServerNetworkLib::SServerNetworkSettings network{};
 	ContentsRuntimeLib::SContentsRuntimeSettings contents{};
 	MHLib::utils::SLoggingSettings logging{};
-	SWorldSettings world{};
+	GameServer::SWorldSettings world{};
+	GameServer::SProfileSettings profile{};
 	const wchar_t *pError = nullptr;
 	if (!ServerNetworkLib::SServerNetworkSettings::Load(loader, network, pError)
 		|| !ContentsRuntimeLib::SContentsRuntimeSettings::Load(loader, contents, pError)
 		|| !MHLib::utils::SLoggingSettings::Load(loader, logging, pError)
-		|| !SWorldSettings::Load(loader, world, pError))
+		|| !GameServer::SWorldSettings::Load(loader, world, pError)
+		|| !GameServer::SProfileSettings::Load(loader, profile, pError))
 	{
 		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=config_invalid | %ls", pError);
 		return 2;
@@ -79,9 +59,17 @@ int main(void)
 	g_pLogger->RegisterLogProducer();
 	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
 		L"event=logger_started | 비동기 로거를 시작했습니다.");
-	MHLib::utils::g_pProfileManager = MHLib::utils::CProfileManager::GetInstance();
+	// 코드 구간 프로파일. 측정 자리(CProfilePoint)의 스레드별 누적값을 주기마다 CSV로 쓴다.
+	MHLib::utils::CProfiler profiler;
+	if (!profiler.Start(L"LogFile/Profile", profile.m_interval))
+	{
+		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=profiler_start_failed | 프로파일 출력 폴더를 만들지 못했습니다.");
+		g_pLogger->Stop();
+		return 1;
+	}
+	MHLib::utils::g_pProfiler = &profiler;
 	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
-		L"event=profile_manager_initialized | 프로파일러를 초기화했습니다.");
+		L"event=profiler_started interval_sec=%lld | 프로파일러를 시작했습니다.", static_cast<int64>(profile.m_interval.count()));
 
 	constexpr uint32 kExecutablePathCapacity = 32768;
 	std::wstring executablePath(kExecutablePathCapacity, wchar_t{});
@@ -128,6 +116,11 @@ int main(void)
 		return 1;
 	}
 
+	// 프로파일 CSV는 로거 스레드가 주기 콜백에서 쓴다.
+	g_pLogger->SetPeriodicCallback([&profiler]()
+		{
+			profiler.Poll();
+		});
 	std::string command;
 	while (std::getline(std::cin, command))
 	{
@@ -137,6 +130,9 @@ int main(void)
 		}
 	}
 	upServer->StopContents();
+	// 콜백 해제는 진행 중인 Poll까지 기다리므로 그 뒤에 마지막 값을 쓴다.
+	g_pLogger->SetPeriodicCallback({});
+	profiler.Stop();
 	// 기존 서버와 같은 종료 경계다. NetworkLib 워커의 정상 종료 개선은 여기서 다루지 않는다.
 	g_pLogger->WriteLogConsole(ELogLevel::Info, L"event=game_server_stopped | 게임 서버 프로세스를 종료합니다.");
 	fflush(nullptr);

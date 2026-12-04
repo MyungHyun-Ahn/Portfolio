@@ -54,8 +54,6 @@ namespace MHLib::containers
 
 		void Enqueue(TObject t) noexcept
 		{
-			// PROFILE_BEGIN(1, "Enqueue");
-
 			UINT_PTR ident = InterlockedIncrement(&m_currentIdentifier);
 			SNode *pNewNode = sm_queueNodePool.Alloc();
 			pNewNode->m_data = t;
@@ -201,8 +199,6 @@ namespace MHLib::containers
 				InterlockedIncrement(&m_size);
 				return false;
 			}
-
-			// PROFILE_BEGIN(1, "Dequeue");
 
 			while (true)
 			{

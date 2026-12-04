@@ -9,6 +9,10 @@
     <ClInclude Include="Types.h" />
     <ClCompile Include="pch.cpp" />
     <ClCompile Include="Main.cpp" />
+    <ClInclude Include="SWorldSettings.h" />
+    <ClCompile Include="SWorldSettings.cpp" />
+    <ClInclude Include="SProfileSettings.h" />
+    <ClCompile Include="SProfileSettings.cpp" />
     <ClInclude Include="CGameServer.h" />
     <ClCompile Include="CGameServer.cpp" />
     <ClInclude Include="CPlayerSessionRegistry.h" />

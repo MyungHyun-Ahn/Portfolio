@@ -71,7 +71,7 @@
     <ClInclude Include="includes\MHLib\utils\SLoggingSettings.h">
       <Filter>includes\MHLib\utils</Filter>
     </ClInclude>
-    <ClInclude Include="includes\MHLib\utils\CProfileManager.h">
+    <ClInclude Include="includes\MHLib\utils\CProfiler.h">
       <Filter>includes\MHLib\utils</Filter>
     </ClInclude>
     <ClInclude Include="includes\MHLib\utils\CScopedExecutionTimer.h">

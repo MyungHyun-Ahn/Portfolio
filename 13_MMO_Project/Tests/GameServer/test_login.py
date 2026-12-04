@@ -9,7 +9,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-STARTUP_STAGES = ('config_loaded', 'logger_started', 'profile_manager_initialized', 'contents_started')
+STARTUP_STAGES = ('config_loaded', 'logger_started', 'profiler_started', 'contents_started')
 
 
 def check_login_packet_boundary():

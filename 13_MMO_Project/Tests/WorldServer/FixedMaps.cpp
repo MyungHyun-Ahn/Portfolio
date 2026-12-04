@@ -787,7 +787,6 @@ int main(void)
 	if (!g_pLogger->Start(L"LogFile", ELogLevel::Info, ELogLevel::Error, std::chrono::milliseconds{10}, 256))
 		return 2;
 	g_pLogger->RegisterLogProducer();
-	MHLib::utils::g_pProfileManager = MHLib::utils::CProfileManager::GetInstance();
 	CFixedMapServer server(autoDelegate == 1);
 	g_pServer = &server;
 	// 테스트 실행기가 이 프로세스만 회수한다. 기존 네트워크 Stop은 사용하지 않는다.

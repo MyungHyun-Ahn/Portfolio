@@ -72,7 +72,6 @@ int main(void)
 	};
 
 	MHLib::security::CEncryption::sm_packetKey = Chatting::kPacketKey;
-	MHLib::utils::g_pProfileManager = MHLib::utils::CProfileManager::GetInstance();
 	g_pLogger->WriteLog(ELogLevel::Info, L"ChatServer", 0, std::source_location::current(),
 		L"event=server_config acceptex_count=%d iocp_worker_count=%d iocp_concurrency=%d contents_worker_count=%zu log_queue_capacity=%zu"
 		L" | 서버 시작 설정을 적용했습니다.", networkSettings.m_acceptExCount, networkSettings.m_iocpWorkerCount,

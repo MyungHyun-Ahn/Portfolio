@@ -18,6 +18,7 @@
 #include <crtdbg.h>
 #include <DbgHelp.h>
 #include <strsafe.h>
+#include <array>
 #include <deque>
 #include <vector>
 #include <unordered_map>
@@ -41,7 +42,8 @@
 #include <fstream>
 
 #include "MHLib/utils/CSingleton.h"
-#include "MHLib/utils/CProfileManager.h"
+#include "MHLib/utils/CScopedExecutionTimer.h"
+#include "MHLib/utils/CProfiler.h"
 #include "MHLib/utils/CSmartPtr.h"
 #include "MHLib/utils/CLockGuard.h"
 #include "MHLib/containers/CLFSpscQueue.h"
