@@ -4,6 +4,7 @@
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
+#include "SDummyEvent.h"
 #include "IDummyBehavior.h"
 #include "SMoveBehaviorConfig.h"
 #include "SMoveStats.h"
@@ -19,14 +20,31 @@ namespace Game
 	{
 	}
 
-	void CMoveBehavior::OnReady(CDummyClient &, TClock::time_point now) noexcept
+	void CMoveBehavior::OnEvent(CDummyClient &client, const SDummyEvent &event) noexcept
 	{
-		m_isMoving = false;
-		// 입장 직후 모든 봇이 한꺼번에 출발하지 않도록 대기부터 시작한다.
-		startIdle(now);
+		switch (event.m_type)
+		{
+		case EDummyEvent::Ready:
+			m_isMoving = false;
+			// 입장 직후 모든 봇이 한꺼번에 출발하지 않도록 대기부터 시작한다.
+			startIdle(event.As<SReadyEvent>().m_now);
+			break;
+		case EDummyEvent::Update:
+			onUpdate(client, event.As<SUpdateEvent>().m_now);
+			break;
+		case EDummyEvent::SelfArrived:
+			onSelfArrived(event.As<SSelfArrivedEvent>().m_now);
+			break;
+		case EDummyEvent::Leave:
+			// 자기 이동 상태는 공용 GameClient가 단절·재입장 때 초기화한다.
+			m_isMoving = false;
+			break;
+		default:
+			break;
+		}
 	}
 
-	void CMoveBehavior::OnUpdate(CDummyClient &client, TClock::time_point now) noexcept
+	void CMoveBehavior::onUpdate(CDummyClient &client, TClock::time_point now) noexcept
 	{
 		if (!client.CanStartAction())
 		{
@@ -51,13 +69,7 @@ namespace Game
 		}
 	}
 
-	void CMoveBehavior::OnLeave(CDummyClient &) noexcept
-	{
-		// 자기 이동 상태는 공용 GameClient가 단절·재입장 때 초기화한다.
-		m_isMoving = false;
-	}
-
-	void CMoveBehavior::OnSelfArrived(CDummyClient &, TClock::time_point now) noexcept
+	void CMoveBehavior::onSelfArrived(TClock::time_point now) noexcept
 	{
 		if (!m_isMoving)
 		{

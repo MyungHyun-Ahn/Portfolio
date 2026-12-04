@@ -6,10 +6,12 @@
 #include "GameLogin/pch.h"
 #pragma warning(pop)
 #include <array>
+#include <cassert>
 #include <deque>
 #include <filesystem>
 #include <random>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "DummyClientTypes.h"

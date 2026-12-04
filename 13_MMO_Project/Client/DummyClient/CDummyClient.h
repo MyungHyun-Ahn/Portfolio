@@ -4,6 +4,7 @@ namespace Game
 {
 	class IDummyBehavior;
 	class IDummyValidator;
+	struct SDummyEvent;
 	struct SDummyClientConfig;
 	struct SDummyRunStats;
 
@@ -51,12 +52,15 @@ namespace Game
 		[[nodiscard]]
 		bool IsEntering() const noexcept;
 
-		// 행동이 이동을 보내는 통로. 보냈으면 검증기에 OnMoveRequested를 알린다.
+		// 행동이 이동을 보내는 통로. 보냈으면 검증기에 MoveRequested 이벤트를 알린다.
 		[[nodiscard]]
 		bool RequestMove(double targetXCm, double targetYCm) noexcept;
 
 		// 실패를 기록하고 연결을 닫는다. 이미 닫는 중이면 무시한다. 행동·검증기도 이 함수로 실패를 알린다.
-		void Fail(const char *pReason, DWORD error = 0) noexcept;
+		void Fail(const char *pReason, DWORD error = 0, UINT64 detail = 0) noexcept;
+
+		[[nodiscard]]
+		const std::wstring &GetLoginId() const noexcept;
 
 		// 접두사 + 5자리 번호 (예: BOT_00001)
 		[[nodiscard]]
@@ -72,10 +76,18 @@ namespace Game
 		void onGameDisconnected(bool wasConnected, DWORD error) noexcept override;
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
 		void onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept override;
+		void onObservedSpawn(std::uint64_t id, const SObservedObject &object) noexcept override;
+		void onObservedDespawn(std::uint64_t id) noexcept override;
+		void onObservedClear() noexcept override;
+		void onObservedCorrection(std::uint64_t id, GameCoreLib::SCoord2D simulated, GameCoreLib::SCoord2D notified,
+			bool isStop) noexcept override;
+		void onObservedInconsistency(EObservedInconsistency kind, std::uint64_t id) noexcept override;
 
 		void updatePhase(TClock::time_point now) noexcept;
 		[[nodiscard]]
 		bool configureSelfMovement() noexcept;
+		void notifyValidators(const SDummyEvent &event) noexcept;
+		void notifyBehaviors(const SDummyEvent &event) noexcept;
 		void stepMovement(TClock::time_point now) noexcept;
 		void enterReady(TClock::time_point now) noexcept;
 		void leaveReady() noexcept;

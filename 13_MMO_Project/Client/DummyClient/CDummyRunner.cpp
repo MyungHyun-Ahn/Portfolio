@@ -7,15 +7,19 @@
 #include "GameClient.g.h"
 #include "Client/GameDataAll.g.h"
 #include "IDummyBehavior.h"
+#include "SDummyEvent.h"
 #include "IDummyValidator.h"
 #include "SMoveBehaviorConfig.h"
 #include "SReconnectConfig.h"
+#include "SViewConfig.h"
 #include "SDummyClientConfig.h"
 #include "SMoveStats.h"
+#include "SViewStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyClient.h"
 #include "CMoveBehavior.h"
 #include "CMoveValidator.h"
+#include "CViewValidator.h"
 #include "CDummyRunner.h"
 
 namespace Game
@@ -54,6 +58,47 @@ namespace Game
 			client.AddBehavior(std::make_unique<CMoveBehavior>(m_config.m_move, stats.m_move));
 			client.AddValidator(std::make_unique<CMoveValidator>(stats.m_move));
 		}
+		if (m_config.m_view.m_isEnabled)
+		{
+			client.AddValidator(std::make_unique<CViewValidator>(m_config.m_botPrefix, stats.m_view));
+		}
+	}
+
+	void CDummyRunner::saveViewSummary(std::ostream &file) const
+	{
+		const auto &view = m_stats.m_view;
+		const auto writeOwnerCounts = [&file](const char *pName, const SViewStats::TOwnerCounts &counts)
+		{
+			file << ", \"" << pName << "\": {\"bot\": " << counts[SViewStats::Bot] << ", \"human\": " << counts[SViewStats::Human] << '}';
+		};
+		file << ",\n  \"view\": {\"visible_samples\": " << view.m_visibleSamples;
+		writeOwnerCounts("spawns", view.m_spawns);
+		writeOwnerCounts("despawns", view.m_despawns);
+		writeOwnerCounts("move_starts", view.m_moveStarts);
+		writeOwnerCounts("move_stops", view.m_moveStops);
+		writeOwnerCounts("visible_max", view.m_visibleMax);
+		file << ", \"visible_mean\": {";
+		const char *const ownerNames[]{"bot", "human"};
+		for (size_t owner = 0; owner < SViewStats::OwnerCount; ++owner)
+		{
+			file << (owner == 0 ? "" : ", ") << '"' << ownerNames[owner] << "\": ";
+			if (view.m_visibleSamples == 0)
+			{
+				file << "null";
+			}
+			else
+			{
+				file << static_cast<double>(view.m_visibleSum[owner]) / view.m_visibleSamples;
+			}
+		}
+		const auto getInconsistencies = [&view](EObservedInconsistency kind)
+		{
+			return view.m_inconsistencies[static_cast<size_t>(kind)];
+		};
+		file << "},\n    \"inconsistencies\": {\"duplicate_spawn\": " << getInconsistencies(EObservedInconsistency::DuplicateSpawn)
+			<< ", \"unknown_despawn\": " << getInconsistencies(EObservedInconsistency::UnknownDespawn)
+			<< ", \"unknown_move\": " << getInconsistencies(EObservedInconsistency::UnknownMove)
+			<< "}, \"duplicate_nickname_visible\": " << view.m_duplicateNicknameVisible << '}';
 	}
 
 	void CDummyRunner::runClients(const ClientNetworkLib::SClientNetworkSettings &networkSettings, TClock::time_point deadline)
@@ -366,6 +411,7 @@ namespace Game
 			<< ", \"reconnect\": {\"disconnect_interval_ms\": " << m_config.m_reconnect.m_disconnectIntervalMilliseconds
 			<< ", \"disconnect_count_per_interval\": " << m_config.m_reconnect.m_disconnectCountPerInterval
 			<< ", \"disconnect_mode\": \"" << kDisconnectModeNames[static_cast<size_t>(m_config.m_reconnect.m_disconnectMode)] << '"'
+			<< "}, \"view\": {\"enabled\": " << (m_config.m_view.m_isEnabled ? "true" : "false")
 			<< "}},\n  \"stages\": {";
 		const size_t phaseCount = kDummyPhaseNames.size();
 		for (size_t index = 1; index < phaseCount; ++index)
@@ -430,8 +476,9 @@ namespace Game
 			<< ", \"graceful_disconnects\": " << m_stats.m_gracefulDisconnects
 			<< ", \"abrupt_disconnects\": " << m_stats.m_abruptDisconnects
 			<< ", \"started\": " << m_stats.m_reconnectStarted << ", \"ready\": " << m_stats.m_reconnectReady
-			<< ", \"failures\": " << m_stats.m_reconnectFailures << "}"
-			<< ",\n  \"failure_count\": " << m_stats.m_failureCount << ",\n  \"failures\": [";
+			<< ", \"failures\": " << m_stats.m_reconnectFailures << "}";
+		saveViewSummary(file);
+		file << ",\n  \"failure_count\": " << m_stats.m_failureCount << ",\n  \"failures\": [";
 		for (size_t index = 0; index < m_stats.m_failureCount && index < m_stats.m_failures.size(); ++index)
 		{
 			const auto &failure = m_stats.m_failures[index];
@@ -440,7 +487,7 @@ namespace Game
 			file << (index == 0 ? "" : ", ") << "{\"reason\": \"" << failure.m_pReason
 				<< "\", \"bot\": \"" << ToAsciiString(loginId)
 				<< "\", \"phase\": \"" << kDummyPhaseNames[static_cast<size_t>(failure.m_phase)] << "\", \"error\": " << failure.m_error
-				<< '}';
+				<< ", \"detail\": " << failure.m_detail << '}';
 		}
 		file << "],\n  \"app_workers\": [";
 		for (size_t index = 0; index < m_appWorkers.size(); ++index)

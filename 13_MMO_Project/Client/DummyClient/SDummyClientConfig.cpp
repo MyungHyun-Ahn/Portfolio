@@ -3,6 +3,7 @@
 #include "SClientNetworkSettings.h"
 #include "SMoveBehaviorConfig.h"
 #include "SReconnectConfig.h"
+#include "SViewConfig.h"
 #include "SDummyClientConfig.h"
 
 namespace Game
@@ -11,6 +12,7 @@ namespace Game
 	{
 		constexpr auto kSection = L"DummyClient";
 		constexpr auto kMoveSection = L"Move";
+		constexpr auto kViewSection = L"View";
 		constexpr auto kReconnectSection = L"Reconnect";
 
 		// 키가 없으면 기본값을 유지한다. 필수 키가 없거나 값이 범위를 벗어나면 실패한다.
@@ -143,6 +145,14 @@ namespace Game
 			return "config_move_invalid";
 		}
 		move.m_isEnabled = isMoveEnabled != 0;
+
+		// View 구역
+		DWORD isViewEnabled = config.m_view.m_isEnabled ? 1 : 0;
+		if (!LoadNumber(loader, L"ENABLED", 0, 1, isViewEnabled, false, kViewSection))
+		{
+			return "config_view_invalid";
+		}
+		config.m_view.m_isEnabled = isViewEnabled != 0;
 
 		// Reconnect 구역: 끊는 수가 0이면 재접속하지 않는다.
 		auto &reconnect = config.m_reconnect;

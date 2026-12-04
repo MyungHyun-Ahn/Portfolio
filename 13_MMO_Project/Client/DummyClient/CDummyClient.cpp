@@ -4,11 +4,14 @@
 #include "GameClient.g.h"
 #include "Client/GameDataAll.g.h"
 #include "IDummyBehavior.h"
+#include "SDummyEvent.h"
 #include "IDummyValidator.h"
 #include "SMoveBehaviorConfig.h"
 #include "SReconnectConfig.h"
+#include "SViewConfig.h"
 #include "SDummyClientConfig.h"
 #include "SMoveStats.h"
+#include "SViewStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyClient.h"
 
@@ -36,6 +39,22 @@ namespace Game
 	void CDummyClient::AddBehavior(std::unique_ptr<IDummyBehavior> upBehavior)
 	{
 		m_behaviors.push_back(std::move(upBehavior));
+	}
+
+	void CDummyClient::notifyValidators(const SDummyEvent &event) noexcept
+	{
+		for (auto &upValidator : m_validators)
+		{
+			upValidator->OnEvent(*this, event);
+		}
+	}
+
+	void CDummyClient::notifyBehaviors(const SDummyEvent &event) noexcept
+	{
+		for (auto &upBehavior : m_behaviors)
+		{
+			upBehavior->OnEvent(*this, event);
+		}
 	}
 
 	void CDummyClient::AddValidator(std::unique_ptr<IDummyValidator> upValidator)
@@ -98,10 +117,7 @@ namespace Game
 			}
 		}
 		stepMovement(now);
-		for (auto &upBehavior : m_behaviors)
-		{
-			upBehavior->OnUpdate(*this, now);
-		}
+		notifyBehaviors(SUpdateEvent{{}, now});
 	}
 
 	void CDummyClient::BeginDrain() noexcept
@@ -209,28 +225,44 @@ namespace Game
 		{
 			return false;
 		}
-		const auto now = TClock::now();
-		for (auto &upValidator : m_validators)
-		{
-			upValidator->OnMoveRequested(*this, now);
-		}
+		notifyValidators(SMoveRequestedEvent{{}, TClock::now()});
 		return true;
 	}
 
 	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept
 	{
-		for (auto &upValidator : m_validators)
-		{
-			upValidator->OnMoveStartResponse(*this, result);
-		}
+		notifyValidators(SMoveStartResponseEvent{{}, result});
 	}
 
 	void CDummyClient::onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept
 	{
-		for (auto &upValidator : m_validators)
-		{
-			upValidator->OnSelfMoveSync(*this, before, synced, isApplied);
-		}
+		notifyValidators(SSelfMoveSyncEvent{{}, before, synced, isApplied});
+	}
+
+	void CDummyClient::onObservedSpawn(std::uint64_t id, const SObservedObject &object) noexcept
+	{
+		notifyValidators(SObservedSpawnEvent{{}, id, object});
+	}
+
+	void CDummyClient::onObservedDespawn(std::uint64_t id) noexcept
+	{
+		notifyValidators(SObservedDespawnEvent{{}, id});
+	}
+
+	void CDummyClient::onObservedClear() noexcept
+	{
+		notifyValidators(SObservedClearEvent{});
+	}
+
+	void CDummyClient::onObservedCorrection(std::uint64_t id, GameCoreLib::SCoord2D simulated, GameCoreLib::SCoord2D notified,
+		bool isStop) noexcept
+	{
+		notifyValidators(SObservedCorrectionEvent{{}, id, simulated, notified, isStop});
+	}
+
+	void CDummyClient::onObservedInconsistency(EObservedInconsistency kind, std::uint64_t id) noexcept
+	{
+		notifyValidators(SObservedInconsistencyEvent{{}, kind, id});
 	}
 
 	// 프레임마다가 아니라 서버와 같은 고정 스텝으로 쌓아서 진행한다. 스텝이 어긋나면 서버와 위치가 벌어져 가짜 보정이 생긴다.
@@ -242,14 +274,13 @@ namespace Game
 		{
 			m_unsteppedTime -= m_moveTick;
 			StepNearbyMovement();
-			if (StepSelfMovement() != EMovementStep::Arrived)
+			const bool isArrived = StepSelfMovement() == EMovementStep::Arrived;
+			notifyValidators(SStepEvent{});
+			if (!isArrived)
 			{
 				continue;
 			}
-			for (auto &upBehavior : m_behaviors)
-			{
-				upBehavior->OnSelfArrived(*this, now);
-			}
+			notifyBehaviors(SSelfArrivedEvent{{}, now});
 		}
 	}
 
@@ -355,10 +386,7 @@ namespace Game
 		}
 		m_lastStepTime = now;
 		m_unsteppedTime = {};
-		for (auto &upBehavior : m_behaviors)
-		{
-			upBehavior->OnReady(*this, now);
-		}
+		notifyBehaviors(SReadyEvent{{}, now});
 	}
 
 	void CDummyClient::leaveReady() noexcept
@@ -367,14 +395,9 @@ namespace Game
 		{
 			return;
 		}
-		for (auto &upValidator : m_validators)
-		{
-			upValidator->OnLeave(*this);
-		}
-		for (auto &upBehavior : m_behaviors)
-		{
-			upBehavior->OnLeave(*this);
-		}
+		const SLeaveEvent leaveEvent{};
+		notifyValidators(leaveEvent);
+		notifyBehaviors(leaveEvent);
 	}
 
 	void CDummyClient::setPhase(EDummyPhase phase, DWORD timeoutMilliseconds) noexcept
@@ -384,13 +407,18 @@ namespace Game
 		m_deadline = timeoutMilliseconds == 0 ? TClock::time_point{} : TClock::now() + TMilliseconds(timeoutMilliseconds);
 	}
 
-	void CDummyClient::Fail(const char *pReason, DWORD error) noexcept
+	const std::wstring &CDummyClient::GetLoginId() const noexcept
+	{
+		return m_loginId;
+	}
+
+	void CDummyClient::Fail(const char *pReason, DWORD error, UINT64 detail) noexcept
 	{
 		if (m_phase == EDummyPhase::Closing || m_phase == EDummyPhase::Terminal)
 		{
 			return;
 		}
-		m_stats.Fail(pReason, m_botNumber, m_phase, error);
+		m_stats.Fail(pReason, m_botNumber, m_phase, error, detail);
 		if (m_isReconnecting)
 		{
 			++m_stats.m_reconnectFailures;

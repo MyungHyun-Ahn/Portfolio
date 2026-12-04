@@ -2,8 +2,10 @@
 #include "SClientNetworkSettings.h"
 #include "SMoveBehaviorConfig.h"
 #include "SReconnectConfig.h"
+#include "SViewConfig.h"
 #include "SDummyClientConfig.h"
 #include "SMoveStats.h"
+#include "SViewStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyRunner.h"
 

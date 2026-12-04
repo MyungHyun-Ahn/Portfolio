@@ -8,6 +8,7 @@ namespace Game
 		DWORD m_botNumber;
 		EDummyPhase m_phase;
 		DWORD m_error;
+		UINT64 m_detail;	// 사유별 추가 값 (예: 시야 오류의 객체 ID)
 	};
 
 	// 앱 워커별로 하나씩 두고 그 워커에서만 갱신한다. 합산은 워커가 모두 합류한 뒤에 한다.
@@ -16,6 +17,7 @@ namespace Game
 	{
 		std::array<UINT64, kDummyPhaseNames.size()> m_stages{};
 		SMoveStats m_move;
+		SViewStats m_view;
 		UINT64 m_firstReady = 0;			// 처음 Ready가 된 봇 수 (재입장 제외)
 		UINT64 m_gracefulDisconnects = 0;	// 재접속을 위해 정상 종료로 끊은 수
 		UINT64 m_abruptDisconnects = 0;		// 재접속을 위해 강제 종료로 끊은 수
@@ -39,6 +41,7 @@ namespace Game
 			}
 			m_failureCount += stats.m_failureCount;
 			m_move.Merge(stats.m_move);
+			m_view.Merge(stats.m_view);
 			m_firstReady += stats.m_firstReady;
 			m_gracefulDisconnects += stats.m_gracefulDisconnects;
 			m_abruptDisconnects += stats.m_abruptDisconnects;
@@ -47,11 +50,12 @@ namespace Game
 			m_reconnectFailures += stats.m_reconnectFailures;
 		}
 
-		void Fail(const char *pReason, DWORD botNumber = 0, EDummyPhase phase = EDummyPhase::Idle, DWORD error = 0) noexcept
+		void Fail(const char *pReason, DWORD botNumber = 0, EDummyPhase phase = EDummyPhase::Idle, DWORD error = 0,
+			UINT64 detail = 0) noexcept
 		{
 			if (m_failureCount < m_failures.size())
 			{
-				m_failures[static_cast<size_t>(m_failureCount)] = {pReason, botNumber, phase, error};
+				m_failures[static_cast<size_t>(m_failureCount)] = {pReason, botNumber, phase, error, detail};
 			}
 			++m_failureCount;
 		}

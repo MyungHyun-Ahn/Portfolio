@@ -9,12 +9,11 @@ namespace Game
 	public:
 		CMoveBehavior(const SMoveBehaviorConfig &config, SMoveStats &stats);
 
-		void OnReady(CDummyClient &client, TClock::time_point now) noexcept override;
-		void OnUpdate(CDummyClient &client, TClock::time_point now) noexcept override;
-		void OnLeave(CDummyClient &client) noexcept override;
-		void OnSelfArrived(CDummyClient &client, TClock::time_point now) noexcept override;
+		void OnEvent(CDummyClient &client, const SDummyEvent &event) noexcept override;
 
 	private:
+		void onUpdate(CDummyClient &client, TClock::time_point now) noexcept;
+		void onSelfArrived(TClock::time_point now) noexcept;
 		void startMove(CDummyClient &client, TClock::time_point now) noexcept;
 		void startIdle(TClock::time_point now) noexcept;
 		[[nodiscard]]

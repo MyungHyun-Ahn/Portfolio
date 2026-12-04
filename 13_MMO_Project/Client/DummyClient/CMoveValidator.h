@@ -9,11 +9,12 @@ namespace Game
 	public:
 		explicit CMoveValidator(SMoveStats &stats);
 
-		void OnLeave(CDummyClient &client) noexcept override;
-		void OnMoveRequested(CDummyClient &client, TClock::time_point now) noexcept override;
-		void OnMoveStartResponse(CDummyClient &client, GameData::EResultCode result) noexcept override;
-		void OnSelfMoveSync(CDummyClient &client, GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced,
-			bool isApplied) noexcept override;
+		void OnEvent(CDummyClient &client, const SDummyEvent &event) noexcept override;
+
+	private:
+		void onLeave(CDummyClient &client) noexcept;
+		void onMoveStartResponse(CDummyClient &client, const SMoveStartResponseEvent &event) noexcept;
+		void onSelfMoveSync(const SSelfMoveSyncEvent &event) noexcept;
 
 	private:
 		SMoveStats 						&m_stats;

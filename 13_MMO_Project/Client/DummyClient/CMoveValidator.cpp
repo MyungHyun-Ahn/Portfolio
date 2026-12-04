@@ -3,6 +3,7 @@
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
+#include "SDummyEvent.h"
 #include "IDummyValidator.h"
 #include "SMoveStats.h"
 #include "CDummyClient.h"
@@ -15,8 +16,30 @@ namespace Game
 	{
 	}
 
+	void CMoveValidator::OnEvent(CDummyClient &client, const SDummyEvent &event) noexcept
+	{
+		switch (event.m_type)
+		{
+		case EDummyEvent::Leave:
+			onLeave(client);
+			break;
+		case EDummyEvent::MoveRequested:
+			++m_stats.m_requested;
+			m_pendingSendTimes.push_back(event.As<SMoveRequestedEvent>().m_sentTime);
+			break;
+		case EDummyEvent::MoveStartResponse:
+			onMoveStartResponse(client, event.As<SMoveStartResponseEvent>());
+			break;
+		case EDummyEvent::SelfMoveSync:
+			onSelfMoveSync(event.As<SSelfMoveSyncEvent>());
+			break;
+		default:
+			break;
+		}
+	}
+
 	// 응답을 받지 못한 요청은 미응답으로 센다. 강제 종료는 응답을 기다리지 않고 닫는 것이므로 버린 요청으로 따로 센다.
-	void CMoveValidator::OnLeave(CDummyClient &client) noexcept
+	void CMoveValidator::onLeave(CDummyClient &client) noexcept
 	{
 		if (client.IsAbruptClose())
 		{
@@ -29,14 +52,8 @@ namespace Game
 		m_pendingSendTimes.clear();
 	}
 
-	void CMoveValidator::OnMoveRequested(CDummyClient &, TClock::time_point now) noexcept
-	{
-		++m_stats.m_requested;
-		m_pendingSendTimes.push_back(now);
-	}
-
 	// 요청 하나에 응답 하나만 온다. 대기 중인 요청이 없는 응답과 거절은 실패다(Ready인 봇만 유효한 클릭을 보낸다).
-	void CMoveValidator::OnMoveStartResponse(CDummyClient &client, GameData::EResultCode result) noexcept
+	void CMoveValidator::onMoveStartResponse(CDummyClient &client, const SMoveStartResponseEvent &event) noexcept
 	{
 		if (!client.IsReady())
 		{
@@ -52,16 +69,16 @@ namespace Game
 		m_pendingSendTimes.pop_front();
 		++m_stats.m_responded;
 		m_stats.RecordResponseTime(static_cast<UINT64>(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()));
-		if (result != GameData::EResultCode::Success)
+		if (event.m_result != GameData::EResultCode::Success)
 		{
 			++m_stats.m_rejected;
-			client.Fail("move_start_rejected", static_cast<DWORD>(result));
+			client.Fail("move_start_rejected", static_cast<DWORD>(event.m_result));
 		}
 	}
 
-	void CMoveValidator::OnSelfMoveSync(CDummyClient &, GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced,
-		bool isApplied) noexcept
+	void CMoveValidator::onSelfMoveSync(const SSelfMoveSyncEvent &event) noexcept
 	{
-		m_stats.RecordSync(std::hypot(synced.m_xCm - before.m_xCm, synced.m_yCm - before.m_yCm), isApplied);
+		const double distanceCm = std::hypot(event.m_synced.m_xCm - event.m_before.m_xCm, event.m_synced.m_yCm - event.m_before.m_yCm);
+		m_stats.RecordSync(distanceCm, event.m_isApplied);
 	}
 }
