@@ -16,6 +16,9 @@ namespace GameLoginBridge
 		constexpr DWORD kTimeoutMilliseconds = 10000;
 		using Clock = std::chrono::steady_clock;
 
+		// 클라이언트 테이블 묶음은 프로세스에 하나다. 로그인 화면이 서버 목록을 읽을 때 로드하고 세션들이 함께 쓴다.
+		std::unique_ptr<GameData::Client::CGameDataTables> g_upGameData;
+
 		GameCoreLib::SCoord2D TravelVelocity(double x, double y, const std::optional<GameCoreLib::SCoord2D>& destination,
 			double speedCmPerSecond) noexcept
 		{
@@ -97,8 +100,9 @@ namespace GameLoginBridge
 		class CLogin final : public ILogin
 		{
 		public:
-			explicit CLogin(unsigned short port) noexcept
-				: m_port(port)
+			CLogin(const char* pIp, unsigned short port)
+				: m_ip(pIp)
+				, m_port(port)
 			{
 			}
 			~CLogin() override
@@ -149,8 +153,7 @@ namespace GameLoginBridge
 				}
 				else
 				{
-					// TEMP: 빌드 서버(Jenkins Run_GameServer) 접속 확인용. 확인 후 127.0.0.1로 되돌린다.
-					if (!m_upClient->Connect("100.95.10.123", m_port, kPacketCode, kTimeoutMilliseconds))
+					if (!m_upClient->Connect(m_ip.c_str(), m_port, kPacketCode, kTimeoutMilliseconds))
 					{
 						return fail();
 					}
@@ -218,29 +221,9 @@ namespace GameLoginBridge
 			{
 				return m_upClient && m_upClient->GetWorldMove().GetSelfSpawn(outId, outX, outY);
 			}
-			bool LoadGameData(const wchar_t* pClientDataRoot) noexcept override
-			{
-				if (m_upGameData)
-				{
-					return true;
-				}
-				if (pClientDataRoot == nullptr || *pClientDataRoot == 0)
-				{
-					return false;
-				}
-				try
-				{
-					m_upGameData = GameData::Client::CGameDataTables::Load(pClientDataRoot);
-				}
-				catch (const std::exception&)
-				{
-					return false;
-				}
-				return m_upGameData != nullptr;
-			}
 			bool ConfigureMovement(unsigned int mapId, double tickSeconds) noexcept override
 			{
-				if (!m_upClient || !m_upGameData)
+				if (!m_upClient || !g_upGameData)
 				{
 					return false;
 				}
@@ -324,19 +307,71 @@ namespace GameLoginBridge
 			}
 
 		private:
-			// 클라이언트 테이블 묶음은 프로세스에 하나라 세션이 끝날 때까지 한 번 로드한 것을 쓴다.
-			std::unique_ptr<GameData::Client::CGameDataTables> m_upGameData;
 			ClientNetworkLib::CClientManager m_network;
 			std::unique_ptr<CAttempt> m_upClient;
+			std::string m_ip;
 			unsigned short m_port;
 			EPhase m_phase = EPhase::Idle;
 			Clock::time_point m_deadline{};
 		};
 	}
 
-	ILogin* Create(unsigned short port) noexcept
+	bool LoadGameData(const wchar_t* pClientDataRoot) noexcept
 	{
-		return port ? new (std::nothrow) CLogin(port) : nullptr;
+		if (g_upGameData)
+		{
+			return true;
+		}
+		if (pClientDataRoot == nullptr || *pClientDataRoot == 0)
+		{
+			return false;
+		}
+		try
+		{
+			g_upGameData = GameData::Client::CGameDataTables::Load(pClientDataRoot);
+		}
+		catch (const std::exception&)
+		{
+			return false;
+		}
+		return g_upGameData != nullptr;
+	}
+
+	void UnloadGameData() noexcept
+	{
+		g_upGameData.reset();
+	}
+
+	bool GetServer(unsigned int index, unsigned int& outServerId, const char*& outpName, const char*& outpIp,
+		unsigned short& outPort) noexcept
+	{
+		const auto* pRows = GameData::Client::ServerList::CServerTable::GetOrderedRows();
+		if (pRows == nullptr || index >= pRows->size())
+		{
+			return false;
+		}
+		const auto& row = *(*pRows)[index];
+		outServerId = row.GetServerId();
+		outpName = row.GetName().c_str();
+		outpIp = row.GetIp().c_str();
+		outPort = static_cast<unsigned short>(row.GetPort());	// 테이블이 1~65535로 제한한다.
+		return true;
+	}
+
+	ILogin* Create(const char* pIp, unsigned short port) noexcept
+	{
+		if (pIp == nullptr || *pIp == 0 || port == 0)
+		{
+			return nullptr;
+		}
+		try
+		{
+			return new CLogin(pIp, port);
+		}
+		catch (const std::bad_alloc&)
+		{
+			return nullptr;
+		}
 	}
 
 	void Destroy(ILogin* pLogin) noexcept

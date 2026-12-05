@@ -32,8 +32,6 @@ namespace GameLoginBridge
 		virtual bool Submit(const wchar_t* pId) noexcept = 0;
 		virtual void Tick(INearbyActors* pNearby) noexcept = 0;
 		virtual bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept = 0;
-		// 클라이언트 게임 데이터를 한 번 로드해 세션이 끝날 때까지 들고 있다. 이미 로드했으면 true다.
-		virtual bool LoadGameData(const wchar_t* pClientDataRoot) noexcept = 0;
 		virtual bool ConfigureMovement(unsigned int mapId, double tickSeconds) noexcept = 0;
 		virtual bool StartSelfMove(double x, double y, bool isHeld) noexcept = 0;
 		virtual bool StopSelfMove() noexcept = 0;
@@ -47,7 +45,18 @@ namespace GameLoginBridge
 		virtual bool GetSelfSpawn(unsigned long long& outId, int& outX, int& outY) const noexcept = 0;
 	};
 
+	// 클라이언트 게임 데이터(서버 목록 포함)를 프로세스에 한 번 로드한다. 이미 로드했으면 true다.
 	[[nodiscard]]
-	ILogin* Create(unsigned short port) noexcept;
+	bool LoadGameData(const wchar_t* pClientDataRoot) noexcept;
+	// 모든 세션을 없앤 뒤에 부른다.
+	void UnloadGameData() noexcept;
+	// 로드한 서버 목록의 index번째 행(ServerId 오름차순). 범위를 벗어나거나 로드 전이면 false다.
+	// 문자열은 게임 데이터를 내릴 때까지 유효하다. 이름은 UTF-8이다.
+	[[nodiscard]]
+	bool GetServer(unsigned int index, unsigned int& outServerId, const char*& outpName, const char*& outpIp,
+		unsigned short& outPort) noexcept;
+
+	[[nodiscard]]
+	ILogin* Create(const char* pIp, unsigned short port) noexcept;
 	void Destroy(ILogin* pLogin) noexcept;
 }

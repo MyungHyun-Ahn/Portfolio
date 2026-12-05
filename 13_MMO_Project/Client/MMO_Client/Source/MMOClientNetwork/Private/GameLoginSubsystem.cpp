@@ -16,7 +16,53 @@ namespace
 	constexpr double MovementTickSeconds = 1.0 / 20.0;
 }
 
-bool UGameLoginSubsystem::SubmitLoginId(const FString& Id)
+bool UGameLoginSubsystem::EnsureGameData()
+{
+	const FString DataRoot = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("GameData"));
+	if (GameLoginBridge::LoadGameData(*DataRoot))
+	{
+		return true;
+	}
+	UE_LOG(LogTemp, Error, TEXT("event=game_data_load_failed data_root=%s | 클라이언트 게임 데이터를 읽지 못했습니다. 서버 목록과 이동이 꺼집니다."), *DataRoot);
+	return false;
+}
+
+int32 UGameLoginSubsystem::GetServerCount()
+{
+	check(IsInGameThread());
+	if (!EnsureGameData())
+	{
+		return 0;
+	}
+	int32 Count = 0;
+	unsigned int ServerId = 0;
+	const char* pName = nullptr;
+	const char* pIp = nullptr;
+	unsigned short Port = 0;
+	while (GameLoginBridge::GetServer(static_cast<unsigned int>(Count), ServerId, pName, pIp, Port))
+	{
+		++Count;
+	}
+	return Count;
+}
+
+bool UGameLoginSubsystem::GetServer(int32 Index, uint32& OutServerId, FString& OutName)
+{
+	check(IsInGameThread());
+	unsigned int ServerId = 0;
+	const char* pName = nullptr;
+	const char* pIp = nullptr;
+	unsigned short Port = 0;
+	if (Index < 0 || !EnsureGameData() || !GameLoginBridge::GetServer(static_cast<unsigned int>(Index), ServerId, pName, pIp, Port))
+	{
+		return false;
+	}
+	OutServerId = ServerId;
+	OutName = UTF8_TO_TCHAR(pName);
+	return true;
+}
+
+bool UGameLoginSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 {
 	check(IsInGameThread());
 	if (Id.IsEmpty() || Id.Len() > 20)
@@ -30,31 +76,55 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id)
 			return false;
 		}
 	}
+	// 다른 서버를 고르면 이전 서버와의 세션을 닫고 새로 만든다.
+	if (Session && SessionServerId != ServerId)
+	{
+		CloseSession();
+	}
 	if (!Session)
 	{
-		FString PortText;
-		if (!FParse::Value(FCommandLine::Get(), TEXT("-MMOGamePort="), PortText) && GConfig)
-		{
-			GConfig->GetString(TEXT("GameLogin"), TEXT("Port"), PortText, GGameIni);
-		}
+		// 시험 러너는 자기 loopback peer의 포트를 명령줄로 넘긴다. 그 외에는 선택한 서버 목록 행으로 접속한다.
+		FString Ip;
 		int32 Port = 0;
-		if (PortText.IsEmpty() || PortText.Len() > 5 || !PortText.IsNumeric() || !LexTryParseString(Port, *PortText) || Port <= 0 || Port > MAX_uint16)
+		FString PortText;
+		if (FParse::Value(FCommandLine::Get(), TEXT("-MMOGamePort="), PortText))
 		{
-			bStartFailed = true;
-			return false;
+			if (PortText.Len() > 5 || !PortText.IsNumeric() || !LexTryParseString(Port, *PortText) || Port <= 0 || Port > MAX_uint16)
+			{
+				bStartFailed = true;
+				return false;
+			}
+			Ip = TEXT("127.0.0.1");
+			EnsureGameData();	// 실패해도 접속은 하고 이동만 끈다.
 		}
-		Session = GameLoginBridge::Create(static_cast<uint16>(Port));
+		else
+		{
+			unsigned int RowServerId = 0;
+			const char* pName = nullptr;
+			const char* pIp = nullptr;
+			unsigned short RowPort = 0;
+			for (unsigned int Index = 0; EnsureGameData() && GameLoginBridge::GetServer(Index, RowServerId, pName, pIp, RowPort); ++Index)
+			{
+				if (RowServerId == ServerId)
+				{
+					Ip = UTF8_TO_TCHAR(pIp);
+					Port = RowPort;
+					break;
+				}
+			}
+			if (Ip.IsEmpty())
+			{
+				bStartFailed = true;
+				return false;
+			}
+		}
+		Session = GameLoginBridge::Create(TCHAR_TO_ANSI(*Ip), static_cast<uint16>(Port));
 		bStartFailed = !Session;
 		if (!Session)
 		{
 			return false;
 		}
-		// 클라이언트 게임 데이터는 세션을 만들 때 한 번 로드한다. 실패해도 접속은 하고 이동만 끈다.
-		const FString DataRoot = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("GameData"));
-		if (!Session->LoadGameData(*DataRoot))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("event=game_data_load_failed data_root=%s | 클라이언트 게임 데이터를 읽지 못했습니다. 이동은 꺼집니다."), *DataRoot);
-		}
+		SessionServerId = ServerId;
 		FWorldDelegates::OnWorldCleanup.AddWeakLambda(this, [this](UWorld* World, bool, bool)
 		{
 			// 출발 월드의 여행은 연결을 유지하고 입장 월드의 종료만 정리한다.
@@ -217,5 +287,6 @@ void UGameLoginSubsystem::CloseSession()
 void UGameLoginSubsystem::Deinitialize()
 {
 	CloseSession();
+	GameLoginBridge::UnloadGameData();
 	Super::Deinitialize();
 }

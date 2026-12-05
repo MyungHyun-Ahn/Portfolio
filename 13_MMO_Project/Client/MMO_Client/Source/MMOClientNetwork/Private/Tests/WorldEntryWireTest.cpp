@@ -39,7 +39,7 @@ namespace
 			int32 Port = 0;
 			if (!World || !World->IsGameWorld() || !FParse::Value(FCommandLine::Get(), TEXT("-MMOGamePort="), Port) || Port <= 0) return;
 			auto* Instance = World->GetGameInstance();
-			if (!Instance || !Instance->GetSubsystem<UGameLoginSubsystem>()->SubmitLoginId(TEXT("407"))) return;
+			if (!Instance || !Instance->GetSubsystem<UGameLoginSubsystem>()->SubmitLoginId(TEXT("407"), 0)) return;
 			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(Instance, [Instance, Frames = 0, Previous = FString(), Retried = false](float) mutable
 			{
 				auto* Current = Instance->GetWorld();
@@ -85,7 +85,7 @@ namespace
 					if (!Retried && Failed && Rows.IsEmpty() && !Pawns && FParse::Param(FCommandLine::Get(), TEXT("NearbyRetry")))
 					{
 						Retried = true;
-						Owner->SubmitLoginId(TEXT("408"));
+						Owner->SubmitLoginId(TEXT("408"), 0);
 					}
 				}
 				if (Current->HasBegunPlay() && Current->GetPackage()->GetName() == TEXT("/Game/Maps/Lvl_FlatTest") && (++Frames == 1 || Frames % 100 == 0))

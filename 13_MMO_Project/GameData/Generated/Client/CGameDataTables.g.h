@@ -6,6 +6,7 @@ namespace GameData::Client
 	{
 		friend class ::GameData::Client::Player::CCharacterBaseStatsTableBase;
 		friend class ::GameData::Client::World::CMapTableBase;
+		friend class ::GameData::Client::ServerList::CServerTableBase;
 
 	public:
 		// 소유한 테이블이 사라지기 전에 정적 조회를 해제한다.
@@ -40,6 +41,8 @@ namespace GameData::Client
 					std::make_unique<::GameData::Client::Player::CCharacterBaseStatsTable>() },
 				{ "World/Map.cdat",
 					std::make_unique<::GameData::Client::World::CMapTable>() },
+				{ "ServerList/Server.cdat",
+					std::make_unique<::GameData::Client::ServerList::CServerTable>() },
 			}};
 
 			for (const auto& table : pTables->m_tables)
@@ -119,7 +122,7 @@ namespace GameData::Client
 		};
 
 		inline static const CGameDataTables* sm_pTables = nullptr;
-		std::array<STableEntry, 2> m_tables{};
+		std::array<STableEntry, 3> m_tables{};
 		bool m_hasLoadedTables = false;
 	};
 }
@@ -151,6 +154,25 @@ namespace GameData::Client::World
 	}
 
 	inline const SMapRow* CMapTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
+namespace GameData::Client::ServerList
+{
+	inline const CServerTableBase* CServerTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CServerTableBase*>(::GameData::Client::CGameDataTables::getTable(2));
+	}
+
+	inline const SServerRow* CServerTableBase::Find(std::uint32_t id)
 	{
 		const auto* pTable = GetCurrentTable();
 		if (pTable == nullptr)
