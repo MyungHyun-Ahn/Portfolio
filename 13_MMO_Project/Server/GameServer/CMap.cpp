@@ -14,6 +14,7 @@
 #include "CSectorGrid.h"
 #include "CPlayerContents.h"
 #include "CMap.h"
+#include "GameServerMetrics.h"
 
 namespace GameServer
 {
@@ -45,6 +46,11 @@ namespace GameServer
 			return std::nullopt;
 		}
 		return occupancy;
+	}
+
+	uint32 CMap::GetOccupancy() const noexcept
+	{
+		return m_occupancy.load(std::memory_order_relaxed);
 	}
 
 	bool CMap::TryReserveWorldMoveLocked() noexcept
@@ -102,6 +108,24 @@ namespace GameServer
 	}
 
 	void CMap::OnUpdate(std::chrono::milliseconds frameInterval)
+	{
+		std::chrono::steady_clock::duration elapsed{};
+		{
+			PROFILE_SCOPE("Map.Update", elapsed);
+			updateFrame(frameInterval);
+		}
+		if (elapsed > frameInterval)
+		{
+			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Error, L"GameServer", 0, std::source_location::current(),
+				L"event=slow_map_frame map_id=%u instance_id=%llu players=%zu elapsed_us=%lld limit_ms=%lld"
+				L" | 맵 프레임 처리가 프레임 간격을 넘었습니다.",
+				m_mapId, GetInstanceId(), m_players.size(),
+				static_cast<int64>(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()),
+				static_cast<int64>(frameInterval.count()));
+		}
+	}
+
+	void CMap::updateFrame(std::chrono::milliseconds frameInterval)
 	{
 		// 1. 인계 큐 수령: 틱 시작에 받은 캐릭터를 명단에 넣고 입장 대기로 둔다. 대기 기한이 지난 플레이어는 연결을 끊는다.
 		acceptIncomingPlayers();

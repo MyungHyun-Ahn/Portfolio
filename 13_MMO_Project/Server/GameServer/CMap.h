@@ -16,6 +16,9 @@ namespace GameServer
 		// 정원 미만이면 현재 점유 수를, 만석이면 빈 값을 반환한다.
 		[[nodiscard]]
 		std::optional<uint32> GetOccupancyIfNotFull() const noexcept;
+		// 지표 수집용. 다른 스레드에서 읽으므로 정원 판정과 어긋날 수 있다.
+		[[nodiscard]]
+		uint32 GetOccupancy() const noexcept;
 		// 정원 미만일 때만 한 자리를 잡는다. 잡은 자리는 큐·인수·입주까지 이어지고 퇴장이나 취소에서 돌려준다.
 		// CMapManager의 m_mapsRWLock을 쓰기로 잡은 곳에서만 호출한다. 회수 재검사와 새 예약이 같은 락에서 직렬화된다.
 		[[nodiscard]]
@@ -58,7 +61,9 @@ namespace GameServer
 		bool MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve) override;
 
 	private:
+		// 프레임 처리 시간을 재서(프로파일 Map.Update) 프레임 간격을 넘으면 slow_map_frame 로그를 남긴다.
 		void OnUpdate(std::chrono::milliseconds frameInterval) override;
+		void updateFrame(std::chrono::milliseconds frameInterval);
 
 		// 이동 중인 플레이어를 한 스텝씩 움직인다. 섹터가 바뀌면 섹터를 옮기고, 도착하면 로그만 남긴다.
 		void updatePlayers(double tickSeconds);

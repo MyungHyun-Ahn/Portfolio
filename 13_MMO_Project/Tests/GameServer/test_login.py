@@ -125,7 +125,7 @@ def check_world_move_routing_boundary():
         r'm_occupancy\.fetch_sub\(1\);\s*return true;\s*',
         re.sub(r'//[^\n]*', '', map_transfer[1])), (
         'capture the entity ID before the handoff; leave the sector, notify the departure and release one slot only after it succeeds')
-    update = re.search(r'void CMap::OnUpdate\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
+    update = re.search(r'void CMap::updateFrame\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*disconnectExpiredPendingPlayers\(\);\s*CPlayerContents::OnUpdate\(frameInterval\);',
                                re.sub(r'//[^\n]*', '', update[1])), (
         'adopt the captured batch before reading player packets')

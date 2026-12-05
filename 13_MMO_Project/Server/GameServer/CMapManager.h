@@ -22,6 +22,8 @@ namespace GameServer
 		void ReapRetiredMaps();
 		// 서버 종료 시 제어 스레드에서 호출한다. 이후 배정과 회수를 받지 않는다.
 		void CloseWorldMoveQueues();
+		// 지표 수집용. 맵 템플릿 ID별 (인원 합계, 인스턴스 최대 인원)을 채운다. 인원은 입장 예약·로딩 중인 자리를 포함한다.
+		void CollectPlayerCounts(std::map<uint32, std::pair<uint64, uint32>> &outPlayersByMapId) const;
 
 	private:
 		ContentsRuntimeLib::CContentsRuntime 	&m_runtime;

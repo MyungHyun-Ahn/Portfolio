@@ -2,6 +2,7 @@
 #include "IncludePacketAll.g.h"
 #include "GameDataEnums.h"
 #include "CObject.h"
+#include "GameServerMetrics.h"
 
 namespace GameServer
 {
@@ -31,9 +32,13 @@ namespace GameServer
 		, m_objectType(objectType)
 		, m_position(position)
 	{
+		RecordObjectCreated(objectType);
 	}
 	
-	CObject::~CObject() = default;
+	CObject::~CObject()
+	{
+		RecordObjectDestroyed(m_objectType);
+	}
 
 	NetEntityId CObject::GetNetEntityId() const noexcept
 	{

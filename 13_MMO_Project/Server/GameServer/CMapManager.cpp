@@ -162,4 +162,17 @@ namespace GameServer
 			map.get().CloseWorldMoveQueue();
 		}
 	}
+
+	void CMapManager::CollectPlayerCounts(std::map<uint32, std::pair<uint64, uint32>> &outPlayersByMapId) const
+	{
+		// 회수되는 맵은 쓰기 락에서 목록에서 빠진 뒤 파괴되므로, 읽기 락 동안 목록의 맵은 살아 있다.
+		std::shared_lock mapsRWLock(m_mapsRWLock);
+		for (const auto &[instanceId, map] : m_mapsByInstanceId)
+		{
+			const uint32 occupancy = map.get().GetOccupancy();
+			auto &[playerCount, maxInstancePlayers] = outPlayersByMapId[map.get().GetMapId()];
+			playerCount += occupancy;
+			maxInstancePlayers = (std::max)(maxInstancePlayers, occupancy);
+		}
+	}
 }
