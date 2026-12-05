@@ -9,6 +9,8 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include <string_view>
+#include "GameLoginId.h"
 
 namespace
 {
@@ -65,16 +67,10 @@ bool UGameLoginSubsystem::GetServer(int32 Index, uint32& OutServerId, FString& O
 bool UGameLoginSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 {
 	check(IsInGameThread());
-	if (Id.IsEmpty() || Id.Len() > 20)
+	// 서버·네이티브 클라이언트와 같은 규칙(영문 대소문자·숫자·'_' 1~20자)으로 세션을 건드리기 전에 거른다.
+	if (!Game::IsValidLoginId(std::wstring_view(*Id, Id.Len())))
 	{
 		return false;
-	}
-	for (int32 Index = 0; Index < Id.Len(); ++Index)
-	{
-		if (Id[Index] < TEXT('0') || Id[Index] > TEXT('9'))
-		{
-			return false;
-		}
 	}
 	// 다른 서버를 고르면 이전 서버와의 세션을 닫고 새로 만든다.
 	if (Session && SessionServerId != ServerId)
