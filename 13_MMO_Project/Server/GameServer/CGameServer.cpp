@@ -3,6 +3,7 @@
 #include "MHLib/utils/SLoggingSettings.h"
 #include "SWorldSettings.h"
 #include "SProfileSettings.h"
+#include "SMetricsSettings.h"
 #include "SGameServerConfig.h"
 #include "IncludePacketAll.g.h"
 #include "IncludeDbAll.h"

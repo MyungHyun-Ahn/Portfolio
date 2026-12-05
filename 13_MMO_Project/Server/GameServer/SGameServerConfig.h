@@ -16,6 +16,7 @@ namespace GameServer
 		MHLib::utils::SLoggingSettings 					m_logging;
 		SWorldSettings 									m_world;
 		SProfileSettings 								m_profile;
+		MetricsLib::SMetricsSettings 					m_metrics;
 
 		// 모든 구역을 검증한다.
 		// - 성공: outConfig에 값을 쓰고 outError는 nullptr이다.

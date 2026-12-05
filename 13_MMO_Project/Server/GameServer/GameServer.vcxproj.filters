@@ -17,6 +17,8 @@
     <ClCompile Include="SGameServerConfig.cpp" />
     <ClInclude Include="GameServerMetrics.h" />
     <ClCompile Include="GameServerMetrics.cpp" />
+    <ClInclude Include="..\ServerMetrics\ServerMetrics.h" />
+    <ClCompile Include="..\ServerMetrics\ServerMetrics.cpp" />
     <ClInclude Include="CGameServer.h" />
     <ClCompile Include="CGameServer.cpp" />
     <ClInclude Include="CPlayerSessionRegistry.h" />

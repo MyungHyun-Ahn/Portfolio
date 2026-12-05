@@ -36,7 +36,7 @@
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(MmoRoot)Server\NetworkLib;$(MmoRoot)Server\ContentsRuntimeLib;$(MmoRoot)Server\MetricsLib;$(MmoRoot)Server\MHLib\includes;$(MmoRoot)Common\NetworkCommon;$(MmoRoot)Common\GameCoreLib;$(GamePackets)Common;$(GamePackets)Server;$(MmoRoot)GameData\Generated\Common;$(MmoRoot)GameData\Generated;$(MmoRoot)GameData;$(MmoRoot)Common;$(MmoRoot)Database\Generated\Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(MmoRoot)Server\NetworkLib;$(MmoRoot)Server\ContentsRuntimeLib;$(MmoRoot)Server\MetricsLib;$(MmoRoot)Server\ServerMetrics;$(MmoRoot)Server\MHLib\includes;$(MmoRoot)Common\NetworkCommon;$(MmoRoot)Common\GameCoreLib;$(GamePackets)Common;$(GamePackets)Server;$(MmoRoot)GameData\Generated\Common;$(MmoRoot)GameData\Generated;$(MmoRoot)GameData;$(MmoRoot)Common;$(MmoRoot)Database\Generated\Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link><SubSystem>Console</SubSystem><LinkTimeCodeGeneration Condition="'$(Configuration)' == 'Release'">UseLinkTimeCodeGeneration</LinkTimeCodeGeneration></Link>
   </ItemDefinitionGroup>
@@ -53,6 +53,12 @@
     <ClCompile Include="SGameServerConfig.cpp" />
     <ClInclude Include="GameServerMetrics.h" />
     <ClCompile Include="GameServerMetrics.cpp" />
+    <ClInclude Include="..\ServerMetrics\ServerMetrics.h" />
+    <ClCompile Include="..\ServerMetrics\ServerMetrics.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <!-- pch.h와 같이 ServerNetworkLibPch.h가 끌어오는 포팅 헤더 경고만 끈다. -->
+      <DisableSpecificWarnings>4100;4189;4324;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
     <ClInclude Include="CGameServer.h" />
     <ClCompile Include="CGameServer.cpp" />
     <ClInclude Include="CPlayerSessionRegistry.h" />
@@ -87,6 +93,9 @@
     </ProjectReference>
     <ProjectReference Include="..\..\Common\NetworkCommon\NetworkCommonLib.vcxproj">
       <Project>{71D436B7-5958-42E7-A5D6-117397ACE88B}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\MetricsLib\MetricsLib.vcxproj">
+      <Project>{1D22E8AB-E273-4C7B-A869-AF8C711EB707}</Project>
     </ProjectReference>
     <ProjectReference Include="..\..\Common\GameCoreLib\GameCoreLib.vcxproj">
       <Project>{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}</Project>

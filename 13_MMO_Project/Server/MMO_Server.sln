@@ -11,6 +11,8 @@ Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "NetworkCommonLib", "..\Comm
 EndProject
 Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "ContentsRuntimeLib", "ContentsRuntimeLib\ContentsRuntimeLib.vcxproj", "{A8ABC43B-4934-4E64-BEBE-DA29D29080BB}"
 EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "MetricsLib", "MetricsLib\MetricsLib.vcxproj", "{1D22E8AB-E273-4C7B-A869-AF8C711EB707}"
+EndProject
 Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "GameCoreLib", "..\Common\GameCoreLib\GameCoreLib.vcxproj", "{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}"
 EndProject
 Global
@@ -39,6 +41,10 @@ Global
 		{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}.Debug|x64.Build.0 = Debug|x64
 		{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}.Release|x64.ActiveCfg = Release|x64
 		{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}.Release|x64.Build.0 = Release|x64
+		{1D22E8AB-E273-4C7B-A869-AF8C711EB707}.Debug|x64.ActiveCfg = Debug|x64
+		{1D22E8AB-E273-4C7B-A869-AF8C711EB707}.Debug|x64.Build.0 = Debug|x64
+		{1D22E8AB-E273-4C7B-A869-AF8C711EB707}.Release|x64.ActiveCfg = Release|x64
+		{1D22E8AB-E273-4C7B-A869-AF8C711EB707}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

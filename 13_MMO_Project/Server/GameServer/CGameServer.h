@@ -36,6 +36,13 @@ namespace GameServer
 		// 연결이 없는 플레이어는 건너뛴다. 수신자별 실패는 알리지 않으며, 끊긴 수신자는 자기 단절 경로로 정리된다.
 		void SendPacketToPlayers(const PlayerIdVec &playerIds, const ServerNetworkLib::SendPacketPtr &spPacket);
 
+		// 지표 수집용. 로그 스레드에서 맵 인원을 읽는다.
+		[[nodiscard]]
+		const CMapManager &GetMapManager() const noexcept
+		{
+			return m_mapManager;
+		}
+
 	private:
 		// 소유 워커의 프레임이나 완료에서만 조회한 참조를 사용한다.
 		[[nodiscard]]

@@ -12,6 +12,20 @@ loki.source.file "chatserver" {
 	forward_to    = [loki.write.portfolio.receiver]
 }
 
+loki.source.file "gameserver" {
+	targets = [{
+		__path__ = sys.env("GAMESERVER_LOG_GLOB"),
+		service  = "gameserver",
+	}]
+
+	file_match {
+		enabled = true
+	}
+
+	tail_from_end = true
+	forward_to    = [loki.write.portfolio.receiver]
+}
+
 loki.write "portfolio" {
 	endpoint {
 		url = sys.env("LOKI_PUSH_URL")

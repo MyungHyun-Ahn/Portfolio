@@ -1,8 +1,10 @@
 #include "pch.h"
+#include <pdh.h>
 #include "SContentsRuntimeSettings.h"
 #include "MHLib/utils/SLoggingSettings.h"
 #include "SWorldSettings.h"
 #include "SProfileSettings.h"
+#include "SMetricsSettings.h"
 #include "SGameServerConfig.h"
 #include "IServerPacketHandler.g.h"
 #include "PacketTypes.g.h"
@@ -12,6 +14,11 @@
 #include "CMapManager.h"
 #include "CGameServer.h"
 #include "Server/GameDataAll.g.h"
+#include "MetricsSnapshot.h"
+#include "CMetricsExporter.h"
+#include "CSystemMetrics.h"
+#include "ServerMetrics.h"
+#include "GameServerMetrics.h"
 
 int main(void)
 {
@@ -65,7 +72,7 @@ int main(void)
 	}
 	MHLib::utils::g_pProfiler = &profiler;
 
-	// 패킷 수. 생성 dispatch가 결과별로 센다(지표 출력은 6-5).
+	// 패킷 수. 생성 dispatch가 결과별로 센다. 지표 수집(CGameServerMetrics)이 읽는다.
 	Game::SPacketCounters packetCounters;
 	Game::g_pPacketCounters = &packetCounters;
 	g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
@@ -116,10 +123,55 @@ int main(void)
 		return 1;
 	}
 
-	// 프로파일 CSV는 로거 스레드가 주기 콜백에서 쓴다.
-	g_pLogger->SetPeriodicCallback([&profiler]()
+	// Prometheus 지표. METRICS_PORT가 0이면 끈다. 리스너를 열지 못해도 서버는 계속 시작한다.
+	MetricsLib::CMetricsExporter metricsExporter;
+	std::optional<MetricsLib::CSystemMetrics> systemMetrics;
+	ServerMetrics::CServerMetrics serverMetrics;
+	GameServer::CGameServerMetrics gameServerMetrics;
+	std::function<void()> publishMetrics;
+	if (config.m_metrics.m_port != 0)
+	{
+		uint16 boundPort = 0;
+		if (metricsExporter.Start(config.m_metrics.m_bindAddress, config.m_metrics.m_port, boundPort))
+		{
+			systemMetrics.emplace();
+			g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
+				L"event=metrics_started port=%u | 메트릭 리스너를 시작했습니다.", static_cast<unsigned>(boundPort));
+			publishMetrics = metricsExporter.CreatePublishCallback(
+				[&server = *upServer, &systemMetrics, &serverMetrics, &gameServerMetrics,
+					lastSample = std::chrono::steady_clock::time_point{}](MetricsLib::SMetricsSnapshot &outMetrics) mutable
+				{
+					const auto now = std::chrono::steady_clock::now();
+					const bool hasPreviousSample = lastSample != std::chrono::steady_clock::time_point{};
+					if (hasPreviousSample && now - lastSample < std::chrono::seconds{1})
+					{
+						return false;
+					}
+					// 목표 주기 대신 같은 수집 콜백의 실제 표본 간격을 사용한다.
+					const double elapsedSeconds = hasPreviousSample ? std::chrono::duration<double>(now - lastSample).count() : 0.0;
+					lastSample = now;
+					gameServerMetrics.Collect(server.GetMapManager(), outMetrics);
+					serverMetrics.Collect(server, elapsedSeconds, outMetrics);
+					systemMetrics->Collect(outMetrics);
+					return true;
+				});
+		}
+		else
+		{
+			g_pLogger->WriteLog(ELogLevel::Error, L"GameServer", 0, std::source_location::current(),
+				L"event=metrics_start_failed port=%u | 메트릭 리스너를 시작하지 못했습니다. 게임 서버는 계속 시작합니다.",
+				static_cast<unsigned>(config.m_metrics.m_port));
+		}
+	}
+
+	// 로거의 주기 콜백 자리는 하나다. 프로파일 CSV와 지표 게시를 같은 콜백에서 차례로 한다.
+	g_pLogger->SetPeriodicCallback([&profiler, &publishMetrics]()
 		{
 			profiler.Poll();
+			if (publishMetrics)
+			{
+				publishMetrics();
+			}
 		});
 	std::string command;
 	while (std::getline(std::cin, command))
@@ -132,6 +184,8 @@ int main(void)
 	upServer->StopContents();
 	// 콜백 해제는 진행 중인 Poll까지 기다리므로 그 뒤에 마지막 값을 쓴다.
 	g_pLogger->SetPeriodicCallback({});
+	metricsExporter.Stop();
+	systemMetrics.reset();
 	profiler.Stop();
 	// 기존 서버와 같은 종료 경계다. NetworkLib 워커의 정상 종료 개선은 여기서 다루지 않는다.
 	g_pLogger->WriteLogConsole(ELogLevel::Info, L"event=game_server_stopped | 게임 서버 프로세스를 종료합니다.");
