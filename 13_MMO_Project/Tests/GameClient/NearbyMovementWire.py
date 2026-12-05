@@ -126,7 +126,8 @@ def run():
         listener.bind(('127.0.0.1', 0))
         listener.listen(1)
         listener.settimeout(60)
-        cmd = [arg for arg in command(listener, log) if not arg.startswith('-seconds=')]
+        # 매 프레임 자세 로그를 줄마다 디스크에 flush하면 로그가 실제 시간보다 몇 초씩 늦어져 시나리오 대기가 시간 초과된다.
+        cmd = [arg for arg in command(listener, log) if not arg.startswith('-seconds=') and arg != '-forcelogflush']
         cmd += ['-NearbyWire', '-seconds=25', '-FPS=60']
         cmd.append("-PoseWire")
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
