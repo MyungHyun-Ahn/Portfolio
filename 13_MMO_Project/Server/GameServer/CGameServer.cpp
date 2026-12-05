@@ -86,9 +86,10 @@ namespace GameServer
 		return m_startupState.load() == EStartupState::Ready;
 	}
 
-	bool CGameServer::OnConnectionRequest(const WCHAR *pIp, uint16) noexcept
+	bool CGameServer::OnConnectionRequest(const WCHAR *, uint16) noexcept
 	{
-		return std::wcscmp(pIp, L"127.0.0.1") == 0;
+		// 접근 범위는 리슨 주소(IP)로 정한다. 루프백이면 로컬만, Tailscale 주소면 tailnet 안의 원격 클라이언트도 받는다.
+		return true;
 	}
 
 	void CGameServer::OnAccept(uint64 sessionId) noexcept

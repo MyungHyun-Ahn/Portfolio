@@ -3,8 +3,9 @@ def notifySlack(String status, String color) {
         message: "*${status}*\nJob: ${env.JOB_NAME}\nBuild: #${env.BUILD_NUMBER}\nURL: ${env.BUILD_URL}"
 }
 
-def configured = params.containsKey('METRICS_PORT') && params.containsKey('METRICS_BIND_ADDRESS') && params.containsKey('SLOW_HANDLER_LOG_MS')
+def configured = params.containsKey('IP') && params.containsKey('METRICS_BIND_ADDRESS') && params.containsKey('SLOW_HANDLER_LOG_MS')
 properties([disableConcurrentBuilds(), parameters([
+    string(name: 'IP', defaultValue: '127.0.0.1', description: '서버 리슨 IPv4. 외부(에디터·다른 PC) 접속은 노드의 Tailscale IPv4(100.95.10.123). 0.0.0.0 불가.', trim: true),
     string(name: 'PORT', defaultValue: '26011', description: '서버 포트 (1~65535). 더미 잡과 같은 값.', trim: true),
     string(name: 'MAX_SESSION_COUNT', defaultValue: '5000', description: '최대 동시 세션 슬롯 수 (1~65535).', trim: true),
     string(name: 'ACCEPTEX_COUNT', defaultValue: '8', description: '미리 걸어둘 접속 수락 요청 수 (1~65535).', trim: true),
@@ -45,12 +46,22 @@ function Read-Level($name) {
     if ($raw -cnotin @('Debug', 'Info', 'Error')) { throw "$name must be Debug, Info or Error." }
     return $raw
 }
+function Read-SpecificIPv4($name) {
+    $raw = [Environment]::GetEnvironmentVariable($name)
+    $ip = $null
+    if (-not [Net.IPAddress]::TryParse($raw, [ref]$ip) -or $ip.AddressFamily -ne 'InterNetwork' -or
+        $ip.ToString() -cne $raw -or $ip.Equals([Net.IPAddress]::Any)) {
+        throw "$name must be a specific IPv4 address."
+    }
+    return $raw
+}
 function Set-ConfigValue([string]$text, [string]$name, [string]$value) {
     $pattern = '(?m)^([ \t]*-[ \t]*' + $name + '[ \t]*=[ \t]*)[^;\\r\\n]+(?=;)'
     if ([regex]::Matches($text, $pattern).Count -ne 1) { throw "Expected exactly one $name config entry." }
     return [regex]::Replace($text, $pattern, ('${1}' + $value))
 }
 $values = [ordered]@{
+    IP = (Read-SpecificIPv4 IP)
     PORT = (Read-Number PORT 1 65535)
     MAX_SESSION_COUNT = (Read-Number MAX_SESSION_COUNT 1 65535)
     ACCEPTEX_COUNT = (Read-Number ACCEPTEX_COUNT 1 65535)
@@ -67,6 +78,7 @@ $values.SECTOR_VIEW_RADIUS = Read-Number SECTOR_VIEW_RADIUS 0 4
 $values.PROFILE_INTERVAL_SEC = Read-Number PROFILE_INTERVAL_SEC 0 86400
 $values.SLOW_HANDLER_LOG_MS = Read-Number SLOW_HANDLER_LOG_MS 0 1000
 $values.METRICS_PORT = Read-Number METRICS_PORT 0 65535
+$listenIp = $values.IP
 $port = $values.PORT
 $metricsPort = $values.METRICS_PORT
 $metricsAddress = $env:METRICS_BIND_ADDRESS
@@ -76,7 +88,7 @@ if ($metricsPort -ne 0) {
         $ip.ToString() -cne $metricsAddress -or $ip.Equals([Net.IPAddress]::Any)) {
         throw 'METRICS_BIND_ADDRESS must be a specific IPv4 address when metrics are enabled.'
     }
-    if ($metricsPort -eq $port -and $metricsAddress -eq '127.0.0.1') { throw 'Game and metrics must not share the same listener address and port.' }
+    if ($metricsPort -eq $port -and $metricsAddress -eq $listenIp) { throw 'Game and metrics must not share the same listener address and port.' }
     $values.METRICS_BIND_ADDRESS = $metricsAddress
 }
 $source = 'C:/MyServer/Portfolio/13_MMO_Project/Build/Server/Release/GameServer'
@@ -87,7 +99,6 @@ Copy-Item -LiteralPath (Join-Path $source 'GameServer.exe'), (Join-Path $source 
 Copy-Item -LiteralPath (Join-Path $source 'Data') -Destination $run -Recurse
 $configPath = Join-Path $run 'Config.conf'
 $config = [IO.File]::ReadAllText($configPath, [Text.Encoding]::Unicode)
-if ($config -notmatch '(?m)^[ \t]*-[ \t]*IP[ \t]*=[ \t]*127[.]0[.]0[.]1[ \t]*;') { throw 'Expected 127.0.0.1 in Config.conf.' }
 foreach ($name in $values.Keys) { $config = Set-ConfigValue $config $name $values[$name] }
 [IO.File]::WriteAllText($configPath, $config, [Text.Encoding]::Unicode)
 $supervisor = Join-Path $run 'run-server.ps1'
@@ -126,14 +137,14 @@ try {
         if (-not (Get-Process -Id $started.ProcessId -ErrorAction SilentlyContinue)) { throw ('GameServer launcher exited; inspect ' + $run) }
         if (Test-Path -LiteralPath $pidFile) {
             $serverPid = 0
-            if ([int]::TryParse((Get-Content -LiteralPath $pidFile -Raw), [ref]$serverPid) -and (Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort $port -OwningProcess $serverPid -ErrorAction SilentlyContinue)) {
+            if ([int]::TryParse((Get-Content -LiteralPath $pidFile -Raw), [ref]$serverPid) -and (Get-NetTCPConnection -State Listen -LocalAddress $listenIp -LocalPort $port -OwningProcess $serverPid -ErrorAction SilentlyContinue)) {
                 if ($metricsPort -ne 0) {
                     if (-not (Get-NetTCPConnection -State Listen -LocalAddress $metricsAddress -LocalPort $metricsPort -OwningProcess $serverPid -ErrorAction SilentlyContinue)) {
                         throw ('GameServer metrics listener did not start on ' + $metricsAddress + ':' + $metricsPort)
                     }
                     Write-Output ('GameServer metrics: http://' + $metricsAddress + ':' + $metricsPort + '/metrics')
                 }
-                Write-Output ('GameServer listening on 127.0.0.1:' + $port + '; PID=' + $serverPid + '; stop with Stop_GameServer; logs: ' + $run)
+                Write-Output ('GameServer listening on ' + $listenIp + ':' + $port + '; PID=' + $serverPid + '; stop with Stop_GameServer; logs: ' + $run)
                 return
             }
         }

@@ -3,8 +3,9 @@ def notifySlack(String status, String color) {
         message: "*${status}*\nJob: ${env.JOB_NAME}\nBuild: #${env.BUILD_NUMBER}\nURL: ${env.BUILD_URL}"
 }
 
-def configured = params.containsKey('PORT') && params.containsKey('DISCONNECT_MODE')
+def configured = params.containsKey('IP') && params.containsKey('DISCONNECT_MODE')
 properties([disableConcurrentBuilds(), parameters([
+    string(name: 'IP', defaultValue: '127.0.0.1', description: '서버 잡과 같은 리슨 IPv4.', trim: true),
     string(name: 'PORT', defaultValue: '26011', description: '서버 잡과 같은 포트 (1~65535).', trim: true),
     string(name: 'CLIENT_COUNT', defaultValue: '10', description: '더미 봇 수 (1~99999).', trim: true),
     string(name: 'ACCOUNT_BASE', defaultValue: '1', description: '첫 봇 번호. 로그인 ID는 BOT_ + 5자리 번호 (1~99999, 마지막 번호도 99999 이하).', trim: true),
@@ -44,12 +45,22 @@ function Read-Number($name, [long]$min, [long]$max) {
     }
     return $value
 }
+function Read-SpecificIPv4($name) {
+    $raw = [Environment]::GetEnvironmentVariable($name)
+    $ip = $null
+    if (-not [Net.IPAddress]::TryParse($raw, [ref]$ip) -or $ip.AddressFamily -ne 'InterNetwork' -or
+        $ip.ToString() -cne $raw -or $ip.Equals([Net.IPAddress]::Any)) {
+        throw "$name must be a specific IPv4 address."
+    }
+    return $raw
+}
 function Set-ConfigValue([string]$text, [string]$name, [string]$value) {
     $pattern = '(?m)^([ \t]*-[ \t]*' + $name + '[ \t]*=[ \t]*)[^;\\r\\n]+(?=;)'
     if ([regex]::Matches($text, $pattern).Count -ne 1) { throw "Expected exactly one $name config entry." }
     return [regex]::Replace($text, $pattern, ('${1}' + $value))
 }
 $values = [ordered]@{
+    IP = (Read-SpecificIPv4 IP)
     PORT = (Read-Number PORT 1 65535)
     CLIENT_COUNT = (Read-Number CLIENT_COUNT 1 99999)
 }
@@ -62,10 +73,11 @@ $values.OBSERVER_DRIFT_CHECK = Read-Number OBSERVER_DRIFT_CHECK 0 1
 $values.DISCONNECT_COUNT_PER_INTERVAL = Read-Number DISCONNECT_COUNT_PER_INTERVAL 0 ([uint32]::MaxValue)
 if ($env:DISCONNECT_MODE -cnotin @('Graceful', 'Abrupt', 'Mixed')) { throw 'DISCONNECT_MODE must be Graceful, Abrupt or Mixed.' }
 $values.DISCONNECT_MODE = $env:DISCONNECT_MODE
+$serverIp = $values.IP
 $port = $values.PORT
-$listeners = @(Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort $port -ErrorAction SilentlyContinue)
+$listeners = @(Get-NetTCPConnection -State Listen -LocalAddress $serverIp -LocalPort $port -ErrorAction SilentlyContinue)
 $expected = @($listeners | Where-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName -eq 'GameServer' })
-if ($expected.Count -eq 0) { throw "GameServer is not listening on 127.0.0.1:$port. Run Run_GameServer with the same port first." }
+if ($expected.Count -eq 0) { throw "GameServer is not listening on ${serverIp}:$port. Run Run_GameServer with the same IP and port first." }
 $source = 'C:/MyServer/Portfolio/13_MMO_Project/Build/Client/Release/DummyClient'
 $run = Join-Path $env:WORKSPACE ('dummy-' + $env:BUILD_NUMBER)
 New-Item -Path $run -ItemType Directory | Out-Null
@@ -73,7 +85,6 @@ Copy-Item -LiteralPath (Join-Path $source 'DummyClient.exe'), (Join-Path $source
 Copy-Item -LiteralPath (Join-Path $source 'Data') -Destination $run -Recurse
 $configPath = Join-Path $run 'DummyClientConfig.conf'
 $config = [IO.File]::ReadAllText($configPath, [Text.Encoding]::Unicode)
-if ($config -notmatch '(?m)^[ \t]*-[ \t]*IP[ \t]*=[ \t]*127[.]0[.]0[.]1[ \t]*;') { throw 'Expected 127.0.0.1 in DummyClientConfig.conf.' }
 foreach ($name in $values.Keys) { $config = Set-ConfigValue $config $name $values[$name] }
 [IO.File]::WriteAllText($configPath, $config, [Text.Encoding]::Unicode)
 Push-Location -LiteralPath $run

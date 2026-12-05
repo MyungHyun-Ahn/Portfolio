@@ -46,10 +46,12 @@ int main(void)
 		g_pLogger->WriteLogConsole(ELogLevel::Info, L"event=config_loaded | Config.conf의 필수 설정을 불러왔습니다.");
 	}
 
-	// 로컬 검증 경로는 외부 주소나 다른 패킷 모드로 열지 않는다.
-	if (config.m_network.m_ip != "127.0.0.1" || config.m_network.m_packetMode != NetworkCommonLib::EPacketMode::Lan)
+	// 모든 인터페이스(0.0.0.0)로는 열지 않는다. 외부 접속은 받을 주소(예: 빌드 노드의 Tailscale IPv4)를 지정한다.
+	// 패킷 모드는 아직 Lan만 받는다.
+	if (config.m_network.m_ip == "0.0.0.0" || config.m_network.m_packetMode != NetworkCommonLib::EPacketMode::Lan)
 	{
-		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=login_endpoint_rejected | IP는 127.0.0.1, PACKET_MODE는 Lan이어야 합니다.");
+		g_pLogger->WriteLogConsole(ELogLevel::Error,
+			L"event=login_endpoint_rejected | IP는 0.0.0.0이 아닌 구체적인 IPv4, PACKET_MODE는 Lan이어야 합니다.");
 		return 2;
 	}
 	config.m_network.m_packetCode = NetworkCommonLib::SPacketHeader{}.m_code;

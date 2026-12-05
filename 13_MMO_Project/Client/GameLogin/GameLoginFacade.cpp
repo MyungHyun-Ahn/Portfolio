@@ -149,7 +149,8 @@ namespace GameLoginBridge
 				}
 				else
 				{
-					if (!m_upClient->Connect("127.0.0.1", m_port, kPacketCode, kTimeoutMilliseconds))
+					// TEMP: 빌드 서버(Jenkins Run_GameServer) 접속 확인용. 확인 후 127.0.0.1로 되돌린다.
+					if (!m_upClient->Connect("100.95.10.123", m_port, kPacketCode, kTimeoutMilliseconds))
 					{
 						return fail();
 					}

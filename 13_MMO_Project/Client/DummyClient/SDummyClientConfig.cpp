@@ -69,10 +69,11 @@ namespace Game
 		SDummyClientConfig config;
 		std::wstring text;
 		IN_ADDR address{};
+		// 접속 대상 서버의 구체적인 IPv4. 루프백 외에 빌드 노드 같은 원격 서버 주소도 받는다.
 		if (!loader.Load(kSection, L"IP", &text) || InetPtonW(AF_INET, text.c_str(), &address) != 1
-			|| address.S_un.S_un_b.s_b1 != 127)
+			|| address.S_un.S_addr == INADDR_ANY)
 		{
-			return "config_loopback_required";
+			return "config_ip_invalid";
 		}
 		config.m_ip = ToAsciiString(text);
 
