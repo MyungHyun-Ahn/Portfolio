@@ -101,7 +101,7 @@
   <Target Name="CopyDummyClientFiles" AfterTargets="Build">
     <Copy SourceFiles="$(ProjectDir)DummyClientConfig.conf" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <ItemGroup>
-      <ClientGameData Include="Player\CharacterBaseStats.cdat;World\Map.cdat" />
+      <ClientGameData Include="Player\CharacterBaseStats.cdat;World\Map.cdat;ServerList\Server.cdat" />
     </ItemGroup>
     <Copy SourceFiles="@(ClientGameData->'$(Root)\GameData\Generated\Data\Client\%(Identity)')"
           DestinationFiles="@(ClientGameData->'$(OutDir)Data\Client\%(Identity)')" SkipUnchangedFiles="true" />
