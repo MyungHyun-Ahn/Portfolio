@@ -30,8 +30,7 @@ namespace ClientNetworkLib
 	bool CClientMailbox::pushPacket(std::shared_ptr<CSerializableBuffer> spPacket) noexcept
 	{
 		std::lock_guard mailboxLock(m_mailboxLock);
-		constexpr size_t kMaxQueuedPackets = 512;
-		if (m_packets.size() >= kMaxQueuedPackets)
+		if (m_packets.size() >= m_maxQueuedPackets)
 			return false;
 		try
 		{

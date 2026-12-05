@@ -436,7 +436,7 @@ namespace
 		const HANDLE completionPort = CreateIoCompletionPort(reinterpret_cast<HANDLE>(sender), nullptr, 0, 1);
 		Check(completionPort != nullptr, L"batch sender uses an IOCP consumed by the test");
 		{
-			ClientNetworkLib::CSession session(kPacketCode, std::make_shared<CClientMailbox>(), kDefaultFixtureRecvBufferBytes, mode);
+			ClientNetworkLib::CSession session(kPacketCode, std::make_shared<CClientMailbox>(512), kDefaultFixtureRecvBufferBytes, mode);
 			CClientLifecycleProbe::AttachSendTestSocket(session, sender);
 			constexpr DWORD kFrameBytes = sizeof(SPacketHeader) + sizeof(BYTE);
 			constexpr BYTE kPacketCount = 4;

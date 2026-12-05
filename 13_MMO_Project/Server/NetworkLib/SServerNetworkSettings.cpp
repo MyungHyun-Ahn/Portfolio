@@ -43,6 +43,12 @@ namespace ServerNetworkLib
 		if (!loader.Load(kSection, L"IOCP_CONCURRENCY", &iocpConcurrency) || iocpConcurrency < 1 || iocpConcurrency > iocpWorkerCount)
 			return false;
 
+		INT64 maxPendingSendCount = 0;
+		outError = L"Server: MAX_PENDING_SEND_COUNT must be an integer (1..1000000)";
+		if (!loader.Load(kSection, L"MAX_PENDING_SEND_COUNT", &maxPendingSendCount)
+			|| maxPendingSendCount < 1 || maxPendingSendCount > 1000000)
+			return false;
+
 		outSettings.m_ip.assign(ip.begin(), ip.end());
 		outSettings.m_port = static_cast<USHORT>(port);
 		outSettings.m_packetMode = mode == L"Lan" ? NetworkCommonLib::EPacketMode::Lan : NetworkCommonLib::EPacketMode::Net;
@@ -50,6 +56,7 @@ namespace ServerNetworkLib
 		outSettings.m_acceptExCount = static_cast<INT>(acceptExCount);
 		outSettings.m_iocpWorkerCount = static_cast<INT>(iocpWorkerCount);
 		outSettings.m_iocpConcurrency = static_cast<INT>(iocpConcurrency);
+		outSettings.m_maxPendingSendCount = static_cast<INT>(maxPendingSendCount);
 		outError = nullptr;
 		return true;
 	}

@@ -55,11 +55,12 @@ namespace ServerNetworkLib
 		// 인큐할 때 직렬화 버퍼의 포인터를 인큐
 
 
-		inline bool SendPacket(CSerializableBuffer *pMessage) noexcept
+		// 큐 상한(maxPendingCount)은 설정값이다. WSASend 한 번에는 kWsasendMaxBufferCount개씩 나눠 보낸다.
+		inline bool SendPacket(CSerializableBuffer *pMessage, INT maxPendingCount) noexcept
 		{
 			pMessage->IncreaseRef();
 			m_lfSendBufferQueue.Enqueue(pMessage);
-			if (m_lfSendBufferQueue.GetUseSize() > kWsasendMaxBufferCount)
+			if (m_lfSendBufferQueue.GetUseSize() > maxPendingCount)
 				return FALSE;
 
 			InterlockedOr(&m_sendFlag, sm_enqueueFlag);

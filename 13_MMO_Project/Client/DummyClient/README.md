@@ -95,6 +95,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | --- | --- | --- |
 | `WORKER_COUNT` | `1` | 네트워크 IOCP 워커 스레드 |
 | `RECV_BUFFER_BYTES` | `4096` | 수신 버퍼 |
+| `MAX_QUEUED_PACKET_COUNT` | `6000` | 앱이 아직 꺼내지 않은 수신 패킷 수 상한. 넘으면 끊는다. GameServer `MAX_PENDING_SEND_COUNT`와 같게 둔다 |
 | `PACKET_MODE` | `Net` | `Lan`(평문) 또는 `Net`(암호화·체크섬). GameServer와 같아야 한다. 지금 배포 설정은 `Lan`이다. |
 
 ## 결과 파일 (`RunSummary.json`)

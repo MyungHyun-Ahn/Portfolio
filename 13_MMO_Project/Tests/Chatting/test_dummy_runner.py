@@ -22,7 +22,7 @@ def dummy(base, configuration, label, port, *, has_config=True, encoding="utf-16
     folder.mkdir()
     exe = folder / "DummyClient.exe"
     shutil.copyfile(ROOT / "Build" / "Tests" / configuration / "DummyClient" / exe.name, exe)
-    network = {"WORKER_COUNT": 1, "RECV_BUFFER_BYTES": 4096, "PACKET_MODE": "Net"}
+    network = {"WORKER_COUNT": 1, "RECV_BUFFER_BYTES": 4096, "MAX_QUEUED_PACKET_COUNT": 512, "PACKET_MODE": "Net"}
     settings = {"IP": "127.0.0.1", "PORT": port, "ACCOUNT_BASE": 710001,
                 "RUN_DURATION_MS": 1100, "ACTION_INTERVAL_MS": 40}
     for key, value in overrides.items():
@@ -249,6 +249,7 @@ def failures(base, configuration):
     for index, (key, value, reason) in enumerate((
         ("WORKER_COUNT", None, "config_network_limits_invalid"),
         ("RECV_BUFFER_BYTES", None, "config_network_limits_invalid"),
+        ("MAX_QUEUED_PACKET_COUNT", None, "config_network_limits_invalid"),
         ("PACKET_MODE", None, "config_packet_mode_invalid"),
         ("PACKET_MODE", "Invalid", "config_packet_mode_invalid"),
     )):

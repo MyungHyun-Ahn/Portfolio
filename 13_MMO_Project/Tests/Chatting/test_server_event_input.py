@@ -62,7 +62,7 @@ def launch(base, configuration, side, label, port, levels=None, log_interval=Non
     for key, value in (server_options or {}).items():
         if isinstance(key, tuple):
             section, key = key
-        elif side == "Client" and key in ("WORKER_COUNT", "RECV_BUFFER_BYTES", "PACKET_MODE"):
+        elif side == "Client" and key in ("WORKER_COUNT", "RECV_BUFFER_BYTES", "MAX_QUEUED_PACKET_COUNT", "PACKET_MODE"):
             section = "ClientNetwork"
         elif key.startswith("CONTENTS_"):
             section = "ContentsRuntime"
@@ -229,7 +229,7 @@ def server_options_config(base, configuration):
 
     required = {
         "Server": ("PACKET_MODE", "IP", "PORT", "MAX_SESSION_COUNT", "ACCEPTEX_COUNT", "IOCP_WORKER_COUNT", "IOCP_CONCURRENCY",
-                   "METRICS_PORT", "METRICS_BIND_ADDRESS"),
+                   "MAX_PENDING_SEND_COUNT", "METRICS_PORT", "METRICS_BIND_ADDRESS"),
         "ContentsRuntime": ("CONTENTS_WORKER_COUNT", "CONTENTS_FPS"),
         "Logging": ("CONSOLE_LOG_LEVEL", "FILE_LOG_LEVEL", "LOG_QUEUE_CAPACITY", "LOG_POLL_INTERVAL_MS"),
     }
@@ -266,8 +266,8 @@ def client_network_config(base, configuration):
         port = probe.getsockname()[1]
 
         invalid = (("WORKER_COUNT", 0), ("WORKER_COUNT", 17), ("RECV_BUFFER_BYTES", "4096bytes"),
-                   ("RECV_BUFFER_BYTES", 1), ("PACKET_MODE", "Invalid"),
-                   ("WORKER_COUNT", None), ("RECV_BUFFER_BYTES", None), ("PACKET_MODE", None))
+                   ("RECV_BUFFER_BYTES", 1), ("PACKET_MODE", "Invalid"), ("MAX_QUEUED_PACKET_COUNT", 0),
+                   ("WORKER_COUNT", None), ("RECV_BUFFER_BYTES", None), ("PACKET_MODE", None), ("MAX_QUEUED_PACKET_COUNT", None))
         for index, (key, value) in enumerate(invalid):
             with launch(base, configuration, "Client", f"network-invalid-{index}", port,
                         server_options={key: value}) as client:

@@ -16,9 +16,10 @@ namespace ClientNetworkLib
 		const DWORD workerCount = settings.m_workerCount;
 		const int recvBufferBytes = settings.m_recvBufferBytes;
 		const EPacketMode packetMode = settings.m_packetMode;
+		const size_t maxQueuedPacketCount = settings.m_maxQueuedPacketCount;
 		std::lock_guard lifecycleLock(m_lifecycleLock);
 		constexpr int kMinRecvBufferBytes = static_cast<int>(CSerializableBuffer::EBufferDefine::PacketMaxSize);
-		if (workerCount == 0 || m_iocpHandle != nullptr || recvBufferBytes < kMinRecvBufferBytes
+		if (workerCount == 0 || maxQueuedPacketCount == 0 || m_iocpHandle != nullptr || recvBufferBytes < kMinRecvBufferBytes
 			|| recvBufferBytes > kMaxRecvBufferBytes || (packetMode != EPacketMode::Lan && packetMode != EPacketMode::Net))
 			return false;
 
@@ -77,6 +78,7 @@ namespace ClientNetworkLib
 		m_pConnectEx = pConnectEx;
 		m_connectProtocol = connectProtocol;
 		m_recvBufferBytes = recvBufferBytes;
+		m_maxQueuedPacketCount = maxQueuedPacketCount;
 		m_packetMode = packetMode;
 		m_isAccepting = true;
 		return true;
@@ -98,7 +100,7 @@ namespace ClientNetworkLib
 		SessionId sessionId = 0;
 		try
 		{
-			auto spMailbox = std::make_shared<CClientMailbox>();
+			auto spMailbox = std::make_shared<CClientMailbox>(m_maxQueuedPacketCount);
 			auto spSession = std::make_shared<CSession>(packetCode, spMailbox, m_recvBufferBytes, m_packetMode);
 			// ConnectEx를 조회했던 공급자로 세션 소켓을 생성한다.
 			spSession->m_socket = WSASocketW(FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO,

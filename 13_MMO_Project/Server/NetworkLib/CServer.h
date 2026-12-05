@@ -107,6 +107,7 @@ struct SServerNetworkSettings;
 		LONG					m_sessionCount = 0;
 		LONG64					m_currentId = 0;
 		INT m_maxSessionCount = 0;
+		INT m_maxPendingSendCount = 0;
 
 		CSession				**m_pSessions;
 		CLfStack<USHORT>		m_stackDisconnectIndex;

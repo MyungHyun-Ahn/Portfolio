@@ -80,6 +80,7 @@ namespace ClientNetworkLib
 		// - ClientManager가 서버로 Connect와 Send 요청을 보낼 수 있는 상태를 나타냄
 		bool 	m_isAccepting = false;
 		int 	m_recvBufferBytes = 0;
+		size_t m_maxQueuedPacketCount = 0;
 		NetworkCommonLib::EPacketMode m_packetMode = NetworkCommonLib::EPacketMode::Net;
 
 		HANDLE 				m_iocpHandle = nullptr;

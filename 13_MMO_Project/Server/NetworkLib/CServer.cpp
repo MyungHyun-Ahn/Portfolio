@@ -20,6 +20,7 @@ CServer *g_pServer = nullptr;
 		m_packetCode = settings.m_packetCode;
 		m_packetMode = settings.m_packetMode;
 		m_maxSessionCount = settings.m_maxSessionCount;
+		m_maxPendingSendCount = settings.m_maxPendingSendCount;
 		m_acceptExCount = settings.m_acceptExCount;
 		int retVal;
 		int errVal;
@@ -267,7 +268,7 @@ CServer *g_pServer = nullptr;
 			return false;
 		}
 
-		const bool isAccepted = pSession->SendPacket(pSBuffer);
+		const bool isAccepted = pSession->SendPacket(pSBuffer, m_maxPendingSendCount);
 		if (isAccepted)
 			pSession->PostSend();
 		else if (Disconnect(sessionId))
@@ -275,7 +276,7 @@ CServer *g_pServer = nullptr;
 			// 이 세션을 처음 끊는 호출만 TRUE라 세션당 한 번만 남는다.
 			g_pLogger->WriteLog(ELogLevel::Error, L"NetworkLib", sessionId, std::source_location::current(),
 				L"event=send_queue_overflow session_id=%llu limit=%d | 송신 큐 상한을 넘어 연결을 끊습니다.",
-				sessionId, kWsasendMaxBufferCount);
+				sessionId, m_maxPendingSendCount);
 		}
 
 		if (InterlockedDecrement(&pSession->m_ioCountAndRelease) == 0)
