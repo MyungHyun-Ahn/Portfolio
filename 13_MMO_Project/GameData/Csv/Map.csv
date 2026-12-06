@@ -12,4 +12,4 @@
 #Reference,,,,,,,,,,,,
 #Description,맵 ID,맵 종류,레벨 패키지 경로,최소 X(cm),최소 Y(cm),최대 X(cm),최대 Y(cm),스폰 X(cm),스폰 Y(cm),최대 입장 인원,빈 맵 회수 대기 시간(초),섹터 한 변 길이(cm)
 #Field,MapId,MapType,LevelAssetPath,MinXCm,MinYCm,MaxXCm,MaxYCm,SpawnXCm,SpawnYCm,MaxUserCount,IdleTimeoutSeconds,SectorSizeCm
-,1,Town,/Game/TopDown/Lvl_TopDown,-5000,-5000,5000,5000,0,0,1500,30,300
+,1,Town,/Game/TopDown/Lvl_TopDown,-5000,-5000,5000,5000,0,0,200,30,300
