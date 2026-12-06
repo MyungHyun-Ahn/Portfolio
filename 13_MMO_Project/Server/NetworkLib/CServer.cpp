@@ -269,8 +269,17 @@ CServer *g_pServer = nullptr;
 		}
 
 		const bool isAccepted = pSession->SendPacket(pSBuffer, m_maxPendingSendCount);
-		if (isAccepted)
+		if (isAccepted && sm_isDeferringSend)
+		{
+			// 세션당 한 번만 목록에 올린다. 송신 시작은 FlushDeferredSend()가 IOCP 워커에 넘긴다.
+			// - IOCP 워커가 FALSE로 돌리기 때문에 Interlocked 연산을 사용함
+			if (InterlockedExchange(&pSession->m_sendRequested, TRUE) == FALSE)
+				sm_deferredSessionIds.push_back(sessionId);
+		}
+		else if (isAccepted)
+		{
 			pSession->PostSend();
+		}
 		else if (Disconnect(sessionId))
 		{
 			// 이 세션을 처음 끊는 호출만 TRUE라 세션당 한 번만 남는다.
@@ -284,6 +293,49 @@ CServer *g_pServer = nullptr;
 			ReleaseSession(pSession);
 		}
 		return isAccepted;
+	}
+
+	void CServer::BeginDeferredSend() noexcept
+	{
+		sm_isDeferringSend = true;
+	}
+
+	void CServer::FlushDeferredSend() noexcept
+	{
+		sm_isDeferringSend = false;
+		for (const UINT64 sessionId : sm_deferredSessionIds)
+		{
+			CSession *pSession = m_pSessions[getIndex(sessionId)];
+
+			InterlockedIncrement(&pSession->m_ioCountAndRelease);
+			if ((pSession->m_ioCountAndRelease & CSession::sm_releaseFlag) == CSession::sm_releaseFlag
+				|| sessionId != pSession->m_sessionId)
+			{
+				// 해제 중이거나 다른 연결로 재사용된 세션이다. 송신 요청 플래그는 재사용 때 Init이 지운다.
+				if (InterlockedDecrement(&pSession->m_ioCountAndRelease) == 0)
+				{
+					ReleaseSession(pSession);
+				}
+				continue;
+			}
+
+			// 등록에 성공하면 IOCP 워커가 플래그를 지우고 송신을 시작한 뒤 참조를 내린다.
+			if (PostQueuedCompletionStatus(m_iocpHandle, 0, (ULONG_PTR)pSession, (LPOVERLAPPED)EIoOperation::SendRequest))
+				continue;
+
+			// 등록에 실패하면 여기서 정리한다. 큐에 들어간 패킷은 보낼 수 있으므로 끊지 않고 바로 보낸다.
+			const DWORD errorCode = GetLastError();
+			g_pLogger->WriteLog(ELogLevel::Error, L"NetworkLib", sessionId, std::source_location::current(),
+				L"event=send_request_post_failed session_id=%llu error_code=%lu | 송신 요청을 IOCP에 넣지 못해 바로 보냅니다.",
+				sessionId, errorCode);
+			InterlockedExchange(&pSession->m_sendRequested, FALSE);
+			pSession->PostSend();
+			if (InterlockedDecrement(&pSession->m_ioCountAndRelease) == 0)
+			{
+				ReleaseSession(pSession);
+			}
+		}
+		sm_deferredSessionIds.clear();
 	}
 
 	BOOL CServer::Disconnect(const UINT64 sessionId, BOOL isPqcs) noexcept
@@ -623,6 +675,13 @@ CServer *g_pServer = nullptr;
 				case EIoOperation::Send:
 				{
 					pSession->SendCompleted(dwTransferred);
+				}
+				break;
+				case EIoOperation::SendRequest:
+				{
+					// FlushDeferredSend()가 올린 참조는 아래 공통 감소가 내린다.
+					InterlockedExchange(&pSession->m_sendRequested, FALSE);
+					pSession->PostSend();
 				}
 				break;
 				case EIoOperation::ReleaseSession:

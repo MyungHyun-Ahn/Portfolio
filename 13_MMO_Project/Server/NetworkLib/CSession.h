@@ -35,6 +35,7 @@ namespace ServerNetworkLib
 			m_sessionId = sessionId;
 			InterlockedExchange(&m_sendFlag, FALSE);
 			InterlockedExchange(&m_cancelIoCalled, FALSE);
+			InterlockedExchange(&m_sendRequested, FALSE);
 			InterlockedAnd(&m_ioCountAndRelease, ~sm_releaseFlag);
 		}
 
@@ -44,6 +45,7 @@ namespace ServerNetworkLib
 			m_sessionId = sessionId;
 			InterlockedExchange(&m_sendFlag, FALSE);
 			InterlockedExchange(&m_cancelIoCalled, FALSE);
+			InterlockedExchange(&m_sendRequested, FALSE);
 			InterlockedAnd(&m_ioCountAndRelease, ~sm_releaseFlag);
 		}
 
@@ -122,6 +124,8 @@ namespace ServerNetworkLib
 		CSerializableBuffer *m_pSendBuffers[kWsasendMaxBufferCount]; // 8 * 32 = 256
 
 		LONG m_cancelIoCalled = FALSE;
+		// 지연 송신 목록에 올라가 IOCP 워커의 송신 시작을 기다리는 중이면 TRUE다.
+		LONG m_sendRequested = FALSE;
 
 		// Recv 큐
 		MHLib::containers::CLfQueue<CSerializableBufferView *> m_recvMsgQueue;

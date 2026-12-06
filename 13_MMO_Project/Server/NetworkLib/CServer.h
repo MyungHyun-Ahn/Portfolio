@@ -26,6 +26,10 @@ struct SServerNetworkSettings;
 
 		// true는 정상 송신 대상으로 접수했다는 뜻이며, 전송이나 클라이언트 수신 완료는 아니다.
 		bool SendPacket(const UINT64 sessionId, CSerializableBuffer *pSBuffer) noexcept;
+		// Begin 뒤 이 스레드의 SendPacket은 송신 큐에 넣기만 하고 WSASend를 시작하지 않는다.
+		// Flush가 받을 것이 생긴 세션마다 한 번 IOCP 워커에 송신 시작을 넘긴다. 맵 프레임 앞뒤에서 부른다.
+		void BeginDeferredSend() noexcept;
+		void FlushDeferredSend() noexcept;
 		// 담당 맵의 수신 큐에서 한 건을 꺼내 소유권을 넘긴다.
 		[[nodiscard]]
 		bool TryPopRecvPacket(UINT64 sessionId, RecvPacketPtr &outPacket) noexcept;
@@ -134,6 +138,10 @@ struct SServerNetworkSettings;
 		HANDLE m_iocpHandle = INVALID_HANDLE_VALUE;
 
 		LONG m_isStop = FALSE;
+
+		// 지연 송신 상태는 호출 스레드마다 따로 둔다. 맵 하나는 한 번에 한 워커에서만 갱신된다.
+		inline static thread_local bool sm_isDeferringSend = false;
+		inline static thread_local std::vector<UINT64> sm_deferredSessionIds;
 	};
 
 	extern CServer *g_pServer;

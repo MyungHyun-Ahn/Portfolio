@@ -112,8 +112,15 @@ namespace GameServer
 		std::chrono::steady_clock::duration elapsed{};
 		{
 			PROFILE_SCOPE("Map.Update", elapsed);
+			// 프레임 중 송신은 세션 큐에 넣기만 하고, 프레임이 끝나면 세션마다 한 번 IOCP 워커에 송신 시작을 넘긴다.
+			m_server.BeginDeferredSend();
+
 			updateFrame(frameInterval);
+
+			PROFILE_SCOPE("Map.FlushSend");
+			m_server.FlushDeferredSend();
 		}
+
 		if (elapsed > frameInterval)
 		{
 			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Error, L"GameServer", 0, std::source_location::current(),

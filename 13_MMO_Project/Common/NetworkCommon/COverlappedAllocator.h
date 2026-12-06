@@ -12,6 +12,8 @@ enum class EIoOperation
 	Send,
 	// 세션 해제를 IOCP 워커에 넘기는 태그
 	ReleaseSession = 5,
+	// 지연 송신한 세션의 송신 시작을 IOCP 워커에 넘기는 태그
+	SendRequest = 6,
 	None = 400
 };
 
