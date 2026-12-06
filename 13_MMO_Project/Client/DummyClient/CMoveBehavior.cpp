@@ -26,6 +26,7 @@ namespace Game
 		{
 		case EDummyEvent::Ready:
 			m_isMoving = false;
+			m_hasAnchor = false;
 			// 입장 직후 모든 봇이 한꺼번에 출발하지 않도록 대기부터 시작한다.
 			startIdle(event.As<SReadyEvent>().m_now);
 			break;
@@ -81,6 +82,7 @@ namespace Game
 	}
 
 	// 현재 위치에서 최소~최대 거리 안의 무작위 지점을 클릭한다. 맵 밖 좌표는 공용 StartSelfMove가 경계로 자른다.
+	// 반경을 설정하면 입장 위치 중심 원 안에서 고른다(면적 균등).
 	void CMoveBehavior::startMove(CDummyClient &client, TClock::time_point now) noexcept
 	{
 		const auto &selfMovement = client.GetSelfMovement();
@@ -91,8 +93,18 @@ namespace Game
 		}
 		constexpr DWORD kAngleSteps = 3600;
 		const double angle = 2 * std::numbers::pi * pickBetween(0, kAngleSteps - 1) / kAngleSteps;
-		const double distanceCm = pickBetween(m_config.m_minDistanceCm, m_config.m_maxDistanceCm);
-		const auto position = selfMovement->GetPosition();
+		double distanceCm = pickBetween(m_config.m_minDistanceCm, m_config.m_maxDistanceCm);
+		auto position = selfMovement->GetPosition();
+		if (m_config.m_areaRadiusCm > 0)
+		{
+			if (!m_hasAnchor)
+			{
+				m_anchor = position;
+				m_hasAnchor = true;
+			}
+			position = m_anchor;
+			distanceCm = m_config.m_areaRadiusCm * std::sqrt(pickBetween(0, kAngleSteps) / static_cast<double>(kAngleSteps));
+		}
 		if (!client.RequestMove(position.m_xCm + distanceCm * std::cos(angle), position.m_yCm + distanceCm * std::sin(angle)))
 		{
 			client.Fail("move_start_send_failed");

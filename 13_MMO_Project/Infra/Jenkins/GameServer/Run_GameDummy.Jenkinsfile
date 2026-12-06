@@ -14,6 +14,7 @@ properties([disableConcurrentBuilds(), parameters([
     string(name: 'APP_WORKER_COUNT', defaultValue: '1', description: '앱 워커 수 (1~16).', trim: true),
     string(name: 'CONNECT_ATTEMPTS_PER_INTERVAL', defaultValue: '50', description: '100 ms마다 시도할 접속 수. 1000명 이상은 5 정도로 천천히 넣는다.', trim: true),
     string(name: 'OBSERVER_DRIFT_CHECK', defaultValue: '1', description: '관찰자 화면 오차 검사 (1=켜짐, 0=꺼짐). 밀집 부하 시험에서는 0.', trim: true),
+    string(name: 'AREA_RADIUS_CM', defaultValue: '0', description: '0보다 크면 입장 위치 중심 반경(cm) 안에서만 이동해 봇을 한곳에 모은다. 밀집 시험용.', trim: true),
     string(name: 'DISCONNECT_COUNT_PER_INTERVAL', defaultValue: '0', description: '1초마다 끊고 재접속시킬 봇 수 (0이면 재접속 없음).', trim: true),
     choice(name: 'DISCONNECT_MODE', choices: ['Graceful', 'Abrupt', 'Mixed'], description: '재접속 시 끊는 방식.')
 ])])
@@ -70,6 +71,7 @@ $values.WORKER_COUNT = Read-Number WORKER_COUNT 1 16
 $values.APP_WORKER_COUNT = Read-Number APP_WORKER_COUNT 1 16
 $values.CONNECT_ATTEMPTS_PER_INTERVAL = Read-Number CONNECT_ATTEMPTS_PER_INTERVAL 1 ([uint32]::MaxValue)
 $values.OBSERVER_DRIFT_CHECK = Read-Number OBSERVER_DRIFT_CHECK 0 1
+$values.AREA_RADIUS_CM = Read-Number AREA_RADIUS_CM 0 ([uint32]::MaxValue)
 $values.DISCONNECT_COUNT_PER_INTERVAL = Read-Number DISCONNECT_COUNT_PER_INTERVAL 0 ([uint32]::MaxValue)
 if ($env:DISCONNECT_MODE -cnotin @('Graceful', 'Abrupt', 'Mixed')) { throw 'DISCONNECT_MODE must be Graceful, Abrupt or Mixed.' }
 $values.DISCONNECT_MODE = $env:DISCONNECT_MODE

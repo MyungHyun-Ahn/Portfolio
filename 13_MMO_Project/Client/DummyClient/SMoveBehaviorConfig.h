@@ -17,5 +17,7 @@ namespace Game
 		DWORD m_idleMaxMilliseconds = 2000;
 		// 자기 이동 속도 비율(%). 100이 아니면 서버보다 빠르거나 느리게 걸어 보정(Sync)을 일부러 일으킨다. 주변 객체 이동 속도도 같이 바뀐다.
 		DWORD m_selfSpeedPercent = kDefaultSelfSpeedPercent;
+		// 0보다 크면 목적지를 입장 위치 중심 반경 안에서만 고른다. 봇을 한곳에 모아 두는 밀집 시험용.
+		DWORD m_areaRadiusCm = 0;
 	};
 }

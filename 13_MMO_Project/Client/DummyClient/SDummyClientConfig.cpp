@@ -141,6 +141,7 @@ namespace Game
 			|| !LoadNumber(loader, L"IDLE_MIN_MS", 0, MAXDWORD, move.m_idleMinMilliseconds, false, kMoveSection)
 			|| !LoadNumber(loader, L"IDLE_MAX_MS", 0, MAXDWORD, move.m_idleMaxMilliseconds, false, kMoveSection)
 			|| !LoadNumber(loader, L"SELF_SPEED_PERCENT", 10, 1000, move.m_selfSpeedPercent, false, kMoveSection)
+			|| !LoadNumber(loader, L"AREA_RADIUS_CM", 0, kMaxMoveDistanceCm, move.m_areaRadiusCm, false, kMoveSection)
 			|| move.m_minDistanceCm > move.m_maxDistanceCm || move.m_idleMinMilliseconds > move.m_idleMaxMilliseconds)
 		{
 			return "config_move_invalid";

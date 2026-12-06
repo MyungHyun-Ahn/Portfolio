@@ -434,7 +434,8 @@ namespace Game
 			<< ", \"redirect_probability_bps\": " << m_config.m_move.m_redirectProbabilityBps
 			<< ", \"idle_min_ms\": " << m_config.m_move.m_idleMinMilliseconds
 			<< ", \"idle_max_ms\": " << m_config.m_move.m_idleMaxMilliseconds
-			<< ", \"self_speed_percent\": " << m_config.m_move.m_selfSpeedPercent << "}"
+			<< ", \"self_speed_percent\": " << m_config.m_move.m_selfSpeedPercent
+			<< ", \"area_radius_cm\": " << m_config.m_move.m_areaRadiusCm << "}"
 			<< ", \"reconnect\": {\"disconnect_interval_ms\": " << m_config.m_reconnect.m_disconnectIntervalMilliseconds
 			<< ", \"disconnect_count_per_interval\": " << m_config.m_reconnect.m_disconnectCountPerInterval
 			<< ", \"disconnect_mode\": \"" << kDisconnectModeNames[static_cast<size_t>(m_config.m_reconnect.m_disconnectMode)] << '"'
