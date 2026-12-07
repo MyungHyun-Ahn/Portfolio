@@ -4,8 +4,8 @@
 
 - 1차부터 계정 데이터는 `AccountDB`, 캐릭터 등 게임 저장 데이터는 `GameDB`로 구분한다. 처음에는 **같은 MySQL 인스턴스에서 두 스키마로 분리**하고, 인스턴스를 따로 운영하지 않는다.
 - 캐릭터의 영속 데이터는 **MySQL 관계형 테이블**에 저장한다. 첫 생성 대상은 `GameDB`의 캐릭터 테이블 하나다. `AccountDB`의 폴더·스키마 경계는 먼저 잡고, 계정 테이블 정의와 인증 연동은 별도 단계로 둔다. 캐릭터 전체를 담는 JSON 컬럼은 만들지 않는다. 이후 같이 읽고 저장하는 상태에 JSON이 필요하면 해당 기능에서 따로 검토한다.
-- **저장 스키마와 패킷의 편집 원본은 각각의 YAML**로 둔다. 1차 마일스톤은 `DBGenerator`로 서버용 `SDbCharacter` 헤더를 생성하고 컴파일하는 데까지다. 2차에 `PacketGenerator`로 공개 타입과 패킷을 생성하고, `DBGenerator`는 두 YAML을 읽어서 서버용 값 변환 함수만 추가 생성한다. 초기 MySQL DDL 생성·적용과 실제 DB 연동은 4차다. DB 비교는 YAML을 수정하거나 C++ 구조체를 역생성하지 않는다. YAML에는 캐릭터 레코드, 접속 정보, 비밀번호를 넣지 않는다. Excel 기반 정적 게임 데이터의 생성 경로는 그대로 유지한다.
-- **현재 완료:** `IncludeDbAll.h`와 개별 저장 헤더, 공용 `SCharacterData`, 변환 모음 `DbPacketConversions.h`의 생성·검증까지 마쳤다. 루프백 게임 로그인의 소유권 인수까지 연결했다. [저장 타입과 보조 키 확장](#저장-타입과-보조-키)과 캐릭터 닉네임·생성/수정 시각 열 추가도 마쳤다. 루프백 로그인은 닉네임을 로그인 ID로, 생성·수정 시각을 현재 UTC로 채우고 `NotiSpawn`에 닉네임을 보낸다. 실제 DDL·DB 연결은 4차이며, MySQL 버전과 커넥터는 그 전에 정한다.
+- **저장 스키마와 패킷의 편집 원본은 각각의 YAML**로 둔다. 1차 마일스톤은 `DBGenerator`로 서버용 `SDbCharacter` 헤더를 생성하고 컴파일하는 데까지다. 2차에 `PacketGenerator`로 공개 타입과 패킷을 생성하고, `DBGenerator`는 두 YAML을 읽어서 서버용 값 변환 함수만 추가 생성한다. 초기 MySQL DDL 생성·적용과 실제 DB 연동은 5차다. DB 비교는 YAML을 수정하거나 C++ 구조체를 역생성하지 않는다. YAML에는 캐릭터 레코드, 접속 정보, 비밀번호를 넣지 않는다. Excel 기반 정적 게임 데이터의 생성 경로는 그대로 유지한다.
+- **현재 완료:** `IncludeDbAll.h`와 개별 저장 헤더, 공용 `SCharacterData`, 변환 모음 `DbPacketConversions.h`의 생성·검증까지 마쳤다. 루프백 게임 로그인의 소유권 인수까지 연결했다. [저장 타입과 보조 키 확장](#저장-타입과-보조-키)과 캐릭터 닉네임·생성/수정 시각 열 추가도 마쳤다. 루프백 로그인은 닉네임을 로그인 ID로, 생성·수정 시각을 현재 UTC로 채우고 `NotiSpawn`에 닉네임을 보낸다. 실제 DDL·DB 연결은 5차이며, MySQL 버전과 커넥터는 그 전에 정한다.
 
 ## 디렉터리 배치
 
@@ -64,7 +64,7 @@ flowchart TD
     V -->|아니오| F[오류 보고 / 산출물 변경 없음]
     V -->|예| G[DBGenerator]
     G --> D[서버용 SDbCharacter]
-    G --> P[4차 오프라인 초기 MySQL DDL 파일]
+    G --> P[5차 오프라인 초기 MySQL DDL 파일]
     P --> R[SQL 검토 및 별도 적용]
     R --> M[공용 MySQL 인스턴스의 GameDB 스키마에 캐릭터 테이블 생성]
     M -->|수기 조회와 결과 매핑| L[SDbCharacter 조회 결과]
@@ -81,7 +81,7 @@ flowchart TD
 - **`PacketGenerator`:** 패킷 ID가 없는 `SCharacterData` 공용 타입을 생성하고, 같은 프로토콜의 패킷에서 값 멤버로 참조할 수 있다. 시험용 `ResLogin`에서 `ToCharacterData`의 반환값 왕복과 수신 `View`의 잘린 중첩 값 거절을 확인했다. 패킷 ID는 바깥 패킷에만 두며 공용 패킷 헤더는 DB 헤더를 참조하지 않는다. [중첩 사용법](../../../Tools/PacketGenerator/README.md#패킷에-공용-구조체-넣기)을 참고한다.
 - **`DBGenerator`:** 값 변환을 명시적으로 요청한 경우에만 저장 YAML과 `SCharacterData`를 선언한 패킷 YAML을 함께 읽는다. `SDb{이름}` → `S{이름}Data` 규칙은 타입을 짝짓는 데만 사용한다. 저장 YAML의 서버 전용 매핑 선언에서 복사할 원본·대상 필드와 필요한 변환을 지정한다. 두 YAML을 수정하거나 패킷 타입을 다시 생성하지 않는다. 생성하는 것은 `ToCharacterData(const SDbCharacter&)`처럼 원본을 읽어 `SCharacterData`를 값으로 돌려주는 서버 전용 함수뿐이다.
 - **첫 매핑:** `CharacterId`는 같은 타입으로 복사하고 `LastLogoutMap`은 저장값이 없을 때만 `0`으로 변환한다. `AccountId`와 스탯은 복사하지 않는다. 이름이 같은 필드라도 명시된 매핑 없이는 내보내지 않는다. 선언되지 않은 필드, 빠지거나 중복된 대상 필드, 호환되지 않는 타입이나 미지정 `NULL` 변환은 생성 전에 거절한다. 매핑은 저장 YAML의 `projection`에 선언한다.
-- **의존 범위:** 기본 저장 헤더 생성은 저장 YAML만 읽으며, 4차 초기 DDL 생성도 같은 범위를 따른다. `IncludeDbAll.h`에는 패킷이나 변환 헤더를 포함하지 않는다. 변환 단계는 등록 매핑을 모두 검증해 `DbPacketConversions.h` 한 파일을 생성한다. 변환 호출부만 저장 타입과 공용 타입을 함께 읽는다. 왕복 시험은 실제 DB 없이 시험용 저장값을 변환한 결과를 사용한다. 로그인 연동에서도 공개 값만 `ResLogin`에 담고, 저장 객체 자체는 패킷에 넣지 않는다.
+- **의존 범위:** 기본 저장 헤더 생성은 저장 YAML만 읽으며, 5차 초기 DDL 생성도 같은 범위를 따른다. `IncludeDbAll.h`에는 패킷이나 변환 헤더를 포함하지 않는다. 변환 단계는 등록 매핑을 모두 검증해 `DbPacketConversions.h` 한 파일을 생성한다. 변환 호출부만 저장 타입과 공용 타입을 함께 읽는다. 왕복 시험은 실제 DB 없이 시험용 저장값을 변환한 결과를 사용한다. 로그인 연동에서도 공개 값만 `ResLogin`에 담고, 저장 객체 자체는 패킷에 넣지 않는다.
 
 실행 명령과 C++ include 순서는 [DBGenerator 사용법](../../../Tools/DBGenerator/README.md#공개-값-변환-생성)을, 공용 타입 생성은 [PacketGenerator 사용법](../../../Tools/PacketGenerator/README.md#패킷-id-없는-공개-구조체)을 참고한다. 아래 점선은 후속 패킷 왕복 단계다.
 
@@ -126,7 +126,7 @@ flowchart LR
 - 생성·수정 시각은 DB가 채운다. non-null 열의 기본값 생략 규칙에 아래 두 예외를 둔다.
   - `default: current_timestamp`: `datetime` 열에만 허용한다. DDL의 `DEFAULT CURRENT_TIMESTAMP(p)`가 된다.
   - `on_update: current_timestamp`: `default: current_timestamp`가 있는 `datetime` 열에만 허용한다. DDL의 `ON UPDATE CURRENT_TIMESTAMP(p)`가 된다.
-- `CURRENT_TIMESTAMP`는 세션 시간대를 따른다. 4차 DB 연동은 연결마다 `time_zone`을 `+00:00`으로 고정해야 한다.
+- `CURRENT_TIMESTAMP`는 세션 시간대를 따른다. 5차 DB 연동은 연결마다 `time_zone`을 `+00:00`으로 고정해야 한다.
 - 서버 코드는 두 시각을 읽기만 한다. 루프백처럼 DB가 없는 경로에서 새 레코드를 만들 때만 현재 UTC 시각으로 채운다.
 
 ### 문자열 열
@@ -139,7 +139,7 @@ flowchart LR
 
 - 정확해야 하는 값은 정수로 저장한다. 좌표는 cm 단위 `int32`, 확률·비율은 만분율 정수, 재화·경험치는 최소 단위 `int64`를 쓴다. `DECIMAL`은 지원하지 않는다.
 - 실수는 오차를 허용하는 값(통계용 평균, 표시용 보정값 등)에만 쓴다. 실수 열은 PK와 UNIQUE 키에 넣을 수 없다.
-- MySQL은 NaN·무한대를 저장하지 못한다. 4차 저장 계층은 쓰기 전에 유한한 값인지 확인한다.
+- MySQL은 NaN·무한대를 저장하지 못한다. 5차 저장 계층은 쓰기 전에 유한한 값인지 확인한다.
 
 ### UNIQUE 키
 
@@ -153,7 +153,7 @@ unique_keys:
 - `name`은 SQL 이름 규칙을 따르고, 같은 테이블에서 중복될 수 없다.
 - `columns`는 선언된 열을 하나 이상 나열한다. 한 키 안의 중복 열, PK와 같은 열 조합, 다른 UNIQUE 키와 같은 열 조합은 거절한다.
 - 실수 열과 `datetime` 열은 넣을 수 없다.
-- UNIQUE 키는 C++ 생성물을 바꾸지 않는다. 4차 초기 DDL과 비교에서 사용하며, 중복 방지는 DB 제약이 맡는다. 서버의 사전 조회는 여러 서버의 동시 요청을 막지 못하므로, 중복은 INSERT 실패로 판정한다.
+- UNIQUE 키는 C++ 생성물을 바꾸지 않는다. 5차 초기 DDL과 비교에서 사용하며, 중복 방지는 DB 제약이 맡는다. 서버의 사전 조회는 여러 서버의 동시 요청을 막지 못하므로, 중복은 INSERT 실패로 판정한다.
 
 ### 결정을 미룬 항목
 
@@ -162,7 +162,7 @@ unique_keys:
 
 ## 저장 YAML
 
-아래는 [`Database/YamlSchema/GameDB/Player/Character.yaml`](../../../Database/YamlSchema/GameDB/Player/Character.yaml)의 현재 입력이다. 새 열은 기존 위치 기반 초기화를 유지하도록 열 목록 끝에 둔다. 컬럼명, C++ 이름·타입, MySQL 타입, `NULL` 허용 여부·기본값 정책, 숫자 PK, UNIQUE 키와 공개 필드 매핑을 명시한다. 4차의 초기 DDL과 YAML 기준 비교는 명시한 엔진·문자셋·콜레이션을 공통으로 사용한다.
+아래는 [`Database/YamlSchema/GameDB/Player/Character.yaml`](../../../Database/YamlSchema/GameDB/Player/Character.yaml)의 현재 입력이다. 새 열은 기존 위치 기반 초기화를 유지하도록 열 목록 끝에 둔다. 컬럼명, C++ 이름·타입, MySQL 타입, `NULL` 허용 여부·기본값 정책, 숫자 PK, UNIQUE 키와 공개 필드 매핑을 명시한다. 5차의 초기 DDL과 YAML 기준 비교는 명시한 엔진·문자셋·콜레이션을 공통으로 사용한다.
 
 ```yaml
 table: characters
@@ -200,7 +200,7 @@ projection:
 
 ### 오프라인 초기 생성
 
-- 4차에 저장 YAML만 읽어 DB에 접속하지 않고 **`CREATE TABLE`을 담은 `YYMMDD_HHMMSS_DDL.sql`**을 만든다. 한 실행은 논리 DB 하나만 다루고 실제 대상 스키마명을 별도로 명시한다. 초기 DDL에도 `스키마.테이블`을 써서 기본 스키마에 의존하지 않는다. 생성기는 스키마 자체를 생성하지 않는다. 테스트 MySQL 한 인스턴스에 두 스키마를 별도로 준비하고, 검토한 SQL을 `GameDB` 쪽에만 적용한다.
+- 5차에 저장 YAML만 읽어 DB에 접속하지 않고 **`CREATE TABLE`을 담은 `YYMMDD_HHMMSS_DDL.sql`**을 만든다. 한 실행은 논리 DB 하나만 다루고 실제 대상 스키마명을 별도로 명시한다. 초기 DDL에도 `스키마.테이블`을 써서 기본 스키마에 의존하지 않는다. 생성기는 스키마 자체를 생성하지 않는다. 테스트 MySQL 한 인스턴스에 두 스키마를 별도로 준비하고, 검토한 SQL을 `GameDB` 쪽에만 적용한다.
 - 런타임 `SELECT`·`INSERT`·`UPDATE`와 트랜잭션 경계는 직접 작성한다. 파라미터 바인딩과 행 매핑 코드가 반복될 때 해당 코드의 생성을 다시 검토한다.
 
 ### 패치 비교 모드
@@ -243,8 +243,8 @@ MySQL 참고: [CREATE TABLE](https://dev.mysql.com/doc/refman/8.4/en/create-tabl
 3. [x] **2차 — 실제 게임 로그인 패킷 계약과 코덱 왕복:** `GameDataGenerator`가 생성한 `EResultCode`를 참조하는 `ReqLogin`·`ResLogin`을 생성하고 C++ 왕복을 검증했다. 시험은 `ToCharacterData()`로 변환한 공개 값만 응답에 담고, 실제 DB를 사용하지 않는다. 공용 패킷 헤더는 저장 헤더에 의존하지 않는다. 실제 로그인 연결은 [게임 로그인 계획](../Common/002_게임_로그인_계획.md#구현-순서와-완료-기준)에서 진행한다.
 4. [x] **2차 — 루프백 로그인 소유권 인수:** [첫 게임 서버 로그인](014_월드_이동과_초기_동기화.md#첫-게임-서버-로그인)의 `GameServer.exe`에서 Hub가 `SDbCharacter`를 단독 소유하는 `CCharacter`를 만들고, 공개 값만 응답한다. 중복 요청은 무시하고 로그인만으로 맵을 예약하지 않는다. 임시 저장값은 루프백에서만 사용하며 실제 인증·조회와 늦은 결과 처리는 후속이다.
 5. [x] **2차 보강 — 저장 타입과 UNIQUE 키 확장:** [저장 타입과 보조 키](#저장-타입과-보조-키)의 타입 짝, 시각 기본값, `unique_keys`를 생성기에 추가한다. [회귀 테스트](../../../Tests/DBGenerator/test_generator.py)에 타입별 생성 결과와 nullable 생성, 짝이 맞지 않는 타입, 범위를 벗어난 `VARCHAR(0)`·`VARCHAR(16384)`·`DATETIME(2)`·`DATETIME(7)`, `FLOAT(7,2)`, 정수 열의 `default: current_timestamp`, `default` 없는 `on_update`, 정수가 아닌 PK, 잘못된 UNIQUE 키(없는 열, 중복 열, PK와 같은 조합, 다른 키와 같은 조합, 실수·시각 열) 거절을 추가한다. 잘못된 입력은 기존 산출물을 바꾸지 않아야 한다. 이어서 `Character.yaml`에 닉네임·생성/수정 시각 열과 닉네임 UNIQUE 키를 추가해 다시 생성하고, [컴파일 검증](../../../Tests/DBGenerator/CompileDbCharacter.cpp)에 새 필드 타입과 초기화를 추가한다. MSVC v145 x64 C++20 `/W4 /WX`로 `IncludeDbAll.h`를 컴파일한다. **결과:** 회귀 테스트 24개가 통과했다. 컴파일 검증은 `std::wstring` 멤버 때문에 상수 객체 대신 상수 평가 함수 안에서 저장값을 만들어 확인한다. 공개 값 변환 헤더는 바뀌지 않았고 변환 시험도 통과했다.
-6. [ ] **4차 — 초기 DDL 생성·적용:** `Database/Generated/Sql/YYMMDD_HHMMSS_DDL.sql`을 생성한다. 파일명의 시각이 달라도 같은 입력이면 SQL 내용이 같고, 오류 입력이나 파일명 충돌은 기존 산출물을 그대로 둔다. 테스트 MySQL에서 검토한 DDL을 적용해 게임 스키마에만 `characters`가 생기고 계정 스키마가 그대로인지 확인한다. 컬럼 타입·`NULL`·기본값·`ON UPDATE`·숫자 PK·UNIQUE 키를 대조한다. `NULL` 맵과 정상 맵은 허용하며 중복 PK, 필수 컬럼의 `NULL`, 같은 닉네임은 거절해야 한다. 대소문자만 다른 닉네임은 허용된다. 행을 넣으면 생성·수정 시각이 채워지고, 다른 열을 바꾸면 수정 시각만 바뀌는지 확인한다.
-7. [ ] **4차 — 실제 MySQL 조회·저장 연동:** 접속 방식·대상 버전·커넥터를 확정하고, 연결의 `time_zone`을 `+00:00`으로 고정한 뒤 검토한 SQL로 테스트 DB의 행을 읽어 위 로그인 경로에 연결한다. 소유 계정과 캐릭터가 일치하지 않거나 결과가 잘못되면 거절한다. 저장은 변경 필드·실패 처리·동일 캐릭터에 대한 쓰기 순서를 정한 뒤 별도 검증하며, 실수 열은 쓰기 전에 유한한 값인지 확인한다. 닉네임 중복은 UNIQUE 위반으로 판정한다. 운영 인증·배포, 거래·재화·인벤토리는 초기 생성 작업에 포함하지 않는다.
+6. [ ] **5차 — 초기 DDL 생성·적용:** `Database/Generated/Sql/YYMMDD_HHMMSS_DDL.sql`을 생성한다. 파일명의 시각이 달라도 같은 입력이면 SQL 내용이 같고, 오류 입력이나 파일명 충돌은 기존 산출물을 그대로 둔다. 테스트 MySQL에서 검토한 DDL을 적용해 게임 스키마에만 `characters`가 생기고 계정 스키마가 그대로인지 확인한다. 컬럼 타입·`NULL`·기본값·`ON UPDATE`·숫자 PK·UNIQUE 키를 대조한다. `NULL` 맵과 정상 맵은 허용하며 중복 PK, 필수 컬럼의 `NULL`, 같은 닉네임은 거절해야 한다. 대소문자만 다른 닉네임은 허용된다. 행을 넣으면 생성·수정 시각이 채워지고, 다른 열을 바꾸면 수정 시각만 바뀌는지 확인한다.
+7. [ ] **5차 — 실제 MySQL 조회·저장 연동:** 접속 방식·대상 버전·커넥터를 확정하고, 연결의 `time_zone`을 `+00:00`으로 고정한 뒤 검토한 SQL로 테스트 DB의 행을 읽어 위 로그인 경로에 연결한다. 소유 계정과 캐릭터가 일치하지 않거나 결과가 잘못되면 거절한다. 저장은 변경 필드·실패 처리·동일 캐릭터에 대한 쓰기 순서를 정한 뒤 별도 검증하며, 실수 열은 쓰기 전에 유한한 값인지 확인한다. 닉네임 중복은 UNIQUE 위반으로 판정한다. 운영 인증·배포, 거래·재화·인벤토리는 초기 생성 작업에 포함하지 않는다.
 
 **DDL 비교는 오프라인 초기 생성 이후의 별도 작업이다.** 로그인 1차를 막는 선행 조건으로 추가하지 않는다.
 
