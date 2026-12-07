@@ -42,8 +42,10 @@
     <ClInclude Include="GameCoreLibPch.h" />
     <ClInclude Include="SCoord2D.h" />
     <ClInclude Include="CMovementComponent.h" />
+    <ClInclude Include="Random.h" />
     <ClCompile Include="GameCoreLibPch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClCompile Include="CMovementComponent.cpp" />
+    <ClCompile Include="Random.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

@@ -7,3 +7,4 @@
 
 #include "SCoord2D.h"
 #include "CMovementComponent.h"
+#include "Random.h"
