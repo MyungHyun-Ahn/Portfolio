@@ -28,7 +28,10 @@ namespace Game
 			m_pendingSendTimes.push_back(event.As<SMoveRequestedEvent>().m_sentTime);
 			break;
 		case EDummyEvent::MoveStartResponse:
-			onMoveStartResponse(client, event.As<SMoveStartResponseEvent>());
+			onMoveResponse(client, event.As<SMoveStartResponseEvent>().m_result, "move_start_rejected");
+			break;
+		case EDummyEvent::MoveStopResponse:
+			onMoveResponse(client, event.As<SMoveStopResponseEvent>().m_result, "move_stop_rejected");
 			break;
 		case EDummyEvent::SelfMoveSync:
 			onSelfMoveSync(event.As<SSelfMoveSyncEvent>());
@@ -52,8 +55,9 @@ namespace Game
 		m_pendingSendTimes.clear();
 	}
 
-	// 요청 하나에 응답 하나만 온다. 대기 중인 요청이 없는 응답과 거절은 실패다(Ready인 봇만 유효한 클릭을 보낸다).
-	void CMoveValidator::onMoveStartResponse(CDummyClient &client, const SMoveStartResponseEvent &event) noexcept
+	// 요청 하나에 응답 하나만 온다. 서버는 시작·정지 요청을 받은 순서대로 응답하므로 한 대기열로 짝짓는다.
+	// 대기 중인 요청이 없는 응답과 거절은 실패다(Ready인 봇만 유효한 클릭을 보낸다).
+	void CMoveValidator::onMoveResponse(CDummyClient &client, GameData::EResultCode result, const char *pRejectedReason) noexcept
 	{
 		if (!client.IsReady())
 		{
@@ -69,10 +73,10 @@ namespace Game
 		m_pendingSendTimes.pop_front();
 		++m_stats.m_responded;
 		m_stats.RecordResponseTime(static_cast<UINT64>(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()));
-		if (event.m_result != GameData::EResultCode::Success)
+		if (result != GameData::EResultCode::Success)
 		{
 			++m_stats.m_rejected;
-			client.Fail("move_start_rejected", static_cast<DWORD>(event.m_result));
+			client.Fail(pRejectedReason, static_cast<DWORD>(result));
 		}
 	}
 

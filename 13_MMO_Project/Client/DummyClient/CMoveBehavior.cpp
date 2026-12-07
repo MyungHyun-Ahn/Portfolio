@@ -64,7 +64,13 @@ namespace Game
 			return;
 		}
 		m_nextDecision = now + TMilliseconds(m_config.m_decisionIntervalMilliseconds);
-		if (pickBetween(0, SMoveBehaviorConfig::kProbabilityScale - 1) < m_config.m_redirectProbabilityBps)
+		// 한 번 뽑아 앞 구간이면 정지, 다음 구간이면 방향 전환이다.
+		const DWORD roll = pickBetween(0, SMoveBehaviorConfig::kProbabilityScale - 1);
+		if (roll < m_config.m_stopProbabilityBps)
+		{
+			stopMove(client, now);
+		}
+		else if (roll < m_config.m_stopProbabilityBps + m_config.m_redirectProbabilityBps)
 		{
 			startMove(client, now);
 		}
@@ -116,6 +122,19 @@ namespace Game
 		}
 		m_isMoving = true;
 		m_nextDecision = now + TMilliseconds(m_config.m_decisionIntervalMilliseconds);
+	}
+
+	// 이동 중 그 자리에서 멈추고 도착과 같이 쉰다.
+	void CMoveBehavior::stopMove(CDummyClient &client, TClock::time_point now) noexcept
+	{
+		if (!client.RequestStop())
+		{
+			client.Fail("move_stop_send_failed");
+			return;
+		}
+		++m_stats.m_stopped;
+		m_isMoving = false;
+		startIdle(now);
 	}
 
 	void CMoveBehavior::startIdle(TClock::time_point now) noexcept

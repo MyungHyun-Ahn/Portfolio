@@ -11,6 +11,7 @@ namespace Game
 
 		UINT64 m_requested = 0;		// 보낸 이동 요청 (방향 전환 포함)
 		UINT64 m_redirected = 0;	// 그중 이동 중에 보낸 방향 전환
+		UINT64 m_stopped = 0;		// 이동 중에 보낸 정지 (requested에 포함)
 		UINT64 m_arrived = 0;
 		UINT64 m_responded = 0;		// 대기 중인 요청과 짝지은 응답
 		UINT64 m_rejected = 0;
@@ -87,6 +88,7 @@ namespace Game
 		{
 			m_requested += stats.m_requested;
 			m_redirected += stats.m_redirected;
+			m_stopped += stats.m_stopped;
 			m_arrived += stats.m_arrived;
 			m_responded += stats.m_responded;
 			m_rejected += stats.m_rejected;

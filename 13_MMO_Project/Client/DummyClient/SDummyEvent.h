@@ -11,8 +11,9 @@ namespace Game
 		SelfArrived,			// 본체의 고정 스텝에서 자기 이동이 목적지에 도착했을 때
 		Leave,					// Ready에서 벗어날 때 (단절, 재접속, 종료). 강제 종료 여부는 client.IsAbruptClose()
 		Step,					// 본체가 위치를 고정 스텝 하나만큼 진행한 뒤
-		MoveRequested,			// 행동이 RequestMove로 이동 요청을 보낸 직후
+		MoveRequested,			// 행동이 RequestMove·RequestStop으로 이동 요청을 보낸 직후
 		MoveStartResponse,		// 공용 훅: 이동 시작 응답
+		MoveStopResponse,		// 공용 훅: 이동 정지 응답
 		SelfMoveSync,			// 공용 훅: 내 캐릭터 보정
 		ObservedSpawn,			// 공용 훅: 시야 입장 (월드 입장 처리 중, Ready 전에도 온다)
 		ObservedDespawn,		// 공용 훅: 시야 퇴장
@@ -77,6 +78,11 @@ namespace Game
 	};
 
 	struct SMoveStartResponseEvent final : SDummyEventOf<EDummyEvent::MoveStartResponse>
+	{
+		GameData::EResultCode m_result;
+	};
+
+	struct SMoveStopResponseEvent final : SDummyEventOf<EDummyEvent::MoveStopResponse>
 	{
 		GameData::EResultCode m_result;
 	};

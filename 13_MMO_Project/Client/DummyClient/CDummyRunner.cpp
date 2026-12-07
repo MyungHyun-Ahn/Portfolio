@@ -432,6 +432,7 @@ namespace Game
 			<< ", \"min_distance_cm\": " << m_config.m_move.m_minDistanceCm << ", \"max_distance_cm\": " << m_config.m_move.m_maxDistanceCm
 			<< ", \"decision_interval_ms\": " << m_config.m_move.m_decisionIntervalMilliseconds
 			<< ", \"redirect_probability_bps\": " << m_config.m_move.m_redirectProbabilityBps
+			<< ", \"stop_probability_bps\": " << m_config.m_move.m_stopProbabilityBps
 			<< ", \"idle_min_ms\": " << m_config.m_move.m_idleMinMilliseconds
 			<< ", \"idle_max_ms\": " << m_config.m_move.m_idleMaxMilliseconds
 			<< ", \"self_speed_percent\": " << m_config.m_move.m_selfSpeedPercent
@@ -451,6 +452,7 @@ namespace Game
 		const auto &move = m_stats.m_move;
 		constexpr double kPerThousand = 1000.0;
 		file << "},\n  \"move\": {\"requested\": " << move.m_requested << ", \"redirected\": " << move.m_redirected
+			<< ", \"stopped\": " << move.m_stopped
 			<< ", \"arrived\": " << move.m_arrived << ", \"responded\": " << move.m_responded << ", \"rejected\": " << move.m_rejected
 			<< ", \"unexpected_responses\": " << move.m_unexpectedResponses << ", \"unanswered\": " << move.m_unanswered
 			<< ", \"abandoned\": " << move.m_abandoned

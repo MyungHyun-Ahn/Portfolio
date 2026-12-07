@@ -55,6 +55,9 @@ namespace Game
 		// 행동이 이동을 보내는 통로. 보냈으면 검증기에 MoveRequested 이벤트를 알린다.
 		[[nodiscard]]
 		bool RequestMove(double targetXCm, double targetYCm) noexcept;
+		// 이동 중 정지를 보낸다. 보냈으면 검증기에 MoveRequested 이벤트를 알린다.
+		[[nodiscard]]
+		bool RequestStop() noexcept;
 
 		// 실패를 기록하고 연결을 닫는다. 이미 닫는 중이면 무시한다. 행동·검증기도 이 함수로 실패를 알린다.
 		void Fail(const char *pReason, DWORD error = 0, UINT64 detail = 0) noexcept;
@@ -75,6 +78,7 @@ namespace Game
 		void onRecvRejected() noexcept override;
 		void onGameDisconnected(bool wasConnected, DWORD error) noexcept override;
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
+		void onMoveStopResponse(GameData::EResultCode result) noexcept override;
 		void onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept override;
 		void onObservedSpawn(std::uint64_t id, const SObservedObject &object) noexcept override;
 		void onObservedDespawn(std::uint64_t id) noexcept override;

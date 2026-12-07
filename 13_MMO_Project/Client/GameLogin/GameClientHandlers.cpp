@@ -221,12 +221,13 @@ namespace Game
 		return true;
 	}
 
-	bool GameClient::HandleResMoveStop(const SResMoveStop&) noexcept
+	bool GameClient::HandleResMoveStop(const SResMoveStop& packet) noexcept
 	{
 		if (m_pendingMoves)
 		{
 			--m_pendingMoves;
 		}
+		onMoveStopResponse(packet.m_result);
 		return true;
 	}
 

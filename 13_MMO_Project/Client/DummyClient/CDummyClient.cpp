@@ -229,9 +229,24 @@ namespace Game
 		return true;
 	}
 
+	bool CDummyClient::RequestStop() noexcept
+	{
+		if (!StopSelfMove())
+		{
+			return false;
+		}
+		notifyValidators(SMoveRequestedEvent{{}, TClock::now()});
+		return true;
+	}
+
 	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept
 	{
 		notifyValidators(SMoveStartResponseEvent{{}, result});
+	}
+
+	void CDummyClient::onMoveStopResponse(GameData::EResultCode result) noexcept
+	{
+		notifyValidators(SMoveStopResponseEvent{{}, result});
 	}
 
 	void CDummyClient::onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept

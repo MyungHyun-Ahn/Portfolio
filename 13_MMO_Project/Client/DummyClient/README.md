@@ -64,8 +64,9 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | --- | --- | --- |
 | `ENABLED` | `1` | 0이면 이동하지 않고 서 있는다. |
 | `MOVE_MIN_DISTANCE_CM`, `MOVE_MAX_DISTANCE_CM` | `300`, `1500` | 한 번 클릭할 목적지까지의 거리. 맵 밖은 경계로 잘린다. |
-| `DECISION_INTERVAL_MS` | `500` | 이동 중 방향 전환 판정 간격 |
+| `DECISION_INTERVAL_MS` | `500` | 이동 중 정지·방향 전환 판정 간격 |
 | `REDIRECT_PROBABILITY_BPS` | `2000` | 판정마다 방향을 바꿀 확률(10000 = 100 %) |
+| `STOP_PROBABILITY_BPS` | `1000` | 판정마다 그 자리에서 멈출 확률(`ReqMoveStop`). 멈춘 뒤에는 도착과 같이 쉰다. 방향 전환 확률과의 합은 10000 이하다. |
 | `IDLE_MIN_MS`, `IDLE_MAX_MS` | `500`, `2000` | 도착 후 다음 클릭까지 쉬는 시간 |
 | `AREA_RADIUS_CM` | `0` | 0보다 크면 입장 위치 중심 반경(cm) 안에서만 목적지를 고른다(면적 균등). 최소·최대 거리 대신 쓰며, 봇을 한곳에 모아 두는 밀집 시험용이다. |
 | `SELF_SPEED_PERCENT` | `100` | 자기 이동 속도 비율(10~1000). 100이 아니면 서버와 일부러 어긋나게 걸어 보정(`NotiMoveSync`) 경로를 시험한다. 주변 객체 이동 속도도 같이 바뀐다. |
@@ -105,7 +106,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | --- | --- |
 | `settings` | 실행에 쓴 설정 전체(`move`, `view`, `reconnect` 포함) |
 | `stages` | 단계별 누적 진입 수. 재접속하면 다시 센다. |
-| `move` | 이동 요청·방향 전환·도착·응답·거절, 대기 요청 없는 응답(`unexpected_responses`), 미응답(`unanswered`), 강제 종료로 버린 요청(`abandoned`), Sync 수신·적용·이동 1000건당 비율, 응답 시간(ms) 분포, 보정 거리(cm) 분포 |
+| `move` | 이동 요청·방향 전환·정지(`stopped`)·도착·응답·거절, 대기 요청 없는 응답(`unexpected_responses`), 미응답(`unanswered`), 강제 종료로 버린 요청(`abandoned`), Sync 수신·적용·이동 1000건당 비율, 응답 시간(ms) 분포, 보정 거리(cm) 분포 |
 | `view` | 시야 통지 수신 수(`spawns`, `despawns`, `move_starts`, `move_stops`, 각각 봇·사람), 고정 스텝마다 뜬 보이는 객체 수 표본의 평균·최대(`visible_mean`, `visible_max`), 일관성 오류 종류별 수(`inconsistencies`), 같은 닉네임이 서로 다른 객체로 동시에 보이게 된 횟수(`duplicate_nickname_visible`, 자기 닉네임의 이전 캐릭터 포함, 실패로 보지 않음), 관찰자 화면 오차(`observer_drift_cm`: 건수, 한도 초과 수, 평균·p50·p95·p99·최대, 구간 분포. 백분위는 구간 상한) |
 | `reconnect` | 처음 `Ready`가 된 봇 수(`first_ready`), 정상·강제로 끊은 수, 재접속 시작 수, 다시 `Ready`가 된 수, 재접속 중 실패 수 |
 | `failure_count`, `failures` | 실패 건수와 샘플(사유, 봇 로그인 ID, 단계, 오류 코드, 사유별 추가 값 `detail`) |

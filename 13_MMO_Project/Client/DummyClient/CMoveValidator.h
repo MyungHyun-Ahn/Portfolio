@@ -2,7 +2,7 @@
 
 namespace Game
 {
-	// 이동 요청 결과 검증. 요청·응답을 1:1로 짝지어 응답 시간을 재고, 거절·짝 없는 응답을 실패로 본다.
+	// 이동 요청(시작·정지) 결과 검증. 요청·응답을 1:1로 짝지어 응답 시간을 재고, 거절·짝 없는 응답을 실패로 본다.
 	// Ready에서 벗어날 때 남은 요청은 미응답(강제 종료면 버린 요청)으로 센다. 보정(Sync) 수신·적용·거리도 집계한다.
 	class CMoveValidator final : public IDummyValidator
 	{
@@ -13,7 +13,7 @@ namespace Game
 
 	private:
 		void onLeave(CDummyClient &client) noexcept;
-		void onMoveStartResponse(CDummyClient &client, const SMoveStartResponseEvent &event) noexcept;
+		void onMoveResponse(CDummyClient &client, GameData::EResultCode result, const char *pRejectedReason) noexcept;
 		void onSelfMoveSync(const SSelfMoveSyncEvent &event) noexcept;
 
 	private:

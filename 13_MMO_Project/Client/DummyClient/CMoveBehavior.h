@@ -2,7 +2,7 @@
 
 namespace Game
 {
-	// 봇 하나의 이동 시나리오(입력). 대기 후 무작위 지점을 클릭하고, 이동 중에는 확률적으로 방향을 바꾼다.
+	// 봇 하나의 이동 시나리오(입력). 대기 후 무작위 지점을 클릭하고, 이동 중에는 확률적으로 멈추거나 방향을 바꾼다.
 	// 위치 진행은 봇 본체가, 요청 결과 검증은 CMoveValidator가 맡는다.
 	class CMoveBehavior final : public IDummyBehavior
 	{
@@ -15,6 +15,7 @@ namespace Game
 		void onUpdate(CDummyClient &client, TClock::time_point now) noexcept;
 		void onSelfArrived(TClock::time_point now) noexcept;
 		void startMove(CDummyClient &client, TClock::time_point now) noexcept;
+		void stopMove(CDummyClient &client, TClock::time_point now) noexcept;
 		void startIdle(TClock::time_point now) noexcept;
 		[[nodiscard]]
 		DWORD pickBetween(DWORD minValue, DWORD maxValue) noexcept;

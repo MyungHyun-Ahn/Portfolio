@@ -128,7 +128,7 @@ namespace Game
 		{
 			return "config_schedule_invalid";
 		}
-		// Move 구역: 거리와 대기 시간은 최소가 최대 이하여야 한다.
+		// Move 구역: 거리와 대기 시간은 최소가 최대 이하, 정지와 방향 전환 확률의 합은 100 % 이하여야 한다.
 		auto &move = config.m_move;
 		DWORD isMoveEnabled = move.m_isEnabled ? 1 : 0;
 		constexpr DWORD kMaxMoveDistanceCm = 100000;
@@ -138,11 +138,14 @@ namespace Game
 			|| !LoadNumber(loader, L"DECISION_INTERVAL_MS", 1, MAXDWORD, move.m_decisionIntervalMilliseconds, false, kMoveSection)
 			|| !LoadNumber(loader, L"REDIRECT_PROBABILITY_BPS", 0, SMoveBehaviorConfig::kProbabilityScale,
 				move.m_redirectProbabilityBps, false, kMoveSection)
+			|| !LoadNumber(loader, L"STOP_PROBABILITY_BPS", 0, SMoveBehaviorConfig::kProbabilityScale,
+				move.m_stopProbabilityBps, false, kMoveSection)
 			|| !LoadNumber(loader, L"IDLE_MIN_MS", 0, MAXDWORD, move.m_idleMinMilliseconds, false, kMoveSection)
 			|| !LoadNumber(loader, L"IDLE_MAX_MS", 0, MAXDWORD, move.m_idleMaxMilliseconds, false, kMoveSection)
 			|| !LoadNumber(loader, L"SELF_SPEED_PERCENT", 10, 1000, move.m_selfSpeedPercent, false, kMoveSection)
 			|| !LoadNumber(loader, L"AREA_RADIUS_CM", 0, kMaxMoveDistanceCm, move.m_areaRadiusCm, false, kMoveSection)
-			|| move.m_minDistanceCm > move.m_maxDistanceCm || move.m_idleMinMilliseconds > move.m_idleMaxMilliseconds)
+			|| move.m_minDistanceCm > move.m_maxDistanceCm || move.m_idleMinMilliseconds > move.m_idleMaxMilliseconds
+			|| move.m_stopProbabilityBps + move.m_redirectProbabilityBps > SMoveBehaviorConfig::kProbabilityScale)
 		{
 			return "config_move_invalid";
 		}
