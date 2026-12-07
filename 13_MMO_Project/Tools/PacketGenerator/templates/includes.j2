@@ -1,5 +1,8 @@
 #pragma once
 
+{% for include in system_includes %}
+#include <{{ include }}>
+{% endfor %}
 {% for include in includes %}
 #include "{{ include }}"
 {% endfor %}

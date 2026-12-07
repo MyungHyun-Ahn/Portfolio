@@ -2,7 +2,7 @@
 {% if side == 'Client' %}
 #include <utility>
 {% endif %}
-{% if side == 'Client' and packets | selectattr('copies_string') | list %}
+{% if side == 'Client' and packets | selectattr('allocates') | list %}
 #include <new>
 {% endif %}
 {% if side == 'Server' %}
@@ -142,13 +142,13 @@ namespace {{ namespace }}
 		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::{{ packet.name }}));
 {% else %}
 		S{{ packet.name }} packet;
-{% for field in packet.fields if field.cpp_type != 'std::wstring' %}
+{% for field in packet.fields if not field.allocates %}
 		packet.{{ field.member }} = {{ field.argument }};
 {% endfor %}
-{% if packet.copies_string %}
+{% if packet.allocates %}
 		try
 		{
-{% for field in packet.fields if field.cpp_type == 'std::wstring' %}
+{% for field in packet.fields if field.allocates %}
 			packet.{{ field.member }} = {{ field.argument }};
 {% endfor %}
 		}

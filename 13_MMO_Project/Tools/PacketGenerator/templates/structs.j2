@@ -24,6 +24,62 @@
 				return false;
 			}
 {% endmacro %}
+{% macro write_container(field) %}
+			buffer << static_cast<std::uint16_t>({{ field.member }}.size());
+{% if field.container == 'umap' %}
+			for (const auto &[key, value] : {{ field.member }})
+			{
+				buffer << key << value;
+			}
+{% else %}
+			for (const auto &element : {{ field.member }})
+			{
+				buffer << element;
+			}
+{% endif %}
+{% endmacro %}
+{% macro read_container(field, input) %}
+			{
+				// 개수가 최대 이하이고 남은 본문에 그만큼 들어 있는지 검사한 뒤에 할당한다. 원소 하나는 {{ field.element_wire_bytes }}바이트다.
+				std::uint16_t count{};
+				{{ input }} >> count;
+				if (!{{ input }}.IsValid() || count > {{ field.max_count }} || count > {{ input }}.GetDataSize() / {{ field.element_wire_bytes }})
+				{
+					return false;
+				}
+				{{ field.member }}.clear();
+				{{ field.member }}.reserve(count);
+				for (std::uint16_t index = 0; index < count; ++index)
+				{
+{% if field.container == 'umap' %}
+					{{ field.key_type }} key{};
+					{{ input }} >> key;
+{% endif %}
+					{{ field.element_type }} element{};
+{% if field.element_struct_header is defined %}
+					if (!{{ input }}.IsValid() || !element.Deserialize({{ input }}))
+					{
+						return false;
+					}
+{% else %}
+					{{ input }} >> element;
+					if (!{{ input }}.IsValid())
+					{
+						return false;
+					}
+{% endif %}
+{% if field.container == 'umap' %}
+					// 같은 키가 두 번 오면 잘못된 본문이다.
+					if (!{{ field.member }}.emplace(key, element).second)
+					{
+						return false;
+					}
+{% else %}
+					{{ field.member }}.push_back(element);
+{% endif %}
+				}
+			}
+{% endmacro %}
 
 namespace {{ namespace }}
 {
@@ -59,10 +115,26 @@ namespace {{ namespace }}
 				return false;
 			}
 {% endfor %}
+{% for field in packet.fields if field.container is defined %}
+			if ({{ field.member }}.size() > {{ field.max_count }})
+			{
+				return false;
+			}
+{% endfor %}
+{% if packet.fields | selectattr('container', 'defined') | list %}
+{% for field in packet.fields %}
+{% if field.container is defined %}
+{{ write_container(field) -}}
+{% else %}
+			buffer << {{ 'static_cast<std::uint8_t>(' + field.member + ')' if field.enum_name is defined else ('*' + field.member if field.pointee is defined else field.member) }};
+{% endif %}
+{% endfor %}
+{% else %}
 			buffer
 {% for field in packet.fields %}
 				<< {{ 'static_cast<std::uint8_t>(' + field.member + ')' if field.enum_name is defined else ('*' + field.member if field.pointee is defined else field.member) }}{{ ';' if loop.last else '' }}{{ '\n' -}}
 {% endfor %}
+{% endif %}
 {% endif %}
 			return buffer.IsValid();
 		}
@@ -71,12 +143,15 @@ namespace {{ namespace }}
 		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 {% if (packet.fields | selectattr('enum_name', 'defined') | list) or
-      (packet.fields | selectattr('pointee', 'defined') | list) %}
+      (packet.fields | selectattr('pointee', 'defined') | list) or
+      (packet.fields | selectattr('container', 'defined') | list) %}
 {% for field in packet.fields %}
 {% if field.enum_name is defined %}
 {{ decode_enum(field, 'buffer') -}}
 {% elif field.pointee is defined %}
 {{ read_pointer(field, 'buffer') -}}
+{% elif field.container is defined %}
+{{ read_container(field, 'buffer') -}}
 {% else %}
 			buffer >> {{ field.member }};
 {% endif %}
@@ -96,12 +171,15 @@ namespace {{ namespace }}
 		{
 {% if (packet.fields | selectattr('struct_header', 'defined') | list) or
       (packet.fields | selectattr('enum_name', 'defined') | list) or
-      (packet.fields | selectattr('pointee', 'defined') | list) %}
+      (packet.fields | selectattr('pointee', 'defined') | list) or
+      (packet.fields | selectattr('container', 'defined') | list) %}
 {% for field in packet.fields %}
 {% if field.enum_name is defined %}
 {{ decode_enum(field, 'view') -}}
 {% elif field.pointee is defined %}
 {{ read_pointer(field, 'view') -}}
+{% elif field.container is defined %}
+{{ read_container(field, 'view') -}}
 {% elif field.struct_header is defined %}
 			if (!view.IsValid() || !{{ field.member }}.Deserialize(view))
 			{

@@ -33,6 +33,39 @@ NESTED_LOGIN = '''packets:
       - {name: character_data, type: CharacterData}
       - {name: suffix, type: uint16}
 '''
+SKILL_HIT = '''struct:
+  name: SkillHit
+  namespace: Game
+  fields:
+    - {name: target_id, type: uint64}
+    - {name: damage, type: uint32}
+    - {name: hp, type: uint32}
+'''
+CONTAINERS = '''packets:
+  - name: NotiContainers
+    kind: noti
+    direction: server_to_client
+    id: 3
+    fields:
+      - {name: prefix, type: uint8}
+      - {name: ids, type: 'vector<uint64>', max: 4}
+      - {name: hits, type: 'vector<SkillHit>', max: 3}
+      - {name: counts, type: 'umap<uint32, uint64>', max: 3}
+      - {name: records, type: 'umap<uint16,SkillHit>', max: 2}
+      - {name: suffix, type: uint16}
+'''
+CONTAINER_REQUEST = '''packets:
+  - name: ReqTargets
+    kind: req
+    id: 4
+    fields:
+      - {name: skill_id, type: uint32}
+      - {name: target_ids, type: 'vector<uint64>', max: 16}
+  - name: ResTargets
+    kind: res
+    id: 5
+    fields: [{name: result, type: uint8}]
+'''
 RESULT_ENUM = '''Type,Name,Value
 EResultCode,Success,0
 EResultCode,Rejected,1
@@ -190,6 +223,92 @@ class GeneratorTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('enum value', result.stderr)
                 self.assertEqual({p: p.read_bytes() for p in self.common.rglob('*') if p.is_file()}, before)
+
+    def generate_containers(self):
+        for path, text in (('Combat/SkillHit.yaml', SKILL_HIT), ('Combat/Containers.yaml', CONTAINERS),
+                           ('Combat/Targets.yaml', CONTAINER_REQUEST)):
+            target = self.schema / path
+            target.parent.mkdir(exist_ok=True)
+            target.write_text(text, encoding='utf-8')
+        self.assert_generated(self.generate(namespace='Game', client_class='GameClient'))
+
+    def test_container_fields_are_rendered(self):
+        self.generate_containers()
+        header = (self.common / 'Combat/Containers.g.h').read_text(encoding='utf-8')
+        for member in ('std::vector<std::uint64_t> m_ids{};', 'std::vector<SSkillHit> m_hits{};',
+                       'std::unordered_map<std::uint32_t, std::uint64_t> m_counts{};',
+                       'std::unordered_map<std::uint16_t, SSkillHit> m_records{};'):
+            self.assertIn(member, header)
+        self.assertNotIn('#include', header)
+        # 보낼 때는 쓰기 전에 최대 개수를, 받을 때는 할당 전에 최대 개수와 남은 본문 길이(원소의 전송 폭 기준)를 검사한다.
+        for member, limit, wire_bytes in (('m_ids', 4, 8), ('m_hits', 3, 16), ('m_counts', 3, 12), ('m_records', 2, 18)):
+            self.assertIn(f'if ({member}.size() > {limit})', header)
+            guarded = (rf'count > {limit} \|\| count > (?:buffer|view)\.GetDataSize\(\) / {wire_bytes}\)\s*{{\s*return false;\s*}}\s*'
+                       rf'{member}\.clear\(\);\s*{member}\.reserve\(count\);')
+            self.assertEqual(len(re.findall(guarded, header)), 2, member)
+        self.assertLess(header.index('if (m_records.size() > 2)'), header.index('buffer << m_prefix;'))
+        self.assertIn('buffer << static_cast<std::uint16_t>(m_ids.size());', header)
+        self.assertIn('for (const auto &[key, value] : m_counts)', header)
+        # 구조체 원소는 버퍼와 View 모두 구조체의 Deserialize로 읽고, 같은 키가 두 번 오면 거절한다.
+        self.assertEqual(header.count('!element.Deserialize(buffer)'), 2)
+        self.assertEqual(header.count('!element.Deserialize(view)'), 2)
+        self.assertEqual(header.count('if (!m_counts.emplace(key, element).second)'), 2)
+        self.assertEqual(unbraced_statements(header), [])
+        # 표준 헤더와 원소 구조체의 헤더가 컨테이너를 쓰는 헤더보다 먼저 온다.
+        aggregate = (self.common / 'Combat/CombatPacketAll.g.h').read_text(encoding='utf-8')
+        self.assertLess(aggregate.index('#include <unordered_map>'), aggregate.index('#include <vector>'))
+        self.assertLess(aggregate.index('#include <vector>'), aggregate.index('"SkillHit.g.h"'))
+        self.assertLess(aggregate.index('"SkillHit.g.h"'), aggregate.index('"Containers.g.h"'))
+        self.assertNotIn('#include <', (self.common / 'IncludePacketAll.g.h').read_text(encoding='utf-8'))
+        # 송신 함수는 컨테이너를 참조로 받고 원소 구조체를 전방 선언한다. 클라이언트는 복사 중 할당 실패를 잡는다.
+        server = (self.server / 'ServerPacketSend.g.h').read_text(encoding='utf-8')
+        self.assertIn('struct SSkillHit;', server)
+        self.assertNotIn('struct std::', server)
+        self.assertIn('const std::vector<SSkillHit> &hits,', server)
+        self.assertIn('const std::unordered_map<std::uint16_t, SSkillHit> &records,', server)
+        client = (self.client / 'GameClient.g.cpp').read_text(encoding='utf-8')
+        self.assertIn('#include <new>', client)
+        self.assertRegex(client, r'packet\.m_skillId = skillId;\s*try\s*{\s*packet\.m_targetIds = targetIds;\s*}\s*'
+                                 r'catch \(const std::bad_alloc &\)\s*{\s*return false;\s*}')
+        self.assertIn('const std::vector<std::uint64_t> &targetIds) noexcept',
+                      (self.client / 'GameClient.g.h').read_text(encoding='utf-8'))
+
+    def test_invalid_container_fields_preserve_outputs(self):
+        self.generate_containers()
+        baseline = self.snapshot()
+        source = self.schema / 'Combat/Containers.yaml'
+        ids = "{name: ids, type: 'vector<uint64>', max: 4}"
+        invalid = {
+            'max is required': "{name: ids, type: 'vector<uint64>'}",
+            'ids.max must be an integer from 1 to 65535': "{name: ids, type: 'vector<uint64>', max: 0}",
+            'ids.max must be an integer from 1 to 65535 ': "{name: ids, type: 'vector<uint64>', max: 65536}",
+            'ids.max must be an integer from 1 to 65535  ': "{name: ids, type: 'vector<uint64>', max: true}",
+            "unknown key: 'max'": '{name: ids, type: uint64, max: 4}',
+            "unknown key: 'code_units'": "{name: ids, type: 'vector<uint64>', max: 4, code_units: 4}",
+            "unsupported container element type: 'vector<uint8>'": "{name: ids, type: 'vector<vector<uint8>>', max: 4}",
+            "unsupported type: 'umap<uint32>'": "{name: ids, type: 'umap<uint32>', max: 4}",
+            "unsupported type: 'vector<uint8, uint8>'": "{name: ids, type: 'vector<uint8, uint8>', max: 4}",
+            "unsupported container element type: ''": "{name: ids, type: 'vector<>', max: 4}",
+            "unsupported container element type: 'utf16'": "{name: ids, type: 'vector<utf16>', max: 4}",
+            "unsupported container element type: 'Missing'": "{name: ids, type: 'vector<Missing>', max: 4}",
+            "unsupported container element type: 'utf16'  ": "{name: ids, type: 'umap<uint8, utf16>', max: 4}",
+            'container key must be a fixed-width integer type': "{name: ids, type: 'umap<SkillHit, uint8>', max: 4}",
+            'container key must be a fixed-width integer type ': "{name: ids, type: 'umap<utf16, uint8>', max: 4}",
+        }
+        for diagnostic, field in invalid.items():
+            with self.subTest(diagnostic=diagnostic):
+                source.write_text(CONTAINERS.replace(ids, field), encoding='utf-8')
+                result = self.generate(namespace='Game', client_class='GameClient')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic.strip(), result.stderr)
+                source.write_text(CONTAINERS, encoding='utf-8')
+                self.assertEqual(baseline, self.snapshot())
+
+    @unittest.skipUnless(os.name == 'nt' and os.environ.get('PACKET_GENERATOR_NATIVE_TESTS') == '1',
+                         'requires x64 Native Tools and the Release NetworkCommonLib archive')
+    def test_container_native_round_trip(self):
+        self.generate_containers()
+        self.check_native_round_trip('ContainerRoundTrip')
 
     @unittest.skipUnless(os.name == 'nt' and os.environ.get('PACKET_GENERATOR_NATIVE_TESTS') == '1',
                          'requires x64 Native Tools and the Release NetworkCommonLib archive')

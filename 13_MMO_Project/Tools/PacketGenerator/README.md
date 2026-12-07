@@ -20,7 +20,7 @@ call Tools\PacketGenerator\GeneratePackets.bat
 ## 스키마를 바꿀 때
 
 1. `Common/Packet/<프로토콜>/Schema/`에 콘텐츠별로 기능 YAML을 둔다. [채팅 로그인 예시](../../Common/Packet/Chatting/Schema/Chatting/Login.yaml)처럼 `Req`와 `Res`는 쌍으로 정의한다. `Noti`는 [하트비트 예시](../../Common/Packet/Chatting/Schema/System/Heartbeat.yaml)처럼 단독으로도 정의할 수 있고, `direction`을 지정한다.
-2. 실제 패킷의 `id`는 중복되지 않게 명시한다. `fields`의 순서가 전송 순서다. 기본 타입은 `int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, `uint64`이며, `bytes_fixed`는 `bytes`, `utf16_fixed`는 `code_units`로 고정 길이를 지정한다. 가변 `utf16`은 별도 길이 필드를 선언하지 않는다.
+2. 실제 패킷의 `id`는 중복되지 않게 명시한다. `fields`의 순서가 전송 순서다. 기본 타입은 `int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, `uint64`이며, `bytes_fixed`는 `bytes`, `utf16_fixed`는 `code_units`로 고정 길이를 지정한다. 가변 `utf16`은 별도 길이 필드를 선언하지 않는다. 가변 길이 컨테이너는 아래 [컨테이너 필드](#컨테이너-필드)를 따른다.
 3. [GeneratePackets.bat](GeneratePackets.bat)에 해당 프로토콜을 지정해 실행한다. 새 수신 패킷의 `Handle*` 선언이 생기면 수동 클래스에 구현을 추가한 뒤 해당 프로젝트를 빌드한다. 생성기는 Handle 본문을 쓰지 않는다.
 
 | 출력 | 내용 |
@@ -32,6 +32,26 @@ call Tools\PacketGenerator\GeneratePackets.bat
 위 경로는 `Common/Packet/<프로토콜>/` 기준이다. 프로토콜에 패킷이 없으면 송수신 코드는 생성하지 않는다.
 
 `.g.h`, `.g.cpp`, `.packet-generator.json`은 함께 관리하고 손으로 편집하지 않는다. 내용이 같으면 다시 쓰지 않는다. 스키마가 바뀌면 일반 빌드가 생성물을 자동으로 갱신하지 않으므로 BAT를 먼저 실행한다.
+
+## 컨테이너 필드
+
+```yaml
+fields:
+  - {name: target_ids, type: 'vector<uint64>', max: 16}
+  - {name: hits, type: 'vector<SkillHit>', max: 16}
+  - {name: counts, type: 'umap<uint32, uint64>', max: 64}
+```
+
+| 형식 | 생성되는 타입 | 원소 |
+|---|---|---|
+| `vector<원소>` | `std::vector<원소>` | 정수 8종 또는 [공개 구조체](#패킷-id-없는-공개-구조체) |
+| `umap<키, 값>` | `std::unordered_map<키, 값>` | 키는 정수 8종, 값은 정수 8종 또는 공개 구조체 |
+
+- C++처럼 꺾쇠로 적는다. `{ }` 안에 한 줄로 쓸 때는 쉼표 때문에 따옴표로 감싼다.
+- `max`(1~65535)는 필수다. 보낼 때 크기가 `max`를 넘으면 `Serialize`가 false이고, 받을 때 개수가 `max`를 넘거나 남은 본문에 그만큼의 원소가 들어 있지 않으면 할당하기 전에 거절한다(원소의 크기는 전송 형식의 폭으로 센다).
+- 전송 형식은 개수(`uint16`) 뒤에 원소를 차례로 쓴다. `umap`은 (키, 값) 쌍이고 순서가 정해져 있지 않다. 받을 때 같은 키가 두 번 오면 거절한다.
+- 컨테이너 안의 컨테이너, 문자열·열거형·수기 타입(`ptr:`) 원소, 공개 구조체 안의 컨테이너는 지원하지 않는다.
+- 송신 함수는 컨테이너를 `const` 참조로 받아 패킷에 복사한다. 표준 헤더(`<vector>`, `<unordered_map>`)는 그 콘텐츠의 집계 헤더가 포함한다.
 
 ## 패킷 ID 없는 공개 구조체
 
