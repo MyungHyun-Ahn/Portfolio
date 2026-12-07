@@ -20,6 +20,11 @@
 				"UMG",
 				"AIModule"
 			]
+		},
+		{
+			"Name": "MMOEditor",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
 		}
 	],
 	"Plugins": [

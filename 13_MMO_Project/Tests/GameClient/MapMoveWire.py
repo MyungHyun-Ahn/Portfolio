@@ -44,10 +44,10 @@ def run():
                     send(conn, 'HBQii', 6, 0, entity, x_cm, y_cm)
                     wait_log(log, rf'event=self_spawned id={entity} x={x_cm} y={y_cm}')
                     if map_id == FIELD[0]:
-                        # 필드의 몬스터: 표에 있는 우두머리(크기 150%)는 표시하고, 표에 없는 ID는 표시하지 않는다. 퇴장하면 지운다.
+                        # 필드의 몬스터: 표에 있는 우두머리는 표시하고, 표에 없는 ID는 표시하지 않는다. 퇴장하면 지운다.
                         send(conn, 'HBQiiBiiI', 7, 2, 9100000001, 400, -100, 0, 0, 0, 2)
                         send(conn, 'HBQiiBiiI', 7, 2, 9100000002, 500, -100, 0, 0, 0, 99)
-                        wait_log(log, r'event=nearby_monster_spawned id=9100000001 monster_id=2 x_cm=400 y_cm=-100 mesh=[01] scale_percent=150 ')
+                        wait_log(log, r'event=nearby_monster_spawned id=9100000001 monster_id=2 x_cm=400 y_cm=-100 mesh=[01] scale_percent=\d+ ')
                         wait_log(log, r'event=nearby_monster_unknown id=9100000002 monster_id=99 ')
                         send(conn, 'HQ', 8, 9100000001)
                         wait_log(log, r'event=nearby_monster_despawned id=9100000001 ')

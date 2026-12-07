@@ -13,3 +13,16 @@
 #Description,배치 ID (MapId × 100000 + 레벨 안 번호),배치된 맵,배치물 종류,X(cm),Y(cm)
 #Field,PlacementId,MapId,PlacementType,XCm,YCm
 ,200001,2,Spawner,3000,3000
+,200002,2,Spawner,2282,-1236
+,200003,2,Spawner,-3218,3734
+,200004,2,Spawner,-1788,3734
+,200005,2,Spawner,-3568,-1726
+,200006,2,Spawner,-3878,704
+,200007,2,Spawner,2292,-2806
+,200008,2,Spawner,-3798,-3616
+,200009,2,Spawner,-418,-3616
+,200010,2,Spawner,-2078,-736
+,200011,2,Spawner,-638,1984
+,200012,2,Spawner,662,2724
+,200013,2,Spawner,-3218,1984
+,200014,2,Spawner,662,-26

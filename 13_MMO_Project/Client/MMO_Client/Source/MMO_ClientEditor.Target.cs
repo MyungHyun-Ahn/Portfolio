@@ -11,5 +11,6 @@ public class MMO_ClientEditorTarget : TargetRules
 		DefaultBuildSettings = BuildSettingsVersion.V7;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
 		ExtraModuleNames.Add("MMO_Client");
+		ExtraModuleNames.Add("MMOEditor");
 	}
 }
