@@ -57,12 +57,12 @@ namespace Game
 	private:
 		bool onRecv(NetworkCommonLib::CSerializableBuffer &message) noexcept override final;
 		bool HandleResLogin(const SResLogin &packet) noexcept override final;
+		bool HandleNotiDespawn(const SNotiDespawn &packet) noexcept override final;
 		bool HandleResMoveStart(const SResMoveStart &packet) noexcept override final;
 		bool HandleNotiMoveStart(const SNotiMoveStart &packet) noexcept override final;
 		bool HandleResMoveStop(const SResMoveStop &packet) noexcept override final;
 		bool HandleNotiMoveStop(const SNotiMoveStop &packet) noexcept override final;
 		bool HandleNotiMoveSync(const SNotiMoveSync &packet) noexcept override final;
-		bool HandleNotiDespawn(const SNotiDespawn &packet) noexcept override final;
 		bool HandleNotiSpawn(const SNotiSpawn &packet) noexcept override final;
 		bool HandleResWorldMove(const SResWorldMove &packet) noexcept override final;
 		bool HandleResWorldMoveCompletion(const SResWorldMoveCompletion &packet) noexcept override final;

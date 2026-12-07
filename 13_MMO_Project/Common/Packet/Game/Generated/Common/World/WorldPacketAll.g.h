@@ -3,10 +3,10 @@
 
 #include "GameDataEnums.h"
 #include "../../Custom/ObjectData.h"
+#include "Despawn.g.h"
 #include "MoveStart.g.h"
 #include "MoveStop.g.h"
 #include "MoveSync.g.h"
-#include "NotiDespawn.g.h"
-#include "NotiSpawn.g.h"
+#include "Spawn.g.h"
 #include "WorldMove.g.h"
 #include "WorldMoveCompletion.g.h"

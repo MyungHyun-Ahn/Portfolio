@@ -11,12 +11,12 @@ namespace Game
 	struct SCharacterData;
 	struct SObjectData;
 	struct SResLogin;
+	struct SNotiDespawn;
 	struct SResMoveStart;
 	struct SNotiMoveStart;
 	struct SResMoveStop;
 	struct SNotiMoveStop;
 	struct SNotiMoveSync;
-	struct SNotiDespawn;
 	struct SNotiSpawn;
 	struct SResWorldMove;
 	struct SResWorldMoveCompletion;
@@ -24,12 +24,12 @@ namespace Game
 	template<typename TPacket>
 		requires (
 			std::same_as<TPacket, SResLogin> ||
+			std::same_as<TPacket, SNotiDespawn> ||
 			std::same_as<TPacket, SResMoveStart> ||
 			std::same_as<TPacket, SNotiMoveStart> ||
 			std::same_as<TPacket, SResMoveStop> ||
 			std::same_as<TPacket, SNotiMoveStop> ||
 			std::same_as<TPacket, SNotiMoveSync> ||
-			std::same_as<TPacket, SNotiDespawn> ||
 			std::same_as<TPacket, SNotiSpawn> ||
 			std::same_as<TPacket, SResWorldMove> ||
 			std::same_as<TPacket, SResWorldMoveCompletion>)
@@ -50,6 +50,9 @@ namespace Game
 	ServerNetworkLib::SendPacketPtr MakePacketResLogin(
 		::GameData::EResultCode result,
 		const SCharacterData &characterData) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiDespawn(
+		std::uint64_t netEntityId) noexcept;
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketResMoveStart(
 		::GameData::EResultCode result) noexcept;
@@ -73,9 +76,6 @@ namespace Game
 		std::uint64_t netEntityId,
 		std::int32_t xCm,
 		std::int32_t yCm) noexcept;
-	[[nodiscard]]
-	ServerNetworkLib::SendPacketPtr MakePacketNotiDespawn(
-		std::uint64_t netEntityId) noexcept;
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketNotiSpawn(
 		std::unique_ptr<SObjectData> upObject) noexcept;
@@ -109,6 +109,9 @@ namespace Game
 			UINT64 sessionId,
 			::GameData::EResultCode result,
 			const SCharacterData &characterData) noexcept;
+		bool SendNotiDespawn(
+			UINT64 sessionId,
+			std::uint64_t netEntityId) noexcept;
 		bool SendResMoveStart(
 			UINT64 sessionId,
 			::GameData::EResultCode result) noexcept;
@@ -132,9 +135,6 @@ namespace Game
 			std::uint64_t netEntityId,
 			std::int32_t xCm,
 			std::int32_t yCm) noexcept;
-		bool SendNotiDespawn(
-			UINT64 sessionId,
-			std::uint64_t netEntityId) noexcept;
 		bool SendNotiSpawn(
 			UINT64 sessionId,
 			std::unique_ptr<SObjectData> upObject) noexcept;

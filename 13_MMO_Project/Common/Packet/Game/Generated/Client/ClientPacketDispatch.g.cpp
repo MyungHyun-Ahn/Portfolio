@@ -30,6 +30,8 @@ namespace Game
 			std::vector<PacketFunction> funcTable(16);
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResLogin)] =
 				HandlePacket<SResLogin, &IClientPacketHandler::HandleResLogin>;
+			funcTable[static_cast<std::uint16_t>(EPacketType::NotiDespawn)] =
+				HandlePacket<SNotiDespawn, &IClientPacketHandler::HandleNotiDespawn>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResMoveStart)] =
 				HandlePacket<SResMoveStart, &IClientPacketHandler::HandleResMoveStart>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMoveStart)] =
@@ -40,8 +42,6 @@ namespace Game
 				HandlePacket<SNotiMoveStop, &IClientPacketHandler::HandleNotiMoveStop>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMoveSync)] =
 				HandlePacket<SNotiMoveSync, &IClientPacketHandler::HandleNotiMoveSync>;
-			funcTable[static_cast<std::uint16_t>(EPacketType::NotiDespawn)] =
-				HandlePacket<SNotiDespawn, &IClientPacketHandler::HandleNotiDespawn>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiSpawn)] =
 				HandlePacket<SNotiSpawn, &IClientPacketHandler::HandleNotiSpawn>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResWorldMove)] =
