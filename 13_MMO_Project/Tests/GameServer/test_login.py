@@ -1,3 +1,4 @@
+import csv
 from pathlib import Path
 import re
 import shutil
@@ -220,6 +221,24 @@ def assert_rejected_and_closed(peer, result):
         received.extend(chunk)
         # 송신 중 연결 종료를 허용하되, 도착한 바이트에는 올바른 실패 응답만 있어야 한다.
         assert expected.startswith(received), (result, received.hex())
+
+
+# 서버가 요구하는 게임 데이터 표 전체다. 시험용 묶음을 만들 때 --emit에 넘긴다.
+GAME_DATA_TABLES = ('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey', 'Monster', 'Spawner', 'SpawnGroup', 'SpawnGroupMonster',
+                    'MapPlacement', 'MapSpawnerPlacement', 'String')
+
+
+def copy_town_csv(source):
+    """Copy GameData/Csv keeping only the town (MapId 1) and no placements, so a test owns every other map it adds."""
+    shutil.copytree(ROOT / 'GameData/Csv', source)
+    for name, keep in (('Map.csv', lambda row, fields: row[fields.index('MapId')] == '1'),
+                       ('MapPlacement.csv', lambda row, fields: False), ('MapSpawnerPlacement.csv', lambda row, fields: False)):
+        path = source / name
+        with path.open(encoding='utf-8-sig', newline='') as file:
+            rows = list(csv.reader(file))
+        fields = next(row for row in rows if row[0] == '#Field')
+        with path.open('w', encoding='utf-8', newline='') as file:
+            csv.writer(file).writerows(row for row in rows if row[0] != '' or keep(row, fields))
 
 
 def connect(port, server):

@@ -14,3 +14,6 @@
 # 쿠킹·패키징 임시 파일. Build/의 아이콘과 패키징 설정은 유지한다.
 /Build/**/FileOpenOrder/
 /Build/**/PipelineCaches/*.upipelinecache
+
+# Fab에서 받은 외부 에셋 (표준 라이선스상 공개 저장소에 올릴 수 없다)
+/Content/Fab/

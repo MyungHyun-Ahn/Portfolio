@@ -10,15 +10,15 @@ import tempfile
 import time
 
 from test_dynamic_maps import wait_retired
-from test_login import (ROOT, completion_frame, connect, read_completion, read_login, read_world_move, send_login,
-                        wait_player_disconnected, world_move_frame)
+from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, copy_town_csv, read_completion, read_login,
+                        read_world_move, send_login, wait_player_disconnected, world_move_frame)
 
 ENTRY_TIMEOUT_SECONDS = 1
 
 
 def create_fixture(workspace):
     source = workspace / 'Csv'
-    shutil.copytree(ROOT / 'GameData/Csv', source)
+    copy_town_csv(source)
 
     def rewrite(name, key_field, key, changes):
         path = source / name
@@ -36,7 +36,7 @@ def create_fixture(workspace):
     rewrite('Map.csv', 'MapId', '1', {'IdleTimeoutSeconds': '1'})
     generated = workspace / 'Generated'
     subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',
-                    '--', '--emit', str(source), str(generated), 'Enum', 'Map', 'CharacterBaseStats', 'GlobalKey'],
+                    '--', '--emit', str(source), str(generated), *GAME_DATA_TABLES],
                    check=True, timeout=90, cwd=ROOT)
     return generated / 'Data/Server'
 

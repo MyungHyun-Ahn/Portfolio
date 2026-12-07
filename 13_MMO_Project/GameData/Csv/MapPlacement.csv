@@ -1,0 +1,15 @@
+#Table,MapPlacement,,,,
+#Target,Server,,,,
+#Workbook,Placement,,,,
+#Key,Primary,,,,
+#Scope,Shared,Server,Server,Server,Server
+#Type,uint32,uint32,enum:PlacementType,int32,int32
+#Required,true,true,true,true,true
+#Min,1,,,,
+#Max,,,,,
+#Default,,,,,
+#Allowed,,,,,
+#Reference,,World.Map.MapId,,,
+#Description,배치 ID (MapId × 100000 + 레벨 안 번호),배치된 맵,배치물 종류,X(cm),Y(cm)
+#Field,PlacementId,MapId,PlacementType,XCm,YCm
+,200001,2,Spawner,3000,3000

@@ -1,0 +1,16 @@
+#Table,SpawnGroupMonster,,,
+#Target,Server,,,
+#Workbook,Spawner,,,
+#Key,Primary,,,
+#Scope,Shared,Server,Server,Server
+#Type,uint32,uint32,uint32,uint32
+#Required,true,true,true,true
+#Min,1,,,1
+#Max,,,,
+#Default,,,,
+#Allowed,,,,
+#Reference,,Spawner.SpawnGroup.SpawnGroupId,Monster.Monster.MonsterId,
+#Description,행 ID,소속 그룹,나올 몬스터,동시에 유지할 수
+#Field,SpawnGroupMonsterId,SpawnGroupId,MonsterId,Count
+,1,1,1,3
+,2,1,2,1

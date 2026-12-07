@@ -1,0 +1,16 @@
+#Table,String,,
+#Target,Client,,
+#Workbook,Localization,,
+#Key,Primary,,
+#Scope,Shared,Client,Client
+#Type,uint32,string,string
+#Required,true,true,true
+#Min,1,,
+#Max,,,
+#Default,,,
+#Allowed,,,
+#Reference,,,
+#Description,"문자열 키. 100만 단위 대역: 0 시스템·UI, 1 몬스터, 2 NPC·프랍, 3 맵·지역",한국어,영어
+#Field,StringId,Ko,En
+,1000001,하이에나,Hyena
+,1000002,우두머리 하이에나,Alpha Hyena

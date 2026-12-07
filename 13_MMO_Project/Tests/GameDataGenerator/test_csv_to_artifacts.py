@@ -363,11 +363,19 @@ class CsvToArtifactsTests(unittest.TestCase):
         exe = self.build_reader('MapReaderTests', generated)
         self.run_reader(exe, generated / 'Data')
 
-        for name in ('Map', 'Enum', 'CharacterBaseStats', 'GlobalKey'):
+        # 읽기 시험 실행 파일은 실제 생성물의 묶음 목록으로 빌드되므로 같은 표를 모두 내보낸다.
+        tables = ('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey', 'Server', 'Monster', 'Spawner', 'SpawnGroup', 'SpawnGroupMonster',
+                  'MapPlacement', 'MapSpawnerPlacement', 'String')
+        for name in tables:
             (self.input / f'{name}.csv').write_bytes((ROOT / f'GameData/Csv/{name}.csv').read_bytes())
+        # 후보 맵(MapId 2)을 시험이 정하도록 마을(MapId 1)만 남기고, 다른 맵을 가리키는 배치도 비운다.
+        for name in ('MapPlacement', 'MapSpawnerPlacement'):
+            with (self.input / f'{name}.csv').open(encoding='utf-8', newline='') as source:
+                write_csv(self.input / f'{name}.csv', [row for row in csv.reader(source) if row[0] != ''])
         with (self.input / 'Map.csv').open(encoding='utf-8', newline='') as source:
             rows = list(csv.reader(source))
-        fields = rows[-2]
+        fields = next(row for row in rows if row[0] == '#Field')
+        rows = [row for row in rows if row[0] != '' or row[fields.index('MapId')] == '1']
         for target, changes, valid in (
                 ('Server', {'SpawnXCm': '-5000', 'SpawnYCm': '5000'}, True),
                 ('Server', {'SpawnXCm': '5000', 'SpawnYCm': '-5000'}, True),
@@ -386,7 +394,7 @@ class CsvToArtifactsTests(unittest.TestCase):
                 for field, value in {'MapId': '2', **changes}.items():
                     second[fields.index(field)] = value
                 write_csv(self.input / 'Map.csv', [*rows, second])
-                self.run_emit('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey')
+                self.run_emit(*tables)
                 self.run_reader(exe, self.output / 'Data' / target, target, 'valid' if valid else 'invalid')
 
         second = rows[-1].copy()
@@ -402,7 +410,7 @@ class CsvToArtifactsTests(unittest.TestCase):
             with self.subTest(default_town=map_id):
                 town_key[value_column] = str(map_id)
                 write_csv(self.input / 'GlobalKey.csv', key_rows)
-                self.run_emit('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey')
+                self.run_emit(*tables)
                 self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', str(expected))
 
         town_key[value_column] = '1'
@@ -410,7 +418,7 @@ class CsvToArtifactsTests(unittest.TestCase):
         with self.subTest(missing_move_tolerance=True):
             write_csv(self.input / 'GlobalKey.csv',
                       [row for row in key_rows if not (row[0] == '' and row[key_fields.index('KeyId')] == '3')])
-            self.run_emit('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey')
+            self.run_emit(*tables)
             self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '0')
         write_csv(self.input / 'GlobalKey.csv', key_rows)
         for field in ('MaxUserCount', 'IdleTimeoutSeconds'):
@@ -421,7 +429,7 @@ class CsvToArtifactsTests(unittest.TestCase):
                 next(row for row in candidate if row[0] == '#Min')[column] = '0'
                 candidate[-1][column] = '0'
                 write_csv(self.input / 'Map.csv', candidate)
-                self.run_emit('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey')
+                self.run_emit(*tables)
                 self.run_reader(exe, self.output / 'Data' / 'Server', 'Server', 'invalid')
 
     def test_array_enum_string_and_optional_values_have_explicit_encoding(self):

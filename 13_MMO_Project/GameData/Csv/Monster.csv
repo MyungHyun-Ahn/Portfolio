@@ -1,0 +1,16 @@
+#Table,Monster,,,
+#Target,Shared,,,
+#Workbook,Monster,,,
+#Key,Primary,,,
+#Scope,Shared,Client,Client,Client
+#Type,uint32,uint32,string,uint32
+#Required,true,true,false,true
+#Min,1,,,1
+#Max,,,,
+#Default,,,,
+#Allowed,,,,
+#Reference,,Localization.String.StringId,,
+#Description,몬스터 ID,표시 이름의 문자열 키,스켈레탈 메시 패키지 경로. 비우면 임시 메시,표시 크기(%). 100이 메시 원래 크기
+#Field,MonsterId,NameStringId,MeshAssetPath,ScalePercent
+,1,1000001,/Game/Fab/Hyena/Hyenas_A1,100
+,2,1000002,/Game/Fab/Hyena/Hyenas_A1,150

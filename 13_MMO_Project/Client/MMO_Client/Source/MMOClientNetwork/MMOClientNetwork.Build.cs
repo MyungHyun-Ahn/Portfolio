@@ -27,7 +27,8 @@ public class MMOClientNetwork : ModuleRules
 			PublicPreBuildLibraries.Add(Path.Combine(Root, "Build/Unreal/NativeNetwork", ToolVersion, Name, Name + ".lib"));
 		}
 		// Native table readers open loose files under ProjectContentDir, including in packaged builds.
-		foreach (string Table in new[] { "Player/CharacterBaseStats.cdat", "World/Map.cdat", "ServerList/Server.cdat" })
+		foreach (string Table in new[] { "Player/CharacterBaseStats.cdat", "World/Map.cdat", "ServerList/Server.cdat",
+			"Monster/Monster.cdat", "Localization/String.cdat" })
 		{
 			RuntimeDependencies.Add("$(ProjectDir)/Content/GameData/" + Table,
 				Path.Combine(Root, "GameData/Generated/Data/Client", Table), StagedFileType.NonUFS);

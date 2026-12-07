@@ -9,8 +9,8 @@ import sys
 import tempfile
 import time
 
-from test_login import (ROOT, completion_frame, connect, read_completion, read_login, read_world_move, send_login,
-                        wait_player_disconnected, world_move_frame)
+from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, copy_town_csv, read_completion, read_login,
+                        read_world_move, send_login, wait_player_disconnected, world_move_frame)
 
 # 원점 고정과 X/Y 뒤바뀜을 구분하도록 맵마다 두 축이 다른 스폰 좌표를 쓴다.
 TOWN_SPAWN = (125, -250)
@@ -19,7 +19,7 @@ SECOND_SPAWN = (-375, 500)
 
 def create_fixture(workspace):
     source = workspace / 'Csv'
-    shutil.copytree(ROOT / 'GameData/Csv', source)
+    copy_town_csv(source)
     map_csv = source / 'Map.csv'
     with map_csv.open(encoding='utf-8-sig', newline='') as file:
         rows = list(csv.reader(file))
@@ -36,7 +36,7 @@ def create_fixture(workspace):
         csv.writer(file).writerows([*rows, second])
     generated = workspace / 'Generated'
     subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',
-                    '--', '--emit', str(source), str(generated), 'Enum', 'Map', 'CharacterBaseStats', 'GlobalKey'],
+                    '--', '--emit', str(source), str(generated), *GAME_DATA_TABLES],
                    check=True, timeout=90, cwd=ROOT)
     return generated / 'Data/Server'
 

@@ -8,7 +8,8 @@ import subprocess
 import sys
 import tempfile
 
-from test_login import ROOT, completion_frame, connect, read_login, send_login, wait_player_disconnected, world_move_frame
+from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, copy_town_csv, read_login, send_login,
+                        wait_player_disconnected, world_move_frame)
 from test_movement import CHARACTER, SUCCESS, assert_silent, move_start_frame, move_stop_frame, read_packet, wait_arrival
 
 # 이 시험 전용 맵 4는 섹터 500 cm로 6칸 × 1행이다. 조회 반경 1이면 칸 n은 n-1..n+1을 본다.
@@ -25,7 +26,7 @@ STEP_CM = 22.5
 def create_fixture(workspace):
     """Copy the game data and add the six-sector map 4."""
     source = workspace / 'Csv'
-    shutil.copytree(ROOT / 'GameData/Csv', source)
+    copy_town_csv(source)
     map_csv = source / 'Map.csv'
     with map_csv.open(encoding='utf-8-sig', newline='') as file:
         rows = list(csv.reader(file))
@@ -38,7 +39,7 @@ def create_fixture(workspace):
         csv.writer(file).writerows([*rows, row])
     generated = workspace / 'Generated'
     subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',
-                    '--', '--emit', str(source), str(generated), 'Enum', 'Map', 'CharacterBaseStats', 'GlobalKey'],
+                    '--', '--emit', str(source), str(generated), *GAME_DATA_TABLES],
                    check=True, timeout=90, cwd=ROOT, stdout=subprocess.DEVNULL)
     return generated / 'Data/Server'
 

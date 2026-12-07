@@ -1,0 +1,15 @@
+#Table,Spawner,,
+#Target,Server,,
+#Workbook,Spawner,,
+#Key,Primary,,
+#Scope,Shared,Server,Server
+#Type,uint32,uint32,uint32
+#Required,true,true,true
+#Min,1,1,
+#Max,,,
+#Default,,,
+#Allowed,,,
+#Reference,,,Spawner.SpawnGroup.SpawnGroupId
+#Description,스포너 종류 ID,몬스터가 사라진 뒤 다시 나오기까지의 시간(초),소환할 그룹
+#Field,SpawnerId,RespawnSeconds,SpawnGroupId
+,1,10,1

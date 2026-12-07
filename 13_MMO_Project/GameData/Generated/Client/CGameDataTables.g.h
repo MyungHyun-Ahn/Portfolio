@@ -6,7 +6,9 @@ namespace GameData::Client
 	{
 		friend class ::GameData::Client::Player::CCharacterBaseStatsTableBase;
 		friend class ::GameData::Client::World::CMapTableBase;
+		friend class ::GameData::Client::Monster::CMonsterTableBase;
 		friend class ::GameData::Client::ServerList::CServerTableBase;
+		friend class ::GameData::Client::Localization::CStringTableBase;
 
 	public:
 		// 소유한 테이블이 사라지기 전에 정적 조회를 해제한다.
@@ -41,8 +43,12 @@ namespace GameData::Client
 					std::make_unique<::GameData::Client::Player::CCharacterBaseStatsTable>() },
 				{ "World/Map.cdat",
 					std::make_unique<::GameData::Client::World::CMapTable>() },
+				{ "Monster/Monster.cdat",
+					std::make_unique<::GameData::Client::Monster::CMonsterTable>() },
 				{ "ServerList/Server.cdat",
 					std::make_unique<::GameData::Client::ServerList::CServerTable>() },
+				{ "Localization/String.cdat",
+					std::make_unique<::GameData::Client::Localization::CStringTable>() },
 			}};
 
 			for (const auto& table : pTables->m_tables)
@@ -122,7 +128,7 @@ namespace GameData::Client
 		};
 
 		inline static const CGameDataTables* sm_pTables = nullptr;
-		std::array<STableEntry, 3> m_tables{};
+		std::array<STableEntry, 5> m_tables{};
 		bool m_hasLoadedTables = false;
 	};
 }
@@ -165,14 +171,52 @@ namespace GameData::Client::World
 	}
 }
 
+namespace GameData::Client::Monster
+{
+	inline const CMonsterTableBase* CMonsterTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CMonsterTableBase*>(::GameData::Client::CGameDataTables::getTable(2));
+	}
+
+	inline const SMonsterRow* CMonsterTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
 namespace GameData::Client::ServerList
 {
 	inline const CServerTableBase* CServerTableBase::GetCurrentTable() noexcept
 	{
-		return static_cast<const CServerTableBase*>(::GameData::Client::CGameDataTables::getTable(2));
+		return static_cast<const CServerTableBase*>(::GameData::Client::CGameDataTables::getTable(3));
 	}
 
 	inline const SServerRow* CServerTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
+namespace GameData::Client::Localization
+{
+	inline const CStringTableBase* CStringTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CStringTableBase*>(::GameData::Client::CGameDataTables::getTable(4));
+	}
+
+	inline const SStringRow* CStringTableBase::Find(std::uint32_t id)
 	{
 		const auto* pTable = GetCurrentTable();
 		if (pTable == nullptr)

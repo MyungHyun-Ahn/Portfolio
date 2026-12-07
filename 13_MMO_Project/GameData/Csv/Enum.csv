@@ -1,7 +1,12 @@
 Type,Name,Value
 EObjectType,Character,1
+EObjectType,Monster,2
 EResultCode,Success,0
 EResultCode,Rejected,1
 EResultCode,InvalidLoginId,2
 EResultCode,DuplicateLogin,3
+Language,Korean,1
+Language,English,2
 MapType,Town,1
+MapType,Field,2
+PlacementType,Spawner,1

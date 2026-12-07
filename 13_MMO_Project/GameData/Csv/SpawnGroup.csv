@@ -1,0 +1,15 @@
+#Table,SpawnGroup,
+#Target,Server,
+#Workbook,Spawner,
+#Key,Primary,
+#Scope,Shared,Server
+#Type,uint32,string
+#Required,true,true
+#Min,1,
+#Max,,
+#Default,,
+#Allowed,,
+#Reference,,
+#Description,그룹 ID,기획용 메모
+#Field,SpawnGroupId,Description
+,1,하이에나 무리

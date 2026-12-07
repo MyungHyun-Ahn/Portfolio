@@ -7,6 +7,12 @@ namespace GameData::Server
 		friend class ::GameData::Server::Player::CCharacterBaseStatsTableBase;
 		friend class ::GameData::Server::Global::CGlobalKeyTableBase;
 		friend class ::GameData::Server::World::CMapTableBase;
+		friend class ::GameData::Server::Placement::CMapPlacementTableBase;
+		friend class ::GameData::Server::Placement::CMapSpawnerPlacementTableBase;
+		friend class ::GameData::Server::Monster::CMonsterTableBase;
+		friend class ::GameData::Server::Spawner::CSpawnGroupTableBase;
+		friend class ::GameData::Server::Spawner::CSpawnGroupMonsterTableBase;
+		friend class ::GameData::Server::Spawner::CSpawnerTableBase;
 
 	public:
 		// 소유한 테이블이 사라지기 전에 정적 조회를 해제한다.
@@ -43,6 +49,18 @@ namespace GameData::Server
 					std::make_unique<::GameData::Server::Global::CGlobalKeyTable>() },
 				{ "World/Map.sdat",
 					std::make_unique<::GameData::Server::World::CMapTable>() },
+				{ "Placement/MapPlacement.sdat",
+					std::make_unique<::GameData::Server::Placement::CMapPlacementTable>() },
+				{ "Placement/MapSpawnerPlacement.sdat",
+					std::make_unique<::GameData::Server::Placement::CMapSpawnerPlacementTable>() },
+				{ "Monster/Monster.sdat",
+					std::make_unique<::GameData::Server::Monster::CMonsterTable>() },
+				{ "Spawner/SpawnGroup.sdat",
+					std::make_unique<::GameData::Server::Spawner::CSpawnGroupTable>() },
+				{ "Spawner/SpawnGroupMonster.sdat",
+					std::make_unique<::GameData::Server::Spawner::CSpawnGroupMonsterTable>() },
+				{ "Spawner/Spawner.sdat",
+					std::make_unique<::GameData::Server::Spawner::CSpawnerTable>() },
 			}};
 
 			for (const auto& table : pTables->m_tables)
@@ -122,7 +140,7 @@ namespace GameData::Server
 		};
 
 		inline static const CGameDataTables* sm_pTables = nullptr;
-		std::array<STableEntry, 3> m_tables{};
+		std::array<STableEntry, 9> m_tables{};
 		bool m_hasLoadedTables = false;
 	};
 }
@@ -173,6 +191,120 @@ namespace GameData::Server::World
 	}
 
 	inline const SMapRow* CMapTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
+namespace GameData::Server::Placement
+{
+	inline const CMapPlacementTableBase* CMapPlacementTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CMapPlacementTableBase*>(::GameData::Server::CGameDataTables::getTable(3));
+	}
+
+	inline const SMapPlacementRow* CMapPlacementTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
+namespace GameData::Server::Placement
+{
+	inline const CMapSpawnerPlacementTableBase* CMapSpawnerPlacementTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CMapSpawnerPlacementTableBase*>(::GameData::Server::CGameDataTables::getTable(4));
+	}
+
+	inline const SMapSpawnerPlacementRow* CMapSpawnerPlacementTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
+namespace GameData::Server::Monster
+{
+	inline const CMonsterTableBase* CMonsterTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CMonsterTableBase*>(::GameData::Server::CGameDataTables::getTable(5));
+	}
+
+	inline const SMonsterRow* CMonsterTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
+namespace GameData::Server::Spawner
+{
+	inline const CSpawnGroupTableBase* CSpawnGroupTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CSpawnGroupTableBase*>(::GameData::Server::CGameDataTables::getTable(6));
+	}
+
+	inline const SSpawnGroupRow* CSpawnGroupTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
+namespace GameData::Server::Spawner
+{
+	inline const CSpawnGroupMonsterTableBase* CSpawnGroupMonsterTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CSpawnGroupMonsterTableBase*>(::GameData::Server::CGameDataTables::getTable(7));
+	}
+
+	inline const SSpawnGroupMonsterRow* CSpawnGroupMonsterTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
+namespace GameData::Server::Spawner
+{
+	inline const CSpawnerTableBase* CSpawnerTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CSpawnerTableBase*>(::GameData::Server::CGameDataTables::getTable(8));
+	}
+
+	inline const SSpawnerRow* CSpawnerTableBase::Find(std::uint32_t id)
 	{
 		const auto* pTable = GetCurrentTable();
 		if (pTable == nullptr)

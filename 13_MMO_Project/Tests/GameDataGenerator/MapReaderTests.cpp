@@ -19,6 +19,9 @@
 namespace Server = GameData::Server;
 namespace Client = GameData::Client;
 
+// 저작 데이터에 없는 맵 번호다.
+static constexpr std::uint32_t kAbsentMapId = 999;
+
 // 정상 저작 파일은 두 대상 묶음의 실제 정적 조회로 확인한다.
 static int CheckAuthored(const std::filesystem::path& data)
 {
@@ -33,7 +36,7 @@ static int CheckAuthored(const std::filesystem::path& data)
 	const auto* c = Client::World::CMapTable::Find(1);
 	if (!s || !c || s->GetMapId() != 1 || c->GetMapId() != 1 || s->GetMapType() != GameData::MapType::Town ||
 		s->GetMinXCm() != -5000 || s->GetMinYCm() != -5000 || s->GetMaxXCm() != 5000 || s->GetMaxYCm() != 5000 ||
-		s->GetSpawnXCm() != 0 || s->GetSpawnYCm() != 0 || c->GetLevelAssetPath() != "/Game/TopDown/Lvl_TopDown")
+		s->GetSpawnXCm() != 0 || s->GetSpawnYCm() != 0 || c->GetLevelAssetPath() != "/Game/Maps/Lvl_FlatTest")
 	{
 		return 2;
 	}
@@ -45,7 +48,7 @@ static int CheckAuthored(const std::filesystem::path& data)
 	}
 	using Map = Server::World::CMapTable;
 	const auto *pLayout = Map::FindSectorLayout(1);
-	if (!pLayout || pLayout->m_columns != 34 || pLayout->m_rows != 34 || Map::FindSectorLayout(2))
+	if (!pLayout || pLayout->m_columns != 34 || pLayout->m_rows != 34 || Map::FindSectorLayout(kAbsentMapId))
 	{
 		return 11;
 	}
@@ -56,7 +59,7 @@ static int CheckAuthored(const std::filesystem::path& data)
 			return 12;
 		}
 	}
-	if (Map::FindSectorLayout(1) != pLayout || Map::Find(2) || Client::World::CMapTable::Find(2))
+	if (Map::FindSectorLayout(1) != pLayout || Map::Find(kAbsentMapId) || Client::World::CMapTable::Find(kAbsentMapId))
 	{
 		return 8;
 	}
