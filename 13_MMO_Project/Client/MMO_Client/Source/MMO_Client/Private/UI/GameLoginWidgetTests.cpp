@@ -18,6 +18,11 @@ namespace
 			Found.Add(Root);
 			return;
 		}
+		// 드롭다운(서버, 언어)은 안에 버튼과 글자를 따로 갖고 있어 로그인 버튼·입력칸을 셀 때는 들어가지 않는다.
+		if (Root->GetTypeAsString().StartsWith(TEXT("SComboBox")))
+		{
+			return;
+		}
 		FChildren* Children = Root->GetChildren();
 		for (int32 Index = 0; Index < Children->Num(); ++Index)
 		{
@@ -51,10 +56,24 @@ bool FGameLoginFormTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Rejected before starting a connection"), Session->GetLoginPhase() == EGameLoginPhase::Idle);
 		const bool bShowsError = Labels.ContainsByPredicate([](const TSharedRef<SWidget>& Widget)
 		{
-			return StaticCastSharedRef<STextBlock>(Widget)->GetText().ToString().Contains(TEXT("Enter 1–20 letters, digits or _"));
+			return StaticCastSharedRef<STextBlock>(Widget)->GetText().EqualTo(UGameLoginSubsystem::GetText(EMMOUiString::LoginInvalidAccountId));
 		});
 		TestTrue(TEXT("Inline validation explains the error"), bShowsError);
 	}
+	// 언어를 바꾸면 String 표의 그 언어 열을 쓴다. 서버 이름(2001)은 두 언어가 다르다.
+	const EMMOLanguage Original = UGameLoginSubsystem::GetLanguage();
+	uint32 ServerId = 0;
+	FString Name;
+	UGameLoginSubsystem::SetLanguage(EMMOLanguage::English);
+	TestTrue(TEXT("English server name"), Session->GetServer(0, ServerId, Name) && Name == TEXT("Local"));
+	TestTrue(TEXT("English language name"), UGameLoginSubsystem::GetText(EMMOUiString::LanguageKorean).ToString() == TEXT("한국어"));
+	TestTrue(TEXT("English label"), UGameLoginSubsystem::GetText(EMMOUiString::LoginLanguageLabel).ToString() == TEXT("LANGUAGE"));
+	UGameLoginSubsystem::SetLanguage(EMMOLanguage::Korean);
+	TestTrue(TEXT("Korean server name"), Session->GetServer(0, ServerId, Name) && Name == TEXT("로컬"));
+	TestTrue(TEXT("Korean label"), UGameLoginSubsystem::GetText(EMMOUiString::LoginLanguageLabel).ToString() == TEXT("언어"));
+	// 게임 제목은 고유 이름이라 번역하지 않는다.
+	TestTrue(TEXT("Title is not translated"), UGameLoginSubsystem::GetText(EMMOUiString::LoginTitle).ToString() == TEXT("Ashen Gate"));
+	UGameLoginSubsystem::SetLanguage(Original);
 	return true;
 }
 #endif

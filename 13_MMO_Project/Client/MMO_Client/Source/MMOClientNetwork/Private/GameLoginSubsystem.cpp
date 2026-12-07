@@ -16,12 +16,66 @@
 bool UGameLoginSubsystem::EnsureGameData()
 {
 	const FString DataRoot = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("GameData"));
-	if (GameLoginBridge::LoadGameData(*DataRoot))
+	if (!GameLoginBridge::LoadGameData(*DataRoot))
 	{
-		return true;
+		UE_LOG(LogTemp, Error,
+			TEXT("event=game_data_load_failed data_root=%s | 클라이언트 게임 데이터를 읽지 못했습니다. 서버 목록과 이동이 꺼집니다."), *DataRoot);
+		return false;
 	}
-	UE_LOG(LogTemp, Error, TEXT("event=game_data_load_failed data_root=%s | 클라이언트 게임 데이터를 읽지 못했습니다. 서버 목록과 이동이 꺼집니다."), *DataRoot);
-	return false;
+	// 로드에 성공한 첫 호출에서 언어를 정하고 화면 문자열 키가 모두 있는지 확인한다.
+	static bool bUiStringsChecked = false;
+	static bool bUiStringsValid = false;
+	if (!bUiStringsChecked)
+	{
+		bUiStringsChecked = true;
+		FString Language;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("MMOLanguage="), Language))
+		{
+			GConfig->GetString(TEXT("MMO"), TEXT("Language"), Language, GGameIni);
+		}
+		GameLoginBridge::SetLanguage(Language.Equals(TEXT("en"), ESearchCase::IgnoreCase) ?
+			GameLoginBridge::ELanguage::English : GameLoginBridge::ELanguage::Korean);
+		bUiStringsValid = true;
+		for (uint32 Id = static_cast<uint32>(EMMOUiString::First); Id <= static_cast<uint32>(EMMOUiString::Last); ++Id)
+		{
+			const char* pText = nullptr;
+			if (!GameLoginBridge::GetText(Id, pText))
+			{
+				bUiStringsValid = false;
+				UE_LOG(LogTemp, Error, TEXT("event=ui_string_missing string_id=%u | String 표에 화면 문자열이 없습니다."), Id);
+			}
+		}
+	}
+	return bUiStringsValid;
+}
+
+FText UGameLoginSubsystem::GetText(EMMOUiString Key)
+{
+	check(IsInGameThread());
+	const char* pText = nullptr;
+	// 화면이 프레임마다 부르므로 이미 로드된 경우를 먼저 본다. 실패하면 로드(와 언어 초기화)를 한 번 시도한다.
+	if (!GameLoginBridge::GetText(static_cast<unsigned int>(Key), pText) &&
+		(!EnsureGameData() || !GameLoginBridge::GetText(static_cast<unsigned int>(Key), pText)))
+	{
+		return FText::FromString(FString::Printf(TEXT("#%u"), static_cast<uint32>(Key)));
+	}
+	return FText::FromString(UTF8_TO_TCHAR(pText));
+}
+
+EMMOLanguage UGameLoginSubsystem::GetLanguage()
+{
+	check(IsInGameThread());
+	EnsureGameData();	// 시작 언어(실행 인자, 설정)를 먼저 반영한다.
+	return static_cast<EMMOLanguage>(GameLoginBridge::GetLanguage());
+}
+
+void UGameLoginSubsystem::SetLanguage(EMMOLanguage Language)
+{
+	check(IsInGameThread());
+	EnsureGameData();	// 시작 언어 초기화가 이 선택을 덮어쓰지 않게 먼저 끝낸다.
+	GameLoginBridge::SetLanguage(static_cast<GameLoginBridge::ELanguage>(Language));
+	GConfig->SetString(TEXT("MMO"), TEXT("Language"), Language == EMMOLanguage::English ? TEXT("en") : TEXT("ko"), GGameIni);
+	GConfig->Flush(false, GGameIni);
 }
 
 int32 UGameLoginSubsystem::GetServerCount()

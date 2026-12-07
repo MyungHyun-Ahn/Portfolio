@@ -4,6 +4,7 @@
 #include "Containers/Ticker.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Templates/PimplPtr.h"
+#include "MMOUiString.h"
 #include "GameLoginSubsystem.generated.h"
 
 namespace GameLoginBridge
@@ -23,6 +24,13 @@ class MMOCLIENTNETWORK_API UGameLoginSubsystem final : public UGameInstanceSubsy
 	GENERATED_BODY()
 
 public:
+	// 화면 문자열을 String 표에서 현재 언어로 찾는다. 처음 부를 때 클라이언트 게임 데이터를 로드한다.
+	// 언어는 -MMOLanguage=ko|en, 없으면 Game.ini [MMO] Language, 그것도 없으면 한국어다.
+	// 데이터를 읽지 못했으면 키 번호(#1001)를 돌려준다.
+	static FText GetText(EMMOUiString Key);
+	static EMMOLanguage GetLanguage();
+	// 실행 중에 언어를 바꾼다. 이후의 GetText와 서버 이름이 새 언어를 쓰고, 다음 실행을 위해 Game.ini에 저장한다.
+	static void SetLanguage(EMMOLanguage Language);
 	// 로그인 화면 서버 목록(ServerList 테이블, ServerId 오름차순). 처음 부를 때 클라이언트 게임 데이터를 로드한다.
 	int32 GetServerCount();
 	bool GetServer(int32 Index, uint32& OutServerId, FString& OutName);
@@ -38,7 +46,7 @@ public:
 
 private:
 	bool CanMove(const UWorld* World) const;
-	bool EnsureGameData();
+	static bool EnsureGameData();
 	void CloseSession();
 	bool bMovementConfigured = false;
 	TPimplPtr<class FNearbyActors> Nearby;

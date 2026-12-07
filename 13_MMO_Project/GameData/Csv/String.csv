@@ -10,7 +10,29 @@
 #Default,,,
 #Allowed,,,
 #Reference,,,
-#Description,"문자열 키. 100만 단위 대역: 0 시스템·UI, 1 몬스터, 2 NPC·프랍, 3 맵·지역",한국어,영어
+#Description,"문자열 키. 100만 단위 대역: 0 시스템·UI(1000대 로그인 화면, 2000대 서버 이름), 1 몬스터, 2 NPC·프랍, 3 맵·지역",한국어,영어
 #Field,StringId,Ko,En
+,1001,I    /    관문,I    /    THE GATEHOUSE
+,1002,Ashen Gate,Ashen Gate
+,1003,계정 ID,ACCOUNT ID
+,1004,"영문, 숫자, _ 1~20자","1–20 letters, digits or _"
+,1005,비밀번호   /   선택,PASSWORD   /   OPTIONAL
+,1006,비워 두세요,Leave blank
+,1007,서버,SERVER
+,1008,로그인,LOG IN
+,1009,서버 없음,No server
+,1010,"계정 ID는 영문, 숫자, _ 1~20자로 입력하세요.","Enter 1–20 letters, digits or _ for your account ID."
+,1011,서버를 선택하세요.,Choose a server.
+,1012,로그인을 시작하지 못했습니다. 다시 시도하세요.,Could not start login. Please try again.
+,1013,로그인 서비스를 사용할 수 없습니다.,Login service unavailable.
+,1014,접속 중…,Connecting…
+,1015,문지기의 응답을 기다리는 중…,Waiting for the gatekeeper…
+,1016,로그인이 거절됐습니다. ID를 확인하고 다시 시도하세요.,Login rejected. Check your ID and try again.
+,1017,관문에서 응답이 없습니다. 다시 시도하세요.,No response from the gate. Please try again.
+,1018,언어,LANGUAGE
+,1019,한국어,한국어
+,1020,English,English
+,2001,로컬,Local
+,2002,빌드 서버,Build Server
 ,1000001,하이에나,Hyena
 ,1000002,우두머리 하이에나,Alpha Hyena

@@ -19,6 +19,11 @@ namespace GameLoginBridge
 		// 클라이언트 테이블 묶음은 프로세스에 하나다. 로그인 화면이 서버 목록을 읽을 때 로드하고 세션들이 함께 쓴다.
 		std::unique_ptr<GameData::Client::CGameDataTables> g_upGameData;
 
+		static_assert(static_cast<unsigned int>(ELanguage::Korean) == static_cast<unsigned int>(GameData::Language::Korean));
+		static_assert(static_cast<unsigned int>(ELanguage::English) == static_cast<unsigned int>(GameData::Language::English));
+		// 표시 문자열을 찾을 언어다. 앱 스레드만 읽고 쓴다.
+		GameData::Language g_language = GameData::Language::Korean;
+
 		GameCoreLib::SCoord2D TravelVelocity(double x, double y, const std::optional<GameCoreLib::SCoord2D>& destination,
 			double speedCmPerSecond) noexcept
 		{
@@ -357,6 +362,27 @@ namespace GameLoginBridge
 		g_upGameData.reset();
 	}
 
+	void SetLanguage(ELanguage language) noexcept
+	{
+		g_language = static_cast<GameData::Language>(language);
+	}
+
+	ELanguage GetLanguage() noexcept
+	{
+		return static_cast<ELanguage>(g_language);
+	}
+
+	bool GetText(unsigned int stringId, const char*& outpText) noexcept
+	{
+		const auto* pText = GameData::Client::Localization::CStringTable::FindText(stringId, g_language);
+		if (pText == nullptr)
+		{
+			return false;
+		}
+		outpText = pText->c_str();
+		return true;
+	}
+
 	bool GetServer(unsigned int index, unsigned int& outServerId, const char*& outpName, const char*& outpIp,
 		unsigned short& outPort) noexcept
 	{
@@ -366,8 +392,12 @@ namespace GameLoginBridge
 			return false;
 		}
 		const auto& row = *(*pRows)[index];
+		// 테이블 검증이 이름 키가 있는 행을 가리키는지 확인했다.
+		if (!GetText(row.GetNameStringId(), outpName))
+		{
+			return false;
+		}
 		outServerId = row.GetServerId();
-		outpName = row.GetName().c_str();
 		outpIp = row.GetIp().c_str();
 		outPort = static_cast<unsigned short>(row.GetPort());	// 테이블이 1~65535로 제한한다.
 		return true;

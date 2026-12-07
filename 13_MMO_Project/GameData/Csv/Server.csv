@@ -3,14 +3,14 @@
 #Workbook,ServerList,,,
 #Key,Primary,,,
 #Scope,Shared,Client,Client,Client
-#Type,uint32,string,string,uint32
+#Type,uint32,uint32,string,uint32
 #Required,true,true,true,true
 #Min,1,,,1
 #Max,,,,65535
 #Default,,,,
 #Allowed,,,,
-#Reference,,,,
-#Description,서버 ID (로그인 화면 목록 순서),로그인 화면에 보일 서버 이름,접속 IPv4,접속 포트
-#Field,ServerId,Name,Ip,Port
-,1,로컬,127.0.0.1,26011
-,2,빌드 서버,100.95.10.123,26011
+#Reference,,Localization.String.StringId,,
+#Description,서버 ID (로그인 화면 목록 순서),로그인 화면에 보일 서버 이름의 문자열 키,접속 IPv4,접속 포트
+#Field,ServerId,NameStringId,Ip,Port
+,1,2001,127.0.0.1,26011
+,2,2002,100.95.10.123,26011

@@ -52,8 +52,22 @@ namespace GameLoginBridge
 	bool LoadGameData(const wchar_t* pClientDataRoot) noexcept;
 	// 모든 세션을 없앤 뒤에 부른다.
 	void UnloadGameData() noexcept;
+	// 표시 문자열의 언어다. 값은 게임 데이터 Language enum과 같다.
+	enum class ELanguage : unsigned int
+	{
+		Korean = 1,
+		English = 2
+	};
+	// GetText와 GetServer의 이름이 쓸 언어를 정한다. 기본은 Korean이다. Tick을 소유한 앱 스레드에서 부른다.
+	void SetLanguage(ELanguage language) noexcept;
+	[[nodiscard]]
+	ELanguage GetLanguage() noexcept;
+	// 로드한 String 테이블에서 stringId의 현재 언어 문자열(UTF-8)을 찾는다. 없는 키거나 로드 전이면 false다.
+	// 문자열은 게임 데이터를 내릴 때까지 유효하다.
+	[[nodiscard]]
+	bool GetText(unsigned int stringId, const char*& outpText) noexcept;
 	// 로드한 서버 목록의 index번째 행(ServerId 오름차순). 범위를 벗어나거나 로드 전이면 false다.
-	// 문자열은 게임 데이터를 내릴 때까지 유효하다. 이름은 UTF-8이다.
+	// 문자열은 게임 데이터를 내릴 때까지 유효하다. 이름은 현재 언어의 UTF-8 문자열이다.
 	[[nodiscard]]
 	bool GetServer(unsigned int index, unsigned int& outServerId, const char*& outpName, const char*& outpIp,
 		unsigned short& outPort) noexcept;

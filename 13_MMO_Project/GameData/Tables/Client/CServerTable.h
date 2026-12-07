@@ -20,13 +20,13 @@ namespace GameData::Client::ServerList
 			return true;
 		}
 
-		// 접속 주소가 점 네 개로 나뉜 IPv4(0.0.0.0 제외)인지 확인한다. 이름이 비지 않았는지는 #Required가 막는다.
+		// 접속 주소가 점 네 개로 나뉜 IPv4(0.0.0.0 제외)이고, 이름의 문자열 키가 있는 행을 가리키는지 확인한다.
 		[[nodiscard]]
 		bool Validate() const override
 		{
 			for (const auto& entry : GetRows())
 			{
-				if (!isSpecificIpv4(entry.second.GetIp()))
+				if (!isSpecificIpv4(entry.second.GetIp()) || Localization::CStringTableBase::Find(entry.second.GetNameStringId()) == nullptr)
 				{
 					return false;
 				}

@@ -47,7 +47,7 @@ namespace GameData::Client::ServerList
 			{
 				return false;
 			}
-			if (!reader.ReadValue(outRow.m_name))
+			if (!reader.ReadValue(outRow.m_nameStringId))
 			{
 				return false;
 			}
