@@ -1,4 +1,4 @@
-"""Fixture-only second world request, using real native packet dispatch on one TCP connection."""
+"""Map-to-map moves (rejected, then accepted) using real native packet dispatch on one TCP connection."""
 import os
 import socket
 import struct
@@ -27,11 +27,17 @@ def run(executable):
                         send(conn, 'HBQii', 6, 0, instance, -5, 2)
                         if instance == 0x100000001:
                             assert frame(conn) == struct.pack('<Hiiii', 9, 90, 20, -5, 2)
+                            # 맵 9로의 이동은 거절한다. 그 전에 이전 맵의 주변 통지(캐릭터 77)를 하나 보낸다.
+                            # 대기 중인 클라이언트는 이동·정지나 두 번째 이동 요청을 보내지 않으므로 다음 프레임은 거절 뒤의 이동이다.
+                            assert frame(conn) == struct.pack('<HIQ', 3, 9, 0)
+                            send(conn, 'HBQiiBiiIH', 7, 1, 77, 10, 20, 0, 0, 0, 1, ord('a'))
+                            send(conn, 'HBIQ', 4, 1, 0, 0)
+                            assert frame(conn)[:10] == struct.pack('<Hii', 9, 50, 10)
                     assert proc.wait(timeout=10) == 0
             finally:
                 if proc.poll() is None:
                     proc.kill()
-    print('PASS: new instance clears pending movement and invalidates old configuration')
+    print('PASS: rejected map move keeps the old map, accepted move clears pending movement and invalidates old configuration')
 
 
 if __name__ == '__main__':

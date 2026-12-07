@@ -2,6 +2,7 @@
 #include "GameLoginSubsystem.h"
 #include "MMOMovementSettings.h"
 #include "MMOSelfCharacter.h"
+#include "Private/UI/SMapMoveDebug.h"
 #include "Components/InputComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -81,6 +82,7 @@ void AMMOEntryPlayerController::ViewportFocusChanged(bool bFocused)
 void AMMOEntryPlayerController::ApplyPlayInput()
 {
 	UpdateCenterGuide();
+	UpdateMapMovePanel();
 	bShowMouseCursor = PlayInput != EPlayInput::Look;
 	auto* Local = GetLocalPlayer();
 	auto* EntryWorld = GetWorld();
@@ -149,10 +151,30 @@ void AMMOEntryPlayerController::UpdateCenterGuide()
 	Viewport->AddViewportWidgetForPlayer(Local, CenterGuide.ToSharedRef(), 0);
 }
 
+void AMMOEntryPlayerController::UpdateMapMovePanel()
+{
+	auto* Local = GetLocalPlayer();
+	auto* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	if (!Local || !Viewport || PlayInput == EPlayInput::Blocked || !GetPawn<AMMOSelfCharacter>())
+	{
+		if (Local && Viewport && MapMovePanel) Viewport->RemoveViewportWidgetForPlayer(Local, MapMovePanel.ToSharedRef());
+		MapMovePanel.Reset();
+		return;
+	}
+	if (MapMovePanel) return;
+	MapMovePanel = SNew(SMapMoveDebug).OnRequested_Lambda([this](uint32 MapId)
+	{
+		ReleaseDestination();
+		if (auto* Login = FindLogin(GetGameInstance())) Login->RequestWorldMove(GetWorld(), MapId);
+	});
+	Viewport->AddViewportWidgetForPlayer(Local, MapMovePanel.ToSharedRef(), 10);
+}
+
 void AMMOEntryPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
 	PlayInput = EPlayInput::Blocked;
 	UpdateCenterGuide();
+	UpdateMapMovePanel();
 	Super::EndPlay(Reason);
 }
 

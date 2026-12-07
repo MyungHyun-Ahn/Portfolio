@@ -210,8 +210,18 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 	}
 	unsigned int MapId = 0;
 	unsigned long long InstanceId = 0;
+	if (PendingMoveMapId != 0 && !Session->IsWorldMovePending())
+	{
+		// 응답이 왔다. 승인이면 아래에서 새 인스턴스로의 이동이 시작되고, 인스턴스가 그대로면 거절이다.
+		if (Session->GetApprovedWorld(MapId, InstanceId) && InstanceId == TravelInstanceId)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("event=world_move_rejected map=%u | 맵 이동이 거절됐습니다. 지금 맵에 머뭅니다."), PendingMoveMapId);
+		}
+		PendingMoveMapId = 0;
+	}
 	if (!Session->GetApprovedWorld(MapId, InstanceId))
 	{
+		PendingMoveMapId = 0;
 		bMovementConfigured = false;
 		TravelMapId = 0;
 		TravelInstanceId = 0;
@@ -267,8 +277,13 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 
 bool UGameLoginSubsystem::CanMove(const UWorld* World) const
 {
-	return bMovementConfigured && World && World == CompletionWorld.Get() && World == GetGameInstance()->GetWorld() &&
-		!World->bIsTearingDown && Session && Session->GetPhase() == GameLoginBridge::EPhase::Accepted;
+	return bMovementConfigured && IsEnteredWorld(World);
+}
+
+bool UGameLoginSubsystem::IsEnteredWorld(const UWorld* World) const
+{
+	return World && World == CompletionWorld.Get() && World == GetGameInstance()->GetWorld() && !World->bIsTearingDown && Session &&
+		Session->GetPhase() == GameLoginBridge::EPhase::Accepted;
 }
 
 bool UGameLoginSubsystem::StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample)
@@ -279,6 +294,18 @@ bool UGameLoginSubsystem::StartSelfMove(const UWorld* World, double X, double Y,
 void UGameLoginSubsystem::StopSelfMove(const UWorld* World)
 {
 	if (CanMove(World)) Session->StopSelfMove();
+}
+
+bool UGameLoginSubsystem::RequestWorldMove(const UWorld* World, uint32 MapId)
+{
+	// 이동 설정에 실패한 맵에서도 다른 맵으로 나갈 수 있어야 한다. 입장 완료와 중복 요청은 공용 RequestWorldMove가 판정한다.
+	if (!IsEnteredWorld(World) || !Session->RequestWorldMove(MapId))
+	{
+		return false;
+	}
+	PendingMoveMapId = MapId;
+	UE_LOG(LogTemp, Log, TEXT("event=world_move_requested map=%u | 맵 이동을 요청했습니다."), MapId);
+	return true;
 }
 
 bool UGameLoginSubsystem::GetSelfDestination(const UWorld* World, FVector2D& Destination) const
@@ -324,6 +351,7 @@ void UGameLoginSubsystem::CloseSession()
 	CompletionWorld.Reset();
 	TravelMapId = 0;
 	TravelInstanceId = 0;
+	PendingMoveMapId = 0;
 	TravelTicket.Reset();
 	FWorldDelegates::OnWorldCleanup.RemoveAll(this);
 	if (GEngine) GEngine->OnTravelFailure().RemoveAll(this);

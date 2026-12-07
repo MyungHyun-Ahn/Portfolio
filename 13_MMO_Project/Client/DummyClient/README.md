@@ -57,6 +57,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `TICK_INTERVAL_MS` | `1` | 앱 워커가 한 바퀴 돌고 쉬는 시간 |
 | `MOVE_TICK_MS` | `50` | 본인·주변 이동을 진행하고 보이는 인원 표본을 뜨는 간격. 직선 등속 이동이라 서버 `CONTENTS_FPS`와 같을 필요는 없다. |
 | `RUN_DURATION_MS` | `60000` | 프로세스 시작부터 새 접속·요청을 멈추고 정리를 시작할 때까지의 시간 |
+| `FIELD_MAP_ID` | `0` | 0이 아니면 첫 입장(마을)을 마친 뒤 이 맵으로 한 번 옮긴다(필드는 `2`). 마을에서는 행동을 시작하지 않고 바로 옮기며, 재접속할 때마다 다시 마을을 거쳐 옮긴다. 0이면 마을에 머문다. |
 
 ### `Move:` 이동 행동
 
@@ -107,7 +108,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `settings` | 실행에 쓴 설정 전체(`move`, `view`, `reconnect` 포함) |
 | `stages` | 단계별 누적 진입 수. 재접속하면 다시 센다. |
 | `move` | 이동 요청·방향 전환·정지(`stopped`)·도착·응답·거절, 대기 요청 없는 응답(`unexpected_responses`), 미응답(`unanswered`), 강제 종료로 버린 요청(`abandoned`), Sync 수신·적용·이동 1000건당 비율, 응답 시간(ms) 분포, 보정 거리(cm) 분포 |
-| `view` | 시야 통지 수신 수(`spawns`, `despawns`, `move_starts`, `move_stops`, 각각 봇·사람), 고정 스텝마다 뜬 보이는 객체 수 표본의 평균·최대(`visible_mean`, `visible_max`), 일관성 오류 종류별 수(`inconsistencies`), 같은 닉네임이 서로 다른 객체로 동시에 보이게 된 횟수(`duplicate_nickname_visible`, 자기 닉네임의 이전 캐릭터 포함, 실패로 보지 않음), 관찰자 화면 오차(`observer_drift_cm`: 건수, 한도 초과 수, 평균·p50·p95·p99·최대, 구간 분포. 백분위는 구간 상한) |
+| `view` | 시야 통지 수신 수(`spawns`, `despawns`, `move_starts`, `move_stops`, 각각 봇·사람·몬스터), 고정 스텝마다 뜬 보이는 객체 수 표본의 평균·최대(`visible_mean`, `visible_max`), 일관성 오류 종류별 수(`inconsistencies`), 같은 닉네임이 서로 다른 객체로 동시에 보이게 된 횟수(`duplicate_nickname_visible`, 자기 닉네임의 이전 캐릭터 포함, 실패로 보지 않음), 관찰자 화면 오차(`observer_drift_cm`: 건수, 한도 초과 수, 평균·p50·p95·p99·최대, 구간 분포. 백분위는 구간 상한) |
 | `reconnect` | 처음 `Ready`가 된 봇 수(`first_ready`), 정상·강제로 끊은 수, 재접속 시작 수, 다시 `Ready`가 된 수, 재접속 중 실패 수 |
 | `failure_count`, `failures` | 실패 건수와 샘플(사유, 봇 로그인 ID, 단계, 오류 코드, 사유별 추가 값 `detail`) |
 | `app_workers` | 워커별 스레드 ID, 봇 수, 처음 `Ready`가 된 수, 종료 이벤트 수 |
@@ -118,6 +119,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | --- | --- |
 | `connect_failed` | TCP 접속 실패(서버가 안 떠 있음 등). 오류 코드 1225는 연결 거부 |
 | `login_rejected`, `world_move_rejected`, `world_completion_rejected` | 서버가 로그인·월드 이동·입장 완료를 거절 |
+| `field_move_rejected`, `field_move_send_failed` | `FIELD_MAP_ID`로의 맵 이동을 서버가 거절했거나 요청을 보내지 못함 |
 | `login_timeout`, `world_entry_timeout` | 단계 기한 초과 |
 | `recv_rejected` | 공용 핸들러가 받은 패킷을 거절(역직렬화 실패, 단계에 맞지 않는 응답 등) |
 | `unexpected_disconnect` | 더미가 닫지 않았는데 끊김 |

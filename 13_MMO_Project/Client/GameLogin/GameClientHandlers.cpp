@@ -39,6 +39,16 @@ namespace Game
 		return true;
 	}
 
+	bool GameClient::RequestWorldMove(std::uint32_t mapId) noexcept
+	{
+		if (!IsConnected() || mapId == 0 || !m_worldMove.CanRequestMove() || !SendReqWorldMove(mapId, 0))
+		{
+			return false;
+		}
+		m_worldMove.OnMoveSubmitted(mapId);
+		return true;
+	}
+
 	bool GameClient::HandleResWorldMove(const SResWorldMove& packet) noexcept
 	{
 		if (!m_worldMove.Apply(packet))
@@ -151,7 +161,7 @@ namespace Game
 		{
 			return false;
 		}
-		if (!m_selfMovement || !IsConnected() || !std::isfinite(x) || !std::isfinite(y))
+		if (!m_selfMovement || !IsConnected() || m_worldMove.IsMovePending() || !std::isfinite(x) || !std::isfinite(y))
 		{
 			return false;
 		}
@@ -170,7 +180,7 @@ namespace Game
 
 	bool GameClient::StopSelfMove() noexcept
 	{
-		if (!m_selfMovement || !IsConnected())
+		if (!m_selfMovement || !IsConnected() || m_worldMove.IsMovePending())
 		{
 			return false;
 		}

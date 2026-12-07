@@ -6,7 +6,7 @@
 // 값은 그 표의 StringId와 같아야 한다. 게임 데이터를 로드할 때 First~Last가 모두 있는지 확인하므로 값은 연속으로 둔다.
 enum class EMMOUiString : uint32
 {
-	// 1000대: 로그인 화면
+	// 1000대: 로그인 화면과 개발용 화면
 	LoginChapter = 1001,
 	LoginTitle,
 	LoginAccountIdLabel,
@@ -27,9 +27,12 @@ enum class EMMOUiString : uint32
 	LoginLanguageLabel,
 	LanguageKorean,
 	LanguageEnglish,
+	// 개발용 맵 이동 패널
+	DebugMapMoveHint,
+	DebugMapMoveSubmit,
 
 	First = LoginChapter,
-	Last = LanguageEnglish
+	Last = DebugMapMoveSubmit
 };
 
 // 표시 문자열의 언어다. 값은 게임 데이터 Language enum과 같다.

@@ -24,7 +24,7 @@ namespace Game
 		switch (event.m_type)
 		{
 		case EDummyEvent::Step:
-			m_stats.RecordVisible(m_visibleCounts[SViewStats::Bot], m_visibleCounts[SViewStats::Human]);
+			m_stats.RecordVisible(m_visibleCounts);
 			break;
 		case EDummyEvent::ObservedSpawn:
 			onSpawn(client, event.As<SObservedSpawnEvent>());
@@ -52,9 +52,15 @@ namespace Game
 		const auto &object = event.m_object;
 		// 이미 보이던 객체의 재입장은 일관성 오류로 따로 알려 오므로, 여기서는 이전 기록을 바꿔 끼워 두 번 세지 않는다.
 		removeVisible(id);
-		const auto owner = getOwner(object.m_nickname);
+		const auto owner = getOwner(object);
 		++m_stats.m_spawns[owner];
 		++m_visibleCounts[owner];
+		m_visibleOwners.emplace(id, owner);
+		if (owner == SViewStats::Monster)
+		{
+			// 몬스터는 닉네임이 없다. 닉네임 중복 검사는 캐릭터만 한다.
+			return;
+		}
 		m_visibleNicknames.emplace(id, object.m_nickname);
 		const std::uint32_t sameNicknameCount = ++m_visibleCountByNickname[object.m_nickname];
 		// 자기 닉네임은 보이는 목록에 없으므로, 보인다면 이전 연결의 캐릭터가 남은 것이다.
@@ -67,18 +73,19 @@ namespace Game
 
 	void CViewValidator::onDespawn(const SObservedDespawnEvent &event) noexcept
 	{
-		const auto it = m_visibleNicknames.find(event.m_id);
-		if (it == m_visibleNicknames.end())
+		const auto it = m_visibleOwners.find(event.m_id);
+		if (it == m_visibleOwners.end())
 		{
 			// 보이지 않던 객체의 퇴장은 일관성 오류로 따로 알려 온다.
 			return;
 		}
-		++m_stats.m_despawns[getOwner(it->second)];
+		++m_stats.m_despawns[it->second];
 		removeVisible(event.m_id);
 	}
 
 	void CViewValidator::onClear() noexcept
 	{
+		m_visibleOwners.clear();
 		m_visibleNicknames.clear();
 		m_visibleCountByNickname.clear();
 		m_visibleCounts = {};
@@ -87,12 +94,12 @@ namespace Game
 	// 사람 캐릭터는 입력 방식이 달라 기준선을 흐리므로 화면 오차는 봇만 잰다(사람은 수신 수만 센다).
 	void CViewValidator::onCorrection(CDummyClient &client, const SObservedCorrectionEvent &event) noexcept
 	{
-		const auto it = m_visibleNicknames.find(event.m_id);
-		if (it == m_visibleNicknames.end())
+		const auto it = m_visibleOwners.find(event.m_id);
+		if (it == m_visibleOwners.end())
 		{
 			return;
 		}
-		const auto owner = getOwner(it->second);
+		const auto owner = it->second;
 		auto &counts = event.m_isStop ? m_stats.m_moveStops : m_stats.m_moveStarts;
 		++counts[owner];
 		if (!m_config.m_isObserverDriftChecked || owner != SViewStats::Bot)
@@ -119,19 +126,29 @@ namespace Game
 		client.Fail(kReasons[index], 0, event.m_id);
 	}
 
-	SViewStats::EOwner CViewValidator::getOwner(const std::wstring &nickname) const noexcept
+	SViewStats::EOwner CViewValidator::getOwner(const SObservedObject &object) const noexcept
 	{
-		return nickname.starts_with(m_botPrefix) ? SViewStats::Bot : SViewStats::Human;
+		if (object.m_objectType == GameData::EObjectType::Monster)
+		{
+			return SViewStats::Monster;
+		}
+		return object.m_nickname.starts_with(m_botPrefix) ? SViewStats::Bot : SViewStats::Human;
 	}
 
 	void CViewValidator::removeVisible(std::uint64_t id) noexcept
 	{
+		const auto ownerIt = m_visibleOwners.find(id);
+		if (ownerIt == m_visibleOwners.end())
+		{
+			return;
+		}
+		--m_visibleCounts[ownerIt->second];
+		m_visibleOwners.erase(ownerIt);
 		const auto it = m_visibleNicknames.find(id);
 		if (it == m_visibleNicknames.end())
 		{
 			return;
 		}
-		--m_visibleCounts[getOwner(it->second)];
 		const auto countIt = m_visibleCountByNickname.find(it->second);
 		if (--countIt->second == 0)
 		{

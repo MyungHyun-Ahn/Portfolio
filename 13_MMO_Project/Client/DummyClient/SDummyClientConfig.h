@@ -27,6 +27,8 @@ namespace Game
 		DWORD m_tickIntervalMilliseconds = 1;
 		DWORD m_moveTickMilliseconds = 50;
 		DWORD m_runDurationMilliseconds = 60000;
+		// 0이 아니면 첫 입장(마을)을 마친 뒤 이 맵으로 한 번 옮긴다. 재접속할 때마다 다시 마을을 거쳐 옮긴다.
+		DWORD m_fieldMapId = 0;
 		DWORD m_drainTimeoutMilliseconds = 5000;
 		SMoveBehaviorConfig m_move;
 		SViewConfig m_view;

@@ -69,7 +69,8 @@ namespace Game
 		const auto &view = m_stats.m_view;
 		const auto writeOwnerCounts = [&file](const char *pName, const SViewStats::TOwnerCounts &counts)
 		{
-			file << ", \"" << pName << "\": {\"bot\": " << counts[SViewStats::Bot] << ", \"human\": " << counts[SViewStats::Human] << '}';
+			file << ", \"" << pName << "\": {\"bot\": " << counts[SViewStats::Bot] << ", \"human\": " << counts[SViewStats::Human]
+				<< ", \"monster\": " << counts[SViewStats::Monster] << '}';
 		};
 		file << ",\n  \"view\": {\"visible_samples\": " << view.m_visibleSamples;
 		writeOwnerCounts("spawns", view.m_spawns);
@@ -78,7 +79,7 @@ namespace Game
 		writeOwnerCounts("move_stops", view.m_moveStops);
 		writeOwnerCounts("visible_max", view.m_visibleMax);
 		file << ", \"visible_mean\": {";
-		const char *const ownerNames[]{"bot", "human"};
+		const char *const ownerNames[]{"bot", "human", "monster"};
 		for (size_t owner = 0; owner < SViewStats::OwnerCount; ++owner)
 		{
 			file << (owner == 0 ? "" : ", ") << '"' << ownerNames[owner] << "\": ";

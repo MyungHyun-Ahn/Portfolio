@@ -7,7 +7,11 @@ namespace Game
 		GameData::EObjectType m_objectType;
 		double m_xCm;
 		double m_yCm;
+		// 아래는 종류별 값이다. 자기 종류가 아닌 값은 비어 있다.
+		// - Character: 닉네임
 		std::wstring m_nickname;
+		// - Monster: Monster 테이블의 키. 이름과 메시는 이 값으로 클라이언트 테이블에서 찾는다.
+		std::uint32_t m_monsterId{};
 	};
 
 	// 서버 시야 통지가 보이는 목록과 모순되는 경우. 보이는 목록은 서버 입장·퇴장 통지만으로 만들어지고
@@ -38,7 +42,8 @@ namespace Game
 		{
 			outApplied = nullptr;
 			const auto& object = packet.m_upObject;
-			if (!object || !object->m_netEntityId || object->m_objectType != GameData::EObjectType::Character)
+			if (!object || !object->m_netEntityId ||
+				(object->m_objectType != GameData::EObjectType::Character && object->m_objectType != GameData::EObjectType::Monster))
 			{
 				return false;
 			}
@@ -47,19 +52,27 @@ namespace Game
 				return true;
 			}
 			// ReadFrom이 종류에 맞게 만든 객체에서 값만 복사한다. 패킷은 디스패치가 끝나면 소멸한다.
-			const auto& character = static_cast<const SCharacterObjectData&>(*packet.m_upObject);
+			// 공통 필드(ID, 좌표, 이동 상태)는 종류와 무관하게 같은 경로로 넣고, 종류별 값만 따로 채운다.
 			try
 			{
-				auto it = m_objects.insert_or_assign(character.m_netEntityId, SObservedObject{ character.m_objectType,
-					static_cast<double>(character.m_xCm), static_cast<double>(character.m_yCm), character.m_nickname }).first;
-				if (character.m_isMoving && (character.m_xCm != character.m_destXCm || character.m_yCm != character.m_destYCm))
+				SObservedObject observed{ object->m_objectType, static_cast<double>(object->m_xCm), static_cast<double>(object->m_yCm) };
+				if (object->m_objectType == GameData::EObjectType::Character)
 				{
-					m_moving[character.m_netEntityId].SetDestination(
-						{static_cast<double>(character.m_destXCm), static_cast<double>(character.m_destYCm)});
+					observed.m_nickname = static_cast<const SCharacterObjectData&>(*object).m_nickname;
 				}
 				else
 				{
-					m_moving.erase(character.m_netEntityId);
+					observed.m_monsterId = static_cast<const SMonsterObjectData&>(*object).m_monsterId;
+				}
+				auto it = m_objects.insert_or_assign(object->m_netEntityId, std::move(observed)).first;
+				if (object->m_isMoving && (object->m_xCm != object->m_destXCm || object->m_yCm != object->m_destYCm))
+				{
+					m_moving[object->m_netEntityId].SetDestination(
+						{static_cast<double>(object->m_destXCm), static_cast<double>(object->m_destYCm)});
+				}
+				else
+				{
+					m_moving.erase(object->m_netEntityId);
 				}
 				outApplied = &it->second;
 				return true;

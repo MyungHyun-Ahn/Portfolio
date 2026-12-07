@@ -23,6 +23,14 @@ void FNearbyActors::Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname)
 	Actor->SetNickname(Nickname);
 }
 
+void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId)
+{
+	check(IsInGameThread());
+	// 몬스터 Actor(메시, 이름표)는 019의 UE 단계에서 붙인다. 그때까지는 받은 사실만 남긴다.
+	// 등록하지 않으므로 뒤따르는 Despawn은 찾지 못하고 지나간다.
+	UE_LOG(LogTemp, Log, TEXT("event=nearby_monster_spawned id=%llu monster_id=%u x_cm=%d y_cm=%d | 주변 몬스터를 받았습니다."), Id, MonsterId, X, Y);
+}
+
 void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection, double VX, double VY)
 {
 	check(IsInGameThread());

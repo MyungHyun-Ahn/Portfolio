@@ -16,7 +16,11 @@ namespace GameLoginBridge
 	class INearbyActors
 	{
 	public:
+		// 주변 캐릭터가 보이기 시작했다.
 		virtual void Spawn(unsigned long long id, int x, int y, const wchar_t* pNickname) = 0;
+		// 주변 몬스터가 보이기 시작했다. 이름과 메시는 monsterId로 클라이언트 Monster 테이블에서 찾는다.
+		// 사라질 때는 캐릭터와 같이 Despawn(id)가 온다.
+		virtual void SpawnMonster(unsigned long long id, int x, int y, unsigned int monsterId) = 0;
 		virtual void Despawn(unsigned long long id) = 0;
 		virtual void Move(unsigned long long id, double x, double y, bool isCorrection, double vx, double vy) = 0;
 		virtual void Clear() = 0;
@@ -41,6 +45,10 @@ namespace GameLoginBridge
 		virtual bool GetSelfDestination(double& outX, double& outY) const noexcept = 0;
 		virtual bool GetSelfMotion(double& outX, double& outY, double& outVx, double& outVy) const noexcept = 0;
 		virtual bool RequestCompletion() noexcept = 0;
+		// 입장을 마친 맵에서 mapId 맵으로 옮기기를 요청한다. 성공하면 GetApprovedWorld가 새 맵을 돌려주고 첫 입장과 같은 순서를 밟는다.
+		// 거절되면 대기만 풀리고 지금 맵에 그대로 있는다. 대기 중에는 새 이동·정지 요청이 false다.
+		virtual bool RequestWorldMove(unsigned int mapId) noexcept = 0;
+		virtual bool IsWorldMovePending() const noexcept = 0;
 		virtual EPhase GetPhase() const noexcept = 0;
 		virtual unsigned long long GetCharacterId() const noexcept = 0;
 		virtual unsigned int GetLastLogoutMap() const noexcept = 0;

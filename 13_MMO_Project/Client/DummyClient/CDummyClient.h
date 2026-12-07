@@ -111,6 +111,7 @@ namespace Game
 		bool 											m_isAbruptClose = false;
 		bool 											m_isWaitingToReconnect = false;
 		bool 											m_isReconnecting = false;		// 재접속을 시작했고 아직 Ready가 아니다
+		bool 											m_isMovingToField = false;		// FIELD_MAP_ID로의 맵 이동 응답을 기다리는 중
 		TClock::time_point 								m_leaveDeadline{};
 		const TClock::duration 							m_moveTick;
 		TClock::time_point 								m_lastStepTime{};

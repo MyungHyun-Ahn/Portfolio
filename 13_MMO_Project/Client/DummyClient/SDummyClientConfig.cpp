@@ -128,6 +128,10 @@ namespace Game
 		{
 			return "config_schedule_invalid";
 		}
+		if (!LoadNumber(loader, L"FIELD_MAP_ID", 0, MAXDWORD, config.m_fieldMapId))
+		{
+			return "config_field_map_id_invalid";
+		}
 		// Move 구역: 거리와 대기 시간은 최소가 최대 이하, 정지와 방향 전환 확률의 합은 100 % 이하여야 한다.
 		auto &move = config.m_move;
 		DWORD isMoveEnabled = move.m_isEnabled ? 1 : 0;

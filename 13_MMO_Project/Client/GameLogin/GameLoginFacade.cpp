@@ -61,7 +61,14 @@ namespace GameLoginBridge
 				{
 					return;
 				}
-				m_pNearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str());
+				if (object.m_objectType == GameData::EObjectType::Monster)
+				{
+					m_pNearby->SpawnMonster(id, object.m_xCm, object.m_yCm, object.m_monsterId);
+				}
+				else
+				{
+					m_pNearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str());
+				}
 				onObservedPosition(id, object.m_xCm, object.m_yCm, false);
 			}
 			void onObservedDespawn(std::uint64_t id) noexcept override
@@ -295,6 +302,14 @@ namespace GameLoginBridge
 			bool RequestCompletion() noexcept override
 			{
 				return m_upClient && m_upClient->ReqWorldMoveCompletion();
+			}
+			bool RequestWorldMove(unsigned int mapId) noexcept override
+			{
+				return m_upClient && m_upClient->RequestWorldMove(mapId);
+			}
+			bool IsWorldMovePending() const noexcept override
+			{
+				return m_upClient && m_upClient->GetWorldMove().IsMovePending();
 			}
 			EPhase GetPhase() const noexcept override
 			{

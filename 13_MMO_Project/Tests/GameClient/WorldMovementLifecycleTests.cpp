@@ -17,13 +17,6 @@ namespace
 	{
 	public:
 		explicit CClientFixture(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
-		void RequestSecondWorld()
-		{
-			// Production only submits a move after login. Exercise the same send and
-			// response-policy transition without opening up a new gameplay command.
-			CHECK(SendReqWorldMove(7, 0));
-			const_cast<Game::CWorldMoveResponse&>(GetWorldMove()).OnSubmitted(7);
-		}
 	private:
 		bool onConnect() noexcept override { return ReqLogin(L"407"); }
 		void onGameDisconnected(bool, DWORD) noexcept override {}
@@ -59,8 +52,29 @@ int main()
 	wait(State::Completed);
 	CHECK(client.StartSelfMove(90, 20, false));
 	CHECK(client.GetPendingMoveCount() == 1 && client.GetSelfMovement()->GetDestination());
-	client.RequestSecondWorld();
+
+	// 맵 간 이동을 요청하면 응답 전까지 이전 맵의 입장 상태에 머문다. 새 이동·정지와 두 번째 요청은 보내지 않는다.
+	CHECK(!client.RequestWorldMove(0));
+	CHECK(client.RequestWorldMove(9));
+	CHECK(client.GetWorldMove().IsMovePending() && client.GetWorldMove().GetState() == State::Completed);
+	CHECK(!client.StartSelfMove(1, 2, false) && !client.StopSelfMove() && !client.RequestWorldMove(7));
+	CHECK(client.GetPendingMoveCount() == 1 && client.GetSelfMovement()->GetDestination());
+
+	// 거절: 대기 중에 온 이전 맵의 주변 통지는 반영되고, 거절 뒤에는 이전 맵에서 그대로 움직일 수 있다.
+	{
+		const auto deadline = GetTickCount64() + 5000;
+		while (client.GetWorldMove().IsMovePending()) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }
+	}
+	CHECK(client.GetWorldMove().GetState() == State::Completed && client.GetWorldMove().GetMapId() == 7);
+	CHECK(client.GetWorldMove().GetInstanceId() == 0x100000001ULL);
+	CHECK(client.GetObservedObjects().size() == 1 && client.GetObservedObjects().contains(77));
+	CHECK(client.GetSelfMovement() && client.GetSelfMovement()->GetDestination());
+	CHECK(client.StartSelfMove(50, 10, false));
+
+	// 성공: 새 인스턴스의 Loading으로 넘어가며 이전 맵의 관찰 목록과 이동 상태를 비운다.
+	CHECK(client.RequestWorldMove(7));
 	wait(State::Loading);
+	CHECK(!client.GetWorldMove().IsMovePending() && client.GetObservedObjects().empty());
 	CHECK(client.GetWorldMove().GetInstanceId() == 0x200000001ULL);
 	CHECK(!client.GetSelfMovement() && client.GetPendingMoveCount() == 0);
 	CHECK(!client.StartSelfMove(1, 2, false) && !client.StopSelfMove());

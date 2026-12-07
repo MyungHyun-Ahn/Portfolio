@@ -42,10 +42,15 @@ public:
 	void StopSelfMove(const UWorld* World);
 	bool GetSelfDestination(const UWorld* World, FVector2D& Destination) const;
 	bool GetSelfMotion(const UWorld* World, double& X, double& Y, double& VX, double& VY) const;
+	// 입장을 마친 맵에서 MapId 맵으로 옮기기를 요청한다. 승인되면 그 맵의 레벨을 열고 첫 입장과 같은 순서로 들어간다.
+	// 거절되면 지금 맵에 그대로 있고 event=world_move_rejected를 남긴다. 응답 전에는 다시 요청할 수 없다.
+	bool RequestWorldMove(const UWorld* World, uint32 MapId);
 	virtual void Deinitialize() override;
 
 private:
 	bool CanMove(const UWorld* World) const;
+	// World가 지금 입장해 있는 맵의 월드이고 세션이 살아 있는가. 이동 설정 성공 여부는 보지 않는다.
+	bool IsEnteredWorld(const UWorld* World) const;
 	static bool EnsureGameData();
 	void CloseSession();
 	bool bMovementConfigured = false;
@@ -57,6 +62,8 @@ private:
 	bool bStartFailed = false;
 	uint32 TravelMapId = 0;
 	uint64 TravelInstanceId = 0;
+	// 응답을 기다리는 맵 간 이동의 대상 맵. 0이면 대기 중이 아니다.
+	uint32 PendingMoveMapId = 0;
 	FString TravelTicket;
 	TWeakObjectPtr<UWorld> CompletionWorld;
 };

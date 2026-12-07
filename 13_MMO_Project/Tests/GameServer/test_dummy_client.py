@@ -19,11 +19,16 @@ import tempfile
 import threading
 import time
 
+from test_monster_spawner import COMPOSITION, NEAR, create_fixture
+
 ROOT = Path(__file__).resolve().parents[2]
 SELF_ENTITY = 9000000055
 BOT_ENTITY = 0x100000007
 HUMAN_ENTITY = 0x100000008
 UNKNOWN_ENTITY = 0x100000009
+MONSTER_ENTITY = 0x10000000a
+FIELD_SELF_ENTITY = 9000000056
+FIELD_MAP_ID = 2
 
 
 def free_port():
@@ -58,6 +63,10 @@ def spawn(peer, entity, nickname):
     send(peer, f'HBQiiBiiI{len(text)}s', 7, 1, entity, 1000, 1000, 0, 1000, 1000, len(nickname), text)
 
 
+def spawn_monster(peer, entity, monster_id):
+    send(peer, 'HBQiiBiiI', 7, 2, entity, 1000, 1000, 0, 0, 0, monster_id)
+
+
 class FakeServer:
     """Serves one bot: normal login and world entry, then the wrong response chosen by `mode`."""
 
@@ -75,11 +84,21 @@ class FakeServer:
             with peer:
                 peer.settimeout(15)
                 while True:
-                    opcode = struct.unpack_from('<H', read_body(peer))[0]
+                    body = read_body(peer)
+                    opcode = struct.unpack_from('<H', body)[0]
                     if opcode == 1:
                         send(peer, 'HBQI', 2, 0, 23, 1)
                     elif opcode == 3:
-                        send(peer, 'HBIQ', 4, 0, 1, 9000000001)
+                        map_id = struct.unpack_from('<I', body, 2)[0]
+                        if map_id == FIELD_MAP_ID and self.mode == 'field_move_rejected':
+                            send(peer, 'HBIQ', 4, 1, 0, 0)
+                        else:
+                            send(peer, 'HBIQ', 4, 0, map_id, 9000000000 + map_id)
+                    elif opcode == 5 and map_id == FIELD_MAP_ID:
+                        # 필드: 몬스터 하나와 봇 하나가 보인다.
+                        send(peer, 'HBQii', 6, 0, FIELD_SELF_ENTITY, 1000, 1000)
+                        spawn_monster(peer, MONSTER_ENTITY, 2)
+                        spawn(peer, BOT_ENTITY, 'BOT_77777')
                     elif opcode == 5:
                         send(peer, 'HBQii', 6, 0, SELF_ENTITY, 1000, 1000)
                         spawn(peer, BOT_ENTITY, 'BOT_77777')
@@ -166,18 +185,46 @@ def check_failure_paths(workspace, base_config):
                                    DISCONNECT_COUNT_PER_INTERVAL=0)
     server.thread.join(10)
     assert exit_code == 0 and summary['failure_count'] == 0, summary['failures']
-    assert summary['view']['spawns'] == {'bot': 1, 'human': 1}, summary['view']['spawns']
+    assert summary['view']['spawns'] == {'bot': 1, 'human': 1, 'monster': 0}, summary['view']['spawns']
     print('PASS fake server normal', flush=True)
 
+    # FIELD_MAP_ID: 마을 입장 뒤 필드로 옮긴다. 마을에서 본 객체는 옮기면서 비워지고, 필드의 몬스터를 따로 센다.
+    server = FakeServer('field')
+    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=2000,
+                                   IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
+                                   DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=FIELD_MAP_ID)
+    server.thread.join(10)
+    assert exit_code == 0 and summary['failure_count'] == 0, summary['failures']
+    view = summary['view']
+    assert view['spawns'] == {'bot': 2, 'human': 1, 'monster': 1}, view['spawns']
+    assert view['visible_max'] == {'bot': 1, 'human': 0, 'monster': 1}, view['visible_max']
+    assert summary['move']['requested'] > 0, 'the bot acts only after it reached the field'
+    print('PASS fake server field move', flush=True)
 
-def check_real_server(configuration, workspace, base_config):
+    server = FakeServer('field_move_rejected')
+    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=2000,
+                                   DRAIN_TIMEOUT_MS=1000, DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=FIELD_MAP_ID)
+    server.thread.join(10)
+    assert exit_code == 1 and 'field_move_rejected' in [failure['reason'] for failure in summary['failures']], summary['failures']
+    print('PASS failure path field_move_rejected', flush=True)
+
+
+def check_real_server(configuration, workspace, base_config, field=False):
     executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
     port = free_port()
     config = executable.with_name('Config.conf').read_text(encoding='utf-16')
     config, replaced = re.subn(r'(?m)^(\s*- PORT = )\d+(;)', lambda m: f'{m[1]}{port}{m[2]}', config)
     assert replaced == 1
-    server_dir = workspace / 'server'
+    server_dir = workspace / ('server_field' if field else 'server')
     server_dir.mkdir()
+    settings = {}
+    if field:
+        # 필드 입장 좌표에 반경 0인 스포너를 둔 데이터로 서버 사본을 띄운다. 봇은 필드에 들어서자마자 몬스터 넷을 본다.
+        data = create_fixture(workspace / 'field_fixture', (NEAR,))
+        shutil.copy2(executable, server_dir / executable.name)
+        shutil.copytree(data, server_dir / 'Data/Server')
+        executable = server_dir / executable.name
+        settings['FIELD_MAP_ID'] = FIELD_MAP_ID
     (server_dir / 'Config.conf').write_text(config, encoding='utf-16', newline='\r\n')
     log_path = server_dir / 'server.log'
     with log_path.open('wb') as log:
@@ -191,7 +238,7 @@ def check_real_server(configuration, workspace, base_config):
             client_count = 3
             exit_code, summary = run_dummy(workspace, base_config, PORT=port, CLIENT_COUNT=client_count,
                                            APP_WORKER_COUNT=2, RUN_DURATION_MS=8000, DISCONNECT_INTERVAL_MS=1000,
-                                           DISCONNECT_COUNT_PER_INTERVAL=1, DISCONNECT_MODE='Mixed')
+                                           DISCONNECT_COUNT_PER_INTERVAL=1, DISCONNECT_MODE='Mixed', **settings)
         finally:
             if server.poll() is None:
                 server.communicate(b'/exit\n', timeout=10)
@@ -205,7 +252,14 @@ def check_real_server(configuration, workspace, base_config):
     # 봇은 같은 지점에 입장하므로 서로 보인다.
     assert view['spawns']['bot'] > 0, view
     assert all(count == 0 for count in view['inconsistencies'].values()), view['inconsistencies']
-    print(f"PASS real server bots={client_count} reconnects={reconnect['ready']} moves={move['requested']}", flush=True)
+    if field:
+        # 재접속할 때마다 마을을 거쳐 다시 필드로 온다. 몬스터는 넷뿐이고 리스폰이 없으므로 동시에 넷까지만 보인다.
+        assert view['visible_max']['monster'] == len(COMPOSITION) and view['spawns']['monster'] >= len(COMPOSITION), view
+        assert log_path.read_text(encoding='utf-8', errors='replace').count('event=monster_spawned') == len(COMPOSITION)
+    else:
+        assert view['spawns']['monster'] == 0, view
+    print(f"PASS real server{' field' if field else ''} bots={client_count} reconnects={reconnect['ready']} "
+          f"moves={move['requested']} monster_spawns={view['spawns']['monster']}", flush=True)
 
 
 def main():
@@ -220,10 +274,12 @@ def main():
         try:
             check_failure_paths(workspace, base_config)
             check_real_server(configuration, workspace, base_config)
+            check_real_server(configuration, workspace, base_config, field=True)
         except Exception:
-            log = workspace / 'server' / 'server.log'
-            if log.is_file():
-                print(log.read_text(encoding='utf-8', errors='replace')[-4000:], file=sys.stderr)
+            for name in ('server', 'server_field'):
+                log = workspace / name / 'server.log'
+                if log.is_file():
+                    print(log.read_text(encoding='utf-8', errors='replace')[-4000:], file=sys.stderr)
             raise
     print('PASS dummy client loopback')
 

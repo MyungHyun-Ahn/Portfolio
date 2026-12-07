@@ -218,6 +218,7 @@ namespace Game
 		}
 		leaveReady();
 		setPhase(EDummyPhase::Terminal);
+		m_isMovingToField = false;
 		m_isLeaving = false;
 		m_isAbruptClose = false;
 		m_isReconnecting = false;
@@ -332,6 +333,16 @@ namespace Game
 				Fail("world_move_rejected");
 				return;
 			}
+			// 필드로의 이동은 응답 전까지 마을의 입장 상태(Completed)에 머문다. 대기가 풀렸는데 그대로면 거절된 것이다.
+			if (m_isMovingToField && worldState == EWorldState::Completed)
+			{
+				if (!GetWorldMove().IsMovePending())
+				{
+					Fail("field_move_rejected");
+					return;
+				}
+				break;
+			}
 			if (worldState == EWorldState::Loading)
 			{
 				// 더미는 불러올 레벨이 없으므로 이동 설정 직후 바로 완료를 보낸다. 입장 기한은 이어서 적용한다.
@@ -345,6 +356,7 @@ namespace Game
 					Fail("world_completion_send_failed");
 					return;
 				}
+				m_isMovingToField = false;
 				m_phase = EDummyPhase::CompletionPending;
 				++m_stats.m_stages[static_cast<size_t>(m_phase)];
 			}
@@ -357,6 +369,19 @@ namespace Game
 			}
 			if (worldState == EWorldState::Completed)
 			{
+				// FIELD_MAP_ID가 있으면 마을에서는 Ready가 되지 않고 바로 필드로 옮긴다. 입장 기한을 새로 건다.
+				if (m_config.m_fieldMapId != 0 && GetWorldMove().GetMapId() != m_config.m_fieldMapId)
+				{
+					if (!RequestWorldMove(m_config.m_fieldMapId))
+					{
+						Fail("field_move_send_failed");
+						return;
+					}
+					m_isMovingToField = true;
+					setPhase(EDummyPhase::WorldMovePending, m_config.m_worldEntryTimeoutMilliseconds);
+					m_pTimeoutReason = "world_entry_timeout";
+					return;
+				}
 				enterReady(now);
 				return;
 			}

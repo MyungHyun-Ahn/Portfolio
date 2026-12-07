@@ -3,13 +3,14 @@
 namespace Game
 {
 	// 시야 검증기의 집계. 앱 워커별로 하나씩 두고 그 워커에서만 갱신한다.
-	// 수신 수와 보이는 객체 수는 대상 닉네임이 BOT_PREFIX로 시작하는지로 봇·사람을 나눈다.
+	// 수신 수와 보이는 객체 수는 봇·사람·몬스터로 나눈다. 캐릭터는 닉네임이 BOT_PREFIX로 시작하면 봇이고 아니면 사람이다.
 	struct SViewStats
 	{
 		enum EOwner : size_t
 		{
 			Bot,
 			Human,
+			Monster,
 			OwnerCount
 		};
 		using TOwnerCounts = std::array<UINT64, OwnerCount>;
@@ -65,10 +66,9 @@ namespace Game
 			return m_driftMaxCm;
 		}
 
-		void RecordVisible(UINT64 botCount, UINT64 humanCount) noexcept
+		void RecordVisible(const TOwnerCounts &counts) noexcept
 		{
 			++m_visibleSamples;
-			const TOwnerCounts counts{botCount, humanCount};
 			for (size_t owner = 0; owner < OwnerCount; ++owner)
 			{
 				m_visibleSum[owner] += counts[owner];

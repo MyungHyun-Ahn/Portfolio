@@ -34,6 +34,13 @@ public:
 	bool ReqLogin(const std::wstring& loginId) noexcept;
 	[[nodiscard]]
 	bool ReqWorldMoveCompletion() noexcept;
+	// 입장을 마친 맵에서 다른 맵으로 옮기기를 요청한다. 채널은 서버가 정한다. 입장 완료 상태에서 대기 중인 요청이 없을 때만 보낸다.
+	// - 응답 전: 이전 맵의 입장 상태를 유지한다. 주변 통지와 진행 중인 본인 이동은 그대로 처리한다.
+	//   서버가 이 요청 뒤의 패킷을 대상 맵에서 읽어 거절하므로 StartSelfMove·StopSelfMove는 false를 돌려준다.
+	// - 성공 응답: Loading으로 넘어가며 이전 맵의 관찰 목록과 이동 상태를 비운다. 이후는 첫 입장과 같다.
+	// - 거절 응답: 대기만 풀린다(GetWorldMove().IsMovePending()이 false). 이전 맵의 상태는 그대로다.
+	[[nodiscard]]
+	bool RequestWorldMove(std::uint32_t mapId) noexcept;
 	const ObservedObjectUMap& GetObservedObjects() const noexcept
 	{
 		return m_observedObjects.GetObjects();

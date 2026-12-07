@@ -30,6 +30,9 @@ private:
 	void ApplyPlayInput();
 	void UpdateCenterGuide();
 	TSharedPtr<SWidget> CenterGuide;
+	// 개발용 맵 이동 패널. 플레이 입력이 열려 있는 동안 화면 오른쪽 아래에 둔다.
+	void UpdateMapMovePanel();
+	TSharedPtr<SWidget> MapMovePanel;
 	void PressDestination();
 	void ReleaseDestination();
 	void PressStop();
