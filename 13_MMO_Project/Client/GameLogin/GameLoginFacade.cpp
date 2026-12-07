@@ -373,6 +373,17 @@ namespace GameLoginBridge
 		return true;
 	}
 
+	bool GetMapLevel(unsigned int mapId, const char*& outpLevelAssetPath) noexcept
+	{
+		const auto* pMap = GameData::Client::World::CMapTable::Find(mapId);
+		if (pMap == nullptr)
+		{
+			return false;
+		}
+		outpLevelAssetPath = pMap->GetLevelAssetPath().c_str();
+		return true;
+	}
+
 	ILogin* Create(const char* pIp, unsigned short port) noexcept
 	{
 		if (pIp == nullptr || *pIp == 0 || port == 0)

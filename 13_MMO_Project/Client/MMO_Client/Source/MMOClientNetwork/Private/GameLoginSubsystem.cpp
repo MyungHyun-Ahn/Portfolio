@@ -163,7 +163,10 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 		TravelTicket.Reset();
 		return true;
 	}
-	static const FString Target(TEXT("/Game/Maps/Lvl_FlatTest"));
+	// 승인된 맵의 레벨은 Map 테이블의 LevelAssetPath다. 없으면 Target이 비어 이동도 완료 요청도 하지 않는다.
+	const char* pLevelAssetPath = nullptr;
+	const bool bHasLevel = GameLoginBridge::GetMapLevel(MapId, pLevelAssetPath);
+	const FString Target = bHasLevel ? FString(UTF8_TO_TCHAR(pLevelAssetPath)) : FString();
 	if (!World || World->GetGameInstance() != GetGameInstance() || !World->IsGameWorld() || World->bIsTearingDown) return true;
 	if (TravelMapId != MapId || TravelInstanceId != InstanceId)
 	{
@@ -178,6 +181,11 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 		if (!bMovementConfigured)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("event=self_movement_disabled map=%u | 이동 데이터를 설정하지 못했습니다. 월드 입장은 계속합니다."), MapId);
+		}
+		if (!bHasLevel)
+		{
+			UE_LOG(LogTemp, Error, TEXT("event=world_level_missing map=%u | Map 테이블에 레벨 경로가 없습니다."), MapId);
+			return true;
 		}
 		if (!FPackageName::DoesPackageExist(Target))
 		{

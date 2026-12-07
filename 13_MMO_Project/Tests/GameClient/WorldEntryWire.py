@@ -73,14 +73,14 @@ def run(case):
                 login = frame(conn)
                 assert login[:2] == b'\x01\x00' and login.endswith('407'.encode('utf-16le')), login.hex()
                 result['frames'].append(login.hex())
-                send(conn, 'HBQI', 2, 0, 23, 7)
+                send(conn, 'HBQI', 2, 0, 23, 1)
                 move = frame(conn)
-                assert move == struct.pack('<HIQ', 3, 7, 0), move.hex()
+                assert move == struct.pack('<HIQ', 3, 1, 0), move.hex()
                 result['frames'].append(move.hex())
                 if case == 'Rejected':
                     send(conn, 'HBIQ', 4, 1, 0, 0)
                 else:
-                    send(conn, 'HBIQ', 4, 0, 7, 9000000001)
+                    send(conn, 'HBIQ', 4, 0, 1, 9000000001)
                 if case != 'Disconnect':
                     while True:
                         try:
@@ -163,9 +163,9 @@ def nearby(case, directory):
     def entry(conn, account):
         conn.settimeout(12)
         expect(conn, struct.pack('<HI', 1, len(account)) + account.encode('utf-16le'))
-        transmit(conn, 'HBQI', 2, 0, 23, 7)
-        expect(conn, struct.pack('<HIQ', 3, 7, 0))
-        transmit(conn, 'HBIQ', 4, 0, 7, 9000000001)
+        transmit(conn, 'HBQI', 2, 0, 23, 1)
+        expect(conn, struct.pack('<HIQ', 3, 1, 0))
+        transmit(conn, 'HBIQ', 4, 0, 1, 9000000001)
         expect(conn, b'\x05\x00')
 
     def spawn(conn, entity, x, y, name):

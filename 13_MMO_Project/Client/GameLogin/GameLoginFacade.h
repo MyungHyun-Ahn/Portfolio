@@ -57,6 +57,11 @@ namespace GameLoginBridge
 	bool GetServer(unsigned int index, unsigned int& outServerId, const char*& outpName, const char*& outpIp,
 		unsigned short& outPort) noexcept;
 
+	// 로드한 Map 테이블에서 mapId의 레벨 패키지 경로(/Game/...)를 찾는다. 없거나 로드 전이면 false다.
+	// 문자열은 게임 데이터를 내릴 때까지 유효하다.
+	[[nodiscard]]
+	bool GetMapLevel(unsigned int mapId, const char*& outpLevelAssetPath) noexcept;
+
 	[[nodiscard]]
 	ILogin* Create(const char* pIp, unsigned short port) noexcept;
 	void Destroy(ILogin* pLogin) noexcept;
