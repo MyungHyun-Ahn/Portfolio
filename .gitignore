@@ -444,3 +444,6 @@ FodyWeavers.xsd
 # Start of custom rules
 # Ignore the build folder
 /13_MMO_Project/Build/
+
+# 서버·더미 실행 로그 (프로파일 CSV 포함)
+LogFile/
