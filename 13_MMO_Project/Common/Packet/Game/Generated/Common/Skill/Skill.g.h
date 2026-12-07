@@ -1,0 +1,221 @@
+// PacketGenerator generated file. Do not edit.
+#pragma once
+
+namespace Game
+{
+	struct SReqSkill final : public MHLib::serialization::ISerializable
+	{
+		static constexpr EPacketType kPacketType = EPacketType::ReqSkill;
+
+		std::uint32_t m_skillId{};
+		std::uint64_t m_targetId{};
+		std::int32_t m_aimXCm{};
+		std::int32_t m_aimYCm{};
+		std::vector<std::uint64_t> m_targetIds{};
+
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		{
+			if (m_targetIds.size() > 32)
+			{
+				return false;
+			}
+			buffer << m_skillId;
+			buffer << m_targetId;
+			buffer << m_aimXCm;
+			buffer << m_aimYCm;
+			buffer << static_cast<std::uint16_t>(m_targetIds.size());
+			for (const auto &element : m_targetIds)
+			{
+				buffer << element;
+			}
+			return buffer.IsValid();
+		}
+
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		{
+			buffer >> m_skillId;
+			buffer >> m_targetId;
+			buffer >> m_aimXCm;
+			buffer >> m_aimYCm;
+			{
+				// 개수가 최대 이하이고 남은 본문에 그만큼 들어 있는지 검사한 뒤에 할당한다. 원소 하나는 8바이트다.
+				std::uint16_t count{};
+				buffer >> count;
+				if (!buffer.IsValid() || count > 32 || count > buffer.GetDataSize() / 8)
+				{
+					return false;
+				}
+				m_targetIds.clear();
+				m_targetIds.reserve(count);
+				for (std::uint16_t index = 0; index < count; ++index)
+				{
+					std::uint64_t element{};
+					buffer >> element;
+					if (!buffer.IsValid())
+					{
+						return false;
+					}
+					m_targetIds.push_back(element);
+				}
+			}
+			return buffer.IsValid();
+		}
+
+		// 수신 View에서 패킷 본문을 바로 읽는다.
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBufferView &view) noexcept
+		{
+			view >> m_skillId;
+			view >> m_targetId;
+			view >> m_aimXCm;
+			view >> m_aimYCm;
+			{
+				// 개수가 최대 이하이고 남은 본문에 그만큼 들어 있는지 검사한 뒤에 할당한다. 원소 하나는 8바이트다.
+				std::uint16_t count{};
+				view >> count;
+				if (!view.IsValid() || count > 32 || count > view.GetDataSize() / 8)
+				{
+					return false;
+				}
+				m_targetIds.clear();
+				m_targetIds.reserve(count);
+				for (std::uint16_t index = 0; index < count; ++index)
+				{
+					std::uint64_t element{};
+					view >> element;
+					if (!view.IsValid())
+					{
+						return false;
+					}
+					m_targetIds.push_back(element);
+				}
+			}
+			return view.IsValid();
+		}
+	};
+
+	struct SResSkill final : public MHLib::serialization::ISerializable
+	{
+		static constexpr EPacketType kPacketType = EPacketType::ResSkill;
+
+		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::Success) == 0u);
+		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::Rejected) == 1u);
+		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::InvalidLoginId) == 2u);
+		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::DuplicateLogin) == 3u);
+		::GameData::EResultCode m_result{};
+		std::uint32_t m_skillId{};
+
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		{
+			if (m_result != ::GameData::EResultCode::Success &&
+				m_result != ::GameData::EResultCode::Rejected &&
+				m_result != ::GameData::EResultCode::InvalidLoginId &&
+				m_result != ::GameData::EResultCode::DuplicateLogin)
+			{
+				return false;
+			}
+			buffer
+				<< static_cast<std::uint8_t>(m_result)
+				<< m_skillId;
+			return buffer.IsValid();
+		}
+
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		{
+			{
+				std::uint8_t value{};
+				buffer >> value;
+				const auto decoded = static_cast<::GameData::EResultCode>(value);
+				if (!buffer.IsValid() ||
+					(decoded != ::GameData::EResultCode::Success &&
+					 decoded != ::GameData::EResultCode::Rejected &&
+					 decoded != ::GameData::EResultCode::InvalidLoginId &&
+					 decoded != ::GameData::EResultCode::DuplicateLogin))
+				{
+					return false;
+				}
+				m_result = decoded;
+			}
+			buffer >> m_skillId;
+			return buffer.IsValid();
+		}
+
+		// 수신 View에서 패킷 본문을 바로 읽는다.
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBufferView &view) noexcept
+		{
+			{
+				std::uint8_t value{};
+				view >> value;
+				const auto decoded = static_cast<::GameData::EResultCode>(value);
+				if (!view.IsValid() ||
+					(decoded != ::GameData::EResultCode::Success &&
+					 decoded != ::GameData::EResultCode::Rejected &&
+					 decoded != ::GameData::EResultCode::InvalidLoginId &&
+					 decoded != ::GameData::EResultCode::DuplicateLogin))
+				{
+					return false;
+				}
+				m_result = decoded;
+			}
+			view >> m_skillId;
+			return view.IsValid();
+		}
+	};
+
+	struct SNotiSkill final : public MHLib::serialization::ISerializable
+	{
+		static constexpr EPacketType kPacketType = EPacketType::NotiSkill;
+
+		std::uint64_t m_casterId{};
+		std::uint32_t m_skillId{};
+		std::int32_t m_originXCm{};
+		std::int32_t m_originYCm{};
+		std::int32_t m_aimXCm{};
+		std::int32_t m_aimYCm{};
+
+		[[nodiscard]]
+		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		{
+			buffer
+				<< m_casterId
+				<< m_skillId
+				<< m_originXCm
+				<< m_originYCm
+				<< m_aimXCm
+				<< m_aimYCm;
+			return buffer.IsValid();
+		}
+
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		{
+			buffer
+				>> m_casterId
+				>> m_skillId
+				>> m_originXCm
+				>> m_originYCm
+				>> m_aimXCm
+				>> m_aimYCm;
+			return buffer.IsValid();
+		}
+
+		// 수신 View에서 패킷 본문을 바로 읽는다.
+		[[nodiscard]]
+		bool Deserialize(NetworkCommonLib::CSerializableBufferView &view) noexcept
+		{
+			view
+				>> m_casterId
+				>> m_skillId
+				>> m_originXCm
+				>> m_originYCm
+				>> m_aimXCm
+				>> m_aimYCm;
+			return view.IsValid();
+		}
+	};
+}

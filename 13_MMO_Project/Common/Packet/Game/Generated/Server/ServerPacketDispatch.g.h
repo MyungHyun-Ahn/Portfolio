@@ -4,6 +4,7 @@
 namespace Game
 {
 	struct SReqLogin;
+	struct SReqSkill;
 	struct SReqMoveStart;
 	struct SReqMoveStop;
 	struct SReqWorldMove;

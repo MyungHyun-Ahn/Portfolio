@@ -282,6 +282,27 @@ namespace Game
 		return true;
 	}
 
+	// 스킬 응답과 통지는 아직 쓰지 않는다. (020 8단계에서 채운다.)
+	bool GameClient::HandleResSkill(const SResSkill&) noexcept
+	{
+		return true;
+	}
+
+	bool GameClient::HandleNotiSkillCast(const SNotiSkillCast&) noexcept
+	{
+		return true;
+	}
+
+	bool GameClient::HandleNotiSkill(const SNotiSkill&) noexcept
+	{
+		return true;
+	}
+
+	bool GameClient::HandleNotiSkillHit(const SNotiSkillHit&) noexcept
+	{
+		return true;
+	}
+
 	// 보이는 객체의 현재(시뮬레이션) 좌표. 이동 통지를 적용하기 전에 읽어 화면 오차 측정에 쓴다.
 	std::optional<GameCoreLib::SCoord2D> GameClient::findObservedPosition(std::uint64_t id) const noexcept
 	{

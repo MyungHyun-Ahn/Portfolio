@@ -4,6 +4,10 @@
 namespace Game
 {
 	struct SResLogin;
+	struct SResSkill;
+	struct SNotiSkill;
+	struct SNotiSkillCast;
+	struct SNotiSkillHit;
 	struct SNotiDespawn;
 	struct SResMoveStart;
 	struct SNotiMoveStart;
@@ -18,6 +22,10 @@ namespace Game
 	{
 	public:
 		virtual bool HandleResLogin(const SResLogin &packet) noexcept = 0;
+		virtual bool HandleResSkill(const SResSkill &packet) noexcept = 0;
+		virtual bool HandleNotiSkill(const SNotiSkill &packet) noexcept = 0;
+		virtual bool HandleNotiSkillCast(const SNotiSkillCast &packet) noexcept = 0;
+		virtual bool HandleNotiSkillHit(const SNotiSkillHit &packet) noexcept = 0;
 		virtual bool HandleNotiDespawn(const SNotiDespawn &packet) noexcept = 0;
 		virtual bool HandleResMoveStart(const SResMoveStart &packet) noexcept = 0;
 		virtual bool HandleNotiMoveStart(const SNotiMoveStart &packet) noexcept = 0;

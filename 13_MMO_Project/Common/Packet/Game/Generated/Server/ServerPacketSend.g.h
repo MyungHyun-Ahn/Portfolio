@@ -9,8 +9,13 @@ namespace GameData
 namespace Game
 {
 	struct SCharacterData;
+	struct SSkillHit;
 	struct SObjectData;
 	struct SResLogin;
+	struct SResSkill;
+	struct SNotiSkill;
+	struct SNotiSkillCast;
+	struct SNotiSkillHit;
 	struct SNotiDespawn;
 	struct SResMoveStart;
 	struct SNotiMoveStart;
@@ -24,6 +29,10 @@ namespace Game
 	template<typename TPacket>
 		requires (
 			std::same_as<TPacket, SResLogin> ||
+			std::same_as<TPacket, SResSkill> ||
+			std::same_as<TPacket, SNotiSkill> ||
+			std::same_as<TPacket, SNotiSkillCast> ||
+			std::same_as<TPacket, SNotiSkillHit> ||
 			std::same_as<TPacket, SNotiDespawn> ||
 			std::same_as<TPacket, SResMoveStart> ||
 			std::same_as<TPacket, SNotiMoveStart> ||
@@ -50,6 +59,31 @@ namespace Game
 	ServerNetworkLib::SendPacketPtr MakePacketResLogin(
 		::GameData::EResultCode result,
 		const SCharacterData &characterData) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketResSkill(
+		::GameData::EResultCode result,
+		std::uint32_t skillId) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiSkill(
+		std::uint64_t casterId,
+		std::uint32_t skillId,
+		std::int32_t originXCm,
+		std::int32_t originYCm,
+		std::int32_t aimXCm,
+		std::int32_t aimYCm) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiSkillCast(
+		std::uint64_t casterId,
+		std::uint32_t skillId,
+		std::int32_t originXCm,
+		std::int32_t originYCm,
+		std::int32_t aimXCm,
+		std::int32_t aimYCm) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiSkillHit(
+		std::uint64_t casterId,
+		std::uint32_t skillId,
+		const std::vector<SSkillHit> &hits) noexcept;
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketNotiDespawn(
 		std::uint64_t netEntityId) noexcept;
@@ -109,6 +143,31 @@ namespace Game
 			UINT64 sessionId,
 			::GameData::EResultCode result,
 			const SCharacterData &characterData) noexcept;
+		bool SendResSkill(
+			UINT64 sessionId,
+			::GameData::EResultCode result,
+			std::uint32_t skillId) noexcept;
+		bool SendNotiSkill(
+			UINT64 sessionId,
+			std::uint64_t casterId,
+			std::uint32_t skillId,
+			std::int32_t originXCm,
+			std::int32_t originYCm,
+			std::int32_t aimXCm,
+			std::int32_t aimYCm) noexcept;
+		bool SendNotiSkillCast(
+			UINT64 sessionId,
+			std::uint64_t casterId,
+			std::uint32_t skillId,
+			std::int32_t originXCm,
+			std::int32_t originYCm,
+			std::int32_t aimXCm,
+			std::int32_t aimYCm) noexcept;
+		bool SendNotiSkillHit(
+			UINT64 sessionId,
+			std::uint64_t casterId,
+			std::uint32_t skillId,
+			const std::vector<SSkillHit> &hits) noexcept;
 		bool SendNotiDespawn(
 			UINT64 sessionId,
 			std::uint64_t netEntityId) noexcept;

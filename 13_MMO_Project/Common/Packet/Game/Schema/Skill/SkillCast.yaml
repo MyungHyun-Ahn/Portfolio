@@ -1,0 +1,14 @@
+packets:
+  # 시전 시간이 있는 스킬의 시전 시작이다. 시전자를 보는 플레이어에게 보낸다.
+  - name: NotiSkillCast
+    kind: noti
+    id: 18
+    direction: server_to_client
+    fields:
+      - {name: caster_id, type: uint64}
+      - {name: skill_id, type: uint32}
+      # 판정에 쓴 시전자의 서버 좌표다.
+      - {name: origin_x_cm, type: int32}
+      - {name: origin_y_cm, type: int32}
+      - {name: aim_x_cm, type: int32}
+      - {name: aim_y_cm, type: int32}

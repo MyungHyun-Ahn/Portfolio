@@ -1,0 +1,32 @@
+packets:
+  # 모든 공격은 이 요청 하나로 보낸다. 판정 방식에 따라 쓰는 필드가 다르다.
+  - name: ReqSkill
+    kind: req
+    id: 16
+    fields:
+      - {name: skill_id, type: uint32}
+      # Target 스킬의 대상이다. 다른 방식이면 0이다.
+      - {name: target_id, type: uint64}
+      # 조준점이다. 방향과 Point 스킬의 범위 중심을 정한다.
+      - {name: aim_x_cm, type: int32}
+      - {name: aim_y_cm, type: int32}
+      # AutoTarget 스킬이 예측한 대상들이다. 다른 방식이면 비어 있다. max는 Skill 표 MaxTargetCount의 상한이다.
+      - {name: target_ids, type: 'vector<uint64>', max: 32}
+  - name: ResSkill
+    kind: res
+    id: 17
+    fields:
+      - {name: result, type: 'enum:EResultCode', wire: uint8}
+      - {name: skill_id, type: uint32}
+  # 스킬의 발동이다. 모든 스킬에 보내고 맞은 대상이 없어도 보낸다. 시전자를 보는 플레이어에게 보낸다.
+  - name: NotiSkill
+    kind: noti
+    id: 19
+    direction: server_to_client
+    fields:
+      - {name: caster_id, type: uint64}
+      - {name: skill_id, type: uint32}
+      - {name: origin_x_cm, type: int32}
+      - {name: origin_y_cm, type: int32}
+      - {name: aim_x_cm, type: int32}
+      - {name: aim_y_cm, type: int32}

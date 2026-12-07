@@ -6,6 +6,7 @@
 namespace Game
 {
 	struct SReqLogin;
+	struct SReqSkill;
 	struct SReqMoveStart;
 	struct SReqMoveStop;
 	struct SReqWorldMove;
@@ -14,6 +15,9 @@ namespace Game
 	[[nodiscard]]
 	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqLogin(
 		const SReqLogin &packet) noexcept;
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqSkill(
+		const SReqSkill &packet) noexcept;
 	[[nodiscard]]
 	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMoveStart(
 		const SReqMoveStart &packet) noexcept;
@@ -33,6 +37,13 @@ namespace Game
 		[[nodiscard]]
 		bool SendReqLogin(
 			const std::wstring &loginId) noexcept;
+		[[nodiscard]]
+		bool SendReqSkill(
+			std::uint32_t skillId,
+			std::uint64_t targetId,
+			std::int32_t aimXCm,
+			std::int32_t aimYCm,
+			const std::vector<std::uint64_t> &targetIds) noexcept;
 		[[nodiscard]]
 		bool SendReqMoveStart(
 			std::int32_t destXCm,
@@ -57,6 +68,10 @@ namespace Game
 	private:
 		bool onRecv(NetworkCommonLib::CSerializableBuffer &message) noexcept override final;
 		bool HandleResLogin(const SResLogin &packet) noexcept override final;
+		bool HandleResSkill(const SResSkill &packet) noexcept override final;
+		bool HandleNotiSkill(const SNotiSkill &packet) noexcept override final;
+		bool HandleNotiSkillCast(const SNotiSkillCast &packet) noexcept override final;
+		bool HandleNotiSkillHit(const SNotiSkillHit &packet) noexcept override final;
 		bool HandleNotiDespawn(const SNotiDespawn &packet) noexcept override final;
 		bool HandleResMoveStart(const SResMoveStart &packet) noexcept override final;
 		bool HandleNotiMoveStart(const SNotiMoveStart &packet) noexcept override final;

@@ -66,6 +66,7 @@ namespace GameServer
 		bool HandleReqWorldMoveCompletion(uint64 sessionId, const Game::SReqWorldMoveCompletion &packet) noexcept override;
 		bool HandleReqMoveStart(uint64 sessionId, const Game::SReqMoveStart &packet) noexcept override;
 		bool HandleReqMoveStop(uint64 sessionId, const Game::SReqMoveStop &packet) noexcept override;
+		bool HandleReqSkill(uint64 sessionId, const Game::SReqSkill &packet) noexcept override;
 
 	private:
 		enum class EStartupState

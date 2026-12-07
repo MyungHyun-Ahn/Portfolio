@@ -29,6 +29,22 @@ namespace Game
 		return spBuffer;
 	}
 
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqSkill(const SReqSkill &packet) noexcept
+	{
+		auto spBuffer = NetworkCommonLib::CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr)
+		{
+			return nullptr;
+		}
+
+		*spBuffer << static_cast<std::uint16_t>(EPacketType::ReqSkill) << packet;
+		if (!spBuffer->IsValid())
+		{
+			return nullptr;
+		}
+		return spBuffer;
+	}
+
 	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMoveStart(const SReqMoveStart &packet) noexcept
 	{
 		auto spBuffer = NetworkCommonLib::CSerializableBuffer::MakeShared();
@@ -111,6 +127,29 @@ namespace Game
 			return false;
 		}
 		return this->sendPacket(MakePacketReqLogin(packet));
+	}
+
+	bool GameClient::SendReqSkill(
+		std::uint32_t skillId,
+		std::uint64_t targetId,
+		std::int32_t aimXCm,
+		std::int32_t aimYCm,
+		const std::vector<std::uint64_t> &targetIds) noexcept
+	{
+		SReqSkill packet;
+		packet.m_skillId = skillId;
+		packet.m_targetId = targetId;
+		packet.m_aimXCm = aimXCm;
+		packet.m_aimYCm = aimYCm;
+		try
+		{
+			packet.m_targetIds = targetIds;
+		}
+		catch (const std::bad_alloc &)
+		{
+			return false;
+		}
+		return this->sendPacket(MakePacketReqSkill(packet));
 	}
 
 	bool GameClient::SendReqMoveStart(

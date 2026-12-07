@@ -20,9 +20,14 @@ namespace Game
 		ResMoveStop = 13,
 		NotiMoveStop = 14,
 		NotiMoveSync = 15,
+		ReqSkill = 16,
+		ResSkill = 17,
+		NotiSkillCast = 18,
+		NotiSkill = 19,
+		NotiSkillHit = 20,
 	};
 
-	inline constexpr std::uint16_t kMaxPacketType = 15;
+	inline constexpr std::uint16_t kMaxPacketType = 20;
 
 	// 패킷 종류의 이름. 로그·프로파일·지표 라벨에 쓴다. 모르는 값은 nullptr이다.
 	[[nodiscard]]
@@ -60,6 +65,16 @@ namespace Game
 			return "NotiMoveStop";
 		case EPacketType::NotiMoveSync:
 			return "NotiMoveSync";
+		case EPacketType::ReqSkill:
+			return "ReqSkill";
+		case EPacketType::ResSkill:
+			return "ResSkill";
+		case EPacketType::NotiSkillCast:
+			return "NotiSkillCast";
+		case EPacketType::NotiSkill:
+			return "NotiSkill";
+		case EPacketType::NotiSkillHit:
+			return "NotiSkillHit";
 		default:
 			return nullptr;
 		}

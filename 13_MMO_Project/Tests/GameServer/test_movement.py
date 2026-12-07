@@ -67,6 +67,10 @@ def move_stop_frame(client):
     return frame(struct.pack('<Hii', 12, *client))
 
 
+def skill_frame(skill_id, target_id, aim, target_ids):
+    return frame(struct.pack(f'<HIQiiH{len(target_ids)}Q', 16, skill_id, target_id, *aim, len(target_ids), *target_ids))
+
+
 def read_packet(peer):
     """Read one packet of any kind and return it in a comparable form."""
     code, size, _, _ = struct.unpack('<BHBB', read_exact(peer, 5))
@@ -100,6 +104,9 @@ def read_packet(peer):
     if opcode == 15:
         assert size == 18
         return ('noti_move_sync', *struct.unpack_from('<Qii', body, 2))
+    if opcode == 17:
+        assert size == 7
+        return ('res_skill', *struct.unpack_from('<BI', body, 2))
     raise AssertionError(f'unexpected opcode {opcode}')
 
 
@@ -190,6 +197,11 @@ def run(executable, workspace, worker_count, data):
                 wait_arrival(server, log_path, first_entity, (400, -250))
                 for peer in (first, second):
                     assert_silent(peer, 'arrival sends nothing and the requester gets no correction')
+
+                # 스킬 처리는 아직 없다. 요청은 거절 응답만 받고 연결은 유지되며 다른 플레이어에게는 아무것도 가지 않는다.
+                first.sendall(skill_frame(3, second_entity, (400, -250), [second_entity, first_entity]))
+                assert read_packet(first) == ('res_skill', REJECTED, 3)
+                assert_silent(second, 'a rejected skill notifies nobody')
 
                 # 1 cm 넘으면 보정이 응답보다 먼저 온다. 맵 밖 목적지는 경계로 잘리고 서버도 잘린 점에 도착한다.
                 first.sendall(move_start_frame((9000, -9000), (400 + TOLERANCE_CM + 1, -250)))

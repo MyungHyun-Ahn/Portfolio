@@ -103,6 +103,30 @@ namespace
 			m_notiMoveSync = packet;
 			return true;
 		}
+		bool HandleResSkill(const Game::SResSkill &packet) noexcept override
+		{
+			++m_skillCalls;
+			m_resSkill = packet;
+			return true;
+		}
+		bool HandleNotiSkillCast(const Game::SNotiSkillCast &packet) noexcept override
+		{
+			++m_skillCalls;
+			m_notiSkillCast = packet;
+			return true;
+		}
+		bool HandleNotiSkill(const Game::SNotiSkill &packet) noexcept override
+		{
+			++m_skillCalls;
+			m_notiSkill = packet;
+			return true;
+		}
+		bool HandleNotiSkillHit(const Game::SNotiSkillHit &packet) noexcept override
+		{
+			++m_skillCalls;
+			m_notiSkillHit = packet;
+			return true;
+		}
 
 		int m_calls = 0;
 		int m_spawnCalls = 0;
@@ -120,6 +144,11 @@ namespace
 		Game::SResMoveStop m_resMoveStop{};
 		Game::SNotiMoveStop m_notiMoveStop{};
 		Game::SNotiMoveSync m_notiMoveSync{};
+		int m_skillCalls = 0;
+		Game::SResSkill m_resSkill{};
+		Game::SNotiSkillCast m_notiSkillCast{};
+		Game::SNotiSkill m_notiSkill{};
+		Game::SNotiSkillHit m_notiSkillHit{};
 		Game::SResLogin m_packet{};
 		int m_worldMoveCalls = 0;
 		Game::SResWorldMove m_worldMove{};
@@ -476,6 +505,127 @@ namespace
 		CLoginHandler undefined;
 		return spBuffer->IsValid() && !Game::DispatchClientPacket(*spBuffer, undefined) && undefined.m_moveCalls == 0;
 	}
+
+	// 스킬 요청은 서버 수신 View 경로로, 응답과 통지는 클라이언트 디스패치로 읽는다.
+	[[nodiscard]]
+	bool CheckSkillPackets()
+	{
+		Game::SReqSkill request;
+		request.m_skillId = 3;
+		request.m_targetId = kMoveNetEntityId;
+		request.m_aimXCm = 1000;
+		request.m_aimYCm = -2000;
+		request.m_targetIds = {kMoveNetEntityId, 2};
+		const auto spRequest = SerializeAndCompare(request, std::array<unsigned char, 40>{16, 0, 3, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			0xe8, 0x03, 0, 0, 0x30, 0xf8, 0xff, 0xff, 2, 0, 8, 7, 6, 5, 4, 3, 2, 1, 2, 0, 0, 0, 0, 0, 0, 0});
+		CSerializableBufferView requestView;
+		if (spRequest == nullptr || !ServerNetworkLib::CSession::LoadView(requestView, *spRequest))
+		{
+			return false;
+		}
+		std::uint16_t opcode{};
+		requestView >> opcode;
+		Game::SReqSkill decoded;
+		if (opcode != 16 || !decoded.Deserialize(requestView) || requestView.GetDataSize() != 0 || decoded.m_skillId != 3 ||
+			decoded.m_targetId != kMoveNetEntityId || decoded.m_aimXCm != 1000 || decoded.m_aimYCm != -2000 ||
+			decoded.m_targetIds != request.m_targetIds)
+		{
+			return false;
+		}
+
+		// 대상 목록은 32개까지다. 하나라도 넘으면 보내지 않는다.
+		request.m_targetIds.assign(32, 1);
+		auto spBuffer = CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr || !request.Serialize(*spBuffer))
+		{
+			return false;
+		}
+		request.m_targetIds.push_back(1);
+		spBuffer->Clear();
+		if (request.Serialize(*spBuffer))
+		{
+			return false;
+		}
+
+		CLoginHandler handler;
+		Game::SResSkill response;
+		response.m_result = EResultCode::Rejected;
+		response.m_skillId = 3;
+		const auto spResponse = SerializeAndCompare(response, std::array<unsigned char, 7>{17, 0, 1, 3, 0, 0, 0});
+		if (spResponse == nullptr || !Game::DispatchClientPacket(*spResponse, handler) ||
+			handler.m_resSkill.m_result != EResultCode::Rejected || handler.m_resSkill.m_skillId != 3)
+		{
+			return false;
+		}
+
+		Game::SNotiSkillCast cast;
+		cast.m_casterId = kMoveNetEntityId;
+		cast.m_skillId = 3;
+		cast.m_originXCm = 10;
+		cast.m_originYCm = -20;
+		cast.m_aimXCm = 1000;
+		cast.m_aimYCm = -2000;
+		const auto spCast = SerializeAndCompare(cast, std::array<unsigned char, 30>{18, 0, 8, 7, 6, 5, 4, 3, 2, 1, 3, 0, 0, 0,
+			10, 0, 0, 0, 0xec, 0xff, 0xff, 0xff, 0xe8, 0x03, 0, 0, 0x30, 0xf8, 0xff, 0xff});
+		if (spCast == nullptr || !Game::DispatchClientPacket(*spCast, handler) || handler.m_notiSkillCast.m_casterId != kMoveNetEntityId ||
+			handler.m_notiSkillCast.m_skillId != 3 || handler.m_notiSkillCast.m_originXCm != 10 || handler.m_notiSkillCast.m_originYCm != -20 ||
+			handler.m_notiSkillCast.m_aimXCm != 1000 || handler.m_notiSkillCast.m_aimYCm != -2000)
+		{
+			return false;
+		}
+
+		// 발동 통지는 타입만 다르고 내용이 시전 시작과 같다.
+		Game::SNotiSkill fired;
+		fired.m_casterId = kMoveNetEntityId;
+		fired.m_skillId = 3;
+		fired.m_originXCm = 10;
+		fired.m_originYCm = -20;
+		fired.m_aimXCm = 1000;
+		fired.m_aimYCm = -2000;
+		const auto spFired = SerializeAndCompare(fired, std::array<unsigned char, 30>{19, 0, 8, 7, 6, 5, 4, 3, 2, 1, 3, 0, 0, 0,
+			10, 0, 0, 0, 0xec, 0xff, 0xff, 0xff, 0xe8, 0x03, 0, 0, 0x30, 0xf8, 0xff, 0xff});
+		if (spFired == nullptr || !Game::DispatchClientPacket(*spFired, handler) || handler.m_notiSkill.m_casterId != kMoveNetEntityId ||
+			handler.m_notiSkill.m_skillId != 3 || handler.m_notiSkill.m_originXCm != 10 || handler.m_notiSkill.m_originYCm != -20 ||
+			handler.m_notiSkill.m_aimXCm != 1000 || handler.m_notiSkill.m_aimYCm != -2000)
+		{
+			return false;
+		}
+
+		Game::SNotiSkillHit hit;
+		hit.m_casterId = kMoveNetEntityId;
+		hit.m_skillId = 3;
+		Game::SSkillHit target;
+		target.m_targetId = 2;
+		target.m_damage = 150;
+		target.m_hp = 0;
+		hit.m_hits = {target};
+		const auto spHit = SerializeAndCompare(hit, std::array<unsigned char, 32>{20, 0, 8, 7, 6, 5, 4, 3, 2, 1, 3, 0, 0, 0,
+			1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0x96, 0, 0, 0, 0, 0, 0, 0});
+		if (spHit == nullptr || !Game::DispatchClientPacket(*spHit, handler) || handler.m_notiSkillHit.m_casterId != kMoveNetEntityId ||
+			handler.m_notiSkillHit.m_skillId != 3 || handler.m_notiSkillHit.m_hits.size() != 1 ||
+			handler.m_notiSkillHit.m_hits[0].m_targetId != 2 || handler.m_notiSkillHit.m_hits[0].m_damage != 150 ||
+			handler.m_notiSkillHit.m_hits[0].m_hp != 0 || handler.m_skillCalls != 4)
+		{
+			return false;
+		}
+
+		// 개수가 본문보다 많거나 32를 넘으면 핸들러를 부르지 않고 거절한다.
+		CLoginHandler rejected;
+		spBuffer->Clear();
+		*spBuffer << std::uint16_t{20} << kMoveNetEntityId << std::uint32_t{3} << std::uint16_t{2}
+			<< std::uint64_t{2} << std::uint32_t{150} << std::uint32_t{0};
+		if (!spBuffer->IsValid() || Game::DispatchClientPacket(*spBuffer, rejected))
+		{
+			return false;
+		}
+		spBuffer->Clear();
+		*spBuffer << std::uint16_t{20} << kMoveNetEntityId << std::uint32_t{3} << std::uint16_t{33};
+		for (int index = 0; index < 33; ++index)
+		{
+			*spBuffer << std::uint64_t{2} << std::uint32_t{150} << std::uint32_t{0};
+		}
+		return spBuffer->IsValid() && !Game::DispatchClientPacket(*spBuffer, rejected) && rejected.m_skillCalls == 0;
+	}
 }
 
 int main(void)
@@ -485,5 +635,5 @@ int main(void)
 		CheckResponse(EResultCode::Rejected, Game::SCharacterData{}) &&
 		CheckResponse(EResultCode::InvalidLoginId, Game::SCharacterData{}) &&
 		CheckResponse(EResultCode::DuplicateLogin, Game::SCharacterData{}) && CheckUndefinedResult() && CheckWorldMoveResponse() &&
-		CheckSpawn() && CheckMonsterSpawn() && CheckMoveRequests() && CheckMoveResponses() ? 0 : 1;
+		CheckSpawn() && CheckMonsterSpawn() && CheckMoveRequests() && CheckMoveResponses() && CheckSkillPackets() ? 0 : 1;
 }

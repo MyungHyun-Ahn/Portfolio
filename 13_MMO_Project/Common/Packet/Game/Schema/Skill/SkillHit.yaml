@@ -1,0 +1,10 @@
+packets:
+  # 피해다. 맞은 대상을 보는 플레이어에게, 그 플레이어가 보는 대상만 담아 보낸다.
+  - name: NotiSkillHit
+    kind: noti
+    id: 20
+    direction: server_to_client
+    fields:
+      - {name: caster_id, type: uint64}
+      - {name: skill_id, type: uint32}
+      - {name: hits, type: 'vector<SkillHit>', max: 32}

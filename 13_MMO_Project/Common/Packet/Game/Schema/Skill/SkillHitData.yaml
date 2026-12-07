@@ -1,0 +1,8 @@
+struct:
+  name: SkillHit
+  namespace: Game
+  fields:
+    - {name: target_id, type: uint64}
+    - {name: damage, type: uint32}
+    # 피해를 반영한 뒤의 체력이다. 0이면 죽은 것이고 뒤이어 NotiDespawn이 온다.
+    - {name: hp, type: uint32}

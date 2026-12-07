@@ -500,6 +500,17 @@ namespace GameServer
 		return ownerMap->get().StopPlayerMove(*playerId, packet);
 	}
 
+	bool CGameServer::HandleReqSkill(uint64 sessionId, const Game::SReqSkill &packet) noexcept
+	{
+		if (!m_playerSessions.GetPlayerId(sessionId))
+		{
+			return false;
+		}
+
+		// 스킬 처리는 아직 없어 모든 요청을 거절한다. (020 4단계에서 맵 호출로 바꾼다.)
+		return SendResSkill(sessionId, GameData::EResultCode::Rejected, packet.m_skillId);
+	}
+
 	void CGameServer::OnError(int32 errorCode, WCHAR *) noexcept
 	{
 		g_pLogger->WriteLog(ELogLevel::Error, L"GameServer", 0, std::source_location::current(),
