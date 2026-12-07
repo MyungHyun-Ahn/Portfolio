@@ -15,6 +15,11 @@ namespace CharacterLocomotion
 		Mesh.AnimationData.AnimToPlay = Locomotion.Object;
 	}
 
+	inline void UpdateSpeed(USkeletalMeshComponent& Mesh, double Speed)
+	{
+		if (auto* Node = Mesh.GetSingleNodeInstance()) Node->SetBlendSpacePosition(FVector(0, Speed, 0));
+	}
+
 	inline void Update(USkeletalMeshComponent& Mesh, double VX, double VY)
 	{
 		auto* Node = Mesh.GetSingleNodeInstance();

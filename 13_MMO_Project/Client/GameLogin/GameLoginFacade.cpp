@@ -257,6 +257,21 @@ namespace GameLoginBridge
 			{
 				return m_upClient ? m_upClient->GetPendingMoveCount() : 0;
 			}
+			bool GetSelfDestination(double& outX, double& outY) const noexcept override
+			{
+				if (!m_upClient || !m_upClient->GetSelfMovement())
+				{
+					return false;
+				}
+				const auto destination = m_upClient->GetSelfMovement()->GetDestination();
+				if (!destination)
+				{
+					return false;
+				}
+				outX = destination->m_xCm;
+				outY = destination->m_yCm;
+				return true;
+			}
 			bool GetSelfMotion(double& outX, double& outY, double& outVx, double& outVy) const noexcept override
 			{
 				if (!m_upClient || !m_upClient->GetSelfMovement())

@@ -32,6 +32,7 @@ public:
 	bool GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const;
 	bool StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample);
 	void StopSelfMove(const UWorld* World);
+	bool GetSelfDestination(const UWorld* World, FVector2D& Destination) const;
 	bool GetSelfMotion(const UWorld* World, double& X, double& Y, double& VX, double& VY) const;
 	virtual void Deinitialize() override;
 

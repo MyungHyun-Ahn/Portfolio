@@ -2,7 +2,7 @@
 
 #include "MMO_ClientGameMode.h"
 #include "MMOSelfCharacter.h"
-#include "CharacterLocomotion.h"
+
 #include "MMOEntryPlayerController.h"
 #include "GameLoginSubsystem.h"
 #include "Components/CapsuleComponent.h"
@@ -26,29 +26,12 @@ AMMOEntryGameMode::AMMOEntryGameMode()
 	PrimaryActorTick.bStartWithTickEnabled = true;
 }
 
-namespace
-{
-	void SetEntryInput(APlayerController& Controller, bool bPlaying)
-	{
-		Controller.SetIgnoreMoveInput(!bPlaying);
-		Controller.SetIgnoreLookInput(!bPlaying);
-		// 마우스로 목적지를 지정하는 게임이므로 플레이 중에도 커서를 보이고 뷰포트에 가두지 않는다.
-		Controller.bShowMouseCursor = true;
-		if (bPlaying)
-		{
-			FInputModeGameAndUI Mode;
-			Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-			Mode.SetHideCursorDuringCapture(false);
-			Controller.SetInputMode(Mode);
-		}
-		else Controller.SetInputMode(FInputModeUIOnly());
-	}
-}
+
 
 void AMMOEntryGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	Super::PostLogin(NewPlayer);
-	if (NewPlayer->IsLocalController()) SetEntryInput(*NewPlayer, false);
+	if (auto* PC = Cast<AMMOEntryPlayerController>(NewPlayer); PC && PC->IsLocalController()) PC->BlockEntryInput();
 }
 
 void AMMOEntryGameMode::Tick(float DeltaSeconds)
@@ -57,7 +40,7 @@ void AMMOEntryGameMode::Tick(float DeltaSeconds)
 	UWorld* World = GetWorld();
 	UGameInstance* Instance = GetGameInstance();
 	if (!Instance || World != Instance->GetWorld() || World->bIsTearingDown) return;
-	auto* PC = Instance->GetFirstLocalPlayerController(World);
+	auto* PC = Cast<AMMOEntryPlayerController>(Instance->GetFirstLocalPlayerController(World));
 	auto* Login = Instance->GetSubsystem<UGameLoginSubsystem>();
 	uint64 Id = 0;
 	int32 X = 0, Y = 0;
@@ -66,10 +49,7 @@ void AMMOEntryGameMode::Tick(float DeltaSeconds)
 		if (auto* Pawn = Self.Get())
 		{
 			if (PC && PC->GetPawn() == Pawn)
-			{
 				PC->UnPossess();
-				SetEntryInput(*PC, false);
-			}
 			UE_LOG(LogTemp, Log, TEXT("event=self_despawned id=%llu"), Pawn->GetNetEntityId());
 			Pawn->Destroy();
 			Self.Reset();
@@ -81,8 +61,18 @@ void AMMOEntryGameMode::Tick(float DeltaSeconds)
 		double PredictedX, PredictedY, VX, VY;
 		if (PC && PC->GetPawn() == Pawn && Login->GetSelfMotion(World, PredictedX, PredictedY, VX, VY))
 		{
-			CharacterLocomotion::Update(*Pawn->GetMesh(), VX, VY);
+			Pawn->UpdateLocomotion(VX, VY);
 			Pawn->SetActorLocation(FVector(PredictedX, PredictedY, Pawn->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		if (Pawn->IsGameplayDebugEnabled())
+		{
+			FVector2D Destination;
+			TOptional<FVector2D> PathEnd;
+			if (PC && PC->GetPawn() == Pawn && Login->GetSelfDestination(World, Destination))
+			{
+				PathEnd = Destination;
+			}
+			Pawn->UpdateGameplayDebug(PathEnd);
 		}
 		return;
 	}
@@ -110,6 +100,6 @@ void AMMOEntryGameMode::Tick(float DeltaSeconds)
 		return;
 	}
 	Self = Pawn;
-	SetEntryInput(*PC, true);
+	PC->BeginPlayInput();
 	UE_LOG(LogTemp, Log, TEXT("event=self_spawned id=%llu x=%d y=%d"), Id, X, Y);
 }
