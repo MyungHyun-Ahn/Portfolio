@@ -6,7 +6,7 @@ public class MMOClientNetwork : ModuleRules
 	public MMOClientNetwork(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PrivateDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
+		PrivateDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "Slate", "SlateCore", "UMG" });
 		// 네이티브 라이브러리는 UE 전용 중간 경로에서 같은 컴파일러와 릴리스 CRT로 빌드한다.
 		const string ToolVersion = "14.50.35717";
 		if (Target.Platform != UnrealTargetPlatform.Win64 || Target.Architecture != UnrealArch.X64 ||

@@ -85,6 +85,13 @@ namespace GameLoginBridge
 	[[nodiscard]]
 	bool GetMapLevel(unsigned int mapId, const char*& outpLevelAssetPath) noexcept;
 
+	// 로드한 Monster 테이블에서 monsterId의 표시 정보를 찾는다. 없거나 로드 전이면 false다.
+	// 이름은 String 표의 키로 돌려주므로 GetText로 현재 언어의 글자를 얻는다. 메시 경로(/Game/...)는 표에 비어 있으면 nullptr이다.
+	// 문자열은 게임 데이터를 내릴 때까지 유효하다.
+	[[nodiscard]]
+	bool GetMonster(unsigned int monsterId, unsigned int& outNameStringId, const char*& outpMeshAssetPath,
+		unsigned int& outScalePercent) noexcept;
+
 	[[nodiscard]]
 	ILogin* Create(const char* pIp, unsigned short port) noexcept;
 	void Destroy(ILogin* pLogin) noexcept;

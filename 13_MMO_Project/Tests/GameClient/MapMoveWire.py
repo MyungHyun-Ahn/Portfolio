@@ -43,6 +43,14 @@ def run():
                     assert frame(conn) == struct.pack('<H', 5)
                     send(conn, 'HBQii', 6, 0, entity, x_cm, y_cm)
                     wait_log(log, rf'event=self_spawned id={entity} x={x_cm} y={y_cm}')
+                    if map_id == FIELD[0]:
+                        # 필드의 몬스터: 표에 있는 우두머리(크기 150%)는 표시하고, 표에 없는 ID는 표시하지 않는다. 퇴장하면 지운다.
+                        send(conn, 'HBQiiBiiI', 7, 2, 9100000001, 400, -100, 0, 0, 0, 2)
+                        send(conn, 'HBQiiBiiI', 7, 2, 9100000002, 500, -100, 0, 0, 0, 99)
+                        wait_log(log, r'event=nearby_monster_spawned id=9100000001 monster_id=2 x_cm=400 y_cm=-100 mesh=[01] scale_percent=150 ')
+                        wait_log(log, r'event=nearby_monster_unknown id=9100000002 monster_id=99 ')
+                        send(conn, 'HQ', 8, 9100000001)
+                        wait_log(log, r'event=nearby_monster_despawned id=9100000001 ')
                     if map_id == TOWN[0]:
                         # 없는 맵으로의 요청은 거절한다. UE는 마을에 그대로 있고, 다음 프레임은 필드로의 요청이다.
                         assert frame(conn) == struct.pack('<HIQ', 3, 9, 0)
@@ -62,7 +70,8 @@ def run():
     assert 'event=world_package_missing' not in text and 'event=world_level_missing' not in text
     # 마을의 본인 캐릭터는 필드로 떠날 때 한 번 정리되고, 필드에서 새 ID로 다시 만들어진다.
     assert text.count('event=self_spawned') == 2
-    print('PASS: rejected map move stays in the town level, accepted move opens the field level and completes entry')
+    assert text.count('event=nearby_monster_spawned') == 1
+    print('PASS: rejected map move stays in the town level, accepted move opens the field level, completes entry and shows a monster')
 
 
 if __name__ == '__main__':

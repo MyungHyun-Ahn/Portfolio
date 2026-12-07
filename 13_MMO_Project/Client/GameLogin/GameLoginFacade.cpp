@@ -429,6 +429,21 @@ namespace GameLoginBridge
 		return true;
 	}
 
+	bool GetMonster(unsigned int monsterId, unsigned int& outNameStringId, const char*& outpMeshAssetPath,
+		unsigned int& outScalePercent) noexcept
+	{
+		const auto* pMonster = GameData::Client::Monster::CMonsterTable::Find(monsterId);
+		if (pMonster == nullptr)
+		{
+			return false;
+		}
+		outNameStringId = pMonster->GetNameStringId();
+		const auto& meshPath = pMonster->GetMeshAssetPath();
+		outpMeshAssetPath = meshPath.has_value() ? meshPath->c_str() : nullptr;
+		outScalePercent = pMonster->GetScalePercent();
+		return true;
+	}
+
 	ILogin* Create(const char* pIp, unsigned short port) noexcept
 	{
 		if (pIp == nullptr || *pIp == 0 || port == 0)

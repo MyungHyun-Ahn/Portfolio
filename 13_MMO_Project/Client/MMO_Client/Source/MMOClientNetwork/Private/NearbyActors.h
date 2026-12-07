@@ -4,6 +4,7 @@
 #include "GameLoginFacade.h"
 
 class ANearbyCharacter;
+class ANearbyMonster;
 
 class FNearbyActors final : public GameLoginBridge::INearbyActors
 {
@@ -17,4 +18,7 @@ public:
 private:
 	TWeakObjectPtr<UWorld> World;
 	TMap<uint64, TWeakObjectPtr<ANearbyCharacter>> Actors;
+	TMap<uint64, TWeakObjectPtr<ANearbyMonster>> Monsters;
+	// 메시 에셋이 없다고 이미 알린 MonsterId. 같은 경고를 스폰마다 되풀이하지 않는다.
+	TSet<uint32> MissingMeshMonsterIds;
 };

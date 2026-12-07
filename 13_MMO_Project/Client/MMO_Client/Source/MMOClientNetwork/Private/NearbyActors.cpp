@@ -1,6 +1,9 @@
 #include "NearbyActors.h"
 #include "NearbyCharacter.h"
+#include "NearbyMonster.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "Misc/PackageName.h"
 
 void FNearbyActors::Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname)
 {
@@ -26,9 +29,54 @@ void FNearbyActors::Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname)
 void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId)
 {
 	check(IsInGameThread());
-	// 몬스터 Actor(메시, 이름표)는 019의 UE 단계에서 붙인다. 그때까지는 받은 사실만 남긴다.
-	// 등록하지 않으므로 뒤따르는 Despawn은 찾지 못하고 지나간다.
-	UE_LOG(LogTemp, Log, TEXT("event=nearby_monster_spawned id=%llu monster_id=%u x_cm=%d y_cm=%d | 주변 몬스터를 받았습니다."), Id, MonsterId, X, Y);
+	UWorld* Entry = World.Get();
+	if (!Entry || Entry->bIsTearingDown) return;
+	unsigned int NameStringId = 0;
+	unsigned int ScalePercent = 0;
+	const char* pMeshAssetPath = nullptr;
+	if (!GameLoginBridge::GetMonster(MonsterId, NameStringId, pMeshAssetPath, ScalePercent))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("event=nearby_monster_unknown id=%llu monster_id=%u | Monster 표에 없는 몬스터입니다."), Id, MonsterId);
+		return;
+	}
+
+	// 메시는 표의 패키지 경로로 찾는다. 경로를 적었는데 에셋이 없으면(git에서 뺀 외부 에셋 등) 임시 도형으로 표시한다.
+	USkeletalMesh* Mesh = nullptr;
+	if (pMeshAssetPath)
+	{
+		const FString Package(UTF8_TO_TCHAR(pMeshAssetPath));
+		if (FPackageName::DoesPackageExist(Package))
+		{
+			Mesh = LoadObject<USkeletalMesh>(nullptr, *(Package + TEXT(".") + FPackageName::GetShortName(Package)));
+		}
+		if (!Mesh && !MissingMeshMonsterIds.Contains(MonsterId))
+		{
+			MissingMeshMonsterIds.Add(MonsterId);
+			UE_LOG(LogTemp, Warning, TEXT("event=monster_mesh_missing monster_id=%u package=%s | 몬스터 메시가 없어 임시 도형으로 표시합니다."),
+				MonsterId, *Package);
+		}
+	}
+
+	const FVector Position(X, Y, 0); // 평지, 서버 XY는 cm다.
+	ANearbyMonster* Actor = Monsters.FindRef(Id).Get();
+	if (!Actor)
+	{
+		Actor = Entry->SpawnActor<ANearbyMonster>(Position, FRotator::ZeroRotator);
+		if (!Actor)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("event=nearby_spawn_failed id=%llu | 주변 몬스터를 표시하지 못했습니다."), Id);
+			return;
+		}
+		Monsters.Add(Id, Actor);
+	}
+	else Actor->SetActorLocation(Position);
+	const char* pName = nullptr;
+	const FText Name = GameLoginBridge::GetText(NameStringId, pName) ? FText::FromString(UTF8_TO_TCHAR(pName)) :
+		FText::FromString(FString::Printf(TEXT("#%u"), NameStringId));
+	Actor->SetAppearance(Mesh, ScalePercent / 100.f, Name);
+	UE_LOG(LogTemp, Log,
+		TEXT("event=nearby_monster_spawned id=%llu monster_id=%u x_cm=%d y_cm=%d mesh=%d scale_percent=%u | 주변 몬스터를 표시했습니다."),
+		Id, MonsterId, X, Y, Mesh ? 1 : 0, ScalePercent);
 }
 
 void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection, double VX, double VY)
@@ -43,8 +91,15 @@ void FNearbyActors::Despawn(uint64 Id)
 {
 	check(IsInGameThread());
 	TWeakObjectPtr<ANearbyCharacter> Actor;
+	TWeakObjectPtr<ANearbyMonster> Monster;
 	UWorld* Entry = World.Get();
-	if (Actors.RemoveAndCopyValue(Id, Actor) && Entry && !Entry->bIsTearingDown && Actor.IsValid()) Actor->Destroy();
+	const bool bAlive = Entry && !Entry->bIsTearingDown;
+	if (Actors.RemoveAndCopyValue(Id, Actor) && bAlive && Actor.IsValid()) Actor->Destroy();
+	if (Monsters.RemoveAndCopyValue(Id, Monster) && bAlive && Monster.IsValid())
+	{
+		Monster->Destroy();
+		UE_LOG(LogTemp, Log, TEXT("event=nearby_monster_despawned id=%llu | 주변 몬스터 표시를 지웠습니다."), Id);
+	}
 }
 
 void FNearbyActors::Clear()
@@ -55,6 +110,9 @@ void FNearbyActors::Clear()
 	{
 		for (auto& Entry : Actors)
 			if (auto* Actor = Entry.Value.Get()) Actor->Destroy();
+		for (auto& Entry : Monsters)
+			if (auto* Monster = Entry.Value.Get()) Monster->Destroy();
 	}
 	Actors.Reset();
+	Monsters.Reset();
 }
