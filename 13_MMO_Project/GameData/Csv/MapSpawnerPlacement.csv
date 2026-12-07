@@ -12,4 +12,4 @@
 #Reference,Placement.MapPlacement.PlacementId,Spawner.Spawner.SpawnerId,
 #Description,공통 배치 행,스포너 종류,스폰 반경(cm). 0이면 중심점
 #Field,PlacementId,SpawnerId,RadiusCm
-,200001,1,0
+,200001,1,600

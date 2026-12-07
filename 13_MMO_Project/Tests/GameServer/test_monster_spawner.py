@@ -1,4 +1,4 @@
-"""Exercise monster spawners: fill on activation, the list for a late player, and spawning inside a radius."""
+"""Exercise monster spawners: fill at map creation, the list for a late player, and view filtering of a wide radius."""
 import contextlib
 import csv
 from pathlib import Path
@@ -19,15 +19,15 @@ MONSTER = 2
 FIELD_MAP_ID = 2
 SPAWN = (0, 0)
 VIEW_RADIUS = 1
-# 필드는 -5000부터 300 cm 섹터다. x 섹터 16이 -200..100이고, 조회 반경 1이면 섹터 n은 n-1..n+1을 본다.
-# - 가까운 스포너: 입장 좌표와 같은 섹터, 반경 0. 입장하면 바로 활성이 된다.
+# 필드는 -5000부터 300 cm 섹터다. 섹터 16이 -200..100이고, 조회 반경 1이면 섹터 n은 n-1..n+1을 본다.
+# 스포너는 보는 플레이어가 없어도 맵이 만들어지면 구성 전체를 낸다. 시야 밖 몬스터는 다가갔을 때 받는다.
+# - 가까운 스포너: 입장 좌표와 같은 섹터, 반경 0.
 # - 먼 스포너: x 섹터 19(700..1000)의 가운데, 반경 100. 입장 좌표(섹터 16)에서는 보이지 않고 x 섹터 18에 가면 보인다.
-# - 걸친 스포너: x 섹터 18(400..700), y 섹터 19(700..1000)의 위쪽 끝, 허용되는 가장 큰 반경 299.
-#   y 섹터 18에 선 플레이어는 y 섹터 17..19를 보므로 y 1000 이상에 놓인 몬스터(원의 절반쯤)는 받지 않는다.
+# - 넓은 스포너: 반경 700으로 여러 섹터에 걸친다. (550, 500)까지 걸어간 플레이어의 시야에는 원의 일부만 들어온다.
 NEAR = (200001, 0, 0, 0)
 FAR = (200002, 850, 0, 100)
-EDGE = (200003, 550, 990, 299)
-EDGE_VIEW_MAX_Y = 1000
+WIDE = (200003, 550, 1300, 700)
+MAP_MIN_CM = -5000
 SECTOR_SIZE_CM = 300
 # 그룹 1의 구성: 하이에나(1) 3 + 우두머리(2) 1.
 COMPOSITION = [1, 1, 1, 2]
@@ -92,6 +92,15 @@ def wait_spawn_logs(server, log_path, placement_id, count):
     raise AssertionError(f'spawner {placement_id} did not spawn {count} monsters: {spawn_logs(log_path, placement_id)}')
 
 
+def sector(value_cm):
+    return (value_cm - MAP_MIN_CM) // SECTOR_SIZE_CM
+
+
+def is_in_view(viewer, x_cm, y_cm):
+    """Whether a point lies in the sectors a player standing at viewer has in view. Coordinates are integer cm."""
+    return abs(sector(x_cm) - sector(viewer[0])) <= VIEW_RADIUS and abs(sector(y_cm) - sector(viewer[1])) <= VIEW_RADIUS
+
+
 def write_config(executable, workspace, port, worker_count):
     config = executable.with_name('Config.conf').read_text(encoding='utf-16')
     for key, value in (('PORT', port), ('CONTENTS_WORKER_COUNT', worker_count), ('CONSOLE_LOG_LEVEL', 'Debug'),
@@ -141,86 +150,72 @@ def run(executable, workspace, worker_count, data):
 
             first, channel = load(401)
             with first, contextlib.ExitStack() as peers:
-                # 맵이 만들어져도 보는 플레이어가 없으면 스폰하지 않는다. 로딩 중인 플레이어는 아직 섹터에 없다.
-                time.sleep(0.3)
-                assert spawn_logs(log_path, NEAR[0]) == [] and spawn_logs(log_path, FAR[0]) == []
+                # 맵이 만들어지면 보는 플레이어가 없어도 모든 스포너가 구성 전체를 낸다. 로딩 중인 플레이어는 아직 섹터에 없다.
+                logged = {spawner[0]: wait_spawn_logs(server, log_path, spawner[0], len(COMPOSITION)) for spawner in (NEAR, FAR, WIDE)}
+                for placement_id, x_cm, y_cm, radius_cm in (NEAR, FAR, WIDE):
+                    assert sorted(monster for monster, *_ in logged[placement_id]) == COMPOSITION
+                    for _, _, spawned_x_cm, spawned_y_cm in logged[placement_id]:
+                        assert (spawned_x_cm - x_cm) ** 2 + (spawned_y_cm - y_cm) ** 2 <= radius_cm ** 2, logged[placement_id]
+                assert len({(x_cm, y_cm) for _, _, x_cm, y_cm in logged[WIDE[0]]}) > 1, 'positions are drawn inside the radius'
 
-                # 입장하면 그 틱에 가까운 스포너가 구성 전체를 중심점에 낸다. 입장할 때는 비어 있었으므로 완료 응답 뒤에 받는다.
+                def packets_of(placement_id):
+                    return sorted(('monster', entity, x_cm, y_cm, monster) for monster, entity, x_cm, y_cm in logged[placement_id])
+
+                def check_no_respawn():
+                    time.sleep(0.3)
+                    assert all(len(spawn_logs(log_path, spawner[0])) == len(COMPOSITION) for spawner in (NEAR, FAR, WIDE))
+
+                # 입장하면 시야 안에 이미 있는 가까운 스포너의 몬스터를 완료 응답보다 앞서 목록으로 받는다. 시야 밖 몬스터는 받지 않는다.
                 first.sendall(completion_frame())
+                near_packets = [read_packet(first) for _ in COMPOSITION]
+                assert sorted(near_packets) == packets_of(NEAR[0]), near_packets
                 kind, result, first_entity, *first_spawn = read_packet(first)
                 assert (kind, result, *first_spawn) == ('completion', 0, *SPAWN)
-                near_packets = [read_packet(first) for _ in COMPOSITION]
-                assert all(packet[0] == 'monster' and packet[2:4] == NEAR[1:3] for packet in near_packets), near_packets
-                assert sorted(packet[4] for packet in near_packets) == COMPOSITION
-                near_entities = {packet[1] for packet in near_packets}
-                assert len(near_entities) == len(COMPOSITION) and first_entity not in near_entities
-                near_logged = wait_spawn_logs(server, log_path, NEAR[0], len(COMPOSITION))
-                assert sorted((entity, x_cm, y_cm, monster) for monster, entity, x_cm, y_cm in near_logged) == \
-                    sorted(packet[1:] for packet in near_packets), 'the log and the notifications describe the same monsters'
+                assert first_entity not in {packet[1] for packet in near_packets}
+                check_no_respawn()
 
-                # 먼 스포너는 시야 밖이라 그대로 멈춰 있다. 가까운 스포너도 다시 내지 않는다.
-                time.sleep(0.3)
-                assert spawn_logs(log_path, FAR[0]) == [] and len(spawn_logs(log_path, NEAR[0])) == len(COMPOSITION)
-
-                # 늦게 들어온 플레이어는 이미 있는 몬스터와 플레이어를 완료 응답보다 앞서 목록으로 받는다. 새로 스폰되지는 않는다.
+                # 늦게 들어온 플레이어도 같은 몬스터와 먼저 온 플레이어를 목록으로 받는다. 새로 스폰되지는 않는다.
                 second, _ = load(402, channel)
                 peers.enter_context(second)
                 second.sendall(completion_frame())
                 listed = [read_packet(second) for _ in range(len(COMPOSITION) + 1)]
-                assert sorted(packet for packet in listed if packet[0] == 'monster') == sorted(near_packets), listed
+                assert sorted(packet for packet in listed if packet[0] == 'monster') == packets_of(NEAR[0]), listed
                 assert [packet for packet in listed if packet[0] == 'character'] == [('character', first_entity, *SPAWN)]
                 kind, result, _, *second_spawn = read_packet(second)
                 assert (kind, result, *second_spawn) == ('completion', 0, *SPAWN)
-                assert len(spawn_logs(log_path, NEAR[0])) == len(COMPOSITION)
 
-                # 먼 스포너의 중심 섹터가 보이는 곳으로 걸어가면 그때 구성 전체가 반경 안에 나온다.
-                first.sendall(move_start_frame((550, 0), SPAWN))
-                far_logged = wait_spawn_logs(server, log_path, FAR[0], len(COMPOSITION))
-                assert sorted(monster for monster, *_ in far_logged) == COMPOSITION
-                for _, _, x_cm, y_cm in far_logged:
-                    assert (x_cm - FAR[1]) ** 2 + (y_cm - FAR[2]) ** 2 <= FAR[3] ** 2, far_logged
-                assert len({(x_cm, y_cm) for _, _, x_cm, y_cm in far_logged}) > 1, 'positions are drawn inside the radius'
-                # 반경이 중심 섹터 안에 들어가게 잡았으므로 걸어간 플레이어는 넷을 모두 받는다. 그 사이의 이동·퇴장 통지는 건너뛴다.
-                far_packets = []
-                while len(far_packets) < len(COMPOSITION):
-                    packet = read_packet(first)
-                    if packet[0] == 'monster':
-                        far_packets.append(packet)
-                assert sorted((entity, x_cm, y_cm, monster) for monster, entity, x_cm, y_cm in far_logged) == \
-                    sorted(packet[1:] for packet in far_packets)
-                time.sleep(0.3)
-                assert len(spawn_logs(log_path, FAR[0])) == len(COMPOSITION) and len(spawn_logs(log_path, NEAR[0])) == len(COMPOSITION)
+                def walk(target, origin, expected):
+                    """Walk first to target and return the monsters announced on the way. Other notifications are skipped."""
+                    first.sendall(move_start_frame(target, origin))
+                    received = []
+                    deadline = time.monotonic() + 8
+                    first.settimeout(1)
+                    try:
+                        # 받을 것을 다 받은 뒤에도 1초 동안 더 읽어, 받지 말아야 할 몬스터가 오지 않는지 본다.
+                        while time.monotonic() < deadline:
+                            packet = read_packet(first)
+                            if packet[0] == 'monster':
+                                assert packet not in received, 'a monster is announced once'
+                                received.append(packet)
+                    except TimeoutError:
+                        assert len(received) >= len(expected), (received, expected)
+                    assert sorted(received) == sorted(expected), (received, expected)
+
+                # 먼 스포너의 섹터가 보이는 곳으로 걸어가면 미리 나와 있던 넷을 그때 받는다. 넓은 스포너는 아직 시야 밖이다.
+                assert not any(is_in_view((550, 0), x_cm, y_cm) for _, _, x_cm, y_cm in logged[WIDE[0]])
+                walk((550, 0), SPAWN, packets_of(FAR[0]))
                 # 입장 좌표에 남은 플레이어는 먼 스포너의 섹터를 보지 않으므로 그 몬스터를 하나도 받지 않는다.
-                # 난수와 무관하게 매 회차 시야 밖 제외를 확인한다. 걸어간 플레이어의 이동·퇴장 통지는 건너뛴다.
                 second.settimeout(0.5)
                 with contextlib.suppress(TimeoutError):
                     while True:
                         assert read_packet(second)[0] != 'monster', 'a player outside the view receives no monster spawn'
-                assert spawn_logs(log_path, EDGE[0]) == [], 'the straddling spawner is still out of view'
 
-                # 걸친 스포너의 중심 섹터가 시야 끝에 오는 곳으로 가면 구성 전체가 생성되지만, 시야 밖 섹터에 놓인 몬스터는 받지 않는다.
-                # 무엇이 시야 밖에 놓였는지는 서버 로그의 생성 좌표로 정한다. 받은 수를 구성 수와 비교하지 않는다.
-                first.sendall(move_start_frame((550, 500), (550, 0)))
-                edge_logged = wait_spawn_logs(server, log_path, EDGE[0], len(COMPOSITION))
-                assert sorted(monster for monster, *_ in edge_logged) == COMPOSITION
-                for _, _, x_cm, y_cm in edge_logged:
-                    assert (x_cm - EDGE[1]) ** 2 + (y_cm - EDGE[2]) ** 2 <= EDGE[3] ** 2, edge_logged
-                # 스폰 좌표는 정수 cm라 로그 좌표로 섹터가 정확히 정해진다.
-                must_receive = {entity for _, entity, _, y_cm in edge_logged if y_cm < EDGE_VIEW_MAX_Y}
-                must_not_receive = {entity for _, entity, _, y_cm in edge_logged if y_cm >= EDGE_VIEW_MAX_Y}
-                received = set()
-                first.settimeout(1)
-                try:
-                    while True:
-                        packet = read_packet(first)
-                        if packet[0] == 'monster':
-                            assert packet[1:] in {(entity, x_cm, y_cm, monster) for monster, entity, x_cm, y_cm in edge_logged}, packet
-                            assert packet[1] not in received, 'a monster is announced once'
-                            received.add(packet[1])
-                except TimeoutError:
-                    pass
-                assert received == must_receive, (edge_logged, received)
-                hidden = len(must_not_receive)
+                # 넓은 스포너 쪽으로 걸어가면 시야에 들어온 섹터의 몬스터만 받는다. 무엇이 시야에 드는지는 서버 로그의 생성 좌표로 정한다.
+                # 걷는 동안 y 시야가 위로만 넓어지고 넓은 스포너의 몬스터는 모두 y 600 이상이라, 도착 지점의 시야로 판정하면 된다.
+                visible = [packet for packet in packets_of(WIDE[0]) if is_in_view((550, 500), packet[2], packet[3])]
+                walk((550, 500), (550, 0), visible)
+                hidden = len(COMPOSITION) - len(visible)
+                check_no_respawn()
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0
@@ -233,25 +228,21 @@ def run(executable, workspace, worker_count, data):
                 server.wait(timeout=5)
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: '
-          'no spawn without a viewer, fill on activation at the centre, list for a late player, spawn inside a radius on approach, '
-          f'no notification for monsters outside the view ({hidden} of {len(COMPOSITION)} hidden this run)')
+          'fill at map creation without a viewer, list on entry and for a late player, monsters received on approach, '
+          f'no notification for monsters outside the view ({hidden} of {len(COMPOSITION)} of the wide spawner hidden this run)')
 
 
 if __name__ == '__main__':
     configurations = sys.argv[1:] or ['Debug', 'Release']
     with tempfile.TemporaryDirectory(prefix='game-server-monster-spawner-') as temp:
         workspace = Path(temp)
-        # 반경 0과 허용되는 가장 큰 반경 299는 서버가 시작한다. 한계와 같은 300은 시작을 거절한다.
-        assert EDGE[3] == VIEW_RADIUS * SECTOR_SIZE_CM - 1
-        data = create_fixture(workspace / 'accepted', (NEAR, FAR, EDGE))
-        rejected = create_fixture(workspace / 'rejected', ((*NEAR[:3], VIEW_RADIUS * SECTOR_SIZE_CM),))
-        # 스폰 범위가 맵 경계(±5000)를 1 cm라도 넘으면 게임 데이터 검증이 거절한다. 경계에 딱 맞는 범위는 EDGE와 같은 검사를 지난다.
+        # 반경에는 시야와 묶인 상한이 없다. 여러 섹터에 걸치는 반경 700도 서버가 시작한다.
+        data = create_fixture(workspace / 'accepted', (NEAR, FAR, WIDE))
+        # 스폰 범위가 맵 경계(±5000)를 1 cm라도 넘으면 게임 데이터 검증이 거절한다.
         outside = create_fixture(workspace / 'outside', ((NEAR[0], 4801, 0, 200),))
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')
             executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            check_start_rejected(executable, workspace / f'{configuration}-rejected', rejected,
-                                 f'event=spawn_radius_rejected placement_id={NEAR[0]} sector_view_radius={VIEW_RADIUS} |')
             check_start_rejected(executable, workspace / f'{configuration}-outside', outside, 'event=game_data_start_failed |')
             for worker_count in (1, 2):
                 run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)

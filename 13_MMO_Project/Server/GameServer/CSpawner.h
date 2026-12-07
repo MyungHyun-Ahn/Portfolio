@@ -15,15 +15,8 @@ namespace GameServer
 		CSpawner(uint32 placementId, GameCoreLib::SCoord2D center, uint32 radiusCm, uint32 respawnSeconds,
 			const std::vector<uint32> &monsterIds, TimePoint now);
 
-		[[nodiscard]]
-		uint32 					GetPlacementId() const noexcept;
-		[[nodiscard]]
-		GameCoreLib::SCoord2D 	GetCenter() const noexcept;
-		[[nodiscard]]
-		uint32 					GetRadiusCm() const noexcept;
-
-		// 맵 프레임마다 부른다. 중심 섹터를 시야에 둔 플레이어가 있으면, 나올 시각이 지난 몬스터를 모두 만들어 map에 넣는다.
-		// 판정은 중심 섹터 하나만 본다. 비활성인 동안에도 큐의 시각은 흐르므로, 다시 활성이 된 틱에 밀린 몬스터가 한꺼번에 나온다.
+		// 맵 프레임마다 부른다. 나올 시각이 지난 몬스터를 모두 만들어 map에 넣는다.
+		// 보는 플레이어가 있는지는 따지지 않는다. 비활성 섹터에 놓인 몬스터는 그 섹터가 누군가의 시야에 들어올 때 통지된다.
 		void 					Update(TimePoint now, CMap &map);
 		// now + 리스폰 시간에 monsterId가 다시 나오도록 큐 뒤에 넣는다. 이 스포너가 낸 몬스터의 죽음 처리에서 부른다.
 		void 					EnqueueRespawn(uint32 monsterId, TimePoint now);

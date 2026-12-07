@@ -556,12 +556,6 @@ namespace GameServer
 		}
 	}
 
-	bool CMap::IsSectorActive(GameCoreLib::SCoord2D position) const
-	{
-		const auto cell = m_sectorGrid.FindCell(position);
-		return cell && m_sectorGrid.GetSector(*cell).IsActive();
-	}
-
 	bool CMap::EnterObject(const CObjectPtr &spObject, std::optional<PlayerId> excludedPlayerId)
 	{
 		const auto position = spObject->GetPosition();

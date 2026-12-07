@@ -27,21 +27,6 @@ namespace GameServer
 		}
 	}
 
-	uint32 CSpawner::GetPlacementId() const noexcept
-	{
-		return m_placementId;
-	}
-
-	GameCoreLib::SCoord2D CSpawner::GetCenter() const noexcept
-	{
-		return m_center;
-	}
-
-	uint32 CSpawner::GetRadiusCm() const noexcept
-	{
-		return m_radiusCm;
-	}
-
 	GameCoreLib::SCoord2D CSpawner::pickSpawnPosition() const
 	{
 		const auto radius = static_cast<int32>(m_radiusCm);
@@ -65,12 +50,7 @@ namespace GameServer
 
 	void CSpawner::Update(TimePoint now, CMap &map)
 	{
-		if (!map.IsSectorActive(m_center))
-		{
-			return;
-		}
-
-		// spawn 시간이 된 몬스터를 소환한다.
+		// spawn 시간이 된 몬스터를 소환한다. 보는 플레이어가 없어도 소환한다.
 		while (!m_respawnQueue.empty() && m_respawnQueue.front().first <= now)
 		{
 			const auto monsterId = m_respawnQueue.front().second;

@@ -55,10 +55,7 @@ namespace GameServer
 		[[nodiscard]]
 		bool StopPlayerMove(PlayerId playerId, const Game::SReqMoveStop &request);
 
-		// 아래 두 함수는 이 맵에 객체를 내는 쪽(스포너, 이후 스킬 소환 등)이 부른다. 담당 워커에서만 호출한다.
-		// - 좌표가 속한 섹터를 시야에 둔 플레이어가 한 명 이상인지 알려 준다. 맵 밖 좌표면 false다.
-		[[nodiscard]]
-		bool IsSectorActive(GameCoreLib::SCoord2D position) const;
+		// 이 맵에 객체를 소환하는 쪽(스포너, 이후 스킬 소환 등)이 부른다. 담당 워커에서만 호출한다.
 		// - 객체를 현재 좌표의 섹터에 등록하고 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiSpawn). 객체 종류와 무관하다.
 		//   아직 등록되지 않은 객체를 넘긴다. 좌표가 맵 밖이면 false다. excludedPlayerId는 통지를 받지 않을 플레이어다(없으면 빈 값).
 		[[nodiscard]]
