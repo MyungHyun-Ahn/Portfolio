@@ -55,7 +55,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `CONNECT_TIMEOUT_MS`, `LOGIN_TIMEOUT_MS`, `WORLD_ENTRY_TIMEOUT_MS` | `5000` | 단계별 기한 |
 | `DRAIN_TIMEOUT_MS` | `5000` | 종료 정리(입장·미응답 정리)와 연결 종료 대기에 각각 적용. 정상 종료 재접속의 대기 한도로도 쓴다. |
 | `TICK_INTERVAL_MS` | `1` | 앱 워커가 한 바퀴 돌고 쉬는 시간 |
-| `MOVE_TICK_MS` | `50` | 이동 고정 스텝. 서버 `CONTENTS_FPS`(20)와 맞춘다. |
+| `MOVE_TICK_MS` | `50` | 본인·주변 이동을 진행하고 보이는 인원 표본을 뜨는 간격. 직선 등속 이동이라 서버 `CONTENTS_FPS`와 같을 필요는 없다. |
 | `RUN_DURATION_MS` | `60000` | 프로세스 시작부터 새 접속·요청을 멈추고 정리를 시작할 때까지의 시간 |
 
 ### `Move:` 이동 행동

@@ -1,23 +1,24 @@
 public:
-	void StepNearbyMovement() noexcept
+	// 경과 시간(초)만큼 진행한다. 서버 틱과 같을 필요가 없다(CClientMovement 참고).
+	void StepNearbyMovement(double deltaSeconds) noexcept
 	{
-		m_observedObjects.Step(m_moveSpeedCmPerSecond, m_tickSeconds, [this](std::uint64_t id, GameCoreLib::SCoord2D position)
+		m_observedObjects.Step(m_moveSpeedCmPerSecond, deltaSeconds, [this](std::uint64_t id, GameCoreLib::SCoord2D position)
 			{
 				onObservedPosition(id, position.m_xCm, position.m_yCm, false);
 			});
 	}
-	bool ConfigureSelfMovement(double speedCmPerSecond, double tickSeconds, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept;
+	bool ConfigureSelfMovement(double speedCmPerSecond, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept;
 	// 로드된 클라이언트 테이블에서 이동 속도와 현재 맵의 경계를 읽어 위 함수로 설정한다. 입장 대기(Loading) 중에만 성공한다.
 	// 테이블 묶음(CGameDataTables)은 프로세스에 하나만 둘 수 있으므로 앱이 시작할 때 한 번 로드해 끝까지 들고 있어야 한다.
 	[[nodiscard]]
-	bool ConfigureSelfMovement(double tickSeconds) noexcept;
+	bool ConfigureSelfMovement() noexcept;
 	// isHeld는 누르고 있는 동안의 주기 전송이다. 이전 이동 요청의 응답이 모두 오기 전에는 보내지 않는다(016).
 	// 클릭 한 번(isHeld가 false)은 응답을 기다리지 않고 보낸다.
 	bool StartSelfMove(double x, double y, bool isHeld) noexcept;
 	bool StopSelfMove() noexcept;
-	EMovementStep StepSelfMovement() noexcept
+	EMovementStep StepSelfMovement(double deltaSeconds) noexcept
 	{
-		return m_selfMovement ? m_selfMovement->Step() : EMovementStep::Idle;
+		return m_selfMovement ? m_selfMovement->Step(deltaSeconds) : EMovementStep::Idle;
 	}
 	std::size_t GetPendingMoveCount() const noexcept
 	{
@@ -107,7 +108,6 @@ private:
 	std::optional<GameCoreLib::SCoord2D> m_lastMoveDestination;
 	std::size_t m_pendingMoves{};
 	double m_moveSpeedCmPerSecond{};
-	double m_tickSeconds{};
 	int m_minXCm{};
 	int m_minYCm{};
 	int m_maxXCm{};

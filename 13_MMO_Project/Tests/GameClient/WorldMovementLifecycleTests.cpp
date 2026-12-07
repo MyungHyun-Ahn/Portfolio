@@ -54,7 +54,7 @@ int main()
 		while (client.GetWorldMove().GetState() != state) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }
 	};
 	wait(State::Loading);
-	CHECK(client.ConfigureSelfMovement(100, 0.1, -100, -100, 100, 100));
+	CHECK(client.ConfigureSelfMovement(100, -100, -100, 100, 100));
 	CHECK(client.ReqWorldMoveCompletion());
 	wait(State::Completed);
 	CHECK(client.StartSelfMove(90, 20, false));

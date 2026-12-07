@@ -85,14 +85,14 @@ int main(void)
 	using State = Game::CWorldMoveResponse::EState;
 	Wait(client, "timed out waiting for Loading", [&]() { return client.GetWorldMove().GetState() == State::Loading; });
 	// 데이터로 설정하는 경로: 테이블을 로드하기 전에는 실패하고, 로드한 뒤에는 현재 맵(7)이 클라이언트 데이터에 없어 실패한다.
-	Check(!client.ConfigureSelfMovement(0.1), "configured from data before the client tables were loaded");
+	Check(!client.ConfigureSelfMovement(), "configured from data before the client tables were loaded");
 	const auto dataRoot = std::filesystem::path(__FILE__).parent_path() / "../../GameData/Generated/Data/Client";
 	const auto upGameData = GameData::Client::CGameDataTables::Load(dataRoot);
 	Check(upGameData != nullptr, "client game data failed to load");
 	const auto* pStats = GameData::Client::Player::CCharacterBaseStatsTable::FindDefault();
 	Check(pStats != nullptr && pStats->GetMoveSpeedCmPerSecond() > 0, "default character stats row missing");
-	Check(!client.ConfigureSelfMovement(0.1), "configured from data for a map missing in the client data");
-	Check(client.ConfigureSelfMovement(100.0, 0.1, -100, -100, 100, 100), "self movement configuration failed");
+	Check(!client.ConfigureSelfMovement(), "configured from data for a map missing in the client data");
+	Check(client.ConfigureSelfMovement(100.0, -100, -100, 100, 100), "self movement configuration failed");
 	Check(!client.GetSelfMovement(), "movement exists before world entry completed");
 	Check(client.ReqWorldMoveCompletion(), "world move completion request failed");
 	Wait(client, "timed out waiting for Completed", [&]() { return client.GetWorldMove().GetState() == State::Completed; });
@@ -106,7 +106,7 @@ int main(void)
 		}
 	};
 	auto stepTo = [&](int x, int y) {
-		(void)client.StepSelfMovement();
+		(void)client.StepSelfMovement(0.1);
 		position(x, y);
 	};
 	auto waitForReplies = [&]() {
@@ -118,10 +118,10 @@ int main(void)
 	Check(objects.size() == 2 && objects.at(nearbyId).m_xCm == -30 && objects.at(nearbyId).m_yCm == 17,
 		"awaiting-completion move start did not commit server start");
 	Check(objects.at(7).m_xCm == 8, "aliased nearby ID");
-	client.StepNearbyMovement();
+	client.StepNearbyMovement(0.1);
 	Check(objects.at(nearbyId).m_xCm == -20 && objects.at(7).m_yCm == 13, "first observed movement step");
-	client.StepNearbyMovement();
-	client.StepNearbyMovement();
+	client.StepNearbyMovement(0.1);
+	client.StepNearbyMovement(0.1);
 	Check(objects.at(7).m_yCm == 18 && objects.at(nearbyId).m_xCm == 0, "moving spawn overshot or stopped early");
 	position(-5, 2);
 	Check(client.GetPendingMoveCount() == 0, "expected pending move count: 0");
@@ -140,7 +140,7 @@ int main(void)
 		stepTo(finalX, finalY); // Correction must not restart a stopped command.
 	};
 	startThenStop(5, 5, 2);
-	client.StepNearbyMovement();
+	client.StepNearbyMovement(0.1);
 	Check(objects.size() == 1 && objects.at(nearbyId).m_xCm == -11 && objects.at(nearbyId).m_yCm == -9,
 		"stop or despawn was not retained");
 	startThenStop(15, 20, -8);

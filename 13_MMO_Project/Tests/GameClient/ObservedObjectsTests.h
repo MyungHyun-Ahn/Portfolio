@@ -74,3 +74,35 @@ inline bool TestObservedObjects()
 	first.Clear();
 	return first.GetObjects().empty() && second.GetObjects().size() == 1;
 }
+
+// 긴 프레임 직후 방향 전환: UE·더미는 진행 → 수신 순서로 부른다.
+// 긴 프레임(0.5초)은 이전 이동에만 적용되고, 그 뒤 받은 방향 전환은 통지 좌표에 그대로 놓였다가 다음 프레임부터 진행한다.
+inline bool TestObservedLongFrameTurn()
+{
+	Game::CObservedObjects objects;
+	Game::CWorldMoveResponse world;
+	world.OnCompletionSubmitted();
+	const Game::SObservedObject* applied = nullptr;
+	Game::SNotiSpawn spawn;
+	auto character = std::make_unique<Game::SCharacterObjectData>();
+	constexpr std::uint64_t id = 0x100000002ULL;
+	character->m_netEntityId = id;
+	spawn.m_upObject = std::move(character);
+	if (!objects.Apply(spawn, world, applied) || !applied) return false;
+	Game::SNotiMoveStart start{};
+	start.m_netEntityId = id;
+	start.m_destXCm = 1000;
+	if (!objects.Start(start, world)) return false;
+	const auto& object = objects.GetObjects().at(id);
+	auto ignore = [](std::uint64_t, GameCoreLib::SCoord2D) {};
+	objects.Step(100, 0.5, ignore); // 긴 프레임: 진행
+	if (object.m_xCm != 50 || object.m_yCm != 0) return false;
+	start.m_startXCm = 60;
+	start.m_startYCm = 0;
+	start.m_destXCm = 60;
+	start.m_destYCm = 1000;
+	if (!objects.Start(start, world)) return false; // 같은 프레임: 수신
+	if (object.m_xCm != 60 || object.m_yCm != 0) return false;
+	objects.Step(100, 0.1, ignore); // 다음 프레임은 그 프레임 시간만큼만 새 방향으로 간다.
+	return object.m_xCm == 60 && object.m_yCm == 10;
+}

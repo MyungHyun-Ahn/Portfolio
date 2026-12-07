@@ -2,10 +2,9 @@
 
 namespace Game
 {
-	CClientMovement::CClientMovement(GameCoreLib::SCoord2D start, double speedCmPerSecond, double tickSeconds) noexcept
+	CClientMovement::CClientMovement(GameCoreLib::SCoord2D start, double speedCmPerSecond) noexcept
 		: m_position(start)
 		, m_speedCmPerSecond(speedCmPerSecond)
-		, m_tickSeconds(tickSeconds)
 	{
 	}
 
@@ -14,9 +13,9 @@ namespace Game
 		m_movement.SetDestination(destination);
 	}
 
-	EMovementStep CClientMovement::Step() noexcept
+	EMovementStep CClientMovement::Step(double deltaSeconds) noexcept
 	{
-		const auto next = m_movement.Update(m_position, m_speedCmPerSecond, m_tickSeconds);
+		const auto next = m_movement.Update(m_position, m_speedCmPerSecond, deltaSeconds);
 		if (!next)
 		{
 			return EMovementStep::Idle;

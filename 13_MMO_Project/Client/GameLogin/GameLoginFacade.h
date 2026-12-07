@@ -32,10 +32,11 @@ namespace GameLoginBridge
 		virtual bool Submit(const wchar_t* pId) noexcept = 0;
 		virtual void Tick(INearbyActors* pNearby) noexcept = 0;
 		virtual bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept = 0;
-		virtual bool ConfigureMovement(unsigned int mapId, double tickSeconds) noexcept = 0;
+		virtual bool ConfigureMovement(unsigned int mapId) noexcept = 0;
 		virtual bool StartSelfMove(double x, double y, bool isHeld) noexcept = 0;
 		virtual bool StopSelfMove() noexcept = 0;
-		virtual void StepMovement(INearbyActors* pNearby) noexcept = 0;
+		// 경과 시간(초)만큼 본인과 주변 이동을 진행한다. 렌더 프레임마다 불러도 된다. deltaSeconds는 유한한 0 이상 값이어야 한다(호출자 계약).
+		virtual void StepMovement(INearbyActors* pNearby, double deltaSeconds) noexcept = 0;
 		virtual unsigned long long GetPendingMoveCount() const noexcept = 0;
 		virtual bool GetSelfDestination(double& outX, double& outY) const noexcept = 0;
 		virtual bool GetSelfMotion(double& outX, double& outY, double& outVx, double& outVy) const noexcept = 0;

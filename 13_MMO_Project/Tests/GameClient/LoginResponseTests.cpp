@@ -7,6 +7,7 @@
 int main(void)
 {
 	if (!TestObservedObjects()) return 80;
+	if (!TestObservedLongFrameTurn()) return 81;
 	using Game::CLoginResponse;
 	using State = CLoginResponse::EState;
 	// 서버의 결과 바이트를 직접 넣어 송신 코덱과 같은 오류를 공유하지 않게 한다.

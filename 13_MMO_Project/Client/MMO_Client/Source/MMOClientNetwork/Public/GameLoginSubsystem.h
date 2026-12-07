@@ -40,7 +40,6 @@ private:
 	bool CanMove(const UWorld* World) const;
 	bool EnsureGameData();
 	void CloseSession();
-	double MovementAccumulator = 0.0;
 	bool bMovementConfigured = false;
 	TPimplPtr<class FNearbyActors> Nearby;
 	bool TickSession(float DeltaSeconds);

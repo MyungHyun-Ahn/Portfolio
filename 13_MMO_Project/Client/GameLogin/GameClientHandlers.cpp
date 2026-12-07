@@ -73,7 +73,7 @@ namespace Game
 		if (!m_selfMovement && m_moveSpeedCmPerSecond > 0 && m_worldMove.GetState() == CWorldMoveResponse::EState::Completed)
 		{
 			m_selfMovement.emplace(GameCoreLib::SCoord2D{static_cast<double>(packet.m_spawnXCm), static_cast<double>(packet.m_spawnYCm)},
-				m_moveSpeedCmPerSecond, m_tickSeconds);
+				m_moveSpeedCmPerSecond);
 		}
 		if (m_observedObjects.ClearIfRejected(m_worldMove))
 		{
@@ -116,16 +116,14 @@ namespace Game
 		return true;
 	}
 
-	bool GameClient::ConfigureSelfMovement(double speedCmPerSecond, double tickSeconds,
-		int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept
+	bool GameClient::ConfigureSelfMovement(double speedCmPerSecond, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept
 	{
 		if (m_worldMove.GetState() != CWorldMoveResponse::EState::Loading || !std::isfinite(speedCmPerSecond) || speedCmPerSecond <= 0 ||
-			!std::isfinite(tickSeconds) || tickSeconds <= 0 || minXCm >= maxXCm || minYCm >= maxYCm)
+			minXCm >= maxXCm || minYCm >= maxYCm)
 		{
 			return false;
 		}
 		m_moveSpeedCmPerSecond = speedCmPerSecond;
-		m_tickSeconds = tickSeconds;
 		m_minXCm = minXCm;
 		m_minYCm = minYCm;
 		m_maxXCm = maxXCm;
@@ -133,7 +131,7 @@ namespace Game
 		return true;
 	}
 
-	bool GameClient::ConfigureSelfMovement(double tickSeconds) noexcept
+	bool GameClient::ConfigureSelfMovement() noexcept
 	{
 		namespace Data = GameData::Client;
 		const auto *pStats = Data::Player::CCharacterBaseStatsTable::FindDefault();
@@ -143,7 +141,7 @@ namespace Game
 			return false;
 		}
 
-		return ConfigureSelfMovement(pStats->GetMoveSpeedCmPerSecond(), tickSeconds,
+		return ConfigureSelfMovement(pStats->GetMoveSpeedCmPerSecond(),
 			pMap->GetMinXCm(), pMap->GetMinYCm(), pMap->GetMaxXCm(), pMap->GetMaxYCm());
 	}
 
@@ -292,7 +290,6 @@ namespace Game
 		m_pendingMoves = 0;
 		m_lastMoveDestination.reset();
 		m_moveSpeedCmPerSecond = 0;
-		m_tickSeconds = 0;
 		m_minXCm = 0;
 		m_minYCm = 0;
 		m_maxXCm = 0;

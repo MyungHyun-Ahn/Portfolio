@@ -96,8 +96,13 @@ namespace Game
 
 	void CDummyClient::Pump() noexcept
 	{
-		Tick();
 		const auto now = TClock::now();
+		// 진행 → 수신 순서다(UE와 같다). 이번에 받은 통지·보정은 받은 좌표에 둔 채 다음 Pump부터 진행한다.
+		if (m_phase == EDummyPhase::Ready)
+		{
+			stepMovement(now);
+		}
+		Tick();
 		updatePhase(now);
 		if (m_phase != EDummyPhase::Ready)
 		{
@@ -116,7 +121,6 @@ namespace Game
 				return;
 			}
 		}
-		stepMovement(now);
 		notifyBehaviors(SUpdateEvent{{}, now});
 	}
 
@@ -280,16 +284,17 @@ namespace Game
 		notifyValidators(SObservedInconsistencyEvent{{}, kind, id});
 	}
 
-	// 프레임마다가 아니라 서버와 같은 고정 스텝으로 쌓아서 진행한다. 스텝이 어긋나면 서버와 위치가 벌어져 가짜 보정이 생긴다.
+	// MOVE_TICK_MS 간격으로 위치를 진행하고 시야 표본을 뜬다. 직선 등속 이동이라 서버 틱과 달라도 위치는 같다.
 	void CDummyClient::stepMovement(TClock::time_point now) noexcept
 	{
 		m_unsteppedTime += now - m_lastStepTime;
 		m_lastStepTime = now;
+		const double tickSeconds = std::chrono::duration<double>(m_moveTick).count();
 		while (m_unsteppedTime >= m_moveTick)
 		{
 			m_unsteppedTime -= m_moveTick;
-			StepNearbyMovement();
-			const bool isArrived = StepSelfMovement() == EMovementStep::Arrived;
+			StepNearbyMovement(tickSeconds);
+			const bool isArrived = StepSelfMovement(tickSeconds) == EMovementStep::Arrived;
 			notifyValidators(SStepEvent{});
 			if (!isArrived)
 			{
@@ -368,13 +373,11 @@ namespace Game
 	// 기본(100%)은 UE와 같은 공용 설정 경로를 쓴다. 비율을 바꾸면 같은 테이블 값에서 속도만 바꿔 서버와 일부러 어긋나게 한다.
 	bool CDummyClient::configureSelfMovement() noexcept
 	{
-		constexpr double kMillisecondsPerSecond = 1000.0;
 		constexpr double kPercentScale = 100.0;
-		const double tickSeconds = m_config.m_moveTickMilliseconds / kMillisecondsPerSecond;
 		const DWORD speedPercent = m_config.m_move.m_selfSpeedPercent;
 		if (speedPercent == SMoveBehaviorConfig::kDefaultSelfSpeedPercent)
 		{
-			return ConfigureSelfMovement(tickSeconds);
+			return ConfigureSelfMovement();
 		}
 		const auto *pStats = GameData::Client::Player::CCharacterBaseStatsTable::FindDefault();
 		const auto *pMap = GameData::Client::World::CMapTable::Find(GetWorldMove().GetMapId());
@@ -382,7 +385,7 @@ namespace Game
 		{
 			return false;
 		}
-		return ConfigureSelfMovement(pStats->GetMoveSpeedCmPerSecond() * speedPercent / kPercentScale, tickSeconds,
+		return ConfigureSelfMovement(pStats->GetMoveSpeedCmPerSecond() * speedPercent / kPercentScale,
 			pMap->GetMinXCm(), pMap->GetMinYCm(), pMap->GetMaxXCm(), pMap->GetMaxYCm());
 	}
 

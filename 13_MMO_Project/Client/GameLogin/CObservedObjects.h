@@ -127,9 +127,9 @@ namespace Game
 			m_moving.erase(it->first);
 		}
 		template<typename TOnMoved>
-		void Step(double speedCmPerSecond, double tickSeconds, TOnMoved&& onMoved) noexcept
+		void Step(double speedCmPerSecond, double deltaSeconds, TOnMoved&& onMoved) noexcept
 		{
-			if (speedCmPerSecond <= 0 || tickSeconds <= 0)
+			if (speedCmPerSecond <= 0 || deltaSeconds <= 0)
 			{
 				return;
 			}
@@ -137,7 +137,7 @@ namespace Game
 			{
 				auto& object = m_objects.at(it->first);
 				auto& movement = it->second;
-				const auto next = movement.Update({object.m_xCm, object.m_yCm}, speedCmPerSecond, tickSeconds);
+				const auto next = movement.Update({object.m_xCm, object.m_yCm}, speedCmPerSecond, deltaSeconds);
 				if (next)
 				{
 					object.m_xCm = next->m_xCm;

@@ -12,11 +12,6 @@
 #include <string_view>
 #include "GameLoginId.h"
 
-namespace
-{
-	// Server/GameServer/Config.conf: ContentsRuntime.CONTENTS_FPS = 20.
-	constexpr double MovementTickSeconds = 1.0 / 20.0;
-}
 
 bool UGameLoginSubsystem::EnsureGameData()
 {
@@ -145,6 +140,13 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 {
 	check(IsInGameThread());
 	UWorld* World = GetGameInstance()->GetWorld();
+	// 진행 → 수신 순서다. 지난 프레임까지의 이동만 이번 경과 시간만큼 진행하고, 이번에 받은 통지·보정은 받은 좌표에 둔 채
+	// 다음 프레임부터 진행한다. 긴 프레임 직후에도 새 통지를 그 시간만큼 앞질러 보내지 않는다.
+	// 서버 틱과 맞추지 않는다. 직선 등속 이동이라 경과 시간을 나눠 진행해도 같은 시각의 위치는 같다.
+	if (CanMove(World))
+	{
+		Session->StepMovement(Nearby.Get(), DeltaSeconds);
+	}
 	Session->Tick(World && World == CompletionWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr);
 	if (Nearby && Session->GetPhase() == GameLoginBridge::EPhase::Failed)
 	{
@@ -157,7 +159,6 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 	if (!Session->GetApprovedWorld(MapId, InstanceId))
 	{
 		bMovementConfigured = false;
-		MovementAccumulator = 0.0;
 		TravelMapId = 0;
 		TravelInstanceId = 0;
 		TravelTicket.Reset();
@@ -176,8 +177,7 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 		TravelTicket.Reset();
 		if (Nearby) Nearby->Clear();
 		Nearby.Reset();
-		MovementAccumulator = 0.0;
-		bMovementConfigured = Session->ConfigureMovement(MapId, MovementTickSeconds);
+		bMovementConfigured = Session->ConfigureMovement(MapId);
 		if (!bMovementConfigured)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("event=self_movement_disabled map=%u | 이동 데이터를 설정하지 못했습니다. 월드 입장은 계속합니다."), MapId);
@@ -208,16 +208,6 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 		}
 		UE_LOG(LogTemp, Log, TEXT("event=world_ready map=%u instance=%llu submitted=%d"), MapId, InstanceId, bSubmitted);
 	}
-	if (CanMove(World))
-	{
-		MovementAccumulator += DeltaSeconds;
-		while (MovementAccumulator >= MovementTickSeconds)
-		{
-			Session->StepMovement(Nearby.Get());
-			MovementAccumulator -= MovementTickSeconds;
-		}
-	}
-	else MovementAccumulator = 0.0;
 	return true;
 }
 
@@ -275,7 +265,6 @@ EGameLoginPhase UGameLoginSubsystem::GetLoginPhase() const
 void UGameLoginSubsystem::CloseSession()
 {
 	bMovementConfigured = false;
-	MovementAccumulator = 0.0;
 	if (Nearby) Nearby->Clear();
 	Nearby.Reset();
 	CompletionWorld.Reset();

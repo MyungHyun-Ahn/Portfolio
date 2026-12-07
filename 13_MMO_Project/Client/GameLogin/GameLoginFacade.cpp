@@ -221,7 +221,7 @@ namespace GameLoginBridge
 			{
 				return m_upClient && m_upClient->GetWorldMove().GetSelfSpawn(outId, outX, outY);
 			}
-			bool ConfigureMovement(unsigned int mapId, double tickSeconds) noexcept override
+			bool ConfigureMovement(unsigned int mapId) noexcept override
 			{
 				if (!m_upClient || !g_upGameData)
 				{
@@ -232,7 +232,7 @@ namespace GameLoginBridge
 				{
 					return false;
 				}
-				return m_upClient->ConfigureSelfMovement(tickSeconds);
+				return m_upClient->ConfigureSelfMovement();
 			}
 			bool StartSelfMove(double x, double y, bool isHeld) noexcept override
 			{
@@ -242,15 +242,15 @@ namespace GameLoginBridge
 			{
 				return m_upClient && m_upClient->StopSelfMove();
 			}
-			void StepMovement(INearbyActors* pNearby) noexcept override
+			void StepMovement(INearbyActors* pNearby, double deltaSeconds) noexcept override
 			{
 				if (!m_upClient)
 				{
 					return;
 				}
-				m_upClient->StepSelfMovement();
+				m_upClient->StepSelfMovement(deltaSeconds);
 				m_upClient->m_pNearby = pNearby;
-				m_upClient->StepNearbyMovement();
+				m_upClient->StepNearbyMovement(deltaSeconds);
 				m_upClient->m_pNearby = nullptr;
 			}
 			unsigned long long GetPendingMoveCount() const noexcept override
