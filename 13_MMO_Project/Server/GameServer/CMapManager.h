@@ -16,6 +16,10 @@ namespace GameServer
 		[[nodiscard]]
 		std::optional<std::reference_wrapper<CMap>> FindMapOnOwnerWorker(ContentsRuntimeLib::ContentsInstanceId instanceId) const;
 
+		// 새 맵이 쓰는 섹터 조회 반경(서버 설정)이다. 생성 뒤 바뀌지 않아 어느 스레드에서 읽어도 된다.
+		[[nodiscard]]
+		uint32 GetSectorViewRadius() const noexcept;
+
 		// 해당 맵의 담당 워커에서만 호출한다. 쓰기 락에서 유휴 여부를 다시 확인한 뒤 해제를 요청한다.
 		void RequestRetireMap(CMap &map);
 		// 허브 워커에서만 호출한다. 실행 목록에서 분리된 맵만 파괴한다.
@@ -28,7 +32,7 @@ namespace GameServer
 	private:
 		ContentsRuntimeLib::CContentsRuntime 	&m_runtime;
 		CGameServer 							&m_server;
-		// 새로 만드는 모든 맵에 같은 조회 반경을 넘긴다.
+		// 새로 만드는 모든 맵이 같은 조회 반경을 쓴다.
 		const uint32 							m_sectorViewRadius;
 
 		// 인스턴스 목록과 배정·회수 전환을 보호한다. 이 락을 쥔 채 아래 순서로만 더 잡는다.

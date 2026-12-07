@@ -102,6 +102,36 @@ namespace Game
 		}
 	};
 
+	struct SMonsterObjectData final : public SObjectData
+	{
+		SMonsterObjectData() noexcept
+			: SObjectData(::GameData::EObjectType::Monster)
+		{
+		}
+
+		// Monster 테이블의 키다. 받는 쪽은 이 값으로 이름과 메시를 찾는다.
+		std::uint32_t m_monsterId{};
+
+	private:
+		bool writeExtra(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		{
+			buffer << m_monsterId;
+			return buffer.IsValid();
+		}
+
+		bool readExtra(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		{
+			buffer >> m_monsterId;
+			return buffer.IsValid();
+		}
+
+		bool readExtra(NetworkCommonLib::CSerializableBufferView &view) noexcept override
+		{
+			view >> m_monsterId;
+			return view.IsValid();
+		}
+	};
+
 	template<typename TInput>
 	std::unique_ptr<SObjectData> SObjectData::ReadFrom(TInput &input) noexcept
 	{
@@ -118,6 +148,9 @@ namespace Game
 		{
 		case ::GameData::EObjectType::Character:
 			upData.reset(new (std::nothrow) SCharacterObjectData);
+			break;
+		case ::GameData::EObjectType::Monster:
+			upData.reset(new (std::nothrow) SMonsterObjectData);
 			break;
 		default:
 			return nullptr;

@@ -291,6 +291,46 @@ namespace
 		CLoginHandler unknown;
 		return spBuffer->IsValid() && !Game::DispatchClientPacket(*spBuffer, unknown) && unknown.m_spawnCalls == 0;
 	}
+
+	// 몬스터는 공통 필드 뒤에 MonsterId가 붙는다.
+	[[nodiscard]]
+	bool CheckMonsterSpawn() noexcept
+	{
+		auto upMonster = std::make_unique<Game::SMonsterObjectData>();
+		upMonster->m_netEntityId = 0x0102030405060708;
+		upMonster->m_xCm = 3000;
+		upMonster->m_yCm = -3000;
+		upMonster->m_monsterId = 2;
+		Game::SNotiSpawn outgoing;
+		outgoing.m_upObject = std::move(upMonster);
+		auto spBuffer = CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr)
+		{
+			return false;
+		}
+		*spBuffer << static_cast<std::uint16_t>(Game::SNotiSpawn::kPacketType) << outgoing;
+		constexpr std::array<unsigned char, 32> kExpected{7, 0, 2, 8, 7, 6, 5, 4, 3, 2, 1, 0xb8, 0x0b, 0, 0, 0x48, 0xf4, 0xff, 0xff,
+			0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0};
+		CSerializableBufferView view;
+		if (!spBuffer->IsValid() || spBuffer->GetDataSize() != static_cast<int>(kExpected.size()) ||
+			std::memcmp(spBuffer->GetContentBufferPtr(), kExpected.data(), kExpected.size()) != 0 ||
+			!ServerNetworkLib::CSession::LoadView(view, *spBuffer))
+		{
+			return false;
+		}
+
+		std::uint16_t opcode{};
+		view >> opcode;
+		Game::SNotiSpawn decoded;
+		if (opcode != 7 || !decoded.Deserialize(view) || view.GetDataSize() != 0 ||
+			decoded.m_upObject->m_objectType != GameData::EObjectType::Monster)
+		{
+			return false;
+		}
+		const auto &monster = static_cast<const Game::SMonsterObjectData &>(*decoded.m_upObject);
+		return monster.m_netEntityId == 0x0102030405060708 && monster.m_xCm == 3000 && monster.m_yCm == -3000 &&
+			!monster.m_isMoving && monster.m_monsterId == 2;
+	}
 }
 
 namespace
@@ -445,5 +485,5 @@ int main(void)
 		CheckResponse(EResultCode::Rejected, Game::SCharacterData{}) &&
 		CheckResponse(EResultCode::InvalidLoginId, Game::SCharacterData{}) &&
 		CheckResponse(EResultCode::DuplicateLogin, Game::SCharacterData{}) && CheckUndefinedResult() && CheckWorldMoveResponse() &&
-		CheckSpawn() && CheckMoveRequests() && CheckMoveResponses() ? 0 : 1;
+		CheckSpawn() && CheckMonsterSpawn() && CheckMoveRequests() && CheckMoveResponses() ? 0 : 1;
 }

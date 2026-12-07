@@ -44,9 +44,11 @@ namespace GameServer
 	class CGameServer;
 	class CMap;
 	class CMapManager;
+	class CMonster;
 	class CObject;
 	class CSector;
 	class CSectorGrid;
+	class CSpawner;
 	class CPlayerContents;
 	class CPlayerSessionRegistry;
 	class CSequentialPlayerIdGenerator;

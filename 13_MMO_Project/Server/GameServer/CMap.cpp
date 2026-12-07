@@ -10,6 +10,8 @@
 #include "Server/GameDataAll.g.h"
 #include "CObject.h"
 #include "CCharacter.h"
+#include "CSpawner.h"
+#include "CMonster.h"
 #include "CSector.h"
 #include "CSectorGrid.h"
 #include "CPlayerContents.h"
@@ -18,17 +20,17 @@
 
 namespace GameServer
 {
-	CMap::CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, const GameData::Server::World::SMapRow &mapData,
-		const GameData::Server::World::SMapSectorLayout &sectorLayout, uint32 sectorViewRadius,
-		CGameServer &server, CMapManager &mapManager)
+	CMap::CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, const GameData::Server::World::SMapRow &mapData, CGameServer &server,
+		CMapManager &mapManager)
 		: CPlayerContents(instanceId, server)
 		, m_mapId(mapData.GetMapId())
 		, m_spawnPosition{static_cast<double>(mapData.GetSpawnXCm()), static_cast<double>(mapData.GetSpawnYCm())}
 		, m_mapData(mapData)
 		, m_mapManager(mapManager)
-		, m_sectorGrid(sectorLayout, sectorViewRadius)
+		, m_sectorGrid(*GameData::Server::World::CMapTable::FindSectorLayout(mapData.GetMapId()), mapManager.GetSectorViewRadius())
 		, m_emptySince(std::chrono::steady_clock::now())
 	{
+		loadSpawners();
 	}
 
 	CMap::~CMap() = default;
@@ -146,7 +148,8 @@ namespace GameServer
 
 		// 4. 활성 섹터의 몬스터 AI와 이동. (미구현)
 
-		// 5. 몬스터 생성과 소멸 반영. (미구현)
+		// 5. 몬스터 생성과 소멸 반영. 생성은 스포너가 맡는다. (소멸은 미구현)
+		updateSpawners();
 
 		// 6. 최종 명단으로 주변 조회와 통지 발행. (미구현)
 
@@ -358,21 +361,13 @@ namespace GameServer
 			return false;
 		}
 
-		const auto position = player->second->GetPosition();
-		const auto cell = m_sectorGrid.FindCell(position);
-		if (!cell || !m_sectorGrid.EnterObject(player->second, position))
+		// 본인은 완료 응답으로 자기 값을 받으므로 스폰 통지에서 뺀다.
+		if (!EnterObject(player->second, playerId))
 		{
 			return false;
 		}
 
 		m_pendingPlayers.erase(playerId);
-
-		// 등록한 뒤에 모으므로 본인도 조회 범위에 있다. 본인은 완료 응답으로 자기 값을 받으므로 뺀다.
-		const auto receivers = collectPlayersInView(*cell, playerId);
-		if (!receivers.empty())
-		{
-			m_server.SendPacketToPlayers(receivers, Game::MakePacketNotiSpawn(player->second->MakeSpawnData()));
-		}
 		return true;
 	}
 
@@ -517,6 +512,72 @@ namespace GameServer
 			playerIds.push_back(playerId);
 		});
 		return playerIds;
+	}
+
+	void CMap::loadSpawners()
+	{
+		// 이 맵의 배치 행에서 스포너를 만든다. 참조하는 행이 모두 있는 것은 테이블 검증이 확인했다.
+		const auto *pPlacements = GameData::Server::Placement::CMapPlacementTable::FindByMapId(m_mapId);
+		if (pPlacements == nullptr)
+		{
+			return;
+		}
+
+		const auto now = std::chrono::steady_clock::now();
+		m_spawners.reserve(pPlacements->size());
+		for (const auto *pPlacement : *pPlacements)
+		{
+			if (pPlacement->GetPlacementType() != GameData::PlacementType::Spawner)
+			{
+				continue;
+			}
+
+			const auto &spawnerPlacement = *GameData::Server::Placement::CMapSpawnerPlacementTable::Find(pPlacement->GetPlacementId());
+			const auto &spawnerData = *GameData::Server::Spawner::CSpawnerTable::Find(spawnerPlacement.GetSpawnerId());
+			// 그룹 구성(MonsterId, Count)을 몬스터 한 마리당 원소 하나로 펼친다.
+			std::vector<uint32> monsterIds;
+			const auto *pMembers = GameData::Server::Spawner::CSpawnGroupMonsterTable::FindBySpawnGroupId(spawnerData.GetSpawnGroupId());
+			for (const auto *pMember : *pMembers)
+			{
+				monsterIds.insert(monsterIds.end(), pMember->GetCount(), pMember->GetMonsterId());
+			}
+			m_spawners.emplace_back(pPlacement->GetPlacementId(),
+				GameCoreLib::SCoord2D{static_cast<double>(pPlacement->GetXCm()), static_cast<double>(pPlacement->GetYCm())},
+				spawnerPlacement.GetRadiusCm(), spawnerData.GetRespawnSeconds(), monsterIds, now);
+		}
+	}
+
+	void CMap::updateSpawners()
+	{
+		const auto now = std::chrono::steady_clock::now();
+		for (auto &spawner : m_spawners)
+		{
+			spawner.Update(now, *this);
+		}
+	}
+
+	bool CMap::IsSectorActive(GameCoreLib::SCoord2D position) const
+	{
+		const auto cell = m_sectorGrid.FindCell(position);
+		return cell && m_sectorGrid.GetSector(*cell).IsActive();
+	}
+
+	bool CMap::EnterObject(const CObjectPtr &spObject, std::optional<PlayerId> excludedPlayerId)
+	{
+		const auto position = spObject->GetPosition();
+		const auto cell = m_sectorGrid.FindCell(position);
+		if (!cell || !m_sectorGrid.EnterObject(spObject, position))
+		{
+			return false;
+		}
+
+		// 등록한 뒤에 모으므로 플레이어 본인도 조회 범위에 있다. 뺄 플레이어는 호출자가 정한다.
+		const auto receivers = collectPlayersInView(*cell, excludedPlayerId);
+		if (!receivers.empty())
+		{
+			m_server.SendPacketToPlayers(receivers, Game::MakePacketNotiSpawn(spObject->MakeSpawnData()));
+		}
+		return true;
 	}
 
 	void CMap::notifyDespawn(NetEntityId netEntityId, SSectorCell cell)

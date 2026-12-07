@@ -9,7 +9,7 @@ namespace GameData::Server::Spawner
 
 		// 그룹의 구성 행 목록이다. 없는 그룹이면 nullptr이다. 묶음을 내릴 때까지 유효하다.
 		[[nodiscard]]
-		static const RowVec* FindGroup(std::uint32_t spawnGroupId) noexcept
+		static const RowVec* FindBySpawnGroupId(std::uint32_t spawnGroupId) noexcept
 		{
 			const auto* pTable = static_cast<const CSpawnGroupMonsterTable*>(GetCurrentTable());
 			if (pTable == nullptr)

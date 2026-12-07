@@ -19,6 +19,8 @@ namespace GameServer
 			{
 			case GameData::EObjectType::Character:
 				return "character";
+			case GameData::EObjectType::Monster:
+				return "monster";
 			default:
 				return nullptr;
 			}

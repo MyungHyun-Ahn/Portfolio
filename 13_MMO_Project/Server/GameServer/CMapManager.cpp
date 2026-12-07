@@ -17,6 +17,11 @@ namespace GameServer
 	{
 	}
 
+	uint32 CMapManager::GetSectorViewRadius() const noexcept
+	{
+		return m_sectorViewRadius;
+	}
+
 	std::optional<std::reference_wrapper<CMap>> CMapManager::FindOrCreateMap(uint32 mapId,
 		ContentsRuntimeLib::ContentsInstanceId requestedInstanceId, ContentsRuntimeLib::ContentsInstanceId sourceId)
 	{
@@ -72,14 +77,13 @@ namespace GameServer
 		}
 
 		const auto *pMapData = GameData::Server::World::CMapTable::Find(mapId);
-		const auto *pSectorLayout = GameData::Server::World::CMapTable::FindSectorLayout(mapId);
-		if (pMapData == nullptr || pSectorLayout == nullptr)
+		if (pMapData == nullptr)
 		{
 			return std::nullopt;
 		}
 
 		const auto instanceId = m_nextInstanceId++;
-		auto upMap = std::make_unique<CMap>(instanceId, *pMapData, *pSectorLayout, m_sectorViewRadius, m_server, *this);
+		auto upMap = std::make_unique<CMap>(instanceId, *pMapData, m_server, *this);
 
 		const auto map = std::ref(*upMap);
 		if (!map.get().TryReserveWorldMoveLocked() || !m_runtime.RegisterContents(std::move(upMap), true))

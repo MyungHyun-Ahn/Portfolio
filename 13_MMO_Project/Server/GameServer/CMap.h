@@ -5,10 +5,9 @@ namespace GameServer
 	class CMap final : public CPlayerContents
 	{
 	public:
-		// 테이블에서 검증한 맵 행과 섹터 레이아웃, 서버 설정의 조회 반경으로 생성한다.
-		CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, const GameData::Server::World::SMapRow &mapData,
-			const GameData::Server::World::SMapSectorLayout &sectorLayout, uint32 sectorViewRadius,
-			CGameServer &server, CMapManager &mapManager);
+		// 테이블에서 검증한 맵 행으로 생성한다. 섹터 레이아웃은 그 맵의 것을 테이블에서 찾고, 조회 반경은 mapManager에서 읽는다.
+		CMap(ContentsRuntimeLib::ContentsInstanceId instanceId, const GameData::Server::World::SMapRow &mapData, CGameServer &server,
+			CMapManager &mapManager);
 		~CMap() override;
 
 		[[nodiscard]]
@@ -56,6 +55,15 @@ namespace GameServer
 		[[nodiscard]]
 		bool StopPlayerMove(PlayerId playerId, const Game::SReqMoveStop &request);
 
+		// 아래 두 함수는 이 맵에 객체를 내는 쪽(스포너, 이후 스킬 소환 등)이 부른다. 담당 워커에서만 호출한다.
+		// - 좌표가 속한 섹터를 시야에 둔 플레이어가 한 명 이상인지 알려 준다. 맵 밖 좌표면 false다.
+		[[nodiscard]]
+		bool IsSectorActive(GameCoreLib::SCoord2D position) const;
+		// - 객체를 현재 좌표의 섹터에 등록하고 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiSpawn). 객체 종류와 무관하다.
+		//   아직 등록되지 않은 객체를 넘긴다. 좌표가 맵 밖이면 false다. excludedPlayerId는 통지를 받지 않을 플레이어다(없으면 빈 값).
+		[[nodiscard]]
+		bool EnterObject(const CObjectPtr &spObject, std::optional<PlayerId> excludedPlayerId);
+
 		void OnPlayerDisconnected(PlayerId playerId) override;
 		[[nodiscard]]
 		bool MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve) override;
@@ -67,6 +75,10 @@ namespace GameServer
 
 		// 이동 중인 플레이어를 한 스텝씩 움직인다. 섹터가 바뀌면 섹터를 옮기고, 도착하면 로그만 남긴다.
 		void updatePlayers(double tickSeconds);
+		// 이 맵의 배치 행에서 스포너를 만든다. 생성자에서 한 번 부른다. 구성 전체가 지금 나올 차례로 큐에 들어간다.
+		void loadSpawners();
+		// 스포너를 한 번씩 갱신한다. 나올 시각이 지난 몬스터를 스포너가 이 맵에 넣는다.
+		void updateSpawners();
 		// 플레이어를 oldCell에서 newCell로 옮기고 두 조회 범위의 차이로 통지한다(NotiSpawn·NotiDespawn).
 		// 이동한 플레이어에게 보내는 통지가 송신 큐에 접수되지 않으면 그 연결을 끊는다. 명단은 뒤따르는 단절 콜백이 정리한다.
 		void movePlayerSector(PlayerId playerId, const CCharacter &character, SSectorCell oldCell, SSectorCell newCell);
@@ -98,12 +110,15 @@ namespace GameServer
 		bool IsWorldMovePending(PlayerId playerId) const noexcept override;
 
 	private:
-		const uint32 				m_mapId;
-		const GameCoreLib::SCoord2D 	m_spawnPosition;
+		const uint32 							m_mapId;
+		const GameCoreLib::SCoord2D 			m_spawnPosition;
 		// 생성할 때 받은 맵 행이다. 게임 데이터 테이블은 서버가 끝날 때까지 유지된다.
-		const GameData::Server::World::SMapRow &m_mapData;
-		CMapManager 				&m_mapManager;
+		const GameData::Server::World::SMapRow 	&m_mapData;
+		CMapManager 							&m_mapManager;
 
+		// 이 맵에 배치된 스포너다. loadSpawners()가 한 번에 만들고 이후 크기를 바꾸지 않는다. 몬스터가 자기 스포너의 주소를 든다.
+		// 섹터(와 그 안의 몬스터)보다 먼저 선언해 나중에 파괴되게 한다. 몬스터가 살아 있는 동안 스포너가 남는다.
+		std::vector<CSpawner> 		m_spawners;
 		// 입장이 확정된 객체만 등록한다. 담당 워커만 다룬다.
 		CSectorGrid 				m_sectorGrid;
 

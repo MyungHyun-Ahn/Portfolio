@@ -80,6 +80,10 @@
     <ClInclude Include="CCharacter.h" />
     <ClCompile Include="..\..\Common\GameData\CGameDataReader.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="CCharacter.cpp" />
+    <ClInclude Include="CMonster.h" />
+    <ClCompile Include="CMonster.cpp" />
+    <ClInclude Include="CSpawner.h" />
+    <ClCompile Include="CSpawner.cpp" />
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketDispatch.g.cpp" />
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketSend.g.cpp" />
     <None Include="Config.conf" />

@@ -8,10 +8,37 @@ namespace GameData::Server::Placement
 		// PlacementId = MapId × kLocalIdRange + 레벨 안 번호(1..kLocalIdRange-1). UE 내보내기가 같은 식으로 만든다.
 		static constexpr std::uint32_t kLocalIdRange = 100000;
 
-		// 모든 테이블을 읽은 뒤 필요한 파생 데이터를 준비한다.
+		using RowVec = std::vector<const SMapPlacementRow*>;
+
+		// 맵에 놓인 배치 행 목록이다(PlacementId 오름차순). 배치가 없는 맵이면 nullptr이다. 묶음을 내릴 때까지 유효하다.
+		[[nodiscard]]
+		static const RowVec* FindByMapId(std::uint32_t mapId) noexcept
+		{
+			const auto* pTable = static_cast<const CMapPlacementTable*>(GetCurrentTable());
+			if (pTable == nullptr)
+			{
+				return nullptr;
+			}
+			const auto iter = pTable->m_rowsByMap.find(mapId);
+			return iter == pTable->m_rowsByMap.end() ? nullptr : &iter->second;
+		}
+
+		// 모든 테이블을 읽은 뒤 맵별 배치 목록을 만든다.
 		[[nodiscard]]
 		bool Init() override
 		{
+			m_rowsByMap.clear();
+			for (const auto& entry : GetRows())
+			{
+				m_rowsByMap[entry.second.GetMapId()].push_back(&entry.second);
+			}
+			for (auto& entry : m_rowsByMap)
+			{
+				std::sort(entry.second.begin(), entry.second.end(), [](const SMapPlacementRow* pLeft, const SMapPlacementRow* pRight)
+				{
+					return pLeft->GetPlacementId() < pRight->GetPlacementId();
+				});
+			}
 			return true;
 		}
 
@@ -37,5 +64,8 @@ namespace GameData::Server::Placement
 			}
 			return true;
 		}
+
+	private:
+		std::unordered_map<std::uint32_t, RowVec> m_rowsByMap;
 	};
 }

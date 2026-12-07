@@ -15,7 +15,7 @@ namespace GameServer
 	namespace GameServerMetricsDetail
 	{
 		// 오브젝트 타입이 늘면 마지막 값과 GameServerMetrics.cpp의 라벨 이름을 함께 늘린다.
-		inline constexpr size_t kObjectTypeCount = static_cast<size_t>(GameData::EObjectType::Character) + 1;
+		inline constexpr size_t kObjectTypeCount = static_cast<size_t>(GameData::EObjectType::Monster) + 1;
 
 		inline std::array<std::atomic<uint64>, kObjectTypeCount> 	g_createdObjects{};
 		inline std::array<std::atomic<uint64>, kObjectTypeCount> 	g_destroyedObjects{};

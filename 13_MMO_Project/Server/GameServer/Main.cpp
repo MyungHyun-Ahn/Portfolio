@@ -98,6 +98,17 @@ int main(void)
 		g_pLogger->Stop();
 		return 1;
 	}
+	// 게임 데이터와 서버 설정이 함께 있어야 볼 수 있는 규칙은 여기서 한 번 확인한다.
+	if (const auto placementId = GameData::Server::Placement::CMapSpawnerPlacementTable::FindRadiusOutOfView(
+		config.m_world.m_sectorViewRadius); placementId != 0)
+	{
+		g_pLogger->WriteLogConsole(ELogLevel::Error,
+			L"event=spawn_radius_rejected placement_id=%u sector_view_radius=%u"
+			L" | 스폰 반경은 0이거나 SECTOR_VIEW_RADIUS × SectorSizeCm 미만이어야 합니다.",
+			placementId, config.m_world.m_sectorViewRadius);
+		g_pLogger->Stop();
+		return 1;
+	}
 
 	auto upServer = std::make_unique<GameServer::CGameServer>(config);
 	if (!upServer->StartContents())
