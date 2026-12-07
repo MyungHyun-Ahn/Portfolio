@@ -229,6 +229,11 @@ void UGameLoginSubsystem::StopSelfMove(const UWorld* World)
 	if (CanMove(World)) Session->StopSelfMove();
 }
 
+bool UGameLoginSubsystem::GetSelfDestination(const UWorld* World, FVector2D& Destination) const
+{
+	return CanMove(World) && Session->GetSelfDestination(Destination.X, Destination.Y);
+}
+
 bool UGameLoginSubsystem::GetSelfMotion(const UWorld* World, double& X, double& Y, double& VX, double& VY) const
 {
 	return CanMove(World) && Session->GetSelfMotion(X, Y, VX, VY);

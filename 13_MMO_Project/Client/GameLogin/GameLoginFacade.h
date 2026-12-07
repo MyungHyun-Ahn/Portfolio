@@ -37,6 +37,7 @@ namespace GameLoginBridge
 		virtual bool StopSelfMove() noexcept = 0;
 		virtual void StepMovement(INearbyActors* pNearby) noexcept = 0;
 		virtual unsigned long long GetPendingMoveCount() const noexcept = 0;
+		virtual bool GetSelfDestination(double& outX, double& outY) const noexcept = 0;
 		virtual bool GetSelfMotion(double& outX, double& outY, double& outVx, double& outVy) const noexcept = 0;
 		virtual bool RequestCompletion() noexcept = 0;
 		virtual EPhase GetPhase() const noexcept = 0;
