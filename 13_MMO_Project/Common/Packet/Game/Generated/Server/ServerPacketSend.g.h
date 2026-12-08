@@ -62,7 +62,10 @@ namespace Game
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketResSkill(
 		::GameData::EResultCode result,
-		std::uint32_t skillId) noexcept;
+		std::uint32_t requestId,
+		std::uint32_t skillId,
+		std::int32_t originXCm,
+		std::int32_t originYCm) noexcept;
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketNotiSkill(
 		std::uint64_t casterId,
@@ -82,6 +85,7 @@ namespace Game
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketNotiSkillHit(
 		std::uint64_t casterId,
+		std::uint32_t requestId,
 		std::uint32_t skillId,
 		const std::vector<SSkillHit> &hits) noexcept;
 	[[nodiscard]]
@@ -146,7 +150,10 @@ namespace Game
 		bool SendResSkill(
 			UINT64 sessionId,
 			::GameData::EResultCode result,
-			std::uint32_t skillId) noexcept;
+			std::uint32_t requestId,
+			std::uint32_t skillId,
+			std::int32_t originXCm,
+			std::int32_t originYCm) noexcept;
 		bool SendNotiSkill(
 			UINT64 sessionId,
 			std::uint64_t casterId,
@@ -166,6 +173,7 @@ namespace Game
 		bool SendNotiSkillHit(
 			UINT64 sessionId,
 			std::uint64_t casterId,
+			std::uint32_t requestId,
 			std::uint32_t skillId,
 			const std::vector<SSkillHit> &hits) noexcept;
 		bool SendNotiDespawn(

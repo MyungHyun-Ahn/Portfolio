@@ -130,6 +130,7 @@ namespace Game
 	}
 
 	bool GameClient::SendReqSkill(
+		std::uint32_t requestId,
 		std::uint32_t skillId,
 		std::uint64_t targetId,
 		std::int32_t aimXCm,
@@ -137,6 +138,7 @@ namespace Game
 		const std::vector<std::uint64_t> &targetIds) noexcept
 	{
 		SReqSkill packet;
+		packet.m_requestId = requestId;
 		packet.m_skillId = skillId;
 		packet.m_targetId = targetId;
 		packet.m_aimXCm = aimXCm;

@@ -8,6 +8,7 @@ namespace Game
 		static constexpr EPacketType kPacketType = EPacketType::NotiSkillHit;
 
 		std::uint64_t m_casterId{};
+		std::uint32_t m_requestId{};
 		std::uint32_t m_skillId{};
 		std::vector<SSkillHit> m_hits{};
 
@@ -19,6 +20,7 @@ namespace Game
 				return false;
 			}
 			buffer << m_casterId;
+			buffer << m_requestId;
 			buffer << m_skillId;
 			buffer << static_cast<std::uint16_t>(m_hits.size());
 			for (const auto &element : m_hits)
@@ -32,6 +34,7 @@ namespace Game
 		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
 			buffer >> m_casterId;
+			buffer >> m_requestId;
 			buffer >> m_skillId;
 			{
 				// 개수가 최대 이하이고 남은 본문에 그만큼 들어 있는지 검사한 뒤에 할당한다. 원소 하나는 16바이트다.
@@ -61,6 +64,7 @@ namespace Game
 		bool Deserialize(NetworkCommonLib::CSerializableBufferView &view) noexcept
 		{
 			view >> m_casterId;
+			view >> m_requestId;
 			view >> m_skillId;
 			{
 				// 개수가 최대 이하이고 남은 본문에 그만큼 들어 있는지 검사한 뒤에 할당한다. 원소 하나는 16바이트다.

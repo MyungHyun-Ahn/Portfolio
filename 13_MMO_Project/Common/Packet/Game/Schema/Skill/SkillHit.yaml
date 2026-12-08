@@ -6,5 +6,7 @@ packets:
     direction: server_to_client
     fields:
       - {name: caster_id, type: uint64}
+      # 이 피해를 낸 요청의 번호다. 지속 범위와 투사체의 피해에는 그 객체를 만든 요청의 번호를 싣는다.
+      - {name: request_id, type: uint32}
       - {name: skill_id, type: uint32}
       - {name: hits, type: 'vector<SkillHit>', max: 32}

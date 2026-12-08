@@ -7,6 +7,7 @@ namespace Game
 	{
 		static constexpr EPacketType kPacketType = EPacketType::ReqSkill;
 
+		std::uint32_t m_requestId{};
 		std::uint32_t m_skillId{};
 		std::uint64_t m_targetId{};
 		std::int32_t m_aimXCm{};
@@ -20,6 +21,7 @@ namespace Game
 			{
 				return false;
 			}
+			buffer << m_requestId;
 			buffer << m_skillId;
 			buffer << m_targetId;
 			buffer << m_aimXCm;
@@ -35,6 +37,7 @@ namespace Game
 		[[nodiscard]]
 		bool Deserialize(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
+			buffer >> m_requestId;
 			buffer >> m_skillId;
 			buffer >> m_targetId;
 			buffer >> m_aimXCm;
@@ -67,6 +70,7 @@ namespace Game
 		[[nodiscard]]
 		bool Deserialize(NetworkCommonLib::CSerializableBufferView &view) noexcept
 		{
+			view >> m_requestId;
 			view >> m_skillId;
 			view >> m_targetId;
 			view >> m_aimXCm;
@@ -105,7 +109,10 @@ namespace Game
 		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::InvalidLoginId) == 2u);
 		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::DuplicateLogin) == 3u);
 		::GameData::EResultCode m_result{};
+		std::uint32_t m_requestId{};
 		std::uint32_t m_skillId{};
+		std::int32_t m_originXCm{};
+		std::int32_t m_originYCm{};
 
 		[[nodiscard]]
 		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
@@ -119,7 +126,10 @@ namespace Game
 			}
 			buffer
 				<< static_cast<std::uint8_t>(m_result)
-				<< m_skillId;
+				<< m_requestId
+				<< m_skillId
+				<< m_originXCm
+				<< m_originYCm;
 			return buffer.IsValid();
 		}
 
@@ -140,7 +150,10 @@ namespace Game
 				}
 				m_result = decoded;
 			}
+			buffer >> m_requestId;
 			buffer >> m_skillId;
+			buffer >> m_originXCm;
+			buffer >> m_originYCm;
 			return buffer.IsValid();
 		}
 
@@ -162,7 +175,10 @@ namespace Game
 				}
 				m_result = decoded;
 			}
+			view >> m_requestId;
 			view >> m_skillId;
+			view >> m_originXCm;
+			view >> m_originYCm;
 			return view.IsValid();
 		}
 	};

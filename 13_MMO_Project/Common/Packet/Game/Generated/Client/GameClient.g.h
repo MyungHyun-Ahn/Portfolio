@@ -39,6 +39,7 @@ namespace Game
 			const std::wstring &loginId) noexcept;
 		[[nodiscard]]
 		bool SendReqSkill(
+			std::uint32_t requestId,
 			std::uint32_t skillId,
 			std::uint64_t targetId,
 			std::int32_t aimXCm,

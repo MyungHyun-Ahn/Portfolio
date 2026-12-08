@@ -607,12 +607,14 @@ namespace
 	bool CheckSkillPackets()
 	{
 		Game::SReqSkill request;
+		request.m_requestId = 0x01020304;
 		request.m_skillId = 3;
 		request.m_targetId = kMoveNetEntityId;
 		request.m_aimXCm = 1000;
 		request.m_aimYCm = -2000;
 		request.m_targetIds = {kMoveNetEntityId, 2};
-		const auto spRequest = SerializeAndCompare(request, std::array<unsigned char, 40>{16, 0, 3, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+		const auto spRequest = SerializeAndCompare(request, std::array<unsigned char, 44>{16, 0, 4, 3, 2, 1, 3, 0, 0, 0,
+			8, 7, 6, 5, 4, 3, 2, 1,
 			0xe8, 0x03, 0, 0, 0x30, 0xf8, 0xff, 0xff, 2, 0, 8, 7, 6, 5, 4, 3, 2, 1, 2, 0, 0, 0, 0, 0, 0, 0});
 		CSerializableBufferView requestView;
 		if (spRequest == nullptr || !ServerNetworkLib::CSession::LoadView(requestView, *spRequest))
@@ -622,7 +624,8 @@ namespace
 		std::uint16_t opcode{};
 		requestView >> opcode;
 		Game::SReqSkill decoded;
-		if (opcode != 16 || !decoded.Deserialize(requestView) || requestView.GetDataSize() != 0 || decoded.m_skillId != 3 ||
+		if (opcode != 16 || !decoded.Deserialize(requestView) || requestView.GetDataSize() != 0 ||
+			decoded.m_requestId != 0x01020304 || decoded.m_skillId != 3 ||
 			decoded.m_targetId != kMoveNetEntityId || decoded.m_aimXCm != 1000 || decoded.m_aimYCm != -2000 ||
 			decoded.m_targetIds != request.m_targetIds)
 		{
@@ -646,10 +649,15 @@ namespace
 		CLoginHandler handler;
 		Game::SResSkill response;
 		response.m_result = EResultCode::Rejected;
+		response.m_requestId = 0x01020304;
 		response.m_skillId = 3;
-		const auto spResponse = SerializeAndCompare(response, std::array<unsigned char, 7>{17, 0, 1, 3, 0, 0, 0});
+		response.m_originXCm = 10;
+		response.m_originYCm = -20;
+		const auto spResponse = SerializeAndCompare(response, std::array<unsigned char, 19>{17, 0, 1, 4, 3, 2, 1, 3, 0, 0, 0,
+			10, 0, 0, 0, 0xec, 0xff, 0xff, 0xff});
 		if (spResponse == nullptr || !Game::DispatchClientPacket(*spResponse, handler) ||
-			handler.m_resSkill.m_result != EResultCode::Rejected || handler.m_resSkill.m_skillId != 3)
+			handler.m_resSkill.m_result != EResultCode::Rejected || handler.m_resSkill.m_requestId != 0x01020304 ||
+			handler.m_resSkill.m_skillId != 3 || handler.m_resSkill.m_originXCm != 10 || handler.m_resSkill.m_originYCm != -20)
 		{
 			return false;
 		}
@@ -689,16 +697,18 @@ namespace
 
 		Game::SNotiSkillHit hit;
 		hit.m_casterId = kMoveNetEntityId;
+		hit.m_requestId = 0x01020304;
 		hit.m_skillId = 3;
 		Game::SSkillHit target;
 		target.m_targetId = 2;
 		target.m_damage = 150;
 		target.m_hp = 0;
 		hit.m_hits = {target};
-		const auto spHit = SerializeAndCompare(hit, std::array<unsigned char, 32>{20, 0, 8, 7, 6, 5, 4, 3, 2, 1, 3, 0, 0, 0,
+		const auto spHit = SerializeAndCompare(hit, std::array<unsigned char, 36>{20, 0, 8, 7, 6, 5, 4, 3, 2, 1, 4, 3, 2, 1, 3, 0, 0, 0,
 			1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0x96, 0, 0, 0, 0, 0, 0, 0});
 		if (spHit == nullptr || !Game::DispatchClientPacket(*spHit, handler) || handler.m_notiSkillHit.m_casterId != kMoveNetEntityId ||
-			handler.m_notiSkillHit.m_skillId != 3 || handler.m_notiSkillHit.m_hits.size() != 1 ||
+			handler.m_notiSkillHit.m_requestId != 0x01020304 || handler.m_notiSkillHit.m_skillId != 3 ||
+			handler.m_notiSkillHit.m_hits.size() != 1 ||
 			handler.m_notiSkillHit.m_hits[0].m_targetId != 2 || handler.m_notiSkillHit.m_hits[0].m_damage != 150 ||
 			handler.m_notiSkillHit.m_hits[0].m_hp != 0 || handler.m_skillCalls != 4)
 		{
@@ -708,14 +718,14 @@ namespace
 		// 개수가 본문보다 많거나 32를 넘으면 핸들러를 부르지 않고 거절한다.
 		CLoginHandler rejected;
 		spBuffer->Clear();
-		*spBuffer << std::uint16_t{20} << kMoveNetEntityId << std::uint32_t{3} << std::uint16_t{2}
+		*spBuffer << std::uint16_t{20} << kMoveNetEntityId << std::uint32_t{1} << std::uint32_t{3} << std::uint16_t{2}
 			<< std::uint64_t{2} << std::uint32_t{150} << std::uint32_t{0};
 		if (!spBuffer->IsValid() || Game::DispatchClientPacket(*spBuffer, rejected))
 		{
 			return false;
 		}
 		spBuffer->Clear();
-		*spBuffer << std::uint16_t{20} << kMoveNetEntityId << std::uint32_t{3} << std::uint16_t{33};
+		*spBuffer << std::uint16_t{20} << kMoveNetEntityId << std::uint32_t{1} << std::uint32_t{3} << std::uint16_t{33};
 		for (int index = 0; index < 33; ++index)
 		{
 			*spBuffer << std::uint64_t{2} << std::uint32_t{150} << std::uint32_t{0};

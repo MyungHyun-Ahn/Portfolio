@@ -2,8 +2,8 @@
   "files": {
     "ClientPacketDispatch.g.cpp": "2a68e8bdfb3d442c5a2ac1047c3881d96dc2f6f36193a04ff9f7da5f8ce6692d",
     "ClientPacketDispatch.g.h": "a46e212dc43d02861efd99df57ef102ed285095489aa58f28658c6b7e533079d",
-    "GameClient.g.cpp": "88808bc66f268fe01cbb70399d43261c4acd2d641d9247f046c0d8d6aefa4171",
-    "GameClient.g.h": "c9577acec4fea23ea70fbcc5cb4201083e2e11168eff10351e46ff723628fcb6",
+    "GameClient.g.cpp": "308cdad1a3f6e48ad54a1b94d3c842a0225d65f90d9dcc1061a553af032063de",
+    "GameClient.g.h": "89f331888f81894c5b657018375ae5019023f68ef97e3b9e087f1ad238b896f5",
     "IClientPacketHandler.g.h": "fd7414323c10940283aa7411d40dddf2677f60f3fe86513385d2b64c157a3721"
   },
   "role": "Client",

@@ -81,11 +81,17 @@ namespace Game
 
 	ServerNetworkLib::SendPacketPtr MakePacketResSkill(
 		::GameData::EResultCode result,
-		std::uint32_t skillId) noexcept
+		std::uint32_t requestId,
+		std::uint32_t skillId,
+		std::int32_t originXCm,
+		std::int32_t originYCm) noexcept
 	{
 		SResSkill packet;
 		packet.m_result = result;
+		packet.m_requestId = requestId;
 		packet.m_skillId = skillId;
+		packet.m_originXCm = originXCm;
+		packet.m_originYCm = originYCm;
 		return MakePacket(packet);
 	}
 
@@ -127,11 +133,13 @@ namespace Game
 
 	ServerNetworkLib::SendPacketPtr MakePacketNotiSkillHit(
 		std::uint64_t casterId,
+		std::uint32_t requestId,
 		std::uint32_t skillId,
 		const std::vector<SSkillHit> &hits) noexcept
 	{
 		SNotiSkillHit packet;
 		packet.m_casterId = casterId;
+		packet.m_requestId = requestId;
 		packet.m_skillId = skillId;
 		packet.m_hits = hits;
 		return MakePacket(packet);
@@ -247,9 +255,12 @@ namespace Game
 	bool CServerPacketSender::SendResSkill(
 		UINT64 sessionId,
 		::GameData::EResultCode result,
-		std::uint32_t skillId) noexcept
+		std::uint32_t requestId,
+		std::uint32_t skillId,
+		std::int32_t originXCm,
+		std::int32_t originYCm) noexcept
 	{
-		const auto spPacket = MakePacketResSkill(result, skillId);
+		const auto spPacket = MakePacketResSkill(result, requestId, skillId, originXCm, originYCm);
 		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::ResSkill));
 	}
 
@@ -282,10 +293,11 @@ namespace Game
 	bool CServerPacketSender::SendNotiSkillHit(
 		UINT64 sessionId,
 		std::uint64_t casterId,
+		std::uint32_t requestId,
 		std::uint32_t skillId,
 		const std::vector<SSkillHit> &hits) noexcept
 	{
-		const auto spPacket = MakePacketNotiSkillHit(casterId, skillId, hits);
+		const auto spPacket = MakePacketNotiSkillHit(casterId, requestId, skillId, hits);
 		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiSkillHit));
 	}
 

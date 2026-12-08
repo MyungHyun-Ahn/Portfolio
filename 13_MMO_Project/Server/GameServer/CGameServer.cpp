@@ -508,7 +508,7 @@ namespace GameServer
 		}
 
 		// 스킬 처리는 아직 없어 모든 요청을 거절한다. (020 4단계에서 맵 호출로 바꾼다.)
-		return SendResSkill(sessionId, GameData::EResultCode::Rejected, packet.m_skillId);
+		return SendResSkill(sessionId, GameData::EResultCode::Rejected, packet.m_requestId, packet.m_skillId, 0, 0);
 	}
 
 	void CGameServer::OnError(int32 errorCode, WCHAR *) noexcept
