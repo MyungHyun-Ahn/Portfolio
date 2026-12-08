@@ -1,6 +1,5 @@
 #include "ServerNetworkLibPch.h"
 #include "SNetworkCounters.h"
-#include "PacketFraming.h"
 
 namespace ServerNetworkLib
 {
@@ -343,8 +342,6 @@ namespace ServerNetworkLib
 				// 말도 안되는 상황
 				MHLib::diagnostics::CCrashDump::Crash();
 			}
-
-			PreparePacket(*pSBuffer, g_pServer->GetPacketCode(), g_pServer->GetPacketMode());
 
 			wsaBuf[count].buf = pSBuffer->GetBufferPtr();
 			wsaBuf[count].len = pSBuffer->GetFullSize();

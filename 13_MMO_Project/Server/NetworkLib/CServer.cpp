@@ -1,5 +1,6 @@
 #include "ServerNetworkLibPch.h"
 #include "SNetworkCounters.h"
+#include "PacketFraming.h"
 
 
 namespace ServerNetworkLib
@@ -247,6 +248,10 @@ CServer *g_pServer = nullptr;
 
 	bool CServer::SendPacket(const UINT64 sessionId, CSerializableBuffer *pSBuffer) noexcept
 	{
+		// 큐에 넣기 전, 보내는 스레드에서 인코딩한다. 같은 버퍼를 여러 세션에 넣으므로 첫 호출만 인코딩한다.
+		// 각 세션의 PostSend에서 하면 여러 IOCP 워커가 공유 버퍼를 동시에 인코딩할 수 있다.
+		PreparePacket(*pSBuffer, m_packetCode, m_packetMode);
+
 		CSession *pSession = m_pSessions[getIndex(sessionId)];
 
 		InterlockedIncrement(&pSession->m_ioCountAndRelease);
