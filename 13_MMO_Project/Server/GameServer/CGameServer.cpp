@@ -39,28 +39,24 @@ namespace GameServer
 	bool CGameServer::StartContents()
 	{
 		auto upHub = std::make_unique<CWorldHubContents>(*this, m_mapManager);
-		const auto hub = std::ref(*upHub);
+		// 소유권을 런타임에 넘기기 전에 포인터를 잡아 둔다.
+		CWorldHubContents *const pHub = upHub.get();
 		if (!m_runtime.RegisterContents(std::move(upHub), true))
 		{
 			return false;
 		}
-		m_hub = hub;
+		m_pHub = pHub;
 		return m_runtime.Start();
 	}
 
-	std::optional<std::reference_wrapper<CPlayerContents>> CGameServer::findPlayerContentsOnOwnerWorker(
+	CPlayerContents *CGameServer::findPlayerContentsOnOwnerWorker(
 		ContentsRuntimeLib::ContentsInstanceId instanceId)
 	{
 		if (instanceId == CWorldHubContents::kInstanceId)
 		{
-			return std::ref(static_cast<CPlayerContents &>(m_hub->get()));
+			return m_pHub;
 		}
-		const auto map = m_mapManager.FindMapOnOwnerWorker(instanceId);
-		if (map)
-		{
-			return std::ref(static_cast<CPlayerContents &>(map->get()));
-		}
-		return std::nullopt;
+		return m_mapManager.FindMapOnOwnerWorker(instanceId);
 	}
 
 	void CGameServer::StopContents()
@@ -96,7 +92,7 @@ namespace GameServer
 	void CGameServer::OnAccept(uint64 sessionId) noexcept
 	{
 		// 접속에 성공하면 세션을 허브 콘텐츠에 등록한다.
-		if (!m_runtime.PostCompletion(m_hub->get().GetContentsHandle(), [this, sessionId]()
+		if (!m_runtime.PostCompletion(m_pHub->GetContentsHandle(), [this, sessionId]()
 			{
 				admitSession(sessionId);
 			}))
@@ -115,7 +111,7 @@ namespace GameServer
 
 		// 접속 등록이 아직 대기 중이면 같은 허브 큐에서 등록 뒤에 다시 확인한다.
 		// - admitSession이 실행되지 않은 상태에 대비
-		(void)m_runtime.PostCompletion(m_hub->get().GetContentsHandle(), [this, sessionId]()
+		(void)m_runtime.PostCompletion(m_pHub->GetContentsHandle(), [this, sessionId]()
 			{
 				(void)releaseSession(sessionId);
 			});
@@ -134,7 +130,7 @@ namespace GameServer
 			Disconnect(sessionId);
 			return;
 		}
-		m_hub->get().RegisterPlayer(playerId);
+		m_pHub->RegisterPlayer(playerId);
 		g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
 			L"event=player_admitted player_id=%llu session_id=%llu | 접속을 플레이어로 등록했습니다.",
 			static_cast<uint64>(playerId), sessionId);
@@ -152,9 +148,9 @@ namespace GameServer
 		// 2. 소유 콘텐츠의 워커에서 OnPlayerDisconnected를 호출한다.
 		(void)m_runtime.PostCompletion(m_runtime.GetContentsHandle(ownerInstanceId), [this, ownerInstanceId, playerId]()
 			{
-				if (const auto owner = findPlayerContentsOnOwnerWorker(ownerInstanceId))
+				if (CPlayerContents *const pOwner = findPlayerContentsOnOwnerWorker(ownerInstanceId))
 				{
-					owner->get().OnPlayerDisconnected(playerId);
+					pOwner->OnPlayerDisconnected(playerId);
 				}
 			});
 		return true;
@@ -266,7 +262,7 @@ namespace GameServer
 			return SendResLogin(*replySessionId, GameData::EResultCode::Rejected, {});
 		}
 
-		auto &hub = m_hub->get();
+		auto &hub = *m_pHub;
 		if (hub.HasCharacter(*playerId))
 		{
 			(void)SendResLogin(*replySessionId, GameData::EResultCode::DuplicateLogin, {});
@@ -341,8 +337,8 @@ namespace GameServer
 			return false;
 		}
 
-		const auto source = findPlayerContentsOnOwnerWorker(*sourceId);
-		if (!source)
+		CPlayerContents *const pSource = findPlayerContentsOnOwnerWorker(*sourceId);
+		if (pSource == nullptr)
 		{
 			return false;
 		}
@@ -350,18 +346,18 @@ namespace GameServer
 		// 월드 이동 요청 처리. 실패 시 공통 실패 응답을 전송한다.
 		do
 		{
-			if (!source->get().CanMovePlayer(*playerId))
+			if (!pSource->CanMovePlayer(*playerId))
 			{
 				break;
 			}
 
-			const auto target = m_mapManager.FindOrCreateMap(packet.m_mapId, packet.m_instanceId, *sourceId);
-			if (!target)
+			CMap *const pTarget = m_mapManager.FindOrCreateMap(packet.m_mapId, packet.m_instanceId, *sourceId);
+			if (pTarget == nullptr)
 			{
 				break;
 			}
 
-			if (source->get().MovePlayerTo(*playerId, target->get()
+			if (pSource->MovePlayerTo(*playerId, *pTarget
 				, [this, playerId = *playerId, sourceId = *sourceId](
 					uint32 mapId, ContentsRuntimeLib::ContentsInstanceId instanceId) noexcept
 				{
@@ -408,14 +404,14 @@ namespace GameServer
 		}
 
 		// 허브 소속이면 확정할 입장이 없다.
-		const auto ownerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
-		if (!ownerMap)
+		CMap *const pOwnerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
+		if (pOwnerMap == nullptr)
 		{
 			return SendResWorldMoveCompletion(sessionId, GameData::EResultCode::Rejected, 0, 0, 0);
 		}
 
 		// 입장 대기 중인 플레이어만 스폰한다. 이미 입장한 플레이어의 요청은 거절한다.
-		auto &map = ownerMap->get();
+		auto &map = *pOwnerMap;
 		const auto spCharacter = map.SpawnPendingPlayer(*playerId);
 		if (!spCharacter)
 		{
@@ -466,14 +462,14 @@ namespace GameServer
 		}
 
 		// 허브 소속이면 아직 맵에 들어가지 않았다.
-		const auto ownerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
-		if (!ownerMap)
+		CMap *const pOwnerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
+		if (pOwnerMap == nullptr)
 		{
 			return SendResMoveStart(sessionId, GameData::EResultCode::Rejected);
 		}
 
 		// 응답과 통지는 송신 순서를 지키도록 맵이 보낸다.
-		return ownerMap->get().StartPlayerMove(*playerId, packet);
+		return pOwnerMap->StartPlayerMove(*playerId, packet);
 	}
 
 	bool CGameServer::HandleReqMoveStop(uint64 sessionId, const Game::SReqMoveStop &packet) noexcept
@@ -491,14 +487,14 @@ namespace GameServer
 		}
 
 		// 허브 소속이면 아직 맵에 들어가지 않았다.
-		const auto ownerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
-		if (!ownerMap)
+		CMap *const pOwnerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
+		if (pOwnerMap == nullptr)
 		{
 			return SendResMoveStop(sessionId, GameData::EResultCode::Rejected);
 		}
 
 		// 응답과 통지는 송신 순서를 지키도록 맵이 보낸다.
-		return ownerMap->get().StopPlayerMove(*playerId, packet);
+		return pOwnerMap->StopPlayerMove(*playerId, packet);
 	}
 
 	bool CGameServer::HandleReqSkill(uint64 sessionId, const Game::SReqSkill &packet) noexcept
@@ -516,13 +512,13 @@ namespace GameServer
 		}
 
 		// 허브 소속이면 아직 맵에 들어가지 않았다.
-		const auto ownerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
-		if (!ownerMap)
+		CMap *const pOwnerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
+		if (pOwnerMap == nullptr)
 		{
 			return SendResSkill(sessionId, GameData::EResultCode::Rejected, packet.m_requestId, packet.m_skillId, 0, 0);
 		}
 
-		CCharacter *const pCharacter = ownerMap->get().FindCharacter(*playerId);
+		CCharacter *const pCharacter = pOwnerMap->FindCharacter(*playerId);
 		if (pCharacter == nullptr)
 		{
 			return false;

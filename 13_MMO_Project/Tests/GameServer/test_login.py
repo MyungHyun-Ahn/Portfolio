@@ -22,7 +22,7 @@ def check_login_packet_boundary():
     direct, found, fallback = leave[1].partition('m_runtime.PostCompletion(')
     assert found and re.search(r'if \(releaseSession\(sessionId\)\)\s*\{\s*return;\s*\}', direct), (
         'a registered disconnect must bypass the hub retry')
-    assert fallback.startswith('m_hub->get().GetContentsHandle(),') and 'releaseSession(sessionId);' in fallback, (
+    assert fallback.startswith('m_pHub->GetContentsHandle(),') and 'releaseSession(sessionId);' in fallback, (
         'only a missing registration is retried behind the pending hub admission')
     release = re.search(r'bool CGameServer::releaseSession\([^)]*\)\s*\{(.*?)^\t\}', adapter, re.M | re.S)
     assert release, 'disconnect must retire the connection mapping'
@@ -107,7 +107,7 @@ def check_world_move_routing_boundary():
     header = (source / 'CGameServer.h').read_text(encoding='utf-8')
     handler = re.search(r'bool CGameServer::HandleReqWorldMove\([^)]*\)\s*noexcept\s*\{(.*?)^\t\}', adapter, re.M | re.S)
     assert 'thread_local' not in adapter + header, 'do not relay the decoded packet through hidden thread-local state'
-    assert handler and 'PostCompletion' not in handler[1] and '.MovePlayerTo(*playerId,' in handler[1], (
+    assert handler and 'PostCompletion' not in handler[1] and '->MovePlayerTo(*playerId,' in handler[1], (
         'call the current content directly from the move handler')
     assert 'FindOrCreateMap(packet.m_mapId, packet.m_instanceId,' in handler[1] and 'm_defaultTownMapId' not in handler[1], (
         'the move handler validates the requested map rather than choosing a first-entry map')

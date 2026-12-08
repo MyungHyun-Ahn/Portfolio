@@ -44,10 +44,9 @@ namespace GameServer
 		}
 
 	private:
-		// 소유 워커의 프레임이나 완료에서만 조회한 참조를 사용한다.
+		// 소유 워커의 프레임이나 완료에서만 조회한 포인터를 사용한다. 없는 인스턴스면 nullptr이다.
 		[[nodiscard]]
-		std::optional<std::reference_wrapper<CPlayerContents>> findPlayerContentsOnOwnerWorker(
-			ContentsRuntimeLib::ContentsInstanceId instanceId);
+		CPlayerContents *findPlayerContentsOnOwnerWorker(ContentsRuntimeLib::ContentsInstanceId instanceId);
 
 		bool OnConnectionRequest(const WCHAR *pIp, uint16 port) noexcept override;
 		void OnAccept(uint64 sessionId) noexcept override;
@@ -80,7 +79,7 @@ namespace GameServer
 		CMapManager 							m_mapManager;
 
 		// 콘텐츠의 소유권은 런타임에 있다. 다른 워커의 명단에는 직접 접근하지 않는다.
-		std::optional<std::reference_wrapper<CWorldHubContents>> m_hub;
+		CWorldHubContents 						*m_pHub{};
 
 		// 세션 ID와 PlayerId를 매핑하는 레지스트리
 		CPlayerSessionRegistry 		m_playerSessions;
