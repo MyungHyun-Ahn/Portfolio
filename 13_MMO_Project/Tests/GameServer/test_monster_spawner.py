@@ -19,7 +19,8 @@ MONSTER = 2
 FIELD_MAP_ID = 2
 SPAWN = (0, 0)
 VIEW_RADIUS = 1
-# 필드는 -5000부터 300 cm 섹터다. 섹터 16이 -200..100이고, 조회 반경 1이면 섹터 n은 n-1..n+1을 본다.
+# 이 시험은 필드의 섹터를 300 cm로 고정한다(실제 Map 표의 값과 무관). -5000부터 세면 섹터 16이 -200..100이고,
+# 조회 반경 1이면 섹터 n은 n-1..n+1을 본다.
 # 스포너는 보는 플레이어가 없어도 맵이 만들어지면 구성 전체를 낸다. 시야 밖 몬스터는 다가갔을 때 받는다.
 # - 가까운 스포너: 입장 좌표와 같은 섹터, 반경 0.
 # - 먼 스포너: x 섹터 19(700..1000)의 가운데, 반경 100. 입장 좌표(섹터 16)에서는 보이지 않고 x 섹터 18에 가면 보인다.
@@ -37,6 +38,14 @@ def create_fixture(workspace, spawners):
     """Copy the game data and replace the placements of the field map with the given spawners."""
     source = workspace / 'Csv'
     shutil.copytree(ROOT / 'GameData/Csv', source)
+    map_csv = source / 'Map.csv'
+    with map_csv.open(encoding='utf-8-sig', newline='') as file:
+        map_rows = list(csv.reader(file))
+    map_fields = next(row for row in map_rows if row[0] == '#Field')
+    field = next(row for row in map_rows if row[0] == '' and row[map_fields.index('MapId')] == str(FIELD_MAP_ID))
+    field[map_fields.index('SectorSizeCm')] = str(SECTOR_SIZE_CM)
+    with map_csv.open('w', encoding='utf-8', newline='') as file:
+        csv.writer(file).writerows(map_rows)
     for name, rows_to_add in (('MapPlacement.csv', [['', placement_id, FIELD_MAP_ID, 'Spawner', x_cm, y_cm]
                                                     for placement_id, x_cm, y_cm, _ in spawners]),
                               ('MapSpawnerPlacement.csv', [['', placement_id, 1, radius_cm]
