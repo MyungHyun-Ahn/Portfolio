@@ -115,6 +115,7 @@ namespace Game
 		TClock::time_point 								m_leaveDeadline{};
 		const TClock::duration 							m_moveTick;
 		TClock::time_point 								m_lastStepTime{};
+		TClock::time_point m_lastSkillStepTime{};
 		TClock::duration 								m_unsteppedTime{};
 		std::vector<std::unique_ptr<IDummyBehavior>> 	m_behaviors;
 		std::vector<std::unique_ptr<IDummyValidator>> 	m_validators;

@@ -1,5 +1,6 @@
 #include "NearbyActors.h"
 #include "NearbyCharacter.h"
+#include "Components/LineBatchComponent.h"
 #include "NearbyMonster.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -87,9 +88,75 @@ void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection, double
 	if (auto* Actor = Actors.FindRef(Id).Get()) Actor->ApplyMovement(X, Y, bCorrection, VX, VY);
 }
 
+void FNearbyActors::SkillCastStarted(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY)
+{
+	GameLoginBridge::SSkillArea Area;
+	if (GameLoginBridge::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
+		Casts.Add(Id, FCastOutline{Skill, {AimX, AimY}, Area});
+	else Casts.Remove(Id);
+}
+
+void FNearbyActors::SkillCastOriginChanged(uint64 Id, uint32 Skill, double X, double Y)
+{
+	const auto* Cast = Casts.Find(Id);
+	if (Cast && Cast->Skill == Skill) SkillCastStarted(Id, Skill, X, Y, Cast->Aim.X, Cast->Aim.Y);
+}
+
+void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY)
+{
+	const auto* Cast = Casts.Find(Id);
+	if (Cast && Cast->Skill == Skill) Casts.Remove(Id);
+	GameLoginBridge::SSkillArea Area;
+	if (GameLoginBridge::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
+		Activations.Add(FActivationOutline{Id, Area, 0.25});
+}
+
+void FNearbyActors::StepSkillFlashes(double Seconds)
+{
+	for (auto& Flash : Activations) Flash.Remaining -= Seconds;
+	Activations.RemoveAll([](const auto& Flash) { return Flash.Remaining <= 0; });
+}
+
+void FNearbyActors::DrawSkillAreas(ULineBatchComponent& Lines, double FloorZ) const
+{
+	auto Outline = [&](const GameLoginBridge::SSkillArea& Area)
+	{
+		using GameLoginBridge::EAreaShape;
+		const FVector O(Area.x, Area.y, FloorZ), D(Area.dx, Area.dy, 0), Side(-Area.dy, Area.dx, 0);
+		auto Edge = [&](FVector A, FVector B) { Lines.DrawLine(A, B, FLinearColor::Red, SDPG_World, 2.f, -1.f); };
+		if (Area.shape == EAreaShape::Rectangle)
+		{
+			const FVector A = O - Side * Area.halfWidth, B = O + Side * Area.halfWidth, Length = D * Area.length;
+			Edge(A, B); Edge(B, B + Length); Edge(B + Length, A + Length); Edge(A + Length, A);
+			return;
+		}
+		const bool bCone = Area.shape == EAreaShape::Cone;
+		const double Heading = bCone ? FMath::Atan2(D.Y, D.X) : 0.;
+		const double Half = bCone ? Area.halfAngleRadians : UE_DOUBLE_PI;
+		const int32 Segments = FMath::Max(1, FMath::CeilToInt(48 * Half / UE_DOUBLE_PI));
+		auto Rim = [&](int32 I) {
+			const double Angle = Heading - Half + (2 * Half * I / Segments);
+			return O + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0) * Area.radius;
+		};
+		FVector Previous = Rim(0);
+		if (bCone) Edge(O, Previous);
+		for (int32 I = 1; I <= Segments; ++I)
+		{
+			const FVector Next = Rim(I);
+			Edge(Previous, Next);
+			Previous = Next;
+		}
+		if (bCone) Edge(Previous, O);
+	};
+	for (const auto& Cast : Casts) Outline(Cast.Value.Area);
+	for (const auto& Flash : Activations) Outline(Flash.Area);
+}
+
 void FNearbyActors::Despawn(uint64 Id)
 {
 	check(IsInGameThread());
+	Casts.Remove(Id);
+	Activations.RemoveAll([Id](const auto& Flash) { return Flash.Caster == Id; });
 	TWeakObjectPtr<ANearbyCharacter> Actor;
 	TWeakObjectPtr<ANearbyMonster> Monster;
 	UWorld* Entry = World.Get();
@@ -113,6 +180,8 @@ void FNearbyActors::Clear()
 		for (auto& Entry : Monsters)
 			if (auto* Monster = Entry.Value.Get()) Monster->Destroy();
 	}
+	Casts.Reset();
+	Activations.Reset();
 	Actors.Reset();
 	Monsters.Reset();
 }

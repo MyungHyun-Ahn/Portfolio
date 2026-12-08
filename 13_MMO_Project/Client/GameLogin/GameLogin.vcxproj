@@ -27,6 +27,7 @@
   </ClCompile></ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
+    <ClCompile Include="CSkillState.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile><ClInclude Include="CSkillState.h" />
     <ClCompile Include="CClientMovement.cpp" /><ClInclude Include="CClientMovement.h" />
     <ClCompile Include="$(Root)\Common\GameData\CGameDataReader.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="GameClientHandlers.cpp" />

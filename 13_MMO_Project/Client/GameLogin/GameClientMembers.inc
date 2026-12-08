@@ -16,6 +16,8 @@ public:
 	// 클릭 한 번(isHeld가 false)은 응답을 기다리지 않고 보낸다.
 	bool StartSelfMove(double x, double y, bool isHeld) noexcept;
 	bool StopSelfMove() noexcept;
+	[[nodiscard]] bool RequestSkill(std::uint32_t skillId, std::uint64_t targetId, int aimXCm, int aimYCm) noexcept;
+	void StepSkills(double deltaSeconds) noexcept;
 	EMovementStep StepSelfMovement(double deltaSeconds) noexcept
 	{
 		return m_selfMovement ? m_selfMovement->Step(deltaSeconds) : EMovementStep::Idle;
@@ -59,6 +61,14 @@ public:
 	}
 
 protected:
+	CSkillState m_skillState;
+	virtual void onSelfSkillCast(std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
+	virtual void onSelfSkill(std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
+	virtual void onSelfSkillCastOrigin(std::uint32_t, GameCoreLib::SCoord2D) noexcept {}
+	virtual void onSkillResponse(GameData::EResultCode, std::uint32_t) noexcept {}
+	virtual void onObservedSkillCast(std::uint64_t, std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
+	virtual void onObservedSkill(std::uint64_t, std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
+	virtual void onObservedSkillHit(std::uint64_t, std::uint32_t, std::uint64_t, std::uint32_t, std::uint32_t) noexcept {}
 	double GetMoveSpeedCmPerSecond() const noexcept
 	{
 		return m_moveSpeedCmPerSecond;
@@ -114,6 +124,7 @@ private:
 	std::optional<CClientMovement> m_selfMovement;
 	std::optional<GameCoreLib::SCoord2D> m_lastMoveDestination;
 	std::size_t m_pendingMoves{};
+	std::uint32_t m_lastSkillRequestId{};
 	double m_moveSpeedCmPerSecond{};
 	int m_minXCm{};
 	int m_minYCm{};

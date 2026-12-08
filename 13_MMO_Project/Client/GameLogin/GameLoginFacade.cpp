@@ -7,6 +7,7 @@
 #include "SClientNetworkSettings.h"
 #include "GameLoginFacade.h"
 #include "Client/GameDataAll.g.h"
+#include "Tables/Common/SkillHitArea.h"
 
 namespace GameLoginBridge
 {
@@ -55,6 +56,33 @@ namespace GameLoginBridge
 			INearbyActors* m_pNearby = nullptr; // Tick 호출 중에만 빌린다.
 
 		private:
+			using Coord = GameCoreLib::SCoord2D;
+			void onSelfSkillCast(std::uint32_t skill, Coord origin, Coord aim) noexcept override
+			{
+				std::uint64_t id;
+				int x, y;
+				if (m_pNearby && GetWorldMove().GetSelfSpawn(id, x, y)) m_pNearby->SkillCastStarted(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
+			}
+			void onObservedSkillCast(std::uint64_t id, std::uint32_t skill, Coord origin, Coord aim) noexcept override
+			{
+				if (m_pNearby) m_pNearby->SkillCastStarted(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
+			}
+			void onSelfSkill(std::uint32_t skill, Coord origin, Coord aim) noexcept override
+			{
+				std::uint64_t id;
+				int x, y;
+				if (m_pNearby && GetWorldMove().GetSelfSpawn(id, x, y)) m_pNearby->SkillActivated(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
+			}
+			void onObservedSkill(std::uint64_t id, std::uint32_t skill, Coord origin, Coord aim) noexcept override
+			{
+				if (m_pNearby) m_pNearby->SkillActivated(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
+			}
+			void onSelfSkillCastOrigin(std::uint32_t skill, Coord origin) noexcept override
+			{
+				std::uint64_t id;
+				int x, y;
+				if (m_pNearby && GetWorldMove().GetSelfSpawn(id, x, y)) m_pNearby->SkillCastOriginChanged(id, skill, origin.m_xCm, origin.m_yCm);
+			}
 			void onObservedSpawn(std::uint64_t id, const Game::SObservedObject& object) noexcept override
 			{
 				if (!m_pNearby)
@@ -180,7 +208,7 @@ namespace GameLoginBridge
 				return true;
 			}
 
-			void Tick(INearbyActors* pNearby) noexcept override
+			void Tick(INearbyActors* pNearby, double deltaSeconds) noexcept override
 			{
 				if (!m_upClient)
 				{
@@ -192,6 +220,7 @@ namespace GameLoginBridge
 					return;
 				}
 				m_upClient->m_pNearby = pNearby;
+				m_upClient->StepSkills(deltaSeconds);
 				m_upClient->Tick();
 				m_upClient->m_pNearby = nullptr;
 				if (m_upClient->m_hasFailed)
@@ -431,6 +460,25 @@ namespace GameLoginBridge
 			return false;
 		}
 		outpLevelAssetPath = pMap->GetLevelAssetPath().c_str();
+		return true;
+	}
+
+	bool GetSkillArea(unsigned int skill, double x, double y, double aimX, double aimY, SSkillArea& out) noexcept
+	{
+		const auto* row = GameData::Client::Skill::CSkillTable::Find(skill);
+		if (!row) return false;
+		const auto area = GameData::MakeSkillHitArea(*row, {x, y}, {aimX, aimY});
+		if (!area) return false;
+		EAreaShape shape;
+		switch (area->m_shape)
+		{
+		case GameCoreLib::EHitAreaShape::Circle: shape = EAreaShape::Circle; break;
+		case GameCoreLib::EHitAreaShape::Cone: shape = EAreaShape::Cone; break;
+		case GameCoreLib::EHitAreaShape::Rectangle: shape = EAreaShape::Rectangle; break;
+		default: return false;
+		}
+		out = {shape, area->m_origin.m_xCm, area->m_origin.m_yCm, area->m_direction.m_xCm, area->m_direction.m_yCm,
+			area->m_radiusCm, std::atan2(area->m_sinHalf, area->m_cosHalf), area->m_halfWidthCm, area->m_lengthCm};
 		return true;
 	}
 

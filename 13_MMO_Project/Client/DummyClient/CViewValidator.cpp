@@ -125,7 +125,8 @@ namespace Game
 	// 사람 객체의 모순도 서버 시야 처리 오류이므로 똑같이 실패로 본다. 샘플에는 객체 ID를 남긴다.
 	void CViewValidator::onInconsistency(CDummyClient &client, const SObservedInconsistencyEvent &event) noexcept
 	{
-		static constexpr std::array<const char *, 3> kReasons{"view_duplicate_spawn", "view_unknown_despawn", "view_unknown_move"};
+		static constexpr std::array<const char *, 5> kReasons{"view_duplicate_spawn", "view_unknown_despawn", "view_unknown_move",
+			"view_unknown_skill_caster", "view_unknown_skill_hit"};
 		const auto index = static_cast<size_t>(event.m_kind);
 		++m_stats.m_inconsistencies[index];
 		client.Fail(kReasons[index], 0, event.m_id);

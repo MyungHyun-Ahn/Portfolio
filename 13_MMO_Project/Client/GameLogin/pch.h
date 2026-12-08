@@ -16,3 +16,4 @@
 #include "GameLoginTypes.h"
 #include "CObservedObjects.h"
 #include "CClientMovement.h"
+#include "CSkillState.h"

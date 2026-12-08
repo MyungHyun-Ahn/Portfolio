@@ -29,7 +29,9 @@ namespace Game
 	{
 		DuplicateSpawn,	// 이미 보이는 객체의 NotiSpawn
 		UnknownDespawn,	// 보이지 않는 객체의 NotiDespawn
-		UnknownMove		// 보이지 않는 객체의 NotiMoveStart·NotiMoveStop
+		UnknownMove,	// 보이지 않는 객체의 NotiMoveStart·NotiMoveStop
+		UnknownSkillCaster,
+		UnknownSkillHit
 	};
 
 	class CObservedObjects final
@@ -112,6 +114,14 @@ namespace Game
 			{
 				return false;
 			}
+		}
+
+		bool SetHp(std::uint64_t id, std::uint32_t hp) noexcept
+		{
+			const auto it = m_objects.find(id);
+			if (it == m_objects.end()) return false;
+			it->second.m_hp = hp;
+			return true;
 		}
 
 		bool Remove(std::uint64_t netEntityId, const CWorldMoveResponse& world) noexcept

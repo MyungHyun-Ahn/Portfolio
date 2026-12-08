@@ -1,0 +1,137 @@
+#include "pch.h"
+#include "CClientManager.h"
+#include "CClient.h"
+#include "GameClient.g.h"
+#include "SClientNetworkSettings.h"
+#include "Client/GameDataAll.g.h"
+#include <cstdio>
+#include <charconv>
+#include <cstring>
+#include <cstdlib>
+#include <new>
+
+namespace { thread_local bool failNextAllocation{}; }
+void* operator new(std::size_t size)
+{
+	if (failNextAllocation) { failNextAllocation = false; throw std::bad_alloc(); }
+	if (void* p = std::malloc(size ? size : 1)) return p;
+	throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+
+
+// 릴리스 빌드에서도 요청 실행과 실패 진단을 유지한다.
+#define CHECK(expression) do { if (!(expression)) { std::fprintf(stderr, "SkillClientTests:%d: %s\n", __LINE__, #expression); std::exit(EXIT_FAILURE); } } while (false)
+
+namespace
+{
+	class CClientFixture final : public Game::GameClient
+	{
+	public:
+		explicit CClientFixture(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
+		using GameClient::m_skillState;
+		using Point = GameCoreLib::SCoord2D;
+		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{};
+		Point origin{}, aim{};
+		void onSelfSkillCast(uint32_t, Point, Point) noexcept override { ++starts; }
+		void onSelfSkill(uint32_t, Point o, Point a) noexcept override { CHECK(starts == fires+1); ++fires; origin=o; aim=a; }
+		void onSelfSkillCastOrigin(uint32_t id, Point o) noexcept override { CHECK(id==7 && o.m_xCm==12 && o.m_yCm==14); ++origins; }
+		void onSkillResponse(GameData::EResultCode result, uint32_t id) noexcept override {
+			CHECK((responses==0) == (result==GameData::EResultCode::Rejected)); CHECK(id==1 || id==7); ++responses;
+		}
+		void onObservedSkillCast(uint64_t caster, uint32_t id, Point o, Point a) noexcept override {
+			CHECK(caster==55 && id==4 && o.m_xCm==-4 && a.m_yCm==13); ++casts;
+		}
+		void onObservedSkill(uint64_t caster, uint32_t id, Point o, Point a) noexcept override {
+			CHECK(caster==55 && id==4 && o.m_yCm==7 && a.m_xCm==11); ++skills;
+		}
+		void onObservedSkillHit(uint64_t caster, uint32_t id, uint64_t target, uint32_t damage, uint32_t hp) noexcept override {
+			CHECK(caster==999 && id==1 && GetObservedObjects().at(target).m_hp==hp);
+			CHECK((target==56 && damage==30 && hp==70) || (target==55 && damage==100 && hp==0)); ++hits;
+		}
+		void onObservedInconsistency(Game::EObservedInconsistency kind,uint64_t id) noexcept override {
+			if (kind==Game::EObservedInconsistency::UnknownSkillCaster && id==999) ++missingCasters;
+			else { CHECK(kind==Game::EObservedInconsistency::UnknownSkillHit && id==777); ++missingHits; }
+		}
+	private:
+		bool onConnect() noexcept override { return ReqLogin(L"407"); }
+		void onGameDisconnected(bool, DWORD) noexcept override {}
+	};
+}
+
+int main()
+{
+	const char* portText = std::getenv("TEST_PORT");
+	if (!portText) portText = "";
+	const char* end = portText + std::strlen(portText);
+	unsigned short port{};
+	const auto parsed = std::from_chars(portText, end, port);
+	if (parsed.ec != std::errc{} || parsed.ptr != end || port == 0)
+	{
+		std::fputs("TEST_PORT must be a decimal port in 1..65535\n", stderr);
+		return EXIT_FAILURE;
+	}
+	ClientNetworkLib::CClientManager network;
+	ClientNetworkLib::SClientNetworkSettings settings;
+	settings.m_packetMode = NetworkCommonLib::EPacketMode::Lan;
+	CHECK(network.Init(settings));
+	CClientFixture client(network);
+	CHECK(client.Connect("127.0.0.1", port, 0x77, 5000));
+	using State = Game::CWorldMoveResponse::EState;
+	auto wait = [&](State state) {
+		const auto deadline = GetTickCount64() + 5000;
+		while (client.GetWorldMove().GetState() != state) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }
+	};
+	auto pump = [&](auto done) {
+		const auto deadline = GetTickCount64()+5000;
+		while (!done()) { CHECK(GetTickCount64()<deadline); client.Tick(); Sleep(1); }
+	};
+	const auto tables = GameData::Client::CGameDataTables::Load(std::getenv("TEST_CLIENT_DATA"));
+	CHECK(tables);
+	wait(State::Loading);
+	CHECK(!client.RequestSkill(1,55,0,0));
+	CHECK(client.ConfigureSelfMovement(100,-1000,-1000,1000,1000));
+	CHECK(client.ReqWorldMoveCompletion());
+	wait(State::Completed);
+	pump([&]{return client.GetObservedObjects().size()==3;});
+	for (auto id : {0, 2, 6}) CHECK(!client.RequestSkill(id,55,0,0));
+	for (auto target : {0, 56, 57}) CHECK(!client.RequestSkill(1,target,0,0));
+	CHECK(client.StartSelfMove(80,0,false));
+	failNextAllocation = true;
+	CHECK(!client.RequestSkill(7,55,-99,-99));
+	CHECK(!failNextAllocation && client.m_skillState.CanUse(7) && !client.m_skillState.IsMoveLocked());
+	CHECK(client.starts==0 && client.fires==0 && client.GetSelfMovement()->GetDestination());
+	CHECK(client.RequestSkill(1,55,-99,-99));
+	CHECK(client.starts==1 && client.fires==1 && client.origin.m_xCm==0 && client.aim.m_xCm==290);
+	CHECK(!client.GetSelfMovement()->GetDestination() && client.GetPendingMoveCount()==1);
+	CHECK(!client.StartSelfMove(20,5,false) && !client.RequestSkill(1,55,0,0));
+	pump([&]{return client.responses==1;});
+	CHECK(client.m_skillState.GetCooldown(1)==800 && client.m_skillState.IsMoveLockedBy(1));
+	client.StepSkills(1);
+	CHECK(client.StartSelfMove(80,0,false));
+	pump([&]{return client.responses==2;});
+	CHECK(client.GetSelfMovement()->GetDestination() && client.GetSelfMovement()->GetPosition().m_xCm==0 && client.origins==0);
+	CHECK(client.RequestSkill(7,55,-99,-99));
+	CHECK(!client.RequestSkill(1,55,0,0) && client.starts==2 && client.fires==1);
+	pump([&]{return client.responses==4;});
+	CHECK(client.origins==1 && client.GetSelfMovement()->GetPosition().m_xCm==12);
+	client.StepSkills(0.25);
+	CHECK(client.StartSelfMove(90,14,false));
+	client.StepSelfMovement(0.1);
+	CHECK(client.GetSelfMovement()->GetPosition().m_xCm>12 && client.fires==1);
+	client.StepSkills(0.25); client.StepSkills(0.25);
+	CHECK(client.fires==2 && client.origin.m_xCm==12 && client.origin.m_yCm==14 && client.aim.m_xCm==290 && client.aim.m_yCm==0);
+	pump([&]{return client.responses==5;});
+	CHECK(client.origins==1 && client.GetSelfMovement()->GetDestination());
+	CHECK(client.hits==2 && client.skills==1 && client.casts==1 && client.missingHits==1 && client.missingCasters==2);
+	CHECK(client.GetObservedObjects().at(55).m_hp==0 && client.GetObservedObjects().at(56).m_hp==70);
+	CHECK(client.RequestWorldMove(9));
+	CHECK(!client.RequestSkill(1,55,0,0));
+	pump([&]{return !client.GetWorldMove().IsMovePending();});
+	CHECK(!client.GetObservedObjects().contains(55));
+	client.Disconnect();
+	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==2 && client.m_skillState.GetCooldown(1)==0);
+	pump([&]{return !client.IsActive();});
+	network.Stop();
+}

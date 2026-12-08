@@ -12,6 +12,14 @@ namespace GameLoginBridge
 		Accepted
 	};
 
+	enum class EAreaShape { Circle, Cone, Rectangle };
+	struct SSkillArea
+	{
+		EAreaShape shape;
+		double x, y, dx, dy, radius, halfAngleRadians, halfWidth, length;
+	};
+	[[nodiscard]] bool GetSkillArea(unsigned int skill, double x, double y, double aimX, double aimY, SSkillArea& out) noexcept;
+
 	// 모든 호출과 해제는 Tick을 소유한 앱 스레드에서 한다.
 	class INearbyActors
 	{
@@ -23,6 +31,9 @@ namespace GameLoginBridge
 		virtual void SpawnMonster(unsigned long long id, int x, int y, unsigned int monsterId) = 0;
 		virtual void Despawn(unsigned long long id) = 0;
 		virtual void Move(unsigned long long id, double x, double y, bool isCorrection, double vx, double vy) = 0;
+		virtual void SkillCastStarted(unsigned long long caster, unsigned int skill, double x, double y, double aimX, double aimY) = 0;
+		virtual void SkillCastOriginChanged(unsigned long long caster, unsigned int skill, double x, double y) = 0;
+		virtual void SkillActivated(unsigned long long caster, unsigned int skill, double x, double y, double aimX, double aimY) = 0;
 		virtual void Clear() = 0;
 
 	protected:
@@ -34,7 +45,7 @@ namespace GameLoginBridge
 	public:
 		virtual ~ILogin() = default;
 		virtual bool Submit(const wchar_t* pId) noexcept = 0;
-		virtual void Tick(INearbyActors* pNearby) noexcept = 0;
+		virtual void Tick(INearbyActors* pNearby, double deltaSeconds) noexcept = 0;
 		virtual bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept = 0;
 		virtual bool ConfigureMovement(unsigned int mapId) noexcept = 0;
 		virtual bool StartSelfMove(double x, double y, bool isHeld) noexcept = 0;

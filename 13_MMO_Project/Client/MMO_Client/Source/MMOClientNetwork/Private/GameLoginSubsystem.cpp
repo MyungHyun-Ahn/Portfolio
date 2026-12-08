@@ -201,7 +201,8 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 	{
 		Session->StepMovement(Nearby.Get(), DeltaSeconds);
 	}
-	Session->Tick(World && World == CompletionWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr);
+	if (Nearby) Nearby->StepSkillFlashes(DeltaSeconds);
+	Session->Tick(World && World == CompletionWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr, DeltaSeconds);
 	if (Nearby && Session->GetPhase() == GameLoginBridge::EPhase::Failed)
 	{
 		Nearby->Clear();
@@ -306,6 +307,11 @@ bool UGameLoginSubsystem::RequestWorldMove(const UWorld* World, uint32 MapId)
 	PendingMoveMapId = MapId;
 	UE_LOG(LogTemp, Log, TEXT("event=world_move_requested map=%u | 맵 이동을 요청했습니다."), MapId);
 	return true;
+}
+
+void UGameLoginSubsystem::DrawSkillAreas(const UWorld* World, ULineBatchComponent& Lines, double FloorZ) const
+{
+	if (Nearby && IsEnteredWorld(World)) Nearby->DrawSkillAreas(Lines, FloorZ);
 }
 
 bool UGameLoginSubsystem::GetSelfDestination(const UWorld* World, FVector2D& Destination) const

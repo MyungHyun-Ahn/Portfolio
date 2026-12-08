@@ -99,6 +99,8 @@ namespace Game
 		file << "},\n    \"inconsistencies\": {\"duplicate_spawn\": " << getInconsistencies(EObservedInconsistency::DuplicateSpawn)
 			<< ", \"unknown_despawn\": " << getInconsistencies(EObservedInconsistency::UnknownDespawn)
 			<< ", \"unknown_move\": " << getInconsistencies(EObservedInconsistency::UnknownMove)
+			<< ", \"unknown_skill_caster\": " << getInconsistencies(EObservedInconsistency::UnknownSkillCaster)
+			<< ", \"unknown_skill_hit\": " << getInconsistencies(EObservedInconsistency::UnknownSkillHit)
 			<< "}, \"duplicate_nickname_visible\": " << view.m_duplicateNicknameVisible;
 		file << ",\n    \"observer_drift_cm\": {\"count\": " << view.m_driftCount << ", \"exceeded\": " << view.m_driftExceeded;
 		if (view.m_driftCount == 0)
