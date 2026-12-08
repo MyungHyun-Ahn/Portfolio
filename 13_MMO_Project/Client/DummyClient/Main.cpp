@@ -8,12 +8,14 @@
 #include "SViewStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyRunner.h"
+#include "Packet/Game/Custom/GameProtocol.h"
 
 int main(void)
 {
 	const auto processStart = Game::TClock::now();
 	MHLib::utils::g_pLogger = MHLib::utils::CLogger::GetInstance();
 	MHLib::utils::g_pLogger->SetMainDirectory(L"LogFile");
+	MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
 	Game::CDummyRunner runner;
 	const int exitCode = runner.Run(processStart);
 	fflush(nullptr);

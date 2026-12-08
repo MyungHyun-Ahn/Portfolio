@@ -9,7 +9,8 @@ import sys
 import tempfile
 import time
 
-from test_login import ROOT, completion_frame, connect, read_exact, read_login, send_login, world_move_frame
+from net_frame import read_frame
+from test_login import ROOT, completion_frame, connect, read_login, send_login, world_move_frame
 from test_monster_spawner import create_fixture, wait_spawn_logs, write_config
 from test_movement import assert_closed, move_start_frame, move_stop_frame, skill_frame
 
@@ -52,9 +53,8 @@ HIDDEN = (200202, -200, 0, 0)
 
 
 def read_packet(peer):
-    code, size, _, _ = struct.unpack('<BHBB', read_exact(peer, 5))
-    assert code == 0x77
-    body = read_exact(peer, size)
+    body = read_frame(peer)
+    size = len(body)
     opcode = struct.unpack_from('<H', body)[0]
     if opcode == 4:
         return ('world_move', *struct.unpack_from('<BIQ', body, 2))

@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 
+from net_frame import encode_frame, read_frame
+
 ROOT = Path(__file__).resolve().parents[2]
 STARTUP_STAGES = ('config_loaded', 'logger_started', 'profiler_started', 'contents_started')
 
@@ -163,20 +165,10 @@ def check_world_move_routing_boundary():
         'approve after adoption and roll back the destination entries if approval fails')
 
 
-def read_exact(peer, size):
-    chunks = bytearray()
-    while len(chunks) < size:
-        chunk = peer.recv(size - len(chunks))
-        if not chunk:
-            raise EOFError('GameServer closed the connection')
-        chunks.extend(chunk)
-    return chunks
-
-
 def login_frame(login_id):
     encoded = login_id.encode('utf-16-le')
     body = struct.pack('<HI', 1, len(encoded) // 2) + encoded
-    return struct.pack('<BHBB', 0x77, len(body), 0, 0) + body
+    return encode_frame(body)
 
 
 def send_login(peer, login_id):
@@ -184,39 +176,35 @@ def send_login(peer, login_id):
 
 
 def read_login(peer):
-    code, size, random_key, checksum = struct.unpack('<BHBB', read_exact(peer, 5))
-    assert (code, size, random_key, checksum) == (0x77, 15, 0, 0)
-    opcode, result, character_id, last_map = struct.unpack('<HBQI', read_exact(peer, size))
+    opcode, result, character_id, last_map = struct.unpack('<HBQI', read_frame(peer))
     assert opcode == 2
     return result, character_id, last_map
 
 
 def world_move_frame(map_id, instance_id=0):
     body = struct.pack('<HIQ', 3, map_id, instance_id)
-    return struct.pack('<BHBB', 0x77, len(body), 0, 0) + body
+    return encode_frame(body)
 
 
 def read_world_move(peer):
-    assert struct.unpack('<BHBB', read_exact(peer, 5)) == (0x77, 15, 0, 0)
-    opcode, result, map_id, instance_id = struct.unpack('<HBIQ', read_exact(peer, 15))
+    opcode, result, map_id, instance_id = struct.unpack('<HBIQ', read_frame(peer))
     assert opcode == 4
     return result, map_id, instance_id
 
 
 def completion_frame():
     body = struct.pack('<H', 5)
-    return struct.pack('<BHBB', 0x77, len(body), 0, 0) + body
+    return encode_frame(body)
 
 
 def read_completion(peer):
-    assert struct.unpack('<BHBB', read_exact(peer, 5)) == (0x77, 19, 0, 0)
-    opcode, result, net_entity_id, spawn_x_cm, spawn_y_cm = struct.unpack('<HBQii', read_exact(peer, 19))
+    opcode, result, net_entity_id, spawn_x_cm, spawn_y_cm = struct.unpack('<HBQii', read_frame(peer))
     assert opcode == 6
     return result, net_entity_id, spawn_x_cm, spawn_y_cm
 
 
 def assert_rejected_and_closed(peer, result):
-    expected = struct.pack('<BHBBHBQI', 0x77, 15, 0, 0, 2, result, 0, 0)
+    expected = encode_frame(struct.pack('<HBQI', 2, result, 0, 0))
     received = bytearray()
     while True:
         try:
@@ -309,7 +297,8 @@ def run(executable, workspace, worker_count=2):
     assert replaced == 1
     config, replaced = re.subn(r'(?m)^(\s*- CONTENTS_WORKER_COUNT = )\d+(;)', lambda m: f'{m[1]}{worker_count}{m[2]}', config)
     assert replaced == 1
-    for invalid_config in (config.replace('IP = 127.0.0.1;', 'IP = 0.0.0.0;'),):
+    for invalid_config in (config.replace('IP = 127.0.0.1;', 'IP = 0.0.0.0;'),
+                           config.replace('PACKET_MODE = Net;', 'PACKET_MODE = Lan;')):
         assert invalid_config != config
         (workspace / 'Config.conf').write_text(invalid_config, encoding='utf-16', newline='\r\n')
         result = subprocess.run([str(executable)], cwd=workspace, input=b'/exit\n', capture_output=True, timeout=10)

@@ -8,6 +8,7 @@
 #include "GameLoginFacade.h"
 #include "Client/GameDataAll.g.h"
 #include "Tables/Common/SkillHitArea.h"
+#include "Packet/Game/Custom/GameProtocol.h"
 
 namespace GameLoginBridge
 {
@@ -193,7 +194,9 @@ namespace GameLoginBridge
 					if (!m_upClient)
 					{
 						ClientNetworkLib::SClientNetworkSettings settings;
-						settings.m_packetMode = NetworkCommonLib::EPacketMode::Lan;
+						settings.m_packetMode = NetworkCommonLib::EPacketMode::Net;
+						// 키는 프로세스 전역이다. 첫 세션의 네트워크를 시작하기 전에 설정한다.
+						MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
 						if (!m_network.Init(settings))
 						{
 							return fail();

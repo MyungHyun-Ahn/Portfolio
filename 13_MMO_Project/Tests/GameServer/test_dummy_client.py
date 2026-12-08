@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 
+from net_frame import encode_frame, read_frame
 from test_monster_spawner import COMPOSITION, NEAR, create_fixture
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,25 +38,13 @@ def free_port():
         return probe.getsockname()[1]
 
 
-def read_exact(peer, size):
-    data = bytearray()
-    while len(data) < size:
-        block = peer.recv(size - len(data))
-        if not block:
-            raise EOFError
-        data.extend(block)
-    return bytes(data)
-
-
 def read_body(peer):
-    code, size, _, _ = struct.unpack('<BHBB', read_exact(peer, 5))
-    assert code == 0x77
-    return read_exact(peer, size)
+    return read_frame(peer)
 
 
 def send(peer, fmt, *values):
     body = struct.pack('<' + fmt, *values)
-    peer.sendall(struct.pack('<BHBB', 0x77, len(body), 0, 0) + body)
+    peer.sendall(encode_frame(body))
 
 
 def spawn(peer, entity, nickname):

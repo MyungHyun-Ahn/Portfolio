@@ -11,7 +11,8 @@ import sys
 import tempfile
 import time
 
-from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, read_exact, read_login, send_login, world_move_frame)
+from net_frame import read_frame
+from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, read_login, send_login, world_move_frame)
 from test_movement import move_start_frame
 
 CHARACTER = 1
@@ -66,9 +67,8 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM):
 
 def read_packet(peer):
     """Read one packet and return spawns in a comparable form. Movement packets are returned by opcode only."""
-    code, size, _, _ = struct.unpack('<BHBB', read_exact(peer, 5))
-    assert code == 0x77
-    body = read_exact(peer, size)
+    body = read_frame(peer)
+    size = len(body)
     opcode = struct.unpack_from('<H', body)[0]
     if opcode == 4:
         return ('world_move', *struct.unpack_from('<BIQ', body, 2))

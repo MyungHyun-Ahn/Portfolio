@@ -10,8 +10,9 @@ import sys
 import tempfile
 import time
 
+from net_frame import encode_frame, read_frame
 from test_dynamic_maps import SECOND_SPAWN, TOWN_SPAWN
-from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, copy_town_csv, read_exact, read_login,
+from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, copy_town_csv, read_login,
                         send_login, wait_player_disconnected, world_move_frame)
 
 CHARACTER = 1
@@ -56,7 +57,7 @@ def create_fixture(workspace):
 
 
 def frame(body):
-    return struct.pack('<BHBB', 0x77, len(body), 0, 0) + body
+    return encode_frame(body)
 
 
 def move_start_frame(destination, client):
@@ -74,9 +75,8 @@ def skill_frame(request_id, skill_id, target_id, aim, target_ids):
 
 def read_packet(peer):
     """Read one packet of any kind and return it in a comparable form."""
-    code, size, _, _ = struct.unpack('<BHBB', read_exact(peer, 5))
-    assert code == 0x77
-    body = read_exact(peer, size)
+    body = read_frame(peer)
+    size = len(body)
     opcode = struct.unpack_from('<H', body)[0]
     if opcode == 4:
         return ('world_move', *struct.unpack_from('<BIQ', body, 2))

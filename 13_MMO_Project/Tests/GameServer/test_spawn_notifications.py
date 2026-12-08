@@ -8,8 +8,9 @@ import subprocess
 import sys
 import tempfile
 
+from net_frame import read_frame
 from test_dynamic_maps import SECOND_SPAWN, TOWN_SPAWN, create_fixture
-from test_login import (ROOT, completion_frame, connect, read_exact, read_login, send_login, wait_player_disconnected,
+from test_login import (ROOT, completion_frame, connect, read_login, send_login, wait_player_disconnected,
                         world_move_frame)
 
 CHARACTER = 1
@@ -17,9 +18,8 @@ CHARACTER = 1
 
 def read_packet(peer):
     """Read one packet of any kind and return it in a comparable form."""
-    code, size, _, _ = struct.unpack('<BHBB', read_exact(peer, 5))
-    assert code == 0x77
-    body = read_exact(peer, size)
+    body = read_frame(peer)
+    size = len(body)
     opcode = struct.unpack_from('<H', body)[0]
     if opcode == 4:
         return ('world_move', *struct.unpack_from('<BIQ', body, 2))

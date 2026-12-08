@@ -19,6 +19,7 @@
 #include "CSystemMetrics.h"
 #include "ServerMetrics.h"
 #include "GameServerMetrics.h"
+#include "Packet/Game/Custom/GameProtocol.h"
 
 int main(void)
 {
@@ -46,15 +47,16 @@ int main(void)
 		g_pLogger->WriteLogConsole(ELogLevel::Info, L"event=config_loaded | Config.conf의 필수 설정을 불러왔습니다.");
 	}
 
-	// 모든 인터페이스(0.0.0.0)로는 열지 않는다. 외부 접속은 받을 주소(예: 빌드 노드의 Tailscale IPv4)를 지정한다.
-	// 패킷 모드는 아직 Lan만 받는다.
-	if (config.m_network.m_ip == "0.0.0.0" || config.m_network.m_packetMode != NetworkCommonLib::EPacketMode::Lan)
+	// 모든 인터페이스(0.0.0.0)로는 열지 않는다. 외부 접속은 받을 주소(예: 서버 노드의 Tailscale IPv4)를 지정한다.
+	// 클라이언트 접속은 Net 모드만 받는다. Lan 모드는 서버 간 통신용으로 남겨 둔다.
+	if (config.m_network.m_ip == "0.0.0.0" || config.m_network.m_packetMode != NetworkCommonLib::EPacketMode::Net)
 	{
 		g_pLogger->WriteLogConsole(ELogLevel::Error,
-			L"event=login_endpoint_rejected | IP는 0.0.0.0이 아닌 구체적인 IPv4, PACKET_MODE는 Lan이어야 합니다.");
+			L"event=login_endpoint_rejected | IP는 0.0.0.0이 아닌 구체적인 IPv4, PACKET_MODE는 Net이어야 합니다.");
 		return 2;
 	}
 	config.m_network.m_packetCode = NetworkCommonLib::SPacketHeader{}.m_code;
+	MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
 	const auto &logging = config.m_logging;
 	if (!g_pLogger->Start(L"LogFile", logging.m_consoleLevel, logging.m_fileLevel, logging.m_pollInterval, logging.m_queueCapacity))
 	{
