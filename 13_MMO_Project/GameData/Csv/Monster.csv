@@ -1,16 +1,16 @@
-#Table,Monster,,,
-#Target,Shared,,,
-#Workbook,Monster,,,
-#Key,Primary,,,
-#Scope,Shared,Client,Client,Client
-#Type,uint32,uint32,string,uint32
-#Required,true,true,false,true
-#Min,1,,,1
-#Max,,,,
-#Default,,,,
-#Allowed,,,,
-#Reference,,Localization.String.StringId,,
-#Description,몬스터 ID,표시 이름의 문자열 키,스켈레탈 메시 패키지 경로. 비우면 임시 메시,표시 크기(%). 100이 메시 원래 크기
-#Field,MonsterId,NameStringId,MeshAssetPath,ScalePercent
-,1,1000001,/Game/Fab/Hyena/Hyenas_A1,55
-,2,1000002,/Game/Fab/Hyena/Hyenas_A1,80
+#Table,Monster,,,,,,,
+#Target,Shared,,,,,,,
+#Workbook,Monster,,,,,,,
+#Key,Primary,,,,,,,
+#Scope,Shared,Client,Client,Client,Server,Server,Server,Shared
+#Type,uint32,uint32,string,uint32,uint32,uint32,uint32,uint32
+#Required,true,true,false,true,true,true,true,true
+#Min,1,,,1,1,,,1
+#Max,,,,,,,,
+#Default,,,,,,,,
+#Allowed,,,,,,,,
+#Reference,,Localization.String.StringId,,,,,,
+#Description,몬스터 ID,표시 이름의 문자열 키,스켈레탈 메시 패키지 경로. 비우면 임시 메시,표시 크기(%). 100이 메시 원래 크기,최대 체력,공격력,방어력,몸 반지름(cm). 판정에서 몬스터를 이 반지름의 원으로 본다
+#Field,MonsterId,NameStringId,MeshAssetPath,ScalePercent,MaxHp,Attack,Defense,HitRadiusCm
+,1,1000001,/Game/Fab/Hyena/Hyenas_A1,55,50,8,2,40
+,2,1000002,/Game/Fab/Hyena/Hyenas_A1,80,150,15,4,60

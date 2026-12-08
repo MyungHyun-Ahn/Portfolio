@@ -47,6 +47,22 @@ namespace GameData::Server::Monster
 			{
 				return false;
 			}
+			if (!reader.ReadValue(outRow.m_maxHp))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_attack))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_defense))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_hitRadiusCm))
+			{
+				return false;
+			}
 			return true;
 		}
 

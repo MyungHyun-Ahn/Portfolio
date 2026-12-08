@@ -59,6 +59,10 @@ namespace GameData::Client::Monster
 			{
 				return false;
 			}
+			if (!reader.ReadValue(outRow.m_hitRadiusCm))
+			{
+				return false;
+			}
 			return true;
 		}
 

@@ -32,4 +32,25 @@ namespace GameData
 	{
 		Spawner = 1u,
 	};
+
+	enum class SkillAreaAnchor : std::uint32_t
+	{
+		Caster = 1u,
+		Point = 2u,
+	};
+
+	enum class SkillAreaShape : std::uint32_t
+	{
+		None = 0u,
+		Circle = 1u,
+		Cone = 2u,
+		Rectangle = 3u,
+	};
+
+	enum class SkillTargeting : std::uint32_t
+	{
+		Target = 1u,
+		AutoTarget = 2u,
+		NonTarget = 3u,
+	};
 }

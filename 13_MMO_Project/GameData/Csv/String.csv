@@ -10,7 +10,7 @@
 #Default,,,
 #Allowed,,,
 #Reference,,,
-#Description,"문자열 키. 100만 단위 대역: 0 시스템·UI(1000대 로그인 화면, 2000대 서버 이름), 1 몬스터, 2 NPC·프랍, 3 맵·지역",한국어,영어
+#Description,"문자열 키. 100만 단위 대역: 0 시스템·UI(1000대 로그인 화면, 2000대 서버 이름), 1 몬스터, 2 NPC·프랍, 3 맵·지역, 4 스킬",한국어,영어
 #Field,StringId,Ko,En
 ,1001,I    /    관문,I    /    THE GATEHOUSE
 ,1002,Ashen Gate,Ashen Gate
@@ -38,3 +38,9 @@
 ,2002,빌드 서버,Build Server
 ,1000001,하이에나,Hyena
 ,1000002,우두머리 하이에나,Alpha Hyena
+,4000001,베기,Slash
+,4000002,휩쓸기,Sweep
+,4000003,꿰뚫기,Pierce
+,4000004,불기둥,Flame Pillar
+,4000005,회전 베기,Whirlwind
+,4000006,화염구,Fireball

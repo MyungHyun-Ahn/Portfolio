@@ -8,6 +8,7 @@ namespace GameData::Client
 		friend class ::GameData::Client::World::CMapTableBase;
 		friend class ::GameData::Client::Monster::CMonsterTableBase;
 		friend class ::GameData::Client::ServerList::CServerTableBase;
+		friend class ::GameData::Client::Skill::CSkillTableBase;
 		friend class ::GameData::Client::Localization::CStringTableBase;
 
 	public:
@@ -47,6 +48,8 @@ namespace GameData::Client
 					std::make_unique<::GameData::Client::Monster::CMonsterTable>() },
 				{ "ServerList/Server.cdat",
 					std::make_unique<::GameData::Client::ServerList::CServerTable>() },
+				{ "Skill/Skill.cdat",
+					std::make_unique<::GameData::Client::Skill::CSkillTable>() },
 				{ "Localization/String.cdat",
 					std::make_unique<::GameData::Client::Localization::CStringTable>() },
 			}};
@@ -128,7 +131,7 @@ namespace GameData::Client
 		};
 
 		inline static const CGameDataTables* sm_pTables = nullptr;
-		std::array<STableEntry, 5> m_tables{};
+		std::array<STableEntry, 6> m_tables{};
 		bool m_hasLoadedTables = false;
 	};
 }
@@ -209,11 +212,30 @@ namespace GameData::Client::ServerList
 	}
 }
 
+namespace GameData::Client::Skill
+{
+	inline const CSkillTableBase* CSkillTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CSkillTableBase*>(::GameData::Client::CGameDataTables::getTable(4));
+	}
+
+	inline const SSkillRow* CSkillTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
 namespace GameData::Client::Localization
 {
 	inline const CStringTableBase* CStringTableBase::GetCurrentTable() noexcept
 	{
-		return static_cast<const CStringTableBase*>(::GameData::Client::CGameDataTables::getTable(4));
+		return static_cast<const CStringTableBase*>(::GameData::Client::CGameDataTables::getTable(5));
 	}
 
 	inline const SStringRow* CStringTableBase::Find(std::uint32_t id)

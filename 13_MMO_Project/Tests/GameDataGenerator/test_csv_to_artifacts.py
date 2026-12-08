@@ -365,7 +365,7 @@ class CsvToArtifactsTests(unittest.TestCase):
 
         # 읽기 시험 실행 파일은 실제 생성물의 묶음 목록으로 빌드되므로 같은 표를 모두 내보낸다.
         tables = ('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey', 'GameCheckKey', 'Server', 'Monster', 'Spawner', 'SpawnGroup', 'SpawnGroupMonster',
-                  'MapPlacement', 'MapSpawnerPlacement', 'String')
+                  'MapPlacement', 'MapSpawnerPlacement', 'String', 'Skill')
         for name in tables:
             (self.input / f'{name}.csv').write_bytes((ROOT / f'GameData/Csv/{name}.csv').read_bytes())
         # 후보 맵(MapId 2)을 시험이 정하도록 마을(MapId 1)만 남기고, 다른 맵을 가리키는 배치도 비운다.
@@ -425,6 +425,19 @@ class CsvToArtifactsTests(unittest.TestCase):
             self.run_emit(*tables)
             self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '0')
             write_csv(self.input / 'GameCheckKey.csv', tolerance_rows)
+        # 열 조합이 틀린 스킬(사거리 없는 Target)이 있으면 서버 묶음을 거절한다. 조합별 시험은 Tests/GameData/SkillRowRulesTests.cpp에 있다.
+        with self.subTest(invalid_skill_row=True):
+            with (self.input / 'Skill.csv').open(encoding='utf-8', newline='') as source:
+                skill_rows = list(csv.reader(source))
+            skill_fields = next(row for row in skill_rows if row[0] == '#Field')
+            broken = [row.copy() for row in skill_rows]
+            slash = next(row for row in broken if row[0] == '' and row[skill_fields.index('SkillId')] == '1')
+            assert slash[skill_fields.index('Targeting')] == 'Target'
+            slash[skill_fields.index('CastRangeCm')] = '0'
+            write_csv(self.input / 'Skill.csv', broken)
+            self.run_emit(*tables)
+            self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '0')
+            write_csv(self.input / 'Skill.csv', skill_rows)
         for field in ('MaxUserCount', 'IdleTimeoutSeconds'):
             with self.subTest(invalid_runtime_map_field=field):
                 # 최소값 메타데이터만 완화해 레이아웃이 같은 잘못된 바이너리를 만든다.

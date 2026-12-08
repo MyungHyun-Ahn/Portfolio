@@ -10,3 +10,12 @@ Language,English,2
 MapType,Town,1
 MapType,Field,2
 PlacementType,Spawner,1
+SkillAreaAnchor,Caster,1
+SkillAreaAnchor,Point,2
+SkillAreaShape,None,0
+SkillAreaShape,Circle,1
+SkillAreaShape,Cone,2
+SkillAreaShape,Rectangle,3
+SkillTargeting,Target,1
+SkillTargeting,AutoTarget,2
+SkillTargeting,NonTarget,3

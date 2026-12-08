@@ -109,7 +109,7 @@
   <Target Name="CopyGameServerConfig" AfterTargets="Build">
     <Copy SourceFiles="$(ProjectDir)Config.conf" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <ItemGroup>
-      <ServerGameData Include="Global\GlobalKey.sdat;GameCheck\GameCheckKey.sdat;Player\CharacterBaseStats.sdat;World\Map.sdat;Monster\Monster.sdat;Spawner\Spawner.sdat;Spawner\SpawnGroup.sdat;Spawner\SpawnGroupMonster.sdat;Placement\MapPlacement.sdat;Placement\MapSpawnerPlacement.sdat" />
+      <ServerGameData Include="Global\GlobalKey.sdat;GameCheck\GameCheckKey.sdat;Player\CharacterBaseStats.sdat;World\Map.sdat;Monster\Monster.sdat;Skill\Skill.sdat;Spawner\Spawner.sdat;Spawner\SpawnGroup.sdat;Spawner\SpawnGroupMonster.sdat;Placement\MapPlacement.sdat;Placement\MapSpawnerPlacement.sdat" />
     </ItemGroup>
     <Copy SourceFiles="@(ServerGameData->'$(MmoRoot)GameData\Generated\Data\Server\%(Identity)')"
           DestinationFiles="@(ServerGameData->'$(OutDir)Data\Server\%(Identity)')" SkipUnchangedFiles="true" />

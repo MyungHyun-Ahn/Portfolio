@@ -11,6 +11,7 @@ namespace GameData::Server
 		friend class ::GameData::Server::Placement::CMapPlacementTableBase;
 		friend class ::GameData::Server::Placement::CMapSpawnerPlacementTableBase;
 		friend class ::GameData::Server::Monster::CMonsterTableBase;
+		friend class ::GameData::Server::Skill::CSkillTableBase;
 		friend class ::GameData::Server::Spawner::CSpawnGroupTableBase;
 		friend class ::GameData::Server::Spawner::CSpawnGroupMonsterTableBase;
 		friend class ::GameData::Server::Spawner::CSpawnerTableBase;
@@ -58,6 +59,8 @@ namespace GameData::Server
 					std::make_unique<::GameData::Server::Placement::CMapSpawnerPlacementTable>() },
 				{ "Monster/Monster.sdat",
 					std::make_unique<::GameData::Server::Monster::CMonsterTable>() },
+				{ "Skill/Skill.sdat",
+					std::make_unique<::GameData::Server::Skill::CSkillTable>() },
 				{ "Spawner/SpawnGroup.sdat",
 					std::make_unique<::GameData::Server::Spawner::CSpawnGroupTable>() },
 				{ "Spawner/SpawnGroupMonster.sdat",
@@ -143,7 +146,7 @@ namespace GameData::Server
 		};
 
 		inline static const CGameDataTables* sm_pTables = nullptr;
-		std::array<STableEntry, 10> m_tables{};
+		std::array<STableEntry, 11> m_tables{};
 		bool m_hasLoadedTables = false;
 	};
 }
@@ -281,11 +284,30 @@ namespace GameData::Server::Monster
 	}
 }
 
+namespace GameData::Server::Skill
+{
+	inline const CSkillTableBase* CSkillTableBase::GetCurrentTable() noexcept
+	{
+		return static_cast<const CSkillTableBase*>(::GameData::Server::CGameDataTables::getTable(7));
+	}
+
+	inline const SSkillRow* CSkillTableBase::Find(std::uint32_t id)
+	{
+		const auto* pTable = GetCurrentTable();
+		if (pTable == nullptr)
+		{
+			return nullptr;
+		}
+		const auto iter = pTable->m_rows.find(id);
+		return iter == pTable->m_rows.end() ? nullptr : &iter->second;
+	}
+}
+
 namespace GameData::Server::Spawner
 {
 	inline const CSpawnGroupTableBase* CSpawnGroupTableBase::GetCurrentTable() noexcept
 	{
-		return static_cast<const CSpawnGroupTableBase*>(::GameData::Server::CGameDataTables::getTable(7));
+		return static_cast<const CSpawnGroupTableBase*>(::GameData::Server::CGameDataTables::getTable(8));
 	}
 
 	inline const SSpawnGroupRow* CSpawnGroupTableBase::Find(std::uint32_t id)
@@ -304,7 +326,7 @@ namespace GameData::Server::Spawner
 {
 	inline const CSpawnGroupMonsterTableBase* CSpawnGroupMonsterTableBase::GetCurrentTable() noexcept
 	{
-		return static_cast<const CSpawnGroupMonsterTableBase*>(::GameData::Server::CGameDataTables::getTable(8));
+		return static_cast<const CSpawnGroupMonsterTableBase*>(::GameData::Server::CGameDataTables::getTable(9));
 	}
 
 	inline const SSpawnGroupMonsterRow* CSpawnGroupMonsterTableBase::Find(std::uint32_t id)
@@ -323,7 +345,7 @@ namespace GameData::Server::Spawner
 {
 	inline const CSpawnerTableBase* CSpawnerTableBase::GetCurrentTable() noexcept
 	{
-		return static_cast<const CSpawnerTableBase*>(::GameData::Server::CGameDataTables::getTable(9));
+		return static_cast<const CSpawnerTableBase*>(::GameData::Server::CGameDataTables::getTable(10));
 	}
 
 	inline const SSpawnerRow* CSpawnerTableBase::Find(std::uint32_t id)

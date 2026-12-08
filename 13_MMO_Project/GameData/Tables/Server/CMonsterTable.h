@@ -12,10 +12,18 @@ namespace GameData::Server::Monster
 			return true;
 		}
 
-		// 서버 쪽 열은 MonsterId뿐이라 확인할 규칙이 없다. 스탯 열은 전투 작업에서 더한다.
+		// 체력이 0인 몬스터는 나오자마자 죽은 것이고, 몸 반지름이 0이면 판정에서 점이 된다. 둘 다 1 이상이어야 한다.
 		[[nodiscard]]
 		bool Validate() const override
 		{
+			for (const auto &entry : GetRows())
+			{
+				const auto &row = entry.second;
+				if (row.GetMaxHp() == 0 || row.GetHitRadiusCm() == 0)
+				{
+					return false;
+				}
+			}
 			return true;
 		}
 	};
