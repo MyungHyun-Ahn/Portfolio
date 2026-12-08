@@ -1,0 +1,154 @@
+{
+  "1": {
+    "ScaleSteel": 0.0,
+    "MillScale": 0.0,
+    "HonedLip": 0.0,
+    "ClottedOxide": 0.0,
+    "CinderVeil": 0.0,
+    "SpentCoal": 0.0
+  },
+  "2": {
+    "ScaleSteel": 0.0044908741938343155,
+    "MillScale": 0.0020568647173604404,
+    "HonedLip": 0.0,
+    "ClottedOxide": 0.0,
+    "CinderVeil": 0.0,
+    "SpentCoal": 0.0
+  },
+  "3": {
+    "ScaleSteel": 0.012780859218764817,
+    "MillScale": 0.007100744058334385,
+    "HonedLip": 0.0008915554476516263,
+    "ClottedOxide": 0.001612301366549218,
+    "CinderVeil": 0.0,
+    "SpentCoal": 0.0
+  },
+  "4": {
+    "ScaleSteel": 0.023354528544587083,
+    "MillScale": 0.014902236584021011,
+    "HonedLip": 0.002803278874125681,
+    "ClottedOxide": 0.004282882758161577,
+    "CinderVeil": 0.000645426252276593,
+    "SpentCoal": 0.0
+  },
+  "5": {
+    "ScaleSteel": 0.03970086468325462,
+    "MillScale": 0.023498003880376928,
+    "HonedLip": 0.005512387848284561,
+    "ClottedOxide": 0.007004926241279463,
+    "CinderVeil": 0.0021230481744396457,
+    "SpentCoal": 0.0
+  },
+  "6": {
+    "ScaleSteel": 0.041818268873612396,
+    "MillScale": 0.025856782056507654,
+    "HonedLip": 0.005162382060007076,
+    "ClottedOxide": 0.012240726540767355,
+    "CinderVeil": 0.003940687101930962,
+    "SpentCoal": 0.0
+  },
+  "7": {
+    "ScaleSteel": 0.045351641689194366,
+    "MillScale": 0.02806283270183485,
+    "HonedLip": 0.004945514563587494,
+    "ClottedOxide": 0.014050883590243757,
+    "CinderVeil": 0.006637133558342612,
+    "SpentCoal": 0.0
+  },
+  "8": {
+    "ScaleSteel": 0.051457543289870955,
+    "MillScale": 0.030132298736134544,
+    "HonedLip": 0.004778033408911142,
+    "ClottedOxide": 0.01540718798423768,
+    "CinderVeil": 0.008873073881659366,
+    "SpentCoal": 3.8503932948685815e-05
+  },
+  "9": {
+    "ScaleSteel": 0.054327331818058155,
+    "MillScale": 0.03411938091448974,
+    "HonedLip": 0.004525464996731898,
+    "ClottedOxide": 0.016980067710392177,
+    "CinderVeil": 0.010002503296163923,
+    "SpentCoal": 8.649852913578115e-05
+  },
+  "10": {
+    "ScaleSteel": 0.03905736200249521,
+    "MillScale": 0.023900795247755013,
+    "HonedLip": 0.0014739979246769508,
+    "ClottedOxide": 0.01946083658549469,
+    "CinderVeil": 0.010768038613605313,
+    "SpentCoal": 0.00014478853159261007
+  },
+  "11": {
+    "ScaleSteel": 0.02477733498380985,
+    "MillScale": 0.015308388185076183,
+    "HonedLip": 0.0,
+    "ClottedOxide": 0.020548703098029364,
+    "CinderVeil": 0.011737779601389775,
+    "SpentCoal": 0.00016615147588794343
+  },
+  "12": {
+    "ScaleSteel": 0.011698106030962663,
+    "MillScale": 0.00859889871935593,
+    "HonedLip": 0.0,
+    "ClottedOxide": 0.01593657796183834,
+    "CinderVeil": 0.013338909615413286,
+    "SpentCoal": 0.00018903083816468325
+  },
+  "13": {
+    "ScaleSteel": 0.0033545657688591746,
+    "MillScale": 0.002818696328176884,
+    "HonedLip": 0.0,
+    "ClottedOxide": 0.011529258439622936,
+    "CinderVeil": 0.014949653019357356,
+    "SpentCoal": 0.0002133740114445004
+  },
+  "14": {
+    "ScaleSteel": 0.0,
+    "MillScale": 0.0,
+    "HonedLip": 0.0,
+    "ClottedOxide": 0.00699699701362988,
+    "CinderVeil": 0.013208810716605512,
+    "SpentCoal": 0.00023913488712423714
+  },
+  "15": {
+    "ScaleSteel": 0.0,
+    "MillScale": 0.0,
+    "HonedLip": 0.0,
+    "ClottedOxide": 0.00284822978937882,
+    "CinderVeil": 0.009324010361524415,
+    "SpentCoal": 0.00026627258206701754
+  },
+  "16": {
+    "ScaleSteel": 0.0,
+    "MillScale": 0.0,
+    "HonedLip": 0.0,
+    "ClottedOxide": 0.0008297821839278186,
+    "CinderVeil": 0.005398940285886056,
+    "SpentCoal": 0.00015934242444615165
+  },
+  "17": {
+    "ScaleSteel": 0.0,
+    "MillScale": 0.0,
+    "HonedLip": 0.0,
+    "ClottedOxide": 0.0,
+    "CinderVeil": 0.0021902872554164787,
+    "SpentCoal": 3.8503985386739714e-05
+  },
+  "18": {
+    "ScaleSteel": 0.0,
+    "MillScale": 0.0,
+    "HonedLip": 0.0,
+    "ClottedOxide": 0.0,
+    "CinderVeil": 0.000682152801743996,
+    "SpentCoal": 0.0
+  },
+  "19": {
+    "ScaleSteel": 0.0,
+    "MillScale": 0.0,
+    "HonedLip": 0.0,
+    "ClottedOxide": 0.0,
+    "CinderVeil": 0.0,
+    "SpentCoal": 0.0
+  }
+}

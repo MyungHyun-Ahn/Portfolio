@@ -1,0 +1,50 @@
+{
+  "Q": {
+    "file": "icons/Q_single_slash.png",
+    "size": [
+      768,
+      768
+    ],
+    "sha256": "94a0b4147b57a12d9dc42f61f43868e8b54b14f42159218bd5751aba4926f02d"
+  },
+  "W": {
+    "file": "icons/W_wide_sweep.png",
+    "size": [
+      768,
+      768
+    ],
+    "sha256": "1e97799887371188fe83ee28c98af5c9d8aa33042581fa6777fb5a0701efb324"
+  },
+  "E": {
+    "file": "icons/E_piercing_thrust.png",
+    "size": [
+      768,
+      768
+    ],
+    "sha256": "446f3e5a91d9345db58fa65b0202b2679b386cd734bd547906a67c4c766151f2"
+  },
+  "R": {
+    "file": "icons/R_fire_pillar.png",
+    "size": [
+      768,
+      768
+    ],
+    "sha256": "00a202c98f103361cf5f1d9544d57b0a13bcaf0350ee080bc7182f4046bd32fb"
+  },
+  "A": {
+    "file": "icons/A_spinning_slash.png",
+    "size": [
+      768,
+      768
+    ],
+    "sha256": "8235476f8b43ce9a234e8ede415b9d4a8576b5d6b0bba44f52b68a5385514fce"
+  },
+  "S": {
+    "file": "icons/S_fireball.png",
+    "size": [
+      768,
+      768
+    ],
+    "sha256": "bbc854e220c1c4192abc8eb0644d52c408bd814914c3df155fb936e441927582"
+  }
+}
