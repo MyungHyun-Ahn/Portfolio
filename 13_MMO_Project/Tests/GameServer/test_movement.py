@@ -22,7 +22,7 @@ MOVE_MAP_ID = 3
 MAP_MIN = (0, -600)
 MAP_MAX = (600, 0)
 MOVE_SPAWN = TOWN_SPAWN
-# GlobalKey 키 3의 이동 좌표 허용 오차(cm)다.
+# GameCheckKey 키 1의 이동 좌표 허용 오차(cm)다.
 TOLERANCE_CM = 150
 
 

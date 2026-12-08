@@ -14,7 +14,7 @@ namespace GameData::Server::Global
 		[[nodiscard]]
 		bool Validate() const override
 		{
-			return FindDefaultTownMapId().has_value() && FindWorldEntryTimeoutSeconds().has_value() && FindMoveToleranceCm().has_value();
+			return FindDefaultTownMapId().has_value() && FindWorldEntryTimeoutSeconds().has_value();
 		}
 
 		[[nodiscard]]
@@ -45,22 +45,9 @@ namespace GameData::Server::Global
 			return pKey->GetValue();
 		}
 
-		// 클라이언트가 보고한 좌표와 서버 좌표의 허용 거리(cm)다. 거리가 이 값보다 클 때만 NotiMoveSync로 보정한다.
-		[[nodiscard]]
-		static std::optional<std::uint32_t> FindMoveToleranceCm()
-		{
-			const auto *pKey = Find(kMoveToleranceKey);
-			if (pKey == nullptr)
-			{
-				return std::nullopt;
-			}
-			return pKey->GetValue();
-		}
-
 	private:
 		// GlobalKey의 항목 번호다. 실제 MapId는 Excel의 Value에서 읽는다.
 		static constexpr std::uint32_t kDefaultTownMapKey = 1;
 		static constexpr std::uint32_t kWorldEntryTimeoutKey = 2;
-		static constexpr std::uint32_t kMoveToleranceKey = 3;
 	};
 }

@@ -224,7 +224,7 @@ def assert_rejected_and_closed(peer, result):
 
 
 # 서버가 요구하는 게임 데이터 표 전체다. 시험용 묶음을 만들 때 --emit에 넘긴다.
-GAME_DATA_TABLES = ('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey', 'Monster', 'Spawner', 'SpawnGroup', 'SpawnGroupMonster',
+GAME_DATA_TABLES = ('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey', 'GameCheckKey', 'Monster', 'Spawner', 'SpawnGroup', 'SpawnGroupMonster',
                     'MapPlacement', 'MapSpawnerPlacement', 'String')
 
 

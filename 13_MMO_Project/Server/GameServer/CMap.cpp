@@ -486,8 +486,8 @@ namespace GameServer
 
 	bool CMap::sendMoveSyncIfNeeded(PlayerId playerId, const CCharacter &character, int32 clientXCm, int32 clientYCm)
 	{
-		// 허용치는 서버 시작 때 CGlobalKeyTable::Validate()가 존재를 확인한 값이다. 거리가 허용치보다 클 때만 보정한다.
-		const auto toleranceCm = static_cast<double>(*GameData::Server::Global::CGlobalKeyTable::FindMoveToleranceCm());
+		// 허용치는 서버 시작 때 CGameCheckKeyTable::Validate()가 존재를 확인한 값이다. 거리가 허용치보다 클 때만 보정한다.
+		const auto toleranceCm = static_cast<double>(*GameData::Server::GameCheck::CGameCheckKeyTable::FindMoveToleranceCm());
 		const auto position = character.GetPosition();
 		const auto distanceCm = std::hypot(position.m_xCm - clientXCm, position.m_yCm - clientYCm);
 		if (distanceCm <= toleranceCm)

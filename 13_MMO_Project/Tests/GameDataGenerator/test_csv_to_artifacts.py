@@ -364,7 +364,7 @@ class CsvToArtifactsTests(unittest.TestCase):
         self.run_reader(exe, generated / 'Data')
 
         # 읽기 시험 실행 파일은 실제 생성물의 묶음 목록으로 빌드되므로 같은 표를 모두 내보낸다.
-        tables = ('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey', 'Server', 'Monster', 'Spawner', 'SpawnGroup', 'SpawnGroupMonster',
+        tables = ('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey', 'GameCheckKey', 'Server', 'Monster', 'Spawner', 'SpawnGroup', 'SpawnGroupMonster',
                   'MapPlacement', 'MapSpawnerPlacement', 'String')
         for name in tables:
             (self.input / f'{name}.csv').write_bytes((ROOT / f'GameData/Csv/{name}.csv').read_bytes())
@@ -414,13 +414,17 @@ class CsvToArtifactsTests(unittest.TestCase):
                 self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', str(expected))
 
         town_key[value_column] = '1'
-        # KeyId 3(이동 좌표 허용 오차)이 없으면 서버 묶음을 거절한다.
+        write_csv(self.input / 'GlobalKey.csv', key_rows)
+        # GameCheckKey의 KeyId 1(이동 좌표 허용 오차)이 없으면 서버 묶음을 거절한다.
         with self.subTest(missing_move_tolerance=True):
-            write_csv(self.input / 'GlobalKey.csv',
-                      [row for row in key_rows if not (row[0] == '' and row[key_fields.index('KeyId')] == '3')])
+            with (self.input / 'GameCheckKey.csv').open(encoding='utf-8', newline='') as source:
+                tolerance_rows = list(csv.reader(source))
+            tolerance_fields = next(row for row in tolerance_rows if row[0] == '#Field')
+            write_csv(self.input / 'GameCheckKey.csv',
+                      [row for row in tolerance_rows if not (row[0] == '' and row[tolerance_fields.index('KeyId')] == '1')])
             self.run_emit(*tables)
             self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '0')
-        write_csv(self.input / 'GlobalKey.csv', key_rows)
+            write_csv(self.input / 'GameCheckKey.csv', tolerance_rows)
         for field in ('MaxUserCount', 'IdleTimeoutSeconds'):
             with self.subTest(invalid_runtime_map_field=field):
                 # 최소값 메타데이터만 완화해 레이아웃이 같은 잘못된 바이너리를 만든다.

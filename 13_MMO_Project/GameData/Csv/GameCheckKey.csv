@@ -1,0 +1,15 @@
+#Table,GameCheckKey,,
+#Target,Server,,
+#Workbook,GameCheck,,
+#Key,Primary,,
+#Scope,Shared,Server,Ignore
+#Type,uint32,uint32,string
+#Required,true,true,false
+#Min,1,,
+#Max,,,
+#Default,,,
+#Allowed,,,
+#Reference,,,
+#Description,검증 설정 ID,검증 설정값,행 설명
+#Field,KeyId,Value,Memo
+,1,150,이동 좌표 허용 오차(cm). 클라이언트가 보고한 좌표와 서버 좌표의 거리가 이 값보다 크면 NotiMoveSync를 보낸다.
