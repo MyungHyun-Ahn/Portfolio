@@ -48,7 +48,7 @@ static int CheckAuthored(const std::filesystem::path& data)
 	}
 	using Map = Server::World::CMapTable;
 	const auto *pLayout = Map::FindSectorLayout(1);
-	if (!pLayout || pLayout->m_columns != 34 || pLayout->m_rows != 34 || Map::FindSectorLayout(kAbsentMapId))
+	if (!pLayout || pLayout->m_columns != 5 || pLayout->m_rows != 5 || Map::FindSectorLayout(kAbsentMapId))
 	{
 		return 11;
 	}

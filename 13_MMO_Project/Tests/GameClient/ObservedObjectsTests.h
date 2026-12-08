@@ -89,10 +89,12 @@ inline bool TestObservedMonster()
 	monster->m_xCm = 3000;
 	monster->m_yCm = -3000;
 	monster->m_monsterId = 2;
+	monster->m_hp = 30;
+	monster->m_maxHp = 150;
 	spawn.m_upObject = std::move(monster);
 	if (!objects.Apply(spawn, world, applied) || !applied) return false;
 	const auto& object = objects.GetObjects().at(id);
-	if (applied != &object || object.m_objectType != GameData::EObjectType::Monster || object.m_monsterId != 2 ||
+	if (applied != &object || object.m_objectType != GameData::EObjectType::Monster || object.m_monsterId != 2 || object.m_hp != 30 || object.m_maxHp != 150 ||
 		object.m_xCm != 3000 || object.m_yCm != -3000 || !object.m_nickname.empty() || objects.GetDestination(id)) return false;
 	// 움직이지 않으므로 진행해도 좌표가 그대로이고 이동 통지를 부르지 않는다.
 	bool moved = false;
@@ -103,9 +105,32 @@ inline bool TestObservedMonster()
 	character->m_netEntityId = id + 1;
 	character->m_nickname = L"이름";
 	spawn.m_upObject = std::move(character);
-	if (!objects.Apply(spawn, world, applied) || !applied || applied->m_monsterId != 0 || applied->m_nickname != L"이름") return false;
+	if (!objects.Apply(spawn, world, applied) || !applied || applied->m_monsterId != 0 || applied->m_hp != 0 || applied->m_nickname != L"이름") return false;
+	// 스킬 효과(지속 범위, 투사체)도 같은 목록에 들어간다. 투사체의 목적지는 이동 목록에 들어간다.
+	auto areaEffect = std::make_unique<Game::SAreaEffectObjectData>();
+	areaEffect->m_netEntityId = id + 2;
+	areaEffect->m_casterId = 77;
+	areaEffect->m_skillId = 4;
+	areaEffect->m_aimXCm = 10;
+	areaEffect->m_aimYCm = -20;
+	spawn.m_upObject = std::move(areaEffect);
+	if (!objects.Apply(spawn, world, applied) || !applied || applied->m_objectType != GameData::EObjectType::AreaEffect ||
+		applied->m_casterId != 77 || applied->m_skillId != 4 || applied->m_aimXCm != 10 || applied->m_aimYCm != -20 ||
+		objects.GetDestination(id + 2)) return false;
+	auto projectile = std::make_unique<Game::SProjectileObjectData>();
+	projectile->m_netEntityId = id + 3;
+	projectile->m_isMoving = true;
+	projectile->m_destXCm = 500;
+	projectile->m_casterId = 77;
+	projectile->m_skillId = 6;
+	spawn.m_upObject = std::move(projectile);
+	if (!objects.Apply(spawn, world, applied) || !applied || applied->m_objectType != GameData::EObjectType::Projectile ||
+		applied->m_casterId != 77 || applied->m_skillId != 6 || objects.GetObjects().size() != 4) return false;
+	const auto projectileDestination = objects.GetDestination(id + 3);
+	if (!projectileDestination || projectileDestination->m_xCm != 500) return false;
 	// 퇴장은 종류와 무관하다.
-	return objects.Remove(id, world) && objects.GetObjects().size() == 1 && objects.GetObjects().contains(id + 1);
+	return objects.Remove(id, world) && objects.Remove(id + 2, world) && objects.Remove(id + 3, world) &&
+		objects.GetObjects().size() == 1 && objects.GetObjects().contains(id + 1) && !objects.GetDestination(id + 3);
 }
 
 // 긴 프레임 직후 방향 전환: UE·더미는 진행 → 수신 순서로 부른다.

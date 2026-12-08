@@ -1,6 +1,8 @@
 Type,Name,Value
 EObjectType,Character,1
 EObjectType,Monster,2
+EObjectType,AreaEffect,3
+EObjectType,Projectile,4
 EResultCode,Success,0
 EResultCode,Rejected,1
 EResultCode,InvalidLoginId,2

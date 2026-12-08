@@ -6,7 +6,9 @@ namespace GameData
 	{
 		Character = 1u,
 		Monster = 2u,
-		End = 3u,
+		AreaEffect = 3u,
+		Projectile = 4u,
+		End = 5u,
 	};
 
 	enum class EResultCode : std::uint32_t

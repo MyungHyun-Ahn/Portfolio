@@ -7,7 +7,7 @@
 namespace Game
 {
 	// 모든 객체 종류가 함께 보내는 값이다. 종류별 값은 이 타입을 상속해 뒤에 덧붙인다.
-	// 파생 타입의 이름은 S<EObjectType 값 이름>ObjectData로 통일한다. (SCharacterObjectData, SMonsterObjectData, SPropObjectData)
+	// 파생 타입의 이름은 S<EObjectType 값 이름>ObjectData로 통일한다. (SCharacterObjectData, SMonsterObjectData, SAreaEffectObjectData)
 	struct SObjectData : public MHLib::serialization::ISerializable
 	{
 		// 맨 앞의 객체 종류를 읽어 그 종류의 객체를 만들고 나머지를 읽는다.
@@ -111,23 +111,95 @@ namespace Game
 
 		// Monster 테이블의 키다. 받는 쪽은 이 값으로 이름과 메시를 찾는다.
 		std::uint32_t m_monsterId{};
+		// 스폰 통지를 만든 때의 체력과 최대 체력이다. 이미 맞은 몬스터를 나중에 본 쪽이 현재 체력을 알 수 있다.
+		std::uint32_t m_hp{};
+		std::uint32_t m_maxHp{};
 
 	private:
 		bool writeExtra(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
-			buffer << m_monsterId;
+			buffer << m_monsterId << m_hp << m_maxHp;
 			return buffer.IsValid();
 		}
 
 		bool readExtra(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
-			buffer >> m_monsterId;
+			buffer >> m_monsterId >> m_hp >> m_maxHp;
 			return buffer.IsValid();
 		}
 
 		bool readExtra(NetworkCommonLib::CSerializableBufferView &view) noexcept override
 		{
-			view >> m_monsterId;
+			view >> m_monsterId >> m_hp >> m_maxHp;
+			return view.IsValid();
+		}
+	};
+
+	struct SAreaEffectObjectData final : public SObjectData
+	{
+		SAreaEffectObjectData() noexcept
+			: SObjectData(::GameData::EObjectType::AreaEffect)
+		{
+		}
+
+		// 맵에 일정 시간 남아 범위 안에 피해를 주는 스킬 효과다. 범위의 중심은 공통 필드의 좌표다.
+		// 놓은 객체의 NetEntityId다. 받는 쪽이 자기 것과 남의 것을 구분해 표시하는 데 쓴다.
+		std::uint64_t m_casterId{};
+		// Skill 테이블의 키다. 받는 쪽은 이 값으로 범위의 모양과 지속 시간을 찾는다.
+		std::uint32_t m_skillId{};
+		// 놓을 때의 조준점이다. 방향이 있는 모양의 방향을 정한다.
+		std::int32_t m_aimXCm{};
+		std::int32_t m_aimYCm{};
+
+	private:
+		bool writeExtra(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		{
+			buffer << m_casterId << m_skillId << m_aimXCm << m_aimYCm;
+			return buffer.IsValid();
+		}
+
+		bool readExtra(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		{
+			buffer >> m_casterId >> m_skillId >> m_aimXCm >> m_aimYCm;
+			return buffer.IsValid();
+		}
+
+		bool readExtra(NetworkCommonLib::CSerializableBufferView &view) noexcept override
+		{
+			view >> m_casterId >> m_skillId >> m_aimXCm >> m_aimYCm;
+			return view.IsValid();
+		}
+	};
+
+	struct SProjectileObjectData final : public SObjectData
+	{
+		SProjectileObjectData() noexcept
+			: SObjectData(::GameData::EObjectType::Projectile)
+		{
+		}
+
+		// 날아가는 스킬 효과다. 진행 방향과 도착 지점은 공통 필드의 이동 상태로 전달한다.
+		// 쏜 객체의 NetEntityId다. 받는 쪽이 자기 것과 남의 것을 구분해 표시하는 데 쓴다.
+		std::uint64_t m_casterId{};
+		// Skill 테이블의 키다. 받는 쪽은 이 값으로 속도와 반지름을 찾는다.
+		std::uint32_t m_skillId{};
+
+	private:
+		bool writeExtra(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
+		{
+			buffer << m_casterId << m_skillId;
+			return buffer.IsValid();
+		}
+
+		bool readExtra(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
+		{
+			buffer >> m_casterId >> m_skillId;
+			return buffer.IsValid();
+		}
+
+		bool readExtra(NetworkCommonLib::CSerializableBufferView &view) noexcept override
+		{
+			view >> m_casterId >> m_skillId;
 			return view.IsValid();
 		}
 	};
@@ -151,6 +223,12 @@ namespace Game
 			break;
 		case ::GameData::EObjectType::Monster:
 			upData.reset(new (std::nothrow) SMonsterObjectData);
+			break;
+		case ::GameData::EObjectType::AreaEffect:
+			upData.reset(new (std::nothrow) SAreaEffectObjectData);
+			break;
+		case ::GameData::EObjectType::Projectile:
+			upData.reset(new (std::nothrow) SProjectileObjectData);
 			break;
 		default:
 			return nullptr;

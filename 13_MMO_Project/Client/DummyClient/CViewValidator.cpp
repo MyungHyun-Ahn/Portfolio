@@ -50,6 +50,11 @@ namespace Game
 	{
 		const std::uint64_t id = event.m_id;
 		const auto &object = event.m_object;
+		if (object.m_objectType != GameData::EObjectType::Character && object.m_objectType != GameData::EObjectType::Monster)
+		{
+			// 스킬 효과(지속 범위, 투사체)는 아직 집계하지 않는다. 보이는 목록에 없으므로 퇴장과 이동 통지도 세지 않는다.
+			return;
+		}
 		// 이미 보이던 객체의 재입장은 일관성 오류로 따로 알려 오므로, 여기서는 이전 기록을 바꿔 끼워 두 번 세지 않는다.
 		removeVisible(id);
 		const auto owner = getOwner(object);

@@ -4,6 +4,7 @@
 #include "GameClient.g.h"
 #include "SClientNetworkSettings.h"
 #include "Client/GameDataAll.g.h"
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <cstdlib>
@@ -25,6 +26,8 @@ namespace
 		std::vector<SSyncCall> m_syncCalls;
 		std::vector<std::pair<Game::EObservedInconsistency, std::uint64_t>> m_inconsistencies;
 		std::vector<std::pair<std::uint64_t, SSyncCall>> m_corrections;	// m_isApplied 자리에 isStop을 담는다.
+		std::vector<std::uint64_t> m_spawnedIds;
+		std::vector<std::uint64_t> m_despawnedIds;
 	private:
 		bool onConnect() noexcept override { return ReqLogin(L"407"); }
 		void onGameDisconnected(bool, DWORD) noexcept override {}
@@ -33,6 +36,8 @@ namespace
 		{
 			m_syncCalls.push_back({before, synced, isApplied});
 		}
+		void onObservedSpawn(std::uint64_t id, const Game::SObservedObject&) noexcept override { m_spawnedIds.push_back(id); }
+		void onObservedDespawn(std::uint64_t id) noexcept override { m_despawnedIds.push_back(id); }
 		void onObservedInconsistency(Game::EObservedInconsistency kind, std::uint64_t id) noexcept override
 		{
 			m_inconsistencies.emplace_back(kind, id);
@@ -194,6 +199,17 @@ int main(void)
 		{EObservedInconsistency::UnknownMove, 7}, {EObservedInconsistency::UnknownMove, 7},
 		{EObservedInconsistency::UnknownDespawn, 7}, {EObservedInconsistency::DuplicateSpawn, nearbyId}};
 	Check(client.m_inconsistencies == expectedInconsistencies, "observed inconsistency hook calls");
+	// 스킬 효과의 입장과 퇴장도 다른 객체처럼 훅으로 알린다. 같은 객체의 퇴장은 위 모순 목록에 없고 목록에서 빠진다.
+	const std::uint64_t areaEffectId = 9200000001ULL;
+	const std::uint64_t projectileId = 9200000002ULL;
+	const auto has = [](const std::vector<std::uint64_t>& ids, std::uint64_t id)
+	{
+		return std::find(ids.begin(), ids.end(), id) != ids.end();
+	};
+	Check(has(client.m_spawnedIds, nearbyId) && has(client.m_spawnedIds, areaEffectId) && has(client.m_spawnedIds, projectileId),
+		"skill effect spawn did not reach the spawn hook");
+	Check(has(client.m_despawnedIds, areaEffectId) && has(client.m_despawnedIds, projectileId) &&
+		!objects.contains(areaEffectId) && !objects.contains(projectileId), "skill effect despawn was not applied");
 	const std::pair<std::uint64_t, SSyncCall> expectedCorrections[]{
 		{nearbyId, {{1, 4}, {-30, 17}, false}}, {nearbyId, {{0, 17}, {-11, -9}, true}}};
 	Check(client.m_corrections.size() == std::size(expectedCorrections), "observed correction hook count");

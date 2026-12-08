@@ -21,6 +21,10 @@ namespace GameServer
 				return "character";
 			case GameData::EObjectType::Monster:
 				return "monster";
+			case GameData::EObjectType::AreaEffect:
+				return "area_effect";
+			case GameData::EObjectType::Projectile:
+				return "projectile";
 			default:
 				return nullptr;
 			}

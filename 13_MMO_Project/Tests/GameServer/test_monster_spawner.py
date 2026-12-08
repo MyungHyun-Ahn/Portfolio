@@ -32,6 +32,8 @@ MAP_MIN_CM = -5000
 SECTOR_SIZE_CM = 300
 # 그룹 1의 구성: 하이에나(1) 3 + 우두머리(2) 1.
 COMPOSITION = [1, 1, 1, 2]
+# Monster 표의 MaxHp다.
+MAX_HP = {1: 50, 2: 150}
 
 
 def create_fixture(workspace, spawners):
@@ -73,11 +75,13 @@ def read_packet(peer):
     if opcode == 6:
         return ('completion', *struct.unpack_from('<BQii', body, 2))
     if opcode == 7:
-        # 객체 종류 -> 공통 필드 -> 종류별 필드(몬스터는 MonsterId, 캐릭터는 닉네임) 순서다.
+        # 객체 종류 -> 공통 필드 -> 종류별 필드(몬스터는 MonsterId·체력·최대 체력, 캐릭터는 닉네임) 순서다.
         object_type, net_entity_id, x_cm, y_cm, is_moving = struct.unpack_from('<BQiiB', body, 2)
         if object_type == MONSTER:
-            assert size == 32 and is_moving == 0, 'a monster spawn carries one MonsterId and does not move'
-            return ('monster', net_entity_id, x_cm, y_cm, struct.unpack_from('<I', body, 28)[0])
+            assert size == 40 and is_moving == 0, 'a monster spawn carries MonsterId, hp and max hp and does not move'
+            monster_id, hp, max_hp = struct.unpack_from('<III', body, 28)
+            assert hp == max_hp == MAX_HP[monster_id], 'an untouched monster has the full hp of the Monster table'
+            return ('monster', net_entity_id, x_cm, y_cm, monster_id)
         assert object_type == CHARACTER
         return ('character', net_entity_id, x_cm, y_cm)
     return ('other', opcode)

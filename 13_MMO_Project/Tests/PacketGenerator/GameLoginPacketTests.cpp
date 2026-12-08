@@ -330,6 +330,8 @@ namespace
 		upMonster->m_xCm = 3000;
 		upMonster->m_yCm = -3000;
 		upMonster->m_monsterId = 2;
+		upMonster->m_hp = 30;
+		upMonster->m_maxHp = 150;
 		Game::SNotiSpawn outgoing;
 		outgoing.m_upObject = std::move(upMonster);
 		auto spBuffer = CSerializableBuffer::MakeShared();
@@ -338,8 +340,9 @@ namespace
 			return false;
 		}
 		*spBuffer << static_cast<std::uint16_t>(Game::SNotiSpawn::kPacketType) << outgoing;
-		constexpr std::array<unsigned char, 32> kExpected{7, 0, 2, 8, 7, 6, 5, 4, 3, 2, 1, 0xb8, 0x0b, 0, 0, 0x48, 0xf4, 0xff, 0xff,
-			0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0};
+		// opcode, 종류 2, 공통 필드, MonsterId, 체력, 최대 체력
+		constexpr std::array<unsigned char, 40> kExpected{7, 0, 2, 8, 7, 6, 5, 4, 3, 2, 1, 0xb8, 0x0b, 0, 0, 0x48, 0xf4, 0xff, 0xff,
+			0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 30, 0, 0, 0, 150, 0, 0, 0};
 		CSerializableBufferView view;
 		if (!spBuffer->IsValid() || spBuffer->GetDataSize() != static_cast<int>(kExpected.size()) ||
 			std::memcmp(spBuffer->GetContentBufferPtr(), kExpected.data(), kExpected.size()) != 0 ||
@@ -358,7 +361,100 @@ namespace
 		}
 		const auto &monster = static_cast<const Game::SMonsterObjectData &>(*decoded.m_upObject);
 		return monster.m_netEntityId == 0x0102030405060708 && monster.m_xCm == 3000 && monster.m_yCm == -3000 &&
-			!monster.m_isMoving && monster.m_monsterId == 2;
+			!monster.m_isMoving && monster.m_monsterId == 2 && monster.m_hp == 30 && monster.m_maxHp == 150;
+	}
+
+	// 스폰 통지 하나를 직렬화해 기대 바이트와 비교하고, 수신 View 경로로 다시 읽어 돌려준다.
+	template<std::size_t N>
+	[[nodiscard]]
+	std::unique_ptr<Game::SObjectData> RoundTripSpawn(std::unique_ptr<Game::SObjectData> upObject,
+		const std::array<unsigned char, N> &expected)
+	{
+		Game::SNotiSpawn outgoing;
+		outgoing.m_upObject = std::move(upObject);
+		auto spBuffer = CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr)
+		{
+			return nullptr;
+		}
+		*spBuffer << static_cast<std::uint16_t>(Game::SNotiSpawn::kPacketType) << outgoing;
+		CSerializableBufferView view;
+		if (!spBuffer->IsValid() || spBuffer->GetDataSize() != static_cast<int>(N) ||
+			std::memcmp(spBuffer->GetContentBufferPtr(), expected.data(), N) != 0 || !ServerNetworkLib::CSession::LoadView(view, *spBuffer))
+		{
+			return nullptr;
+		}
+		std::uint16_t opcode{};
+		view >> opcode;
+		Game::SNotiSpawn decoded;
+		if (opcode != 7 || !decoded.Deserialize(view) || view.GetDataSize() != 0)
+		{
+			return nullptr;
+		}
+		return std::move(decoded.m_upObject);
+	}
+
+	// 스킬 효과 객체 둘의 스폰 통지다. 지속 범위는 조준점을, 투사체는 이동 상태(목적지)를 싣는다.
+	[[nodiscard]]
+	bool CheckSkillEffectSpawns()
+	{
+		auto upArea = std::make_unique<Game::SAreaEffectObjectData>();
+		upArea->m_netEntityId = 0x0102030405060708;
+		upArea->m_xCm = 1000;
+		upArea->m_yCm = -2000;
+		upArea->m_casterId = 0x1112131415161718;
+		upArea->m_skillId = 4;
+		upArea->m_aimXCm = 10;
+		upArea->m_aimYCm = -20;
+		// opcode, 종류 3, 공통 필드, 시전자 ID, SkillId, 조준점
+		const auto upDecodedArea = RoundTripSpawn(std::move(upArea), std::array<unsigned char, 48>{7, 0, 3, 8, 7, 6, 5, 4, 3, 2, 1,
+			0xe8, 0x03, 0, 0, 0x30, 0xf8, 0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+			0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 4, 0, 0, 0, 10, 0, 0, 0, 0xec, 0xff, 0xff, 0xff});
+		if (upDecodedArea == nullptr || upDecodedArea->m_objectType != GameData::EObjectType::AreaEffect)
+		{
+			return false;
+		}
+		const auto &area = static_cast<const Game::SAreaEffectObjectData &>(*upDecodedArea);
+		if (area.m_netEntityId != 0x0102030405060708 || area.m_xCm != 1000 || area.m_yCm != -2000 || area.m_isMoving ||
+			area.m_casterId != 0x1112131415161718 || area.m_skillId != 4 || area.m_aimXCm != 10 || area.m_aimYCm != -20)
+		{
+			return false;
+		}
+
+		auto upProjectile = std::make_unique<Game::SProjectileObjectData>();
+		upProjectile->m_netEntityId = 0x0102030405060708;
+		upProjectile->m_xCm = 1000;
+		upProjectile->m_yCm = -2000;
+		upProjectile->m_isMoving = true;
+		upProjectile->m_destXCm = 10;
+		upProjectile->m_destYCm = -20;
+		upProjectile->m_casterId = 0x1112131415161718;
+		upProjectile->m_skillId = 6;
+		// opcode, 종류 4, 공통 필드(이동 중, 목적지), 시전자 ID, SkillId
+		const auto upDecodedProjectile = RoundTripSpawn(std::move(upProjectile), std::array<unsigned char, 40>{7, 0, 4,
+			8, 7, 6, 5, 4, 3, 2, 1, 0xe8, 0x03, 0, 0, 0x30, 0xf8, 0xff, 0xff, 1, 10, 0, 0, 0, 0xec, 0xff, 0xff, 0xff,
+			0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11, 6, 0, 0, 0});
+		if (upDecodedProjectile == nullptr || upDecodedProjectile->m_objectType != GameData::EObjectType::Projectile)
+		{
+			return false;
+		}
+		const auto &projectile = static_cast<const Game::SProjectileObjectData &>(*upDecodedProjectile);
+		if (!projectile.m_isMoving || projectile.m_destXCm != 10 || projectile.m_destYCm != -20 ||
+			projectile.m_casterId != 0x1112131415161718 || projectile.m_skillId != 6)
+		{
+			return false;
+		}
+
+		// 종류별 내용이 모자라면 핸들러를 부르지 않고 거절한다.
+		auto spBuffer = CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr)
+		{
+			return false;
+		}
+		*spBuffer << std::uint16_t{7} << std::uint8_t{4} << std::uint64_t{1} << std::int32_t{0} << std::int32_t{0} << std::uint8_t{0}
+			<< std::int32_t{0} << std::int32_t{0} << std::uint64_t{2};
+		CLoginHandler truncated;
+		return spBuffer->IsValid() && !Game::DispatchClientPacket(*spBuffer, truncated) && truncated.m_spawnCalls == 0;
 	}
 }
 
@@ -635,5 +731,5 @@ int main(void)
 		CheckResponse(EResultCode::Rejected, Game::SCharacterData{}) &&
 		CheckResponse(EResultCode::InvalidLoginId, Game::SCharacterData{}) &&
 		CheckResponse(EResultCode::DuplicateLogin, Game::SCharacterData{}) && CheckUndefinedResult() && CheckWorldMoveResponse() &&
-		CheckSpawn() && CheckMonsterSpawn() && CheckMoveRequests() && CheckMoveResponses() && CheckSkillPackets() ? 0 : 1;
+		CheckSpawn() && CheckMonsterSpawn() && CheckSkillEffectSpawns() && CheckMoveRequests() && CheckMoveResponses() && CheckSkillPackets() ? 0 : 1;
 }

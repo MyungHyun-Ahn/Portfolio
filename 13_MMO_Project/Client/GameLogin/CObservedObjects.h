@@ -12,6 +12,15 @@ namespace Game
 		std::wstring m_nickname;
 		// - Monster: Monster 테이블의 키. 이름과 메시는 이 값으로 클라이언트 테이블에서 찾는다.
 		std::uint32_t m_monsterId{};
+		// - Monster: 스폰 통지에 실린 체력과 최대 체력.
+		std::uint32_t m_hp{};
+		std::uint32_t m_maxHp{};
+		// - AreaEffect, Projectile: 시전자의 NetEntityId와 Skill 테이블의 키.
+		std::uint64_t m_casterId{};
+		std::uint32_t m_skillId{};
+		// - AreaEffect: 놓을 때의 조준점.
+		std::int32_t m_aimXCm{};
+		std::int32_t m_aimYCm{};
 	};
 
 	// 서버 시야 통지가 보이는 목록과 모순되는 경우. 보이는 목록은 서버 입장·퇴장 통지만으로 만들어지고
@@ -42,8 +51,13 @@ namespace Game
 		{
 			outApplied = nullptr;
 			const auto& object = packet.m_upObject;
-			if (!object || !object->m_netEntityId ||
-				(object->m_objectType != GameData::EObjectType::Character && object->m_objectType != GameData::EObjectType::Monster))
+			if (!object || !object->m_netEntityId)
+			{
+				return false;
+			}
+			const auto objectType = object->m_objectType;
+			if (objectType != GameData::EObjectType::Character && objectType != GameData::EObjectType::Monster &&
+				objectType != GameData::EObjectType::AreaEffect && objectType != GameData::EObjectType::Projectile)
 			{
 				return false;
 			}
@@ -56,13 +70,30 @@ namespace Game
 			try
 			{
 				SObservedObject observed{ object->m_objectType, static_cast<double>(object->m_xCm), static_cast<double>(object->m_yCm) };
-				if (object->m_objectType == GameData::EObjectType::Character)
+				if (objectType == GameData::EObjectType::Character)
 				{
 					observed.m_nickname = static_cast<const SCharacterObjectData&>(*object).m_nickname;
 				}
+				else if (objectType == GameData::EObjectType::Monster)
+				{
+					const auto& monster = static_cast<const SMonsterObjectData&>(*object);
+					observed.m_monsterId = monster.m_monsterId;
+					observed.m_hp = monster.m_hp;
+					observed.m_maxHp = monster.m_maxHp;
+				}
+				else if (objectType == GameData::EObjectType::AreaEffect)
+				{
+					const auto& areaEffect = static_cast<const SAreaEffectObjectData&>(*object);
+					observed.m_casterId = areaEffect.m_casterId;
+					observed.m_skillId = areaEffect.m_skillId;
+					observed.m_aimXCm = areaEffect.m_aimXCm;
+					observed.m_aimYCm = areaEffect.m_aimYCm;
+				}
 				else
 				{
-					observed.m_monsterId = static_cast<const SMonsterObjectData&>(*object).m_monsterId;
+					const auto& projectile = static_cast<const SProjectileObjectData&>(*object);
+					observed.m_casterId = projectile.m_casterId;
+					observed.m_skillId = projectile.m_skillId;
 				}
 				auto it = m_objects.insert_or_assign(object->m_netEntityId, std::move(observed)).first;
 				if (object->m_isMoving && (object->m_xCm != object->m_destXCm || object->m_yCm != object->m_destYCm))

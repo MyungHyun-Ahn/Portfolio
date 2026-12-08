@@ -65,9 +65,14 @@ namespace GameLoginBridge
 				{
 					m_pNearby->SpawnMonster(id, object.m_xCm, object.m_yCm, object.m_monsterId);
 				}
-				else
+				else if (object.m_objectType == GameData::EObjectType::Character)
 				{
 					m_pNearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str());
+				}
+				else
+				{
+					// 스킬 효과(지속 범위, 투사체)는 아직 표시하지 않는다.
+					return;
 				}
 				onObservedPosition(id, object.m_xCm, object.m_yCm, false);
 			}

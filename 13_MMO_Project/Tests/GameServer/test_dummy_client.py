@@ -64,7 +64,7 @@ def spawn(peer, entity, nickname):
 
 
 def spawn_monster(peer, entity, monster_id):
-    send(peer, 'HBQiiBiiI', 7, 2, entity, 1000, 1000, 0, 0, 0, monster_id)
+    send(peer, 'HBQiiBiiIII', 7, 2, entity, 1000, 1000, 0, 0, 0, monster_id, 50, 50)
 
 
 class FakeServer:

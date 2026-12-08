@@ -49,6 +49,11 @@ with socket.socket() as listener:
                         # 모순 통지: 퇴장한 객체의 재퇴장, 이미 보이는 객체의 재입장(같은 정지 좌표라 이후 상태는 같다).
                         send(conn, 'HQ', 8, 7)
                         spawn(nearby, -11, -9, 0, -11, -9)
+                        # 스킬 효과(지속 범위 3, 투사체 4)의 입장과 퇴장은 모순 통지가 아니다.
+                        send(conn, 'HBQiiBiiQIii', 7, 3, 9200000001, 0, 0, 0, 0, 0, entity, 4, 10, 0)
+                        send(conn, 'HBQiiBiiQI', 7, 4, 9200000002, 0, 0, 1, 500, 0, entity, 6)
+                        send(conn, 'HQ', 8, 9200000001)
+                        send(conn, 'HQ', 8, 9200000002)
                         send(conn, 'HQii', 15, nearby, 1, 1)  # 다른 개체 대상 보정은 훅을 부르지 않는다.
                     send(conn, 'HQii', 15, entity, -70, 40)
                     send(conn, 'HB', 10, 0)
