@@ -5,8 +5,10 @@
     <ClInclude Include="SCoord2D.h" />
     <ClInclude Include="CMovementComponent.h" />
     <ClInclude Include="Random.h" />
+    <ClInclude Include="HitArea.h" />
     <ClCompile Include="GameCoreLibPch.cpp" />
     <ClCompile Include="CMovementComponent.cpp" />
     <ClCompile Include="Random.cpp" />
+    <ClCompile Include="HitArea.cpp" />
   </ItemGroup>
 </Project>
