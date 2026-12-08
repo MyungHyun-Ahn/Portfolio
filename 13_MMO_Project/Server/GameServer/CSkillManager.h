@@ -14,8 +14,6 @@ namespace GameServer
 	class CSkillManager final
 	{
 	public:
-		using TimePoint = std::chrono::steady_clock::time_point;
-
 		// owner는 이 매니저를 멤버로 가진 객체다.
 		explicit CSkillManager(CCharacter &owner) noexcept
 			: m_owner(owner)
@@ -33,7 +31,7 @@ namespace GameServer
 		// - false면 호출부가 연결을 끊는다: 소유 객체가 입장 대기 중이거나(잘못된 요청) 요청자에게 응답을 보내지 못했다.
 		// - 지금은 시전 시간이 없는 Target 스킬만 처리한다. 그 밖의 스킬은 거절한다.
 		[[nodiscard]]
-		bool UseSkill(const Game::SReqSkill &request, TimePoint now);
+		bool UseSkill(const Game::SReqSkill &request);
 
 	private:
 		// 요청을 검사한다. 쓸 수 있으면 Success, 아니면 거절 사유다. 아무것도 바꾸지 않는다.

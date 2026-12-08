@@ -326,6 +326,8 @@ namespace GameServer
 		}
 
 		// 이동 중에 다른 맵에서 넘어왔다면 이전 맵의 목적지로 걷지 않도록 멈춘 뒤 스폰 좌표에 놓는다.
+		// 이전 맵에서 걸린 이동 잠금도 여기서 지운다. 인계가 끝난 뒤라 출발 맵에 남는 경우가 없다.
+		player->second->OnEnterMap();
 		player->second->StopMove();
 		player->second->SetPosition(m_spawnPosition);
 		return player->second;

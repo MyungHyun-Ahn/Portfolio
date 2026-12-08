@@ -40,6 +40,9 @@ namespace GameServer
 	// - NetEntityId: 월드 객체 식별자다. 0은 발급하지 않는다. 접속 ID나 저장 캐릭터 ID와 다른 타입이다.
 	enum class NetEntityId : uint64;
 
+	// 서버 안에서 시간의 경과를 재는 시각이다. 벽시계와 달리 뒤로 가지 않는다.
+	using TimePoint = std::chrono::steady_clock::time_point;
+
 	// 전방 선언
 	class CCharacter;
 	class CGameServer;
@@ -118,7 +121,7 @@ namespace GameServer
 	// - 플레이어 목록에서 찾아낸 세션 ID 목록. 네트워크 경계 안에서만 쓴다.
 	using SessionIdVec = std::vector<uint64>;
 	// - 입장 대기 중인 플레이어와 그 대기가 만료되는 시각.
-	using PendingPlayerUMap = std::unordered_map<PlayerId, std::chrono::steady_clock::time_point>;
+	using PendingPlayerUMap = std::unordered_map<PlayerId, TimePoint>;
 	using WorldMoveVec = std::vector<std::tuple<PlayerId, CCharacterPtr, WorldMoveApproval>>;
 	// - 맵을 소유하지 않는 목록. 맵의 소유권은 런타임에 있다.
 	using MapUMultiMap = std::unordered_multimap<uint32, CMap *>;

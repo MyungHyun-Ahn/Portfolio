@@ -16,7 +16,7 @@ namespace GameData::Server::GameCheck
 		bool Validate() const override
 		{
 			return FindMoveToleranceCm().has_value() && FindSkillRangeToleranceCm().has_value() &&
-				FindSkillCooldownToleranceMs().has_value();
+				FindSkillCooldownToleranceMs().has_value() && FindSkillMoveLockToleranceMs().has_value();
 		}
 
 		// 클라이언트가 보고한 좌표와 서버 좌표의 허용 거리(cm)다. 거리가 이 값보다 클 때만 NotiMoveSync로 보정한다.
@@ -55,10 +55,23 @@ namespace GameData::Server::GameCheck
 			return pKey->GetValue();
 		}
 
+		// 스킬의 이동 잠금이 이 시간(ms) 이하로 남은 이동 요청은 받아들인다. 클라이언트와 서버의 시각 차이를 봐준다.
+		[[nodiscard]]
+		static std::optional<std::uint32_t> FindSkillMoveLockToleranceMs()
+		{
+			const auto *pKey = Find(kSkillMoveLockToleranceKey);
+			if (pKey == nullptr)
+			{
+				return std::nullopt;
+			}
+			return pKey->GetValue();
+		}
+
 	private:
 		// GameCheckKey의 항목 번호다. 값은 Excel의 Value에서 읽는다.
 		static constexpr std::uint32_t kMoveToleranceKey = 1;
 		static constexpr std::uint32_t kSkillRangeToleranceKey = 2;
 		static constexpr std::uint32_t kSkillCooldownToleranceKey = 3;
+		static constexpr std::uint32_t kSkillMoveLockToleranceKey = 4;
 	};
 }

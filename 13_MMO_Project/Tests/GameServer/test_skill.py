@@ -11,7 +11,7 @@ import time
 
 from test_login import ROOT, completion_frame, connect, read_exact, read_login, send_login, world_move_frame
 from test_monster_spawner import create_fixture, wait_spawn_logs, write_config
-from test_movement import assert_closed, skill_frame
+from test_movement import assert_closed, move_start_frame, move_stop_frame, skill_frame
 
 CHARACTER = 1
 MONSTER = 2
@@ -69,6 +69,16 @@ def read_packet(peer):
         return ('character', net_entity_id, x_cm, y_cm)
     if opcode == 8:
         return ('despawn', *struct.unpack_from('<Q', body, 2))
+    if opcode == 10:
+        return ('res_move_start', body[2])
+    if opcode == 11:
+        return ('noti_move_start', *struct.unpack_from('<Qiiii', body, 2))
+    if opcode == 13:
+        return ('res_move_stop', body[2])
+    if opcode == 14:
+        return ('noti_move_stop', *struct.unpack_from('<Qii', body, 2))
+    if opcode == 15:
+        return ('noti_move_sync', *struct.unpack_from('<Qii', body, 2))
     if opcode == 17:
         assert size == 19
         return ('res_skill', *struct.unpack_from('<BIIii', body, 2))
@@ -259,12 +269,57 @@ def run(executable, workspace, worker_count, data):
                 assert read_packet(third) == ('noti_skill', first_entity, SLASH, *SPAWN, 0, 0)
                 town_position = move_to_town(first, first_entity, [third], 1)
                 assert read_packet(second)[:2] == ('character', first_entity)
+                # 이동 잠금은 맵을 옮기면 지워진다. 방금 쓴 베기의 잠금(300 ms)이 새 맵의 첫 이동을 막지 않는다.
+                # 제자리로 가는 이동이라 좌표는 그대로다.
+                first.sendall(move_start_frame(town_position, town_position))
+                assert read_packet(first) == ('res_move_start', SUCCESS), 'the move lock does not follow the character to another map'
+                assert read_packet(second) == ('noti_move_start', first_entity, *town_position, *town_position)
                 expect_rejected(first, SLASH, 999999999, SKILL_COOLDOWN)
                 time.sleep(SLASH_COOLDOWN_SECONDS)
                 sent = use(first, SLASH, 999999999, (7, 8))
                 assert read_packet(first) == ('res_skill', SUCCESS, sent, SLASH, *town_position)
                 assert read_packet(second) == ('noti_skill', first_entity, SLASH, *town_position, 7, 8)
                 assert_silent(third, 'a skill used in another map is not announced in the map the caster left')
+
+                # 이동 잠금(베기 300 ms): 이동 중에 쓰면 서버가 그 자리에 세운다. 관찰자는 정지를 발동보다 먼저 받는다.
+                # 본인은 정지 통지를 받지 않고 응답의 기준점으로 멈춘 자리를 안다. 여기까지 서 있는 채로 쓴 스킬에는 정지 통지가 없었다.
+                time.sleep(SLASH_COOLDOWN_SECONDS)
+                destination = (town_position[0] + 3000, town_position[1])
+                first.sendall(move_start_frame(destination, town_position))
+                assert read_packet(first) == ('res_move_start', SUCCESS)
+                assert read_packet(second) == ('noti_move_start', first_entity, *town_position, *destination)
+                time.sleep(0.5)
+                sent = use(first, SLASH, 999999999, (7, 8))
+                kind, result, replied_id, skill_id, stop_x, stop_y = read_packet(first)
+                assert (kind, result, replied_id, skill_id) == ('res_skill', SUCCESS, sent, SLASH)
+                assert town_position[0] < stop_x < destination[0] and stop_y == town_position[1], 'the origin is where the server stopped'
+                assert read_packet(second) == ('noti_move_stop', first_entity, stop_x, stop_y)
+                assert read_packet(second) == ('noti_skill', first_entity, SLASH, stop_x, stop_y, 7, 8)
+
+                # 잠금 중의 이동 시작은 거절되고 아무에게도 알리지 않는다. 이미 서 있으므로 이동 정지는 그대로 성공한다.
+                # 클라이언트는 요청을 보내면서 걷기 시작했으므로, 거절 응답 앞에 서버가 서 있는 좌표를 보정으로 받는다(오차가 없어도 온다).
+                first.sendall(move_start_frame(destination, (stop_x, stop_y)) + move_stop_frame((stop_x, stop_y)))
+                assert read_packet(first) == ('noti_move_sync', first_entity, stop_x, stop_y), 'the correction precedes the rejection'
+                assert read_packet(first) == ('res_move_start', REJECTED)
+                assert read_packet(first) == ('res_move_stop', SUCCESS)
+                assert_silent(second, 'a locked caster does not move')
+
+                # 잠금이 끝나면 멈춘 자리에서 다시 움직인다.
+                first.sendall(move_start_frame(destination, (stop_x, stop_y)))
+                assert read_packet(first) == ('res_move_start', SUCCESS)
+                assert read_packet(second) == ('noti_move_start', first_entity, stop_x, stop_y, *destination)
+
+                # 거절된 스킬은 잠그지도 세우지도 않는다. 재사용 대기 중의 요청 뒤에도 계속 움직이고 있다.
+                expect_rejected(first, SLASH, 999999999, SKILL_COOLDOWN)
+                assert_silent(second, 'a rejected skill does not stop the caster')
+                first.sendall(move_start_frame(town_position, (stop_x, stop_y)))
+                packet = read_packet(first)
+                if packet[0] == 'noti_move_sync':
+                    packet = read_packet(first)
+                assert packet == ('res_move_start', SUCCESS)
+                kind, entity, start_x, start_y, *turned = read_packet(second)
+                assert (kind, entity, turned) == ('noti_move_start', first_entity, list(town_position))
+                assert start_x > stop_x and start_y == stop_y, 'the caster kept moving after the rejected skill'
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0
@@ -280,7 +335,7 @@ def run(executable, workspace, worker_count, data):
           'slash damage and remaining hp, reach with the body radius, cooldown per character, rejection reasons, '
           'miss on a missing target, '
           'activation to the viewers of the caster except the caster, hit to the viewers of the target, hp for a late observer, '
-          'skill and cooldown after a map move')
+          'skill and cooldown after a map move, move lock stops the caster and rejects moves until it ends')
 
 
 def run_hidden_target(executable, workspace, data):

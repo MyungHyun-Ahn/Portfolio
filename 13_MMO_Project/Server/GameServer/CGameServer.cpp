@@ -537,7 +537,7 @@ namespace GameServer
 		}
 
 		// 검사와 처리는 캐릭터의 스킬 매니저가 한다. 응답과 통지는 매니저가 맵의 송신 함수로 보낸다.
-		return pCharacter->GetSkillManager().UseSkill(packet, std::chrono::steady_clock::now());
+		return pCharacter->GetSkillManager().UseSkill(packet);
 	}
 
 	void CGameServer::OnError(int32 errorCode, WCHAR *) noexcept

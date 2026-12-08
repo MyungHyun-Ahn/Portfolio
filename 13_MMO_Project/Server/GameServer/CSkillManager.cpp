@@ -16,7 +16,7 @@
 
 namespace GameServer
 {
-	bool CSkillManager::UseSkill(const Game::SReqSkill &request, TimePoint now)
+	bool CSkillManager::UseSkill(const Game::SReqSkill &request)
 	{
 		// 입장 대기 중에는 스킬을 쓸 수 없다. 클라이언트는 입장 완료 전에 입력을 잠그므로 잘못된 요청이다.
 		if (m_owner.GetMap() == nullptr)
@@ -27,6 +27,8 @@ namespace GameServer
 		auto &map = *m_owner.GetMap();
 		const GameData::Server::Skill::SSkillRow *pSkill = nullptr;
 		CMonster *pTarget = nullptr;
+		// 검사와 재사용 대기·이동 잠금의 시작이 같은 시각을 쓰도록 한 번만 읽는다.
+		const TimePoint now = std::chrono::steady_clock::now();
 		const GameData::EResultCode result = checkSkill(map, request, now, pSkill, pTarget);
 		if (result != GameData::EResultCode::Success)
 		{
@@ -37,8 +39,13 @@ namespace GameServer
 			return map.SendToPlayer(m_owner.GetPlayerId(), Game::MakePacketResSkill(result, request.m_requestId, request.m_skillId, 0, 0));
 		}
 
-		// 승인. 서버의 상태(재사용 대기)를 먼저 바꾸고 알린다.
+		// 승인. 서버의 상태(재사용 대기, 이동 잠금)를 먼저 바꾸고 알린다.
 		m_readyAtBySkill[request.m_skillId] = now + std::chrono::milliseconds{pSkill->GetCooldownMs()};
+		// 이동 잠금이 있는 스킬이면 시전자를 지금 자리에 세운다. 아래의 기준점이 그 자리다.
+		if (pSkill->GetMoveLockMs() > 0)
+		{
+			m_owner.LockMove(now + std::chrono::milliseconds{pSkill->GetMoveLockMs()});
+		}
 
 		// ReqSkill의 응답은 스킬의 승인 여부이다.
 		const auto origin = m_owner.GetPosition();

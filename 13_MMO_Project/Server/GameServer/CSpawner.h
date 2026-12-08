@@ -8,8 +8,6 @@ namespace GameServer
 	class CSpawner
 	{
 	public:
-		using TimePoint = std::chrono::steady_clock::time_point;
-
 		// monsterIds는 구성을 펼친 목록이다. (하이에나 3 + 우두머리 1이면 원소 4개)
 		// 구성의 모든 자리를 "나올 시각 = now"로 큐에 넣는다. 처음 스폰도 리스폰과 같은 경로를 탄다.
 		CSpawner(uint32 placementId, GameCoreLib::SCoord2D center, uint32 radiusCm, uint32 respawnSeconds,

@@ -55,6 +55,20 @@ namespace GameServer
 		}
 		auto &map = *GetMap();
 
+		// 이동 잠금 중이면 거절한다. 클라이언트는 스킬 요청을 보낸 때부터, 서버는 승인한 때부터 잠금을 잰다. 그 차이만큼은 봐준다.
+		// 허용 오차는 서버 시작 때 CGameCheckKeyTable::Validate()가 존재를 확인한 값이다.
+		const std::chrono::milliseconds lockTolerance{*GameData::Server::GameCheck::CGameCheckKeyTable::FindSkillMoveLockToleranceMs()};
+		if (std::chrono::steady_clock::now() + lockTolerance < m_moveLockedUntil)
+		{
+			// 클라이언트는 요청을 보내면서 이미 걷기 시작했다. 서버가 서 있는 자리를 응답보다 먼저 알려 그 자리로 돌아오게 한다.
+			if (!sendMoveSync())
+			{
+				return false;
+			}
+
+			return map.SendToPlayer(m_playerId, Game::MakePacketResMoveStart(GameData::EResultCode::Rejected));
+		}
+
 		// 1. 목적지를 맵 경계로 잘라 현재 서버 좌표에서 출발한다. 클라이언트도 같은 경계로 잘라 같은 목적지로 간다.
 		StartMove(map.ClampToBounds({static_cast<double>(request.m_destXCm), static_cast<double>(request.m_destYCm)}));
 
@@ -100,6 +114,22 @@ namespace GameServer
 		return GetMap()->SendToPlayer(m_playerId, Game::MakePacketResMoveStop(GameData::EResultCode::Success));
 	}
 
+	void CCharacter::LockMove(TimePoint until)
+	{
+		m_moveLockedUntil = until;
+		if (GetDestination())
+		{
+			StopMove();
+			notifyMoveStop(m_playerId);
+		}
+	}
+
+	void CCharacter::OnEnterMap() noexcept
+	{
+		// 이동 잠금 상태를 초기화한다.
+		m_moveLockedUntil = {};
+	}
+
 	bool CCharacter::sendMoveSyncIfNeeded(int32 clientXCm, int32 clientYCm) const
 	{
 		// 허용치는 서버 시작 때 CGameCheckKeyTable::Validate()가 존재를 확인한 값이다. 거리가 허용치보다 클 때만 보정한다.
@@ -111,6 +141,12 @@ namespace GameServer
 			return true;
 		}
 
+		return sendMoveSync();
+	}
+
+	bool CCharacter::sendMoveSync() const
+	{
+		const auto position = GetPosition();
 		return GetMap()->SendToPlayer(m_playerId, Game::MakePacketNotiMoveSync(static_cast<uint64>(GetNetEntityId()),
 			GameCoreLib::RoundToCm(position.m_xCm), GameCoreLib::RoundToCm(position.m_yCm)));
 	}
