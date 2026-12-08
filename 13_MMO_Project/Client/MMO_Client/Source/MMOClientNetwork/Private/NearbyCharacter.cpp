@@ -1,5 +1,6 @@
 #include "NearbyCharacter.h"
 #include "CharacterLocomotion.h"
+#include "SlashAnimation.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -13,6 +14,7 @@ ANearbyCharacter::ANearbyCharacter()
 	Body = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Body"));
 	Body->SetupAttachment(GetRootComponent());
 	Body->SetRelativeRotation(FRotator(0, -90, 0));
+	SlashAnimation = CreateDefaultSubobject<USlashAnimation>(TEXT("SlashAnimation"));
 	CharacterLocomotion::Configure(*Body);
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Mesh(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
 	Body->SetSkeletalMeshAsset(Mesh.Object);
@@ -39,6 +41,7 @@ void ANearbyCharacter::ResetMovement(const FVector& Position)
 
 void ANearbyCharacter::ApplyMovement(double X, double Y, bool bCorrection, double VX, double VY)
 {
+	SlashAnimation->UpdateSpeed(FVector2D(VX, VY).Size());
 	CharacterLocomotion::Update(*Body, VX, VY);
 	const FVector Current = GetActorLocation();
 	MovementTarget = FVector(X, Y, Current.Z);

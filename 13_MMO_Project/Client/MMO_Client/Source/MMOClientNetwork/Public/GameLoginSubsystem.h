@@ -39,7 +39,11 @@ public:
 	EGameLoginPhase GetLoginPhase() const;
 	bool GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const;
 	bool StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample);
+	class ANearbyMonster* FindSlashTarget(const UWorld* World, FVector2D Aim) const;
+	bool RequestSlash(const UWorld* World, uint64 Target);
+	float SlashReadyFraction(const UWorld* World) const;
 	void StopSelfMove(const UWorld* World);
+	void DrawSkillAreas(const UWorld* World, class ULineBatchComponent& Lines, double FloorZ) const;
 	bool GetSelfDestination(const UWorld* World, FVector2D& Destination) const;
 	bool GetSelfMotion(const UWorld* World, double& X, double& Y, double& VX, double& VY) const;
 	// 입장을 마친 맵에서 MapId 맵으로 옮기기를 요청한다. 승인되면 그 맵의 레벨을 열고 첫 입장과 같은 순서로 들어간다.

@@ -24,7 +24,7 @@ namespace Game
 		UINT64 m_visibleSamples = 0;		// 고정 스텝마다 뜬 표본 수
 		TOwnerCounts m_visibleSum{};
 		TOwnerCounts m_visibleMax{};
-		std::array<UINT64, 3> m_inconsistencies{};	// EObservedInconsistency 순서
+		std::array<UINT64, 5> m_inconsistencies{};	// EObservedInconsistency 순서
 		// 같은 닉네임이 서로 다른 객체로 동시에 보이게 된 횟수(자기 닉네임의 이전 캐릭터 포함). 실패로 보지 않는다.
 		UINT64 m_duplicateNicknameVisible = 0;
 		// 관찰자 화면 오차 (봇 대상만)

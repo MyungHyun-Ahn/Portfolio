@@ -97,6 +97,11 @@ namespace Game
 	void CDummyClient::Pump() noexcept
 	{
 		const auto now = TClock::now();
+		if (m_lastSkillStepTime != TClock::time_point{})
+		{
+			StepSkills(std::chrono::duration<double>(now - m_lastSkillStepTime).count());
+		}
+		m_lastSkillStepTime = now;
 		// 진행 → 수신 순서다(UE와 같다). 이번에 받은 통지·보정은 받은 좌표에 둔 채 다음 Pump부터 진행한다.
 		if (m_phase == EDummyPhase::Ready)
 		{
@@ -242,6 +247,11 @@ namespace Game
 		}
 		notifyValidators(SMoveRequestedEvent{{}, TClock::now()});
 		return true;
+	}
+
+	void CDummyClient::onSkillResponse(GameData::EResultCode result, std::uint32_t) noexcept
+	{
+		if (result != GameData::EResultCode::Success) ++m_stats.m_skillRejections[static_cast<size_t>(result)];
 	}
 
 	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept

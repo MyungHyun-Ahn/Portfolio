@@ -4,8 +4,10 @@
 #include "GameClient.g.h"
 #include "GameLoginId.h"
 #include "Client/GameDataAll.g.h"
+#include "HitArea.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace Game
 {
@@ -57,6 +59,7 @@ namespace Game
 		}
 		if (m_worldMove.GetState() == CWorldMoveResponse::EState::Loading)
 		{
+			m_skillState.Clear();
 			resetWorldMovement();
 			m_observedObjects.Clear();
 			onObservedClear();
@@ -157,7 +160,7 @@ namespace Game
 
 	bool GameClient::StartSelfMove(double x, double y, bool isHeld) noexcept
 	{
-		if (isHeld && m_pendingMoves != 0)
+		if (m_skillState.IsMoveLocked() || (isHeld && m_pendingMoves != 0))
 		{
 			return false;
 		}
@@ -282,24 +285,158 @@ namespace Game
 		return true;
 	}
 
-	// 스킬 응답과 통지는 아직 쓰지 않는다. (020 8단계에서 채운다.)
-	bool GameClient::HandleResSkill(const SResSkill&) noexcept
+	namespace
 	{
+		bool IsTargetInRange(const SObservedObject& object, GameCoreLib::SCoord2D origin, double range) noexcept
+		{
+			if (object.m_objectType != GameData::EObjectType::Monster || object.m_hp == 0)
+			{
+				return false;
+			}
+			const auto* pMonster = GameData::Client::Monster::CMonsterTable::Find(object.m_monsterId);
+			return pMonster && GameCoreLib::IsInCircle(origin, range, {object.m_xCm, object.m_yCm}, pMonster->GetHitRadiusCm());
+		}
+	}
+
+	bool GameClient::FindSkillTarget(std::uint32_t skillId, double aimX, double aimY, std::uint64_t& outTargetId) const noexcept
+	{
+		const auto* pSkill = GameData::Client::Skill::CSkillTable::Find(skillId);
+		if (!m_selfMovement || !pSkill || pSkill->GetTargeting() != GameData::SkillTargeting::Target)
+		{
+			return false;
+		}
+		const auto origin = m_selfMovement->GetPosition();
+		double best = std::numeric_limits<double>::infinity();
+		outTargetId = 0;
+		for (const auto& [id, object] : GetObservedObjects())
+		{
+			if (!IsTargetInRange(object, origin, pSkill->GetCastRangeCm()))
+			{
+				continue;
+			}
+			const double distance = std::hypot(object.m_xCm - aimX, object.m_yCm - aimY);
+			if (distance < best || (distance == best && id < outTargetId))
+			{
+				best = distance;
+				outTargetId = id;
+			}
+		}
+		return outTargetId != 0;
+	}
+
+	bool GameClient::GetSkillCooldown(std::uint32_t skillId, double& outRemain, double& outTotal) const noexcept
+	{
+		const auto* pSkill = GameData::Client::Skill::CSkillTable::Find(skillId);
+		if (!pSkill)
+		{
+			return false;
+		}
+		outRemain = m_skillState.GetCooldown(skillId) / 1000.;
+		outTotal = pSkill->GetCooldownMs() / 1000.;
 		return true;
 	}
 
-	bool GameClient::HandleNotiSkillCast(const SNotiSkillCast&) noexcept
+	bool GameClient::RequestSkill(std::uint32_t skillId, std::uint64_t targetId, int, int) noexcept
 	{
+		if (m_worldMove.GetState() != CWorldMoveResponse::EState::Completed || m_worldMove.IsMovePending() ||
+			!m_selfMovement || !m_skillState.CanUse(skillId))
+		{
+			return false;
+		}
+		const auto* skill = GameData::Client::Skill::CSkillTable::Find(skillId);
+		if (!skill || skill->GetTargeting() != GameData::SkillTargeting::Target) return false;
+		const auto& objects = GetObservedObjects();
+		const auto it = objects.find(targetId);
+		if (it == objects.end()) return false;
+		const auto origin = m_selfMovement->GetPosition();
+		const GameCoreLib::SCoord2D aim{it->second.m_xCm, it->second.m_yCm};
+		if (!IsTargetInRange(it->second, origin, skill->GetCastRangeCm())) return false;
+
+		const auto requestId = m_lastSkillRequestId + 1u;
+		if (!m_skillState.UseIfSent(*skill, requestId, origin, aim, [&]() noexcept {
+			return SendReqSkill(requestId, skillId, targetId, static_cast<int>(std::round(aim.m_xCm)),
+				static_cast<int>(std::round(aim.m_yCm)), {});
+		})) return false;
+		m_lastSkillRequestId = requestId;
+		if (skill->GetMoveLockMs() != 0)
+		{
+			m_selfMovement->StopAt(origin);
+			m_lastMoveDestination.reset();
+		}
+		onSelfSkillCast(skillId, origin, aim);
+		if (skill->GetCastTimeMs() == 0) onSelfSkill(skillId, origin, aim);
 		return true;
 	}
 
-	bool GameClient::HandleNotiSkill(const SNotiSkill&) noexcept
+	void GameClient::StepSkills(double deltaSeconds) noexcept
 	{
+		if (!(deltaSeconds > 0) || !std::isfinite(deltaSeconds)) return;
+		if (const auto cast = m_skillState.Step(deltaSeconds)) onSelfSkill(cast->m_skillId, cast->m_origin, cast->m_aim);
+	}
+
+	bool GameClient::HandleResSkill(const SResSkill& packet) noexcept
+	{
+		if (!m_worldMove.AcceptsNearby()) return true;
+		if (packet.m_result == GameData::EResultCode::Success)
+		{
+			const GameCoreLib::SCoord2D origin{double(packet.m_originXCm), double(packet.m_originYCm)};
+			if (m_selfMovement && m_skillState.IsMoveLockedBy(packet.m_requestId)) m_selfMovement->StopAt(origin);
+			if (m_skillState.SetCastOrigin(packet.m_requestId, origin)) onSelfSkillCastOrigin(packet.m_skillId, origin);
+		}
+		using R = GameData::EResultCode;
+		switch (packet.m_result)
+		{
+		case R::Success:
+		case R::UnknownSkill:
+		case R::SkillCooldown:
+		case R::SkillOutOfRange:
+			onSkillResponse(packet.m_result, packet.m_skillId);
+			break;
+		default:
+			onSkillResponse(R::Rejected, packet.m_skillId);
+			break;
+		}
 		return true;
 	}
 
-	bool GameClient::HandleNotiSkillHit(const SNotiSkillHit&) noexcept
+	bool GameClient::HandleNotiSkillCast(const SNotiSkillCast& packet) noexcept
 	{
+		if (!m_worldMove.AcceptsNearby()) return true;
+		if (!GetObservedObjects().contains(packet.m_casterId))
+		{
+			onObservedInconsistency(EObservedInconsistency::UnknownSkillCaster, packet.m_casterId);
+			return true;
+		}
+		onObservedSkillCast(packet.m_casterId, packet.m_skillId, {double(packet.m_originXCm), double(packet.m_originYCm)},
+			{double(packet.m_aimXCm), double(packet.m_aimYCm)});
+		return true;
+	}
+
+	bool GameClient::HandleNotiSkill(const SNotiSkill& packet) noexcept
+	{
+		if (!m_worldMove.AcceptsNearby()) return true;
+		if (!GetObservedObjects().contains(packet.m_casterId))
+		{
+			onObservedInconsistency(EObservedInconsistency::UnknownSkillCaster, packet.m_casterId);
+			return true;
+		}
+		onObservedSkill(packet.m_casterId, packet.m_skillId, {double(packet.m_originXCm), double(packet.m_originYCm)},
+			{double(packet.m_aimXCm), double(packet.m_aimYCm)});
+		return true;
+	}
+
+	bool GameClient::HandleNotiSkillHit(const SNotiSkillHit& packet) noexcept
+	{
+		if (!m_worldMove.AcceptsNearby()) return true;
+		for (const auto& hit : packet.m_hits)
+		{
+			if (!m_observedObjects.SetHp(hit.m_targetId, hit.m_hp))
+			{
+				onObservedInconsistency(EObservedInconsistency::UnknownSkillHit, hit.m_targetId);
+				continue;
+			}
+			onObservedSkillHit(packet.m_casterId, packet.m_skillId, hit.m_targetId, hit.m_damage, hit.m_hp);
+		}
 		return true;
 	}
 
@@ -330,6 +467,8 @@ namespace Game
 	void GameClient::onDisconnect(bool wasConnected, DWORD error) noexcept
 	{
 		resetWorldMovement();
+		m_skillState = {};
+		m_lastSkillRequestId = 0;
 		m_login = {};
 		m_worldMove = {};
 		m_observedObjects.Clear();

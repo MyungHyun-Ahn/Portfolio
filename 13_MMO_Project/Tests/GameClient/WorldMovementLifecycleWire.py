@@ -1,4 +1,5 @@
-"""Map-to-map moves (rejected, then accepted) using real native packet dispatch on one TCP connection."""
+"""Check map transitions and skill-state isolation on two live TCP connections."""
+from contextlib import ExitStack
 import os
 import socket
 import struct
@@ -16,7 +17,7 @@ def run(executable):
         with subprocess.Popen([executable], env=dict(os.environ, TEST_PORT=str(listener.getsockname()[1]))) as proc:
             try:
                 conn, _ = listener.accept()
-                with conn:
+                with conn, ExitStack() as peers:
                     conn.settimeout(10)
                     assert frame(conn) == struct.pack('<HI', 1, 3) + '407'.encode('utf-16le')
                     send(conn, 'HBQI', 2, 0, 23, 7)
@@ -26,13 +27,19 @@ def run(executable):
                         assert frame(conn) == struct.pack('<H', 5)
                         send(conn, 'HBQii', 6, 0, instance, -5, 2)
                         if instance == 0x100000001:
+                            other = peers.enter_context(listener.accept()[0])
+                            other.settimeout(10)
+                            assert frame(other) == struct.pack('<HI', 1, 3) + '407'.encode('utf-16le')
+                            print(f'Accepted login frames on independent TCP peers: {conn.getpeername()} and {other.getpeername()}', flush=True)
                             assert frame(conn) == struct.pack('<Hiiii', 9, 90, 20, -5, 2)
                             # 맵 9로의 이동은 거절한다. 그 전에 이전 맵의 주변 통지(캐릭터 77)를 하나 보낸다.
                             # 대기 중인 클라이언트는 이동·정지나 두 번째 이동 요청을 보내지 않으므로 다음 프레임은 거절 뒤의 이동이다.
                             assert frame(conn) == struct.pack('<HIQ', 3, 9, 0)
                             send(conn, 'HBQiiBiiIH', 7, 1, 77, 10, 20, 0, 0, 0, 1, ord('a'))
+                            send(conn, 'HBQiiBiiIII', 7, 2, 88, 10, 20, 0, 0, 0, 1, 100, 100)
+                            send(conn, 'HQIIHQII', 20, 999, 4, 1, 1, 88, 100, 0)
                             send(conn, 'HBIQ', 4, 1, 0, 0)
-                            assert frame(conn)[:10] == struct.pack('<Hii', 9, 50, 10)
+                            # 잠금 중이라 다음 프레임은 이동이 아닌 맵 전환 요청이다.
                     assert proc.wait(timeout=10) == 0
             finally:
                 if proc.poll() is None:

@@ -18,6 +18,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 private:
 	UPROPERTY()
+	TObjectPtr<class USlashAnimation> SlashAnimation;
+	UPROPERTY()
 	TObjectPtr<USkeletalMeshComponent> Body;
 	FVector MovementTarget = FVector::ZeroVector;
 	FVector CorrectionOffset = FVector::ZeroVector;

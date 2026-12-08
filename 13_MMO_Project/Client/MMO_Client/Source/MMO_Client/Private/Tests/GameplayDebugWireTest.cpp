@@ -31,15 +31,27 @@ FAutoConsoleCommandWithWorld DebugWire(TEXT("MMO.Test.GameplayDebug"), TEXT("Obs
         const FVector Pos = Pawn->GetActorLocation();
         const auto* Batch = Pawn->FindComponentByClass<ULineBatchComponent>();
         const int32 Count = Batch ? Batch->BatchedLines.Num() : 0;
-        UE_LOG(LogTemp, Display, TEXT("event=debug_probe stage=%d lines=%d"), Stage, Count);
-        if (Count == 1)
+        int32 Green = 0, Red = 0;
+        for (int32 I = 0; I < Count; ++I)
         {
-            const auto& Line = Batch->BatchedLines[0];
+            const auto& Line = Batch->BatchedLines[I];
+            if (Line.Color == FLinearColor::Red)
+            {
+                ++Red;
+                if (Stage == 2 || Stage == 9)
+                    UE_LOG(LogTemp, Display, TEXT("event=debug_edge stage=%d a=%.3f:%.3f:%.3f b=%.3f:%.3f:%.3f"),
+                        Stage, Line.Start.X, Line.Start.Y, Line.Start.Z, Line.End.X, Line.End.Y, Line.End.Z);
+                continue;
+            }
+            if (Line.Color == FLinearColor::Green) ++Green;
+
             const double Floor = Pos.Z - Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
             UE_LOG(LogTemp, Display, TEXT("event=debug_line stage=%d green=%d origin=%d offset=%.2f level=%d end=%.2f:%.2f"),
                 Stage, Line.Color == FLinearColor::Green, FVector::Dist2D(Line.Start, Pos) < .01, Line.Start.Z - Floor,
                 Line.End.Z == Line.Start.Z, Line.End.X, Line.End.Y);
         }
+        UE_LOG(LogTemp, Display, TEXT("event=debug_probe stage=%d lines=%d"), Stage, Green);
+        UE_LOG(LogTemp, Display, TEXT("event=debug_edges stage=%d red=%d total=%d"), Stage, Red, Count);
         switch (Stage++)
         {
         case 0: Login->StartSelfMove(World, 6000, 212, false); break;
@@ -50,7 +62,7 @@ FAutoConsoleCommandWithWorld DebugWire(TEXT("MMO.Test.GameplayDebug"), TEXT("Obs
         case 5: Key(EKeys::F3, IE_Pressed); Key(EKeys::F3, IE_Released); break;
         case 6: Key(EKeys::F3, IE_Pressed); Key(EKeys::F3, IE_Released); break;
         case 7: Login->StopSelfMove(World); break;
-        case 8: return false;
+        case 13: return false;
         }
         return true;
     }), .1f);

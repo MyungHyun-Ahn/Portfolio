@@ -1,0 +1,45 @@
+#pragma once
+
+#include "GameFramework/Actor.h"
+#include "NearbyMonster.generated.h"
+
+class USkeletalMesh;
+class UStaticMeshComponent;
+class UWidgetComponent;
+
+// 주변 몬스터의 표시다. Pawn이 아니며 컨트롤러와 입력을 소유하지 않는다.
+UCLASS()
+class MMOCLIENTNETWORK_API ANearbyMonster final : public AActor
+{
+	GENERATED_BODY()
+public:
+	ANearbyMonster();
+	// Monster 표의 값으로 겉모습을 정한다. Mesh가 nullptr이면 임시 도형으로 표시한다. Scale은 1이 메시 원래 크기다.
+	void SetAppearance(uint64 Id, USkeletalMesh* Mesh, float Scale, const FText& Name, uint32 InitialHp, uint32 MaximumHp);
+	uint64 GetEntityId() const { return EntityId; }
+	uint32 GetHp() const { return Hp; }
+	float GetHealthFraction() const { return MaxHp ? float(Hp) / MaxHp : 0.f; }
+	FText GetHealthLabel() const;
+	void FinishDespawn();
+	void ApplyHit(uint32 Damage, uint32 NewHp);
+private:
+	uint64 EntityId = 0;
+	uint32 Hp = 0;
+	uint32 MaxHp = 0;
+	FText DisplayName;
+	UPROPERTY()
+	TObjectPtr<class UBoxComponent> Selection;
+	TSharedPtr<class STextBlock> DamageLabel;
+	FTimerHandle DamageTimer;
+	UPROPERTY()
+	TObjectPtr<class UAnimSequence> DeathAnimation;
+	double DeathEndsAt = 0.;
+	UPROPERTY()
+	TObjectPtr<USkeletalMeshComponent> Body;
+	// 메시 에셋이 없을 때 대신 보이는 상자.
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Placeholder;
+	// 머리 위 이름표. 화면 공간에 그려 항상 카메라를 향하고, 화면 글꼴을 쓰므로 한글이 나온다.
+	UPROPERTY()
+	TObjectPtr<UWidgetComponent> NameLabel;
+};

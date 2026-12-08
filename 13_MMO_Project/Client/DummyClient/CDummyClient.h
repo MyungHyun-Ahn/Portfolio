@@ -77,6 +77,7 @@ namespace Game
 		bool onConnect() noexcept override;
 		void onRecvRejected() noexcept override;
 		void onGameDisconnected(bool wasConnected, DWORD error) noexcept override;
+		void onSkillResponse(GameData::EResultCode result, std::uint32_t skill) noexcept override;
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
 		void onMoveStopResponse(GameData::EResultCode result) noexcept override;
 		void onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept override;
@@ -115,6 +116,7 @@ namespace Game
 		TClock::time_point 								m_leaveDeadline{};
 		const TClock::duration 							m_moveTick;
 		TClock::time_point 								m_lastStepTime{};
+		TClock::time_point m_lastSkillStepTime{};
 		TClock::duration 								m_unsteppedTime{};
 		std::vector<std::unique_ptr<IDummyBehavior>> 	m_behaviors;
 		std::vector<std::unique_ptr<IDummyValidator>> 	m_validators;

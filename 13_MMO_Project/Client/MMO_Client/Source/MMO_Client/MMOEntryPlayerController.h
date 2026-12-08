@@ -36,6 +36,12 @@ private:
 	void PressDestination();
 	void ReleaseDestination();
 	void PressStop();
+	void SelectMonster();
+	void PressSlash();
+	bool TraceGround(FHitResult& Hit) const;
+	void UpdateCombatPanel();
+	TSharedPtr<SWidget> CombatPanel;
+	TWeakObjectPtr<class ANearbyMonster> Selected;
 	void SampleDestination(bool bHeldSample);
 	bool bHoldingDestination = false;
 	double NextSampleTime = 0.0;

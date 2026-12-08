@@ -11,14 +11,37 @@ class FNearbyActors final : public GameLoginBridge::INearbyActors
 public:
 	explicit FNearbyActors(UWorld& EntryWorld) : World(&EntryWorld) {}
 	void Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname) override;
-	void SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId) override;
+	void SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, uint32 Hp, uint32 MaxHp) override;
+	void SkillRejected(uint32 Skill, uint32 MessageId) override;
+	void SkillHit(uint64 Caster, uint32 Skill, uint64 Target, uint32 Damage, uint32 Hp) override;
+	ANearbyMonster* FindMonster(uint64 Id) const;
+	void SkillCastStarted(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY) override;
+	void SkillCastOriginChanged(uint64 Id, uint32 Skill, double X, double Y) override;
+	void SkillActivated(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY) override;
+	void DrawSkillAreas(class ULineBatchComponent& Lines, double FloorZ) const;
+	void StepSkillFlashes(double Seconds);
 	void Despawn(uint64 Id) override;
 	void Clear() override;
 	void Move(uint64 Id, double X, double Y, bool bCorrection, double VX, double VY) override;
 private:
+	struct FCastOutline
+	{
+		uint32 Skill;
+		FVector2D Aim;
+		GameLoginBridge::SSkillArea Area;
+	};
+	struct FActivationOutline
+	{
+		uint64 Caster;
+		GameLoginBridge::SSkillArea Area;
+		double Remaining;
+	};
+	TMap<uint64, FCastOutline> Casts;
+	TArray<FActivationOutline> Activations;
 	TWeakObjectPtr<UWorld> World;
 	TMap<uint64, TWeakObjectPtr<ANearbyCharacter>> Actors;
 	TMap<uint64, TWeakObjectPtr<ANearbyMonster>> Monsters;
+	TArray<TWeakObjectPtr<ANearbyMonster>> DepartingMonsters;
 	// 메시 에셋이 없다고 이미 알린 MonsterId. 같은 경고를 스폰마다 되풀이하지 않는다.
 	TSet<uint32> MissingMeshMonsterIds;
 };

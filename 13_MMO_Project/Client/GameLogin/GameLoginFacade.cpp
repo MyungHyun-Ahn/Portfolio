@@ -7,6 +7,7 @@
 #include "SClientNetworkSettings.h"
 #include "GameLoginFacade.h"
 #include "Client/GameDataAll.g.h"
+#include "Tables/Common/SkillHitArea.h"
 
 namespace GameLoginBridge
 {
@@ -52,9 +53,54 @@ namespace GameLoginBridge
 			using GameClient::GetMoveSpeedCmPerSecond;
 			std::wstring m_loginId;
 			bool m_hasFailed = false;
-			INearbyActors* m_pNearby = nullptr; // Tick 호출 중에만 빌린다.
+			INearbyActors* m_pNearby = nullptr; // 요청·틱에서 훅을 전달하는 동안만 빌린다.
 
 		private:
+			using Coord = GameCoreLib::SCoord2D;
+			void onSkillResponse(GameData::EResultCode result, std::uint32_t skill) noexcept override
+			{
+				using R = GameData::EResultCode;
+				if (!m_pNearby || result == R::Success) return;
+				unsigned int message = 1023;
+				switch (result)
+				{
+				case R::UnknownSkill: message = 1024; break;
+				case R::SkillCooldown: message = 1025; break;
+				case R::SkillOutOfRange: message = 1026; break;
+				default: break;
+				}
+				m_pNearby->SkillRejected(skill, message);
+			}
+			void onObservedSkillHit(std::uint64_t caster, std::uint32_t skill, std::uint64_t target, std::uint32_t damage, std::uint32_t hp) noexcept override
+			{
+				if (m_pNearby) m_pNearby->SkillHit(caster, skill, target, damage, hp);
+			}
+			void onSelfSkillCast(std::uint32_t skill, Coord origin, Coord aim) noexcept override
+			{
+				std::uint64_t id;
+				int x, y;
+				if (m_pNearby && GetWorldMove().GetSelfSpawn(id, x, y)) m_pNearby->SkillCastStarted(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
+			}
+			void onObservedSkillCast(std::uint64_t id, std::uint32_t skill, Coord origin, Coord aim) noexcept override
+			{
+				if (m_pNearby) m_pNearby->SkillCastStarted(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
+			}
+			void onSelfSkill(std::uint32_t skill, Coord origin, Coord aim) noexcept override
+			{
+				std::uint64_t id;
+				int x, y;
+				if (m_pNearby && GetWorldMove().GetSelfSpawn(id, x, y)) m_pNearby->SkillActivated(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
+			}
+			void onObservedSkill(std::uint64_t id, std::uint32_t skill, Coord origin, Coord aim) noexcept override
+			{
+				if (m_pNearby) m_pNearby->SkillActivated(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
+			}
+			void onSelfSkillCastOrigin(std::uint32_t skill, Coord origin) noexcept override
+			{
+				std::uint64_t id;
+				int x, y;
+				if (m_pNearby && GetWorldMove().GetSelfSpawn(id, x, y)) m_pNearby->SkillCastOriginChanged(id, skill, origin.m_xCm, origin.m_yCm);
+			}
 			void onObservedSpawn(std::uint64_t id, const Game::SObservedObject& object) noexcept override
 			{
 				if (!m_pNearby)
@@ -63,7 +109,7 @@ namespace GameLoginBridge
 				}
 				if (object.m_objectType == GameData::EObjectType::Monster)
 				{
-					m_pNearby->SpawnMonster(id, object.m_xCm, object.m_yCm, object.m_monsterId);
+					m_pNearby->SpawnMonster(id, object.m_xCm, object.m_yCm, object.m_monsterId, object.m_hp, object.m_maxHp);
 				}
 				else if (object.m_objectType == GameData::EObjectType::Character)
 				{
@@ -180,7 +226,7 @@ namespace GameLoginBridge
 				return true;
 			}
 
-			void Tick(INearbyActors* pNearby) noexcept override
+			void Tick(INearbyActors* pNearby, double deltaSeconds) noexcept override
 			{
 				if (!m_upClient)
 				{
@@ -192,6 +238,7 @@ namespace GameLoginBridge
 					return;
 				}
 				m_upClient->m_pNearby = pNearby;
+				m_upClient->StepSkills(deltaSeconds);
 				m_upClient->Tick();
 				m_upClient->m_pNearby = nullptr;
 				if (m_upClient->m_hasFailed)
@@ -254,6 +301,33 @@ namespace GameLoginBridge
 			bool StartSelfMove(double x, double y, bool isHeld) noexcept override
 			{
 				return m_upClient && m_upClient->StartSelfMove(x, y, isHeld);
+			}
+			bool RequestSkill(INearbyActors* nearby, unsigned int skill, unsigned long long target, int aimX, int aimY) noexcept override
+			{
+				if (!m_upClient) return false;
+				m_upClient->m_pNearby = nearby;
+				const bool sent = m_upClient->RequestSkill(skill, target, aimX, aimY);
+				m_upClient->m_pNearby = nullptr;
+				return sent;
+			}
+			bool FindSkillTarget(unsigned int skill, double x, double y, unsigned long long& target) const noexcept override
+			{
+				return m_upClient && m_upClient->FindSkillTarget(skill, x, y, target);
+			}
+			bool GetSkillCooldown(unsigned int skill, double& remain, double& total) const noexcept override
+			{
+				return m_upClient && m_upClient->GetSkillCooldown(skill, remain, total);
+			}
+			bool IsMoveLocked() const noexcept override { return m_upClient && m_upClient->IsMoveLocked(); }
+			bool GetObservedHp(unsigned long long id, unsigned int& hp, unsigned int& maxHp) const noexcept override
+			{
+				if (!m_upClient) return false;
+				const auto& objects = m_upClient->GetObservedObjects();
+				const auto it = objects.find(id);
+				if (it == objects.end() || it->second.m_objectType != GameData::EObjectType::Monster) return false;
+				hp = it->second.m_hp;
+				maxHp = it->second.m_maxHp;
+				return true;
 			}
 			bool StopSelfMove() noexcept override
 			{
@@ -431,6 +505,36 @@ namespace GameLoginBridge
 			return false;
 		}
 		outpLevelAssetPath = pMap->GetLevelAssetPath().c_str();
+		return true;
+	}
+
+	bool GetSkill(unsigned int skill, unsigned int& name, unsigned int& cooldownMs, unsigned int& castMs, unsigned int& projectileRadius) noexcept
+	{
+		const auto* row = GameData::Client::Skill::CSkillTable::Find(skill);
+		if (!row) return false;
+		name = row->GetNameStringId();
+		cooldownMs = row->GetCooldownMs();
+		castMs = row->GetCastTimeMs();
+		projectileRadius = row->GetProjectileRadiusCm();
+		return true;
+	}
+
+	bool GetSkillArea(unsigned int skill, double x, double y, double aimX, double aimY, SSkillArea& out) noexcept
+	{
+		const auto* row = GameData::Client::Skill::CSkillTable::Find(skill);
+		if (!row) return false;
+		const auto area = GameData::MakeSkillHitArea(*row, {x, y}, {aimX, aimY});
+		if (!area) return false;
+		EAreaShape shape;
+		switch (area->m_shape)
+		{
+		case GameCoreLib::EHitAreaShape::Circle: shape = EAreaShape::Circle; break;
+		case GameCoreLib::EHitAreaShape::Cone: shape = EAreaShape::Cone; break;
+		case GameCoreLib::EHitAreaShape::Rectangle: shape = EAreaShape::Rectangle; break;
+		default: return false;
+		}
+		out = {shape, area->m_origin.m_xCm, area->m_origin.m_yCm, area->m_direction.m_xCm, area->m_direction.m_yCm,
+			area->m_radiusCm, std::atan2(area->m_sinHalf, area->m_cosHalf), area->m_halfWidthCm, area->m_lengthCm};
 		return true;
 	}
 

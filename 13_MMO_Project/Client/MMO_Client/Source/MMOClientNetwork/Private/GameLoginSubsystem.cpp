@@ -201,7 +201,8 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 	{
 		Session->StepMovement(Nearby.Get(), DeltaSeconds);
 	}
-	Session->Tick(World && World == CompletionWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr);
+	if (Nearby) Nearby->StepSkillFlashes(DeltaSeconds);
+	Session->Tick(World && World == CompletionWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr, DeltaSeconds);
 	if (Nearby && Session->GetPhase() == GameLoginBridge::EPhase::Failed)
 	{
 		Nearby->Clear();
@@ -291,6 +292,26 @@ bool UGameLoginSubsystem::StartSelfMove(const UWorld* World, double X, double Y,
 	return CanMove(World) && Session->StartSelfMove(X, Y, bHeldSample);
 }
 
+ANearbyMonster* UGameLoginSubsystem::FindSlashTarget(const UWorld* World, FVector2D Aim) const
+{
+	uint64 Id = 0;
+	if (CanMove(World) && Nearby && Session->FindSkillTarget(1, Aim.X, Aim.Y, Id)) return Nearby->FindMonster(Id);
+	return nullptr;
+}
+
+bool UGameLoginSubsystem::RequestSlash(const UWorld* World, uint64 Target)
+{
+	return CanMove(World) && Session->RequestSkill(Nearby.Get(), 1, Target, 0, 0);
+}
+
+float UGameLoginSubsystem::SlashReadyFraction(const UWorld* World) const
+{
+	double Remain, Total;
+	if (CanMove(World) && Session->GetSkillCooldown(1, Remain, Total) && Total > 0)
+		return FMath::Clamp(1. - Remain / Total, 0., 1.);
+	return 1.f;
+}
+
 void UGameLoginSubsystem::StopSelfMove(const UWorld* World)
 {
 	if (CanMove(World)) Session->StopSelfMove();
@@ -306,6 +327,11 @@ bool UGameLoginSubsystem::RequestWorldMove(const UWorld* World, uint32 MapId)
 	PendingMoveMapId = MapId;
 	UE_LOG(LogTemp, Log, TEXT("event=world_move_requested map=%u | 맵 이동을 요청했습니다."), MapId);
 	return true;
+}
+
+void UGameLoginSubsystem::DrawSkillAreas(const UWorld* World, ULineBatchComponent& Lines, double FloorZ) const
+{
+	if (Nearby && IsEnteredWorld(World)) Nearby->DrawSkillAreas(Lines, FloorZ);
 }
 
 bool UGameLoginSubsystem::GetSelfDestination(const UWorld* World, FVector2D& Destination) const
