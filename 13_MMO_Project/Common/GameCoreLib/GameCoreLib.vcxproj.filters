@@ -6,9 +6,11 @@
     <ClInclude Include="CMovementComponent.h" />
     <ClInclude Include="Random.h" />
     <ClInclude Include="HitArea.h" />
+    <ClInclude Include="Damage.h" />
     <ClCompile Include="GameCoreLibPch.cpp" />
     <ClCompile Include="CMovementComponent.cpp" />
     <ClCompile Include="Random.cpp" />
     <ClCompile Include="HitArea.cpp" />
+    <ClCompile Include="Damage.cpp" />
   </ItemGroup>
 </Project>
