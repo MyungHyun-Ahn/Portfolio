@@ -307,13 +307,7 @@ namespace GameServer
 		if (!spCharacter->GetRecord().m_lastLogoutMap.has_value())
 		{
 			// 저장한 맵이 없는 경우에만 응답에 최초 입장할 마을을 넣는다.
-			const auto townMapId = GameData::Server::Global::CGlobalKeyTable::FindDefaultTownMapId();
-			if (!townMapId)
-			{
-				(void)SendResLogin(*replySessionId, GameData::EResultCode::Rejected, {});
-				return false;
-			}
-			characterData.m_lastLogoutMap = *townMapId;
+			characterData.m_lastLogoutMap = GameData::Server::Global::CGlobalKeyTable::GetDefaultTownMapId();
 		}
 
 		if (!SendResLogin(*replySessionId, GameData::EResultCode::Success, characterData))

@@ -102,9 +102,8 @@ namespace GameServer
 		}
 
 		// 재사용 대기: 클라이언트는 요청을 보낸 때부터, 서버는 승인한 때부터 잰다. 그 차이만큼은 봐준다.
-		// 허용 오차들은 서버 시작 때 CGameCheckKeyTable::Validate()가 존재를 확인한 값이다.
 		const auto readyAt = m_readyAtBySkill.find(request.m_skillId);
-		const std::chrono::milliseconds cooldownTolerance{*CGameCheckKeyTable::FindSkillCooldownToleranceMs()};
+		const std::chrono::milliseconds cooldownTolerance{CGameCheckKeyTable::GetSkillCooldownToleranceMs()};
 		if (readyAt != m_readyAtBySkill.end() && now + cooldownTolerance < readyAt->second)
 		{
 			return EResultCode::SkillCooldown;
@@ -115,7 +114,7 @@ namespace GameServer
 		outpTarget = findTarget(map, static_cast<NetEntityId>(request.m_targetId));
 		if (outpTarget != nullptr)
 		{
-			const double reachToleranceCm = static_cast<double>(*CGameCheckKeyTable::FindSkillRangeToleranceCm());
+			const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
 			if (!GameCoreLib::IsInCircle(m_owner.GetPosition(), static_cast<double>(outpSkill->GetCastRangeCm()), outpTarget->GetPosition(),
 				static_cast<double>(outpTarget->GetHitRadiusCm()) + reachToleranceCm))
 			{

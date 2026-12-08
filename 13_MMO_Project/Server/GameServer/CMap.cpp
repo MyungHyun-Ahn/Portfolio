@@ -301,8 +301,7 @@ namespace GameServer
 			return;
 		}
 
-		// 입장 대기 기한은 서버 시작 때 CGlobalKeyTable::Validate()가 존재를 확인한 값이다.
-		const std::chrono::seconds worldEntryTimeout(*GameData::Server::Global::CGlobalKeyTable::FindWorldEntryTimeoutSeconds());
+		const std::chrono::seconds worldEntryTimeout(GameData::Server::Global::CGlobalKeyTable::GetWorldEntryTimeoutSeconds());
 		m_pendingPlayers.emplace(playerId, std::chrono::steady_clock::now() + worldEntryTimeout);
 		if (!approve(m_mapId, GetInstanceId()))
 		{

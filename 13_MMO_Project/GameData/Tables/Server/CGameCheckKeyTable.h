@@ -3,6 +3,7 @@
 namespace GameData::Server::GameCheck
 {
 	// 서버가 클라이언트의 요청을 검증할 때 쓰는 값(허용 오차 등)을 모은 표다.
+	// 값을 읽는 Get 함수들은 Validate()를 통과한 뒤에만 부른다. 항목이 없으면 서버가 시작하지 않으므로 없는 경우를 다루지 않는다.
 	class CGameCheckKeyTable final : public CGameCheckKeyTableBase
 	{
 	public:
@@ -15,56 +16,36 @@ namespace GameData::Server::GameCheck
 		[[nodiscard]]
 		bool Validate() const override
 		{
-			return FindMoveToleranceCm().has_value() && FindSkillRangeToleranceCm().has_value() &&
-				FindSkillCooldownToleranceMs().has_value() && FindSkillMoveLockToleranceMs().has_value();
+			return Find(kMoveToleranceKey) != nullptr && Find(kSkillRangeToleranceKey) != nullptr &&
+				Find(kSkillCooldownToleranceKey) != nullptr && Find(kSkillMoveLockToleranceKey) != nullptr;
 		}
 
 		// 클라이언트가 보고한 좌표와 서버 좌표의 허용 거리(cm)다. 거리가 이 값보다 클 때만 NotiMoveSync로 보정한다.
 		[[nodiscard]]
-		static std::optional<std::uint32_t> FindMoveToleranceCm()
+		static std::uint32_t GetMoveToleranceCm()
 		{
-			const auto *pKey = Find(kMoveToleranceKey);
-			if (pKey == nullptr)
-			{
-				return std::nullopt;
-			}
-			return pKey->GetValue();
+			return Find(kMoveToleranceKey)->GetValue();
 		}
 
 		// 스킬의 사거리와 범위를 검사할 때 대상의 몸 반지름에 더하는 거리(cm)다. 클라이언트와 서버의 좌표 차이를 봐준다.
 		[[nodiscard]]
-		static std::optional<std::uint32_t> FindSkillRangeToleranceCm()
+		static std::uint32_t GetSkillRangeToleranceCm()
 		{
-			const auto *pKey = Find(kSkillRangeToleranceKey);
-			if (pKey == nullptr)
-			{
-				return std::nullopt;
-			}
-			return pKey->GetValue();
+			return Find(kSkillRangeToleranceKey)->GetValue();
 		}
 
 		// 재사용 대기가 이 시간(ms) 이하로 남은 요청은 받아들인다. 클라이언트와 서버의 시각 차이를 봐준다.
 		[[nodiscard]]
-		static std::optional<std::uint32_t> FindSkillCooldownToleranceMs()
+		static std::uint32_t GetSkillCooldownToleranceMs()
 		{
-			const auto *pKey = Find(kSkillCooldownToleranceKey);
-			if (pKey == nullptr)
-			{
-				return std::nullopt;
-			}
-			return pKey->GetValue();
+			return Find(kSkillCooldownToleranceKey)->GetValue();
 		}
 
 		// 스킬의 이동 잠금이 이 시간(ms) 이하로 남은 이동 요청은 받아들인다. 클라이언트와 서버의 시각 차이를 봐준다.
 		[[nodiscard]]
-		static std::optional<std::uint32_t> FindSkillMoveLockToleranceMs()
+		static std::uint32_t GetSkillMoveLockToleranceMs()
 		{
-			const auto *pKey = Find(kSkillMoveLockToleranceKey);
-			if (pKey == nullptr)
-			{
-				return std::nullopt;
-			}
-			return pKey->GetValue();
+			return Find(kSkillMoveLockToleranceKey)->GetValue();
 		}
 
 	private:

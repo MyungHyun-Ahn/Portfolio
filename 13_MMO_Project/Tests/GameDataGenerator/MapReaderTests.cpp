@@ -104,8 +104,12 @@ int main(int argc, char** argv)
 	{
 		const auto expected = static_cast<std::uint32_t>(std::stoul(argv[3]));
 		const auto bundle = Server::CGameDataTables::Load(argv[1]);
-		const auto mapId = Server::Global::CGlobalKeyTable::FindDefaultTownMapId();
-		return static_cast<bool>(bundle) == (expected != 0) && mapId.value_or(0) == expected ? 0 : 10;
+		// expected가 0이면 Validate()가 걸러 로드가 실패해야 한다. 값은 로드에 성공한 표에서만 읽는다.
+		if (!bundle)
+		{
+			return expected == 0 ? 0 : 10;
+		}
+		return expected != 0 && Server::Global::CGlobalKeyTable::GetDefaultTownMapId() == expected ? 0 : 10;
 	}
 	const bool valid = std::string_view(argv[3]) == "valid";
 	if (std::string_view(argv[2]) == "Server")
