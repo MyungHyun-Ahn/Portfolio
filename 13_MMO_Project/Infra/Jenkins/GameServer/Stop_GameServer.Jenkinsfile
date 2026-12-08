@@ -1,6 +1,6 @@
 properties([disableConcurrentBuilds()])
 timeout(time: 5, unit: 'MINUTES') {
-    node('windows-build-server-01') {
+    node('windows-game-server-01') {
         stage('Stop Jenkins GameServer') {
             powershell '''
 $ErrorActionPreference = 'Stop'

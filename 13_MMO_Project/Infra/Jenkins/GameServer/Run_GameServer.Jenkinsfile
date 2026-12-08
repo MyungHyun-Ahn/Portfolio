@@ -3,9 +3,11 @@ def notifySlack(String status, String color) {
         message: "*${status}*\nJob: ${env.JOB_NAME}\nBuild: #${env.BUILD_NUMBER}\nURL: ${env.BUILD_URL}"
 }
 
-def configured = params.containsKey('IP') && params.containsKey('METRICS_BIND_ADDRESS') && params.containsKey('SLOW_HANDLER_LOG_MS')
+def configured = params.containsKey('IP') && params.containsKey('METRICS_BIND_ADDRESS') && params.containsKey('SLOW_HANDLER_LOG_MS') &&
+    params.containsKey('RELEASE')
 properties([disableConcurrentBuilds(), parameters([
-    string(name: 'IP', defaultValue: '127.0.0.1', description: '서버 리슨 IPv4. 외부(에디터·다른 PC) 접속은 노드의 Tailscale IPv4(100.95.10.123). 0.0.0.0 불가.', trim: true),
+    string(name: 'RELEASE', defaultValue: '', description: '실행할 배포 폴더 이름(C:/MMO/GameServer/<YYMMDD-HHMMSS>-GameServer). 비우면 가장 최근 것. Upload_GameServer가 만든다.', trim: true),
+    string(name: 'IP', defaultValue: '100.100.119.76', description: '서버 리슨 IPv4. 더미(build-server)·에디터가 접속하는 game-server의 Tailscale IPv4(100.100.119.76). 127.0.0.1은 game-server 안에서만 접속된다. 0.0.0.0 불가.', trim: true),
     string(name: 'PORT', defaultValue: '26011', description: '서버 포트 (1~65535). 더미 잡과 같은 값.', trim: true),
     string(name: 'MAX_SESSION_COUNT', defaultValue: '5000', description: '최대 동시 세션 슬롯 수 (1~65535).', trim: true),
     string(name: 'ACCEPTEX_COUNT', defaultValue: '8', description: '미리 걸어둘 접속 수락 요청 수 (1~65535).', trim: true),
@@ -21,7 +23,7 @@ properties([disableConcurrentBuilds(), parameters([
     string(name: 'PROFILE_INTERVAL_SEC', defaultValue: '300', description: '프로파일 CSV(LogFile/Profile) 출력 주기 (0~86400초, 0이면 종료 때만).', trim: true),
     string(name: 'SLOW_HANDLER_LOG_MS', defaultValue: '5', description: '패킷 처리가 이 시간(ms)을 넘으면 slow_packet_handler 로그 (0~1000, 0이면 꺼짐).', trim: true),
     string(name: 'METRICS_PORT', defaultValue: '0', description: 'Prometheus /metrics 포트 (0이면 꺼짐, 모니터링 수집 대상은 9465).', trim: true),
-    string(name: 'METRICS_BIND_ADDRESS', defaultValue: '', description: '메트릭을 켤 때 Windows 빌드 노드가 소유한 IPv4 주소.', trim: true)
+    string(name: 'METRICS_BIND_ADDRESS', defaultValue: '', description: '메트릭을 켤 때 game-server 노드가 소유한 IPv4 주소(100.100.119.76).', trim: true)
 ])])
 if (!configured) {
     echo 'Parameters registered. No executable was started.'
@@ -29,7 +31,7 @@ if (!configured) {
 }
 try {
     timeout(time: 2, unit: 'MINUTES') {
-        node('windows-build-server-01') {
+        node('windows-game-server-01') {
             stage('Start Release GameServer') {
                 powershell '''
 $ErrorActionPreference = 'Stop'
@@ -91,12 +93,31 @@ if ($metricsPort -ne 0) {
     if ($metricsPort -eq $port -and $metricsAddress -eq $listenIp) { throw 'Game and metrics must not share the same listener address and port.' }
     $values.METRICS_BIND_ADDRESS = $metricsAddress
 }
-$source = 'C:/MyServer/Portfolio/13_MMO_Project/Build/Server/Release/GameServer'
+# 실행할 배포 폴더. 비어 있으면 이름(업로드 시각)이 가장 늦은 것이다.
+$releaseRoot = 'C:/MMO/GameServer'
+$releasePattern = '^[0-9]{6}-[0-9]{6}-GameServer$'
+$release = $env:RELEASE
+if ([string]::IsNullOrEmpty($release)) {
+    $latest = Get-ChildItem -LiteralPath $releaseRoot -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $PSItem.Name -match $releasePattern } | Sort-Object Name | Select-Object -Last 1
+    if (-not $latest) { throw "No release under $releaseRoot. Run Upload_GameServer first." }
+    $release = $latest.Name
+} elseif ($release -notmatch $releasePattern) {
+    throw 'RELEASE must be a folder name like 260208-221530-GameServer.'
+}
+$source = Join-Path $releaseRoot $release
+foreach ($name in @('GameServer.exe', 'GameServer.pdb', 'Config.conf', 'Data', 'version.txt')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $source $name))) { throw "$name is missing in $source." }
+}
 $run = Join-Path $env:WORKSPACE ('server-' + $env:BUILD_NUMBER)
 if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) { throw "Port $port already has a listener. No process was stopped." }
 New-Item -Path $run -ItemType Directory | Out-Null
-Copy-Item -LiteralPath (Join-Path $source 'GameServer.exe'), (Join-Path $source 'Config.conf') -Destination $run
+# pdb를 exe 옆에 두어 실행 폴더에 남는 덤프를 바로 읽을 수 있게 한다.
+Copy-Item -LiteralPath (Join-Path $source 'GameServer.exe'), (Join-Path $source 'GameServer.pdb'), (Join-Path $source 'Config.conf'),
+    (Join-Path $source 'version.txt') -Destination $run
 Copy-Item -LiteralPath (Join-Path $source 'Data') -Destination $run -Recurse
+Write-Output ('Release: ' + $release)
+Get-Content -LiteralPath (Join-Path $run 'version.txt') -Encoding UTF8 | Where-Object { $PSItem -match '^(commit|subject)=' } | Write-Output
 $configPath = Join-Path $run 'Config.conf'
 $config = [IO.File]::ReadAllText($configPath, [Text.Encoding]::Unicode)
 foreach ($name in $values.Keys) { $config = Set-ConfigValue $config $name $values[$name] }

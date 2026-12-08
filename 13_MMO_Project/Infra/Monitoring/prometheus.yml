@@ -15,4 +15,4 @@ scrape_configs:
   - job_name: game_server
     metrics_path: /metrics
     static_configs:
-      - targets: ['100.95.10.123:9465']
+      - targets: ['100.100.119.76:9465']

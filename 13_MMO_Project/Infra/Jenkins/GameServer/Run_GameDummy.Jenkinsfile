@@ -5,7 +5,7 @@ def notifySlack(String status, String color) {
 
 def configured = params.containsKey('IP') && params.containsKey('DISCONNECT_MODE')
 properties([disableConcurrentBuilds(), parameters([
-    string(name: 'IP', defaultValue: '127.0.0.1', description: '서버 잡과 같은 리슨 IPv4.', trim: true),
+    string(name: 'IP', defaultValue: '100.100.119.76', description: '서버 잡과 같은 리슨 IPv4(game-server의 Tailscale IPv4).', trim: true),
     string(name: 'PORT', defaultValue: '26011', description: '서버 잡과 같은 포트 (1~65535).', trim: true),
     string(name: 'CLIENT_COUNT', defaultValue: '10', description: '더미 봇 수 (1~99999).', trim: true),
     string(name: 'ACCOUNT_BASE', defaultValue: '1', description: '첫 봇 번호. 로그인 ID는 BOT_ + 5자리 번호 (1~99999, 마지막 번호도 99999 이하).', trim: true),
@@ -77,9 +77,15 @@ if ($env:DISCONNECT_MODE -cnotin @('Graceful', 'Abrupt', 'Mixed')) { throw 'DISC
 $values.DISCONNECT_MODE = $env:DISCONNECT_MODE
 $serverIp = $values.IP
 $port = $values.PORT
-$listeners = @(Get-NetTCPConnection -State Listen -LocalAddress $serverIp -LocalPort $port -ErrorAction SilentlyContinue)
-$expected = @($listeners | Where-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName -eq 'GameServer' })
-if ($expected.Count -eq 0) { throw "GameServer is not listening on ${serverIp}:$port. Run Run_GameServer with the same IP and port first." }
+# 서버는 다른 노드(game-server)에서 돈다. 접속을 한 번 시도해 리슨 중인지 확인한다. 서버에는 곧바로 끊긴 접속 하나로 남는다.
+$probe = New-Object System.Net.Sockets.TcpClient
+try {
+    $connected = $false
+    try { $connected = $probe.ConnectAsync($serverIp, [int]$port).Wait(3000) -and $probe.Connected } catch { $connected = $false }
+    if (-not $connected) { throw "GameServer is not reachable at ${serverIp}:$port. Run Run_GameServer with the same IP and port first." }
+} finally {
+    $probe.Dispose()
+}
 $source = 'C:/MyServer/Portfolio/13_MMO_Project/Build/Client/Release/DummyClient'
 $run = Join-Path $env:WORKSPACE ('dummy-' + $env:BUILD_NUMBER)
 New-Item -Path $run -ItemType Directory | Out-Null

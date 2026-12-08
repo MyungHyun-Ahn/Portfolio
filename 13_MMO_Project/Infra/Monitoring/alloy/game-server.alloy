@@ -1,0 +1,21 @@
+// game-server(windows-game-server-01)의 수집 템플릿이다. 게임 서버 로그만 보낸다.
+// 이 노드에는 저장소가 없으므로 Docs/Infra/003의 설치 스크립트가 이 내용을 그대로 써 넣는다. 고치면 문서의 스크립트도 같이 고친다.
+loki.source.file "gameserver" {
+	targets = [{
+		__path__ = sys.env("GAMESERVER_LOG_GLOB"),
+		service  = "gameserver",
+	}]
+
+	file_match {
+		enabled = true
+	}
+
+	tail_from_end = true
+	forward_to    = [loki.write.portfolio.receiver]
+}
+
+loki.write "portfolio" {
+	endpoint {
+		url = sys.env("LOKI_PUSH_URL")
+	}
+}

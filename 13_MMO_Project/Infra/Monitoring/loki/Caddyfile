@@ -3,11 +3,11 @@
 }
 
 :8080 {
-	# 루프백의 Tailscale Serve가 설정한 원격 노드 주소만 사용한다.
+	# 루프백의 Tailscale Serve가 설정한 원격 노드 주소만 사용한다. build-server(채팅 서버)와 game-server(게임 서버)다.
 	@jenkins_push {
 		method POST
 		path /loki/api/v1/push
-		header_regexp X-Forwarded-For `^(100[.]95[.]10[.]123|fd7a:115c:a1e0::b937:a7d)$`
+		header_regexp X-Forwarded-For `^(100[.]95[.]10[.]123|fd7a:115c:a1e0::b937:a7d|100[.]100[.]119[.]76|fd7a:115c:a1e0::7437:774d)$`
 	}
 	handle @jenkins_push {
 		reverse_proxy loki:3100

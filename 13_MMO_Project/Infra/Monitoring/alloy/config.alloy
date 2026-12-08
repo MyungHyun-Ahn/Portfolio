@@ -1,21 +1,8 @@
+// build-server(windows-build-server-01)의 수집 템플릿이다. 채팅 서버 로그를 보낸다. 게임 서버 로그는 game-server.alloy가 보낸다.
 loki.source.file "chatserver" {
 	targets = [{
 		__path__ = sys.env("CHATSERVER_LOG_GLOB"),
 		service  = "chatserver",
-	}]
-
-	file_match {
-		enabled = true
-	}
-
-	tail_from_end = true
-	forward_to    = [loki.write.portfolio.receiver]
-}
-
-loki.source.file "gameserver" {
-	targets = [{
-		__path__ = sys.env("GAMESERVER_LOG_GLOB"),
-		service  = "gameserver",
 	}]
 
 	file_match {
