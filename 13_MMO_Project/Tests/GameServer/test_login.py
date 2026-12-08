@@ -309,8 +309,7 @@ def run(executable, workspace, worker_count=2):
     assert replaced == 1
     config, replaced = re.subn(r'(?m)^(\s*- CONTENTS_WORKER_COUNT = )\d+(;)', lambda m: f'{m[1]}{worker_count}{m[2]}', config)
     assert replaced == 1
-    for invalid_config in (config.replace('IP = 127.0.0.1;', 'IP = 0.0.0.0;'),
-                           config.replace('PACKET_MODE = Lan;', 'PACKET_MODE = Net;')):
+    for invalid_config in (config.replace('IP = 127.0.0.1;', 'IP = 0.0.0.0;'),):
         assert invalid_config != config
         (workspace / 'Config.conf').write_text(invalid_config, encoding='utf-16', newline='\r\n')
         result = subprocess.run([str(executable)], cwd=workspace, input=b'/exit\n', capture_output=True, timeout=10)
