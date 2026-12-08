@@ -34,6 +34,13 @@ namespace GameServer
 		// 인계 뒤에는 객체의 좌표를 읽을 수 없으므로, 주변에 퇴장을 알릴 때는 여기서 받은 섹터를 쓴다.
 		[[nodiscard]]
 		std::optional<SSectorCell> LeaveObject(NetEntityId netEntityId);
+		// 등록된 객체를 ID로 찾는다. 등록되지 않은 ID면 nullptr이다.
+		[[nodiscard]]
+		CObject *FindObject(NetEntityId netEntityId) const;
+
+		// viewer 위치에서 target 위치가 보이는지(target의 섹터가 viewer 섹터의 조회 범위 안인지) 본다. 격자 밖의 좌표는 보이지 않는다.
+		[[nodiscard]]
+		bool IsInView(GameCoreLib::SCoord2D viewer, GameCoreLib::SCoord2D target) const noexcept;
 
 		// 등록된 객체를 newCell로 옮긴다. 플레이어면 조회자 수를 이전 범위에서 빼고 새 범위에 더한다.
 		// 등록되지 않은 ID는 호출자 버그라 검사하지 않는다. newCell은 이 격자의 FindCell()이 돌려준 유효한 섹터이고 지금 섹터와 달라야 한다.

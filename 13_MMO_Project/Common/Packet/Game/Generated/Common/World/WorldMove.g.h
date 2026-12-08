@@ -47,6 +47,9 @@ namespace Game
 		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::Rejected) == 1u);
 		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::InvalidLoginId) == 2u);
 		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::DuplicateLogin) == 3u);
+		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::UnknownSkill) == 4u);
+		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::SkillCooldown) == 5u);
+		static_assert(static_cast<std::uint32_t>(::GameData::EResultCode::SkillOutOfRange) == 6u);
 		::GameData::EResultCode m_result{};
 		std::uint32_t m_mapId{};
 		std::uint64_t m_instanceId{};
@@ -57,7 +60,10 @@ namespace Game
 			if (m_result != ::GameData::EResultCode::Success &&
 				m_result != ::GameData::EResultCode::Rejected &&
 				m_result != ::GameData::EResultCode::InvalidLoginId &&
-				m_result != ::GameData::EResultCode::DuplicateLogin)
+				m_result != ::GameData::EResultCode::DuplicateLogin &&
+				m_result != ::GameData::EResultCode::UnknownSkill &&
+				m_result != ::GameData::EResultCode::SkillCooldown &&
+				m_result != ::GameData::EResultCode::SkillOutOfRange)
 			{
 				return false;
 			}
@@ -79,7 +85,10 @@ namespace Game
 					(decoded != ::GameData::EResultCode::Success &&
 					 decoded != ::GameData::EResultCode::Rejected &&
 					 decoded != ::GameData::EResultCode::InvalidLoginId &&
-					 decoded != ::GameData::EResultCode::DuplicateLogin))
+					 decoded != ::GameData::EResultCode::DuplicateLogin &&
+					 decoded != ::GameData::EResultCode::UnknownSkill &&
+					 decoded != ::GameData::EResultCode::SkillCooldown &&
+					 decoded != ::GameData::EResultCode::SkillOutOfRange))
 				{
 					return false;
 				}
@@ -102,7 +111,10 @@ namespace Game
 					(decoded != ::GameData::EResultCode::Success &&
 					 decoded != ::GameData::EResultCode::Rejected &&
 					 decoded != ::GameData::EResultCode::InvalidLoginId &&
-					 decoded != ::GameData::EResultCode::DuplicateLogin))
+					 decoded != ::GameData::EResultCode::DuplicateLogin &&
+					 decoded != ::GameData::EResultCode::UnknownSkill &&
+					 decoded != ::GameData::EResultCode::SkillCooldown &&
+					 decoded != ::GameData::EResultCode::SkillOutOfRange))
 				{
 					return false;
 				}

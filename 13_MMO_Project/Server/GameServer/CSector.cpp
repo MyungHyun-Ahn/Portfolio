@@ -2,6 +2,7 @@
 #include "GameDataEnums.h"
 #include "IncludeDbAll.h"
 #include "CObject.h"
+#include "CSkillManager.h"
 #include "CCharacter.h"
 #include "CSector.h"
 

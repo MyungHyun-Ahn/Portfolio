@@ -9,6 +9,7 @@
 #include "GameDataEnums.h"
 #include "Server/GameDataAll.g.h"
 #include "CObject.h"
+#include "CSkillManager.h"
 #include "CCharacter.h"
 #include "CSpawner.h"
 #include "CMonster.h"
@@ -582,6 +583,43 @@ namespace GameServer
 		if (cell)
 		{
 			notifyDespawn(netEntityId, *cell);
+		}
+	}
+
+	CObject *CMap::FindObject(NetEntityId netEntityId) const
+	{
+		return m_sectorGrid.FindObject(netEntityId);
+	}
+
+	CCharacter *CMap::FindCharacter(PlayerId playerId) const
+	{
+		const auto player = m_players.find(playerId);
+		return player != m_players.end() ? player->second.get() : nullptr;
+	}
+
+	bool CMap::IsInView(GameCoreLib::SCoord2D viewer, GameCoreLib::SCoord2D target) const noexcept
+	{
+		return m_sectorGrid.IsInView(viewer, target);
+	}
+
+	bool CMap::SendToPlayer(PlayerId playerId, const ServerNetworkLib::SendPacketPtr &spPacket)
+	{
+		return m_server.SendPacketToPlayer(playerId, spPacket);
+	}
+
+	void CMap::SendToPlayersInView(GameCoreLib::SCoord2D position, const ServerNetworkLib::SendPacketPtr &spPacket,
+		std::optional<PlayerId> excludedPlayerId)
+	{
+		const auto cell = m_sectorGrid.FindCell(position);
+		if (!cell)
+		{
+			return;
+		}
+
+		const auto receivers = collectPlayersInView(*cell, excludedPlayerId);
+		if (!receivers.empty())
+		{
+			m_server.SendPacketToPlayers(receivers, spPacket);
 		}
 	}
 

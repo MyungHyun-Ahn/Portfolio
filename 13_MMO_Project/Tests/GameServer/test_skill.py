@@ -1,0 +1,354 @@
+"""Exercise instant Target skills: range with the body radius, cooldown, damage, who receives which notification."""
+import contextlib
+from pathlib import Path
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+from test_login import ROOT, completion_frame, connect, read_exact, read_login, send_login, world_move_frame
+from test_monster_spawner import create_fixture, wait_spawn_logs, write_config
+from test_movement import skill_frame
+
+CHARACTER = 1
+MONSTER = 2
+TOWN_MAP_ID = 1
+FIELD_MAP_ID = 2
+# EResultCode
+SUCCESS = 0
+REJECTED = 1
+UNKNOWN_SKILL = 4
+SKILL_COOLDOWN = 5
+SKILL_OUT_OF_RANGE = 6
+SPAWN = (0, 0)
+# 실제 Map 표와 같은 섹터 크기다. 입장 좌표에서 아래 스포너가 모두 시야 안이다.
+SECTOR_SIZE_CM = 2000
+HYENA = 1
+ALPHA = 2
+# Monster 표: 최대 체력, 방어력, 몸 반지름
+MAX_HP = {HYENA: 50, ALPHA: 150}
+# 베기(스킬 1): Target, 사거리 250, 배율 100 %, 재사용 대기 800 ms, 시전 시간 0. 캐릭터 공격력 10.
+SLASH = 1
+SLASH_DAMAGE = {HYENA: 10 - 2, ALPHA: 10 - 4}
+SLASH_COOLDOWN_SECONDS = 0.8
+# 닿는 거리 = 사거리 250 + 몸 반지름 + 판정 허용 오차 150. 하이에나(반지름 40)는 440, 우두머리(반지름 60)는 460이다.
+# 스포너의 반경이 0이라 구성 넷(하이에나 3 + 우두머리 1)이 모두 그 좌표에 선다.
+# - NEAR: 사거리 안
+# - EDGE: 하이에나가 딱 닿는 거리
+# - OVER: 하이에나는 1 cm 모자라고 우두머리는 몸이 커서 닿는 거리
+NEAR = (200101, 200, 0, 0)
+EDGE = (200102, 0, -440, 0)
+OVER = (200103, 0, 441, 0)
+SPAWNERS = (NEAR, EDGE, OVER)
+MONSTER_COUNT = 4 * len(SPAWNERS)
+# 보이지 않는 대상의 시험: 섹터 500 cm, 조회 반경 0이면 입장 좌표 (0, 0)은 섹터 [0, 500)의 왼쪽 끝이다.
+# 양쪽 스포너 모두 베기가 닿는 거리지만 왼쪽 스포너는 옆 섹터라 보이지 않는다.
+NARROW_SECTOR_SIZE_CM = 500
+VISIBLE = (200201, 200, 0, 0)
+HIDDEN = (200202, -200, 0, 0)
+
+
+def read_packet(peer):
+    code, size, _, _ = struct.unpack('<BHBB', read_exact(peer, 5))
+    assert code == 0x77
+    body = read_exact(peer, size)
+    opcode = struct.unpack_from('<H', body)[0]
+    if opcode == 4:
+        return ('world_move', *struct.unpack_from('<BIQ', body, 2))
+    if opcode == 6:
+        return ('completion', *struct.unpack_from('<BQii', body, 2))
+    if opcode == 7:
+        object_type, net_entity_id, x_cm, y_cm = struct.unpack_from('<BQii', body, 2)
+        if object_type == MONSTER:
+            assert size == 40
+            return ('monster', net_entity_id, x_cm, y_cm, *struct.unpack_from('<III', body, 28))
+        assert object_type == CHARACTER
+        return ('character', net_entity_id, x_cm, y_cm)
+    if opcode == 8:
+        return ('despawn', *struct.unpack_from('<Q', body, 2))
+    if opcode == 17:
+        assert size == 19
+        return ('res_skill', *struct.unpack_from('<BIIii', body, 2))
+    if opcode == 19:
+        assert size == 30
+        return ('noti_skill', *struct.unpack_from('<QIiiii', body, 2))
+    if opcode == 20:
+        caster_id, request_id, skill_id, count = struct.unpack_from('<QIIH', body, 2)
+        assert size == 20 + 16 * count
+        hits = [struct.unpack_from('<QII', body, 20 + 16 * index) for index in range(count)]
+        return ('noti_skill_hit', caster_id, request_id, skill_id, hits)
+    raise AssertionError(f'unexpected opcode {opcode}')
+
+
+def assert_silent(peer, reason):
+    peer.settimeout(0.3)
+    try:
+        packet = read_packet(peer)
+    except TimeoutError:
+        peer.settimeout(5)
+        return
+    raise AssertionError(f'{reason}: {packet}')
+
+
+def run(executable, workspace, worker_count, data):
+    workspace.mkdir()
+    shutil.copy2(executable, workspace / executable.name)
+    shutil.copytree(data, workspace / 'Data/Server')
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    write_config(executable, workspace, port, worker_count)
+    log_path = workspace / 'server.log'
+    with log_path.open('wb') as log:
+        server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            def load(login_id, map_id=FIELD_MAP_ID, instance_id=0):
+                """Log in and stop at the loading state of a map."""
+                peer = connect(port, server)
+                peer.settimeout(5)
+                send_login(peer, str(login_id))
+                result, player_id, _ = read_login(peer)
+                assert result == 0 and player_id > 0
+                peer.sendall(world_move_frame(map_id, instance_id))
+                kind, result, moved_map_id, moved_instance_id = read_packet(peer)
+                assert (kind, result, moved_map_id) == ('world_move', 0, map_id)
+                return peer, moved_instance_id
+
+            def complete(peer, character_count):
+                """Finish the entry. Returns (own entity, own position, monsters by entity, characters by entity)."""
+                peer.sendall(completion_frame())
+                listed = [read_packet(peer) for _ in range(MONSTER_COUNT + character_count)]
+                kind, result, entity, x_cm, y_cm = read_packet(peer)
+                assert (kind, result) == ('completion', 0)
+                monsters = {packet[1]: packet[2:] for packet in listed if packet[0] == 'monster'}
+                characters = {packet[1]: packet[2:] for packet in listed if packet[0] == 'character'}
+                assert len(monsters) == MONSTER_COUNT and len(characters) == character_count, listed
+                return entity, (x_cm, y_cm), monsters, characters
+
+            first, channel = load(401)
+            with first, contextlib.ExitStack() as peers:
+                spawned = {spawner[0]: wait_spawn_logs(server, log_path, spawner[0], 4) for spawner in SPAWNERS}
+
+                def monster_of(spawner, monster_id):
+                    """NetEntityId of one monster of the kind at the spawner."""
+                    return next(entity for monster, entity, _, _ in spawned[spawner[0]] if monster == monster_id)
+
+                first_entity, first_position, monsters, _ = complete(first, 0)
+                assert first_position == SPAWN
+                assert all(hp == max_hp == MAX_HP[monster_id] for _, _, monster_id, hp, max_hp in monsters.values())
+                second, _ = load(402, instance_id=channel)
+                peers.enter_context(second)
+                second_entity, _, _, characters = complete(second, 1)
+                assert characters == {first_entity: SPAWN}
+                assert read_packet(first) == ('character', second_entity, *SPAWN)
+
+                request_id = 0
+
+                def use(peer, skill_id, target_id, aim=(0, 0)):
+                    nonlocal request_id
+                    request_id += 1
+                    peer.sendall(skill_frame(request_id, skill_id, target_id, aim, []))
+                    return request_id
+
+                def expect_slash(caster, caster_entity, observers, target_id, target_position, damage, hp):
+                    """A slash that hits: the caster gets the response and the hit, observers get the activation and the hit."""
+                    sent = use(caster, SLASH, target_id)
+                    hit = ('noti_skill_hit', caster_entity, sent, SLASH, [(target_id, damage, hp)])
+                    assert read_packet(caster) == ('res_skill', SUCCESS, sent, SLASH, *SPAWN)
+                    assert read_packet(caster) == hit, 'the caster sees the target, so it receives the hit but not its own activation'
+                    for observer in observers:
+                        assert read_packet(observer) == ('noti_skill', caster_entity, SLASH, *SPAWN, *target_position)
+                        assert read_packet(observer) == hit
+
+                def expect_rejected(caster, skill_id, target_id, reason):
+                    """The response carries the reason and no origin."""
+                    sent = use(caster, skill_id, target_id)
+                    assert read_packet(caster) == ('res_skill', reason, sent, skill_id, 0, 0)
+
+                # 사거리 안의 하이에나: 피해 8, 남은 체력 42. 조준점은 요청의 값이 아니라 대상의 서버 좌표다.
+                near_hyena = monster_of(NEAR, HYENA)
+                expect_slash(first, first_entity, [second], near_hyena, NEAR[1:3], SLASH_DAMAGE[HYENA], 42)
+
+                # 재사용 대기 안의 요청은 거절되고 아무에게도 알리지 않는다. 거절은 대기를 다시 시작하지 않는다.
+                expect_rejected(first, SLASH, near_hyena, SKILL_COOLDOWN)
+                assert_silent(second, 'a rejected skill notifies nobody')
+                # 재사용 대기는 스킬을 쓴 캐릭터의 것이다. 다른 플레이어는 바로 쓸 수 있다.
+                expect_slash(second, second_entity, [first], near_hyena, NEAR[1:3], SLASH_DAMAGE[HYENA], 34)
+
+                # 표에 없는 스킬과 아직 처리하지 않는 스킬(AutoTarget)은 거절한다. 재사용 대기보다 먼저 본다. 응답의 결과가 사유다.
+                expect_rejected(first, 99, near_hyena, UNKNOWN_SKILL)
+                expect_rejected(first, 2, near_hyena, REJECTED)
+
+                # 닿는 거리는 대상의 몸 반지름을 포함한다. 하이에나는 440 cm에서 딱 닿고 441 cm에서 닿지 않는다.
+                time.sleep(SLASH_COOLDOWN_SECONDS)
+                expect_slash(first, first_entity, [second], monster_of(EDGE, HYENA), EDGE[1:3], SLASH_DAMAGE[HYENA], 42)
+                time.sleep(SLASH_COOLDOWN_SECONDS)
+                expect_rejected(first, SLASH, monster_of(OVER, HYENA), SKILL_OUT_OF_RANGE)
+                assert_silent(second, 'an out-of-range skill notifies nobody')
+                # 거절은 재사용 대기를 쓰지 않으므로 바로 다시 쓸 수 있다. 같은 거리의 우두머리는 몸이 커서 닿는다. 방어력 4라 피해는 6이다.
+                expect_slash(first, first_entity, [second], monster_of(OVER, ALPHA), OVER[1:3], SLASH_DAMAGE[ALPHA], 144)
+
+                # 대상이 맵에 없거나 몬스터가 아니면 거절하지 않는다. 승인하고 빗나간다. 발동은 요청의 조준점으로 알리고 피해 통지는 없다.
+                for missing_target in (999999999, second_entity):
+                    time.sleep(SLASH_COOLDOWN_SECONDS)
+                    sent = use(first, SLASH, missing_target, (123, -45))
+                    assert read_packet(first) == ('res_skill', SUCCESS, sent, SLASH, *SPAWN)
+                    assert read_packet(second) == ('noti_skill', first_entity, SLASH, *SPAWN, 123, -45)
+                    assert_silent(first, 'a miss sends no hit')
+                    assert_silent(second, 'a miss sends no hit')
+
+                # 입장 대기 중인 플레이어의 요청은 거절한다.
+                third, _ = load(403, instance_id=channel)
+                peers.enter_context(third)
+                third.sendall(skill_frame(1, SLASH, near_hyena, (0, 0), []))
+                assert read_packet(third) == ('res_skill', REJECTED, 1, SLASH, 0, 0)
+
+                # 늦게 온 관찰자는 깎인 체력을 받는다. 맞지 않은 몬스터는 최대 체력 그대로다.
+                third_entity, _, late_monsters, _ = complete(third, 2)
+                expected_hp = {near_hyena: 34, monster_of(EDGE, HYENA): 42, monster_of(OVER, ALPHA): 144}
+                for entity, (_, _, monster_id, hp, max_hp) in late_monsters.items():
+                    assert (hp, max_hp) == (expected_hp.get(entity, MAX_HP[monster_id]), MAX_HP[monster_id]), (entity, hp)
+                for peer in (first, second):
+                    assert read_packet(peer) == ('character', third_entity, *SPAWN)
+
+                # 체력은 0 아래로 내려가지 않는다. 피해는 계산한 값 그대로 알리고 남은 체력만 0이 된다.
+                # 체력이 0인 몬스터는 대상이 아니다. 그 뒤의 요청은 승인되고 빗나간다. (맵에서 빼는 것은 사망 처리 작업에서 넣는다.)
+                time.sleep(SLASH_COOLDOWN_SECONDS)
+                hp = 34
+                for caster, caster_entity in ((third, third_entity), (first, first_entity), (second, second_entity)) * 2:
+                    if hp == 0:
+                        break
+                    if hp == 34 - 3 * SLASH_DAMAGE[HYENA]:
+                        time.sleep(SLASH_COOLDOWN_SECONDS)
+                    hp = max(0, hp - SLASH_DAMAGE[HYENA])
+                    observers = [peer for peer in (first, second, third) if peer is not caster]
+                    expect_slash(caster, caster_entity, observers, near_hyena, NEAR[1:3], SLASH_DAMAGE[HYENA], hp)
+                assert hp == 0
+                sent = use(second, SLASH, near_hyena, (5, 6))
+                assert read_packet(second) == ('res_skill', SUCCESS, sent, SLASH, *SPAWN)
+                for observer in (first, third):
+                    assert read_packet(observer) == ('noti_skill', second_entity, SLASH, *SPAWN, 5, 6)
+                    assert_silent(observer, 'a dead monster is not hit again')
+                assert_silent(second, 'a dead monster is not hit again')
+
+                # 맵을 옮기면 캐릭터가 새 맵을 가리킨다. 마을에서 쓴 스킬의 발동은 마을의 관찰자가 받고 필드의 관찰자는 받지 않는다.
+                # 재사용 대기는 캐릭터와 함께 넘어간다.
+                def move_to_town(peer, entity, remaining, character_count):
+                    peer.sendall(world_move_frame(TOWN_MAP_ID))
+                    kind, result, moved_map_id, _ = read_packet(peer)
+                    assert (kind, result, moved_map_id) == ('world_move', 0, TOWN_MAP_ID)
+                    for other in remaining:
+                        assert read_packet(other) == ('despawn', entity)
+                    peer.sendall(completion_frame())
+                    listed = [read_packet(peer) for _ in range(character_count)]
+                    assert all(packet[0] == 'character' for packet in listed), listed
+                    kind, result, town_entity, x_cm, y_cm = read_packet(peer)
+                    assert (kind, result, town_entity) == ('completion', 0, entity)
+                    return x_cm, y_cm
+
+                move_to_town(second, second_entity, [first, third], 0)
+                time.sleep(SLASH_COOLDOWN_SECONDS)
+                sent = use(first, SLASH, 999999999)
+                assert read_packet(first) == ('res_skill', SUCCESS, sent, SLASH, *SPAWN)
+                assert read_packet(third) == ('noti_skill', first_entity, SLASH, *SPAWN, 0, 0)
+                town_position = move_to_town(first, first_entity, [third], 1)
+                assert read_packet(second)[:2] == ('character', first_entity)
+                expect_rejected(first, SLASH, 999999999, SKILL_COOLDOWN)
+                time.sleep(SLASH_COOLDOWN_SECONDS)
+                sent = use(first, SLASH, 999999999, (7, 8))
+                assert read_packet(first) == ('res_skill', SUCCESS, sent, SLASH, *town_position)
+                assert read_packet(second) == ('noti_skill', first_entity, SLASH, *town_position, 7, 8)
+                assert_silent(third, 'a skill used in another map is not announced in the map the caster left')
+            server.stdin.write(b'/exit\n')
+            server.stdin.flush()
+            assert server.wait(timeout=10) == 0
+        except Exception:
+            print(log_path.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
+            raise
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.wait(timeout=5)
+            server.stdin.close()
+    print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: '
+          'slash damage and remaining hp, reach with the body radius, cooldown per character, rejection reasons, '
+          'miss on a missing target, '
+          'activation to the viewers of the caster except the caster, hit to the viewers of the target, hp for a late observer, '
+          'skill and cooldown after a map move')
+
+
+def run_hidden_target(executable, workspace, data):
+    """A monster within reach but outside the view of the caster is not a target: the skill is approved and misses."""
+    workspace.mkdir()
+    shutil.copy2(executable, workspace / executable.name)
+    shutil.copytree(data, workspace / 'Data/Server')
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    write_config(executable, workspace, port, 1, view_radius=0)
+    log_path = workspace / 'server.log'
+    with log_path.open('wb') as log:
+        server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            with connect(port, server) as peer:
+                peer.settimeout(5)
+                send_login(peer, '411')
+                result, player_id, _ = read_login(peer)
+                assert result == 0 and player_id > 0
+                peer.sendall(world_move_frame(FIELD_MAP_ID, 0))
+                assert read_packet(peer)[:3] == ('world_move', 0, FIELD_MAP_ID)
+                spawned = {spawner[0]: wait_spawn_logs(server, log_path, spawner[0], 4) for spawner in (VISIBLE, HIDDEN)}
+                hyena = {placement: next(entity for monster, entity, _, _ in monsters if monster == HYENA)
+                         for placement, monsters in spawned.items()}
+                peer.sendall(completion_frame())
+                listed = [read_packet(peer) for _ in range(4)]
+                assert {packet[1] for packet in listed} == {entity for _, entity, _, _ in spawned[VISIBLE[0]]}, listed
+                kind, result, entity, x_cm, y_cm = read_packet(peer)
+                assert (kind, result, x_cm, y_cm) == ('completion', 0, *SPAWN)
+
+                # 보이지 않는 몬스터: 승인되고 빗나간다. 시전자는 그 몬스터의 피해 통지를 받을 수 없으므로 서버 로그로 확인한다.
+                peer.sendall(skill_frame(1, SLASH, hyena[HIDDEN[0]], (0, 0), []))
+                assert read_packet(peer) == ('res_skill', SUCCESS, 1, SLASH, *SPAWN)
+                # 보이는 몬스터는 같은 거리에서 맞는다.
+                time.sleep(SLASH_COOLDOWN_SECONDS)
+                peer.sendall(skill_frame(2, SLASH, hyena[VISIBLE[0]], (0, 0), []))
+                assert read_packet(peer) == ('res_skill', SUCCESS, 2, SLASH, *SPAWN)
+                assert read_packet(peer) == ('noti_skill_hit', entity, 2, SLASH, [(hyena[VISIBLE[0]], SLASH_DAMAGE[HYENA], 42)])
+                # 로그는 따로 쓰이므로 종료 전에 두 줄이 다 나올 때까지 기다린다.
+                expected = (f'event=skill_used player_id={player_id} request_id=1 skill_id=1 target_id={hyena[HIDDEN[0]]} hit=0',
+                            f'event=skill_used player_id={player_id} request_id=2 skill_id=1 target_id={hyena[VISIBLE[0]]} hit=1')
+                deadline = time.monotonic() + 5
+                while not all(line in log_path.read_text(encoding='utf-8', errors='replace') for line in expected):
+                    assert time.monotonic() < deadline, 'the skill logs did not appear'
+                    time.sleep(0.05)
+            server.stdin.write(b'/exit\n')
+            server.stdin.flush()
+            assert server.wait(timeout=10) == 0
+        except Exception:
+            print(log_path.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
+            raise
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.wait(timeout=5)
+            server.stdin.close()
+    print(f'PASS: {executable.parent.parent.name}, view radius 0: a monster within reach but out of view is missed')
+
+
+if __name__ == '__main__':
+    configurations = sys.argv[1:] or ['Debug', 'Release']
+    with tempfile.TemporaryDirectory(prefix='game-server-skill-') as temp:
+        workspace = Path(temp)
+        data = create_fixture(workspace / 'fixture', SPAWNERS, SECTOR_SIZE_CM)
+        narrow_data = create_fixture(workspace / 'narrow-fixture', (VISIBLE, HIDDEN), NARROW_SECTOR_SIZE_CM)
+        for configuration in configurations:
+            assert configuration in ('Debug', 'Release')
+            executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
+            for worker_count in (1, 2):
+                run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)
+            run_hidden_target(executable, workspace / f'{configuration}-hidden', narrow_data)

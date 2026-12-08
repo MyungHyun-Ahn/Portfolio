@@ -66,6 +66,25 @@ namespace GameServer
 		// - 객체는 건드리지 않고 ID만 쓴다. 다른 맵으로 넘긴 뒤에도 부를 수 있다.
 		//   그래서 객체가 가리키는 맵을 지우는 일(CObject::SetMap)은 부르는 쪽이 객체를 아직 갖고 있을 때 한다.
 		void LeaveObject(NetEntityId netEntityId);
+		// ID로 이 맵에 등록된 객체를 찾는다. 없으면 nullptr이다. 반환한 포인터는 부른 자리에서만 쓰고 보관하지 않는다.
+		[[nodiscard]]
+		CObject 		*FindObject(NetEntityId netEntityId) const;
+		// 이 맵에 있는 플레이어의 캐릭터를 찾는다. 없으면 nullptr이다. 입장 대기 중인 플레이어의 캐릭터도 찾는다.
+		// 입장을 마쳤는지는 캐릭터가 이 맵을 가리키는지(CObject::GetMap)로 안다. 포인터를 쓰는 조건은 FindObject와 같다.
+		[[nodiscard]]
+		CCharacter 		*FindCharacter(PlayerId playerId) const;
+		// viewer 위치에서 target 위치가 보이는지(target의 섹터가 viewer 섹터의 조회 범위 안인지) 본다. 맵 밖의 좌표는 보이지 않는다.
+		[[nodiscard]]
+		bool 			IsInView(GameCoreLib::SCoord2D viewer, GameCoreLib::SCoord2D target) const noexcept;
+
+		// 맵이 송신의 단위다. 맵에 있는 객체와 그 매니저는 서버와 섹터를 모르고 아래 두 함수로 보낸다. 담당 워커에서만 호출한다.
+		// - 플레이어 한 명에게 보낸다. 연결이 없거나 송신 큐가 받지 않으면 false다.
+		[[nodiscard]]
+		bool SendToPlayer(PlayerId playerId, const ServerNetworkLib::SendPacketPtr &spPacket);
+		// - position이 속한 섹터의 조회 범위에 있는 플레이어들에게 같은 패킷을 보낸다. position이 맵 밖이면 보내지 않는다.
+		//   excludedPlayerId는 받지 않을 플레이어다(없으면 빈 값).
+		void SendToPlayersInView(GameCoreLib::SCoord2D position, const ServerNetworkLib::SendPacketPtr &spPacket,
+			std::optional<PlayerId> excludedPlayerId = std::nullopt);
 
 		void OnPlayerDisconnected(PlayerId playerId) override;
 		[[nodiscard]]

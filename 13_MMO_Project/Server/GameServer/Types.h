@@ -22,6 +22,7 @@ namespace Game
 	struct SObjectData;
 	struct SReqMoveStart;
 	struct SReqMoveStop;
+	struct SReqSkill;
 
 	using SObjectDataPtr = std::shared_ptr<SObjectData>;
 	using SObjectDataUPtr = std::unique_ptr<SObjectData>;
@@ -48,6 +49,7 @@ namespace GameServer
 	class CObject;
 	class CSector;
 	class CSectorGrid;
+	class CSkillManager;
 	class CSpawner;
 	class CPlayerContents;
 	class CPlayerSessionRegistry;

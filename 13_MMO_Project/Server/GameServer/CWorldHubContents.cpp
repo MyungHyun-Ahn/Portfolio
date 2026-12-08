@@ -8,6 +8,7 @@
 #include "CGameServer.h"
 #include "GameDataEnums.h"
 #include "CObject.h"
+#include "CSkillManager.h"
 #include "CCharacter.h"
 #include "CPlayerContents.h"
 #include "CWorldHubContents.h"

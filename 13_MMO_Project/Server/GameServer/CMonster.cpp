@@ -27,6 +27,27 @@ namespace GameServer
 		return m_pSpawner;
 	}
 
+	uint32 CMonster::GetDefense() const noexcept
+	{
+		return m_pData->GetDefense();
+	}
+
+	uint32 CMonster::GetHitRadiusCm() const noexcept
+	{
+		return m_pData->GetHitRadiusCm();
+	}
+
+	uint32 CMonster::ApplyDamage(uint32 damage) noexcept
+	{
+		m_hp -= (std::min)(m_hp, damage);
+		return m_hp;
+	}
+
+	bool CMonster::IsDead() const noexcept
+	{
+		return m_hp == 0;
+	}
+
 	Game::SObjectDataUPtr CMonster::MakeSpawnData() const
 	{
 		auto upData = std::make_unique<Game::SMonsterObjectData>();

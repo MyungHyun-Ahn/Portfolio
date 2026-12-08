@@ -7,6 +7,9 @@ EResultCode,Success,0
 EResultCode,Rejected,1
 EResultCode,InvalidLoginId,2
 EResultCode,DuplicateLogin,3
+EResultCode,UnknownSkill,4
+EResultCode,SkillCooldown,5
+EResultCode,SkillOutOfRange,6
 Language,Korean,1
 Language,English,2
 MapType,Town,1

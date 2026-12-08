@@ -13,6 +13,7 @@
 #include "CPlayerSessionRegistry.h"
 #include "Server/GameDataAll.g.h"
 #include "CObject.h"
+#include "CSkillManager.h"
 #include "CCharacter.h"
 #include "CSector.h"
 #include "CSectorGrid.h"
@@ -502,13 +503,39 @@ namespace GameServer
 
 	bool CGameServer::HandleReqSkill(uint64 sessionId, const Game::SReqSkill &packet) noexcept
 	{
-		if (!m_playerSessions.GetPlayerId(sessionId))
+		const auto playerId = m_playerSessions.GetPlayerId(sessionId);
+		if (!playerId)
 		{
 			return false;
 		}
 
-		// 스킬 처리는 아직 없어 모든 요청을 거절한다. (020 4단계에서 맵 호출로 바꾼다.)
-		return SendResSkill(sessionId, GameData::EResultCode::Rejected, packet.m_requestId, packet.m_skillId, 0, 0);
+		const auto ownerId = m_playerSessions.GetOwner(*playerId);
+		if (!ownerId)
+		{
+			return false;
+		}
+
+		// 허브 소속이면 아직 맵에 들어가지 않았다.
+		const auto ownerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
+		if (!ownerMap)
+		{
+			return SendResSkill(sessionId, GameData::EResultCode::Rejected, packet.m_requestId, packet.m_skillId, 0, 0);
+		}
+
+		CCharacter *const pCharacter = ownerMap->get().FindCharacter(*playerId);
+		if (pCharacter == nullptr)
+		{
+			return false;
+		}
+
+		// 입장 대기 중에는 스킬을 쓸 수 없다. 아직 섹터에 등록되지 않아 캐릭터가 맵을 가리키지 않는다.
+		if (pCharacter->GetMap() == nullptr)
+		{
+			return SendResSkill(sessionId, GameData::EResultCode::Rejected, packet.m_requestId, packet.m_skillId, 0, 0);
+		}
+
+		// 검사와 처리는 캐릭터의 스킬 매니저가 한다. 응답과 통지는 매니저가 맵의 송신 함수로 보낸다.
+		return pCharacter->GetSkillManager().UseSkill(packet, std::chrono::steady_clock::now());
 	}
 
 	void CGameServer::OnError(int32 errorCode, WCHAR *) noexcept

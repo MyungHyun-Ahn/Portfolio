@@ -18,6 +18,10 @@ namespace GameServer
 		[[nodiscard]]
 		Game::SObjectDataUPtr MakeSpawnData() const override;
 
+		// 이 캐릭터의 스킬 상태와 스킬 요청 처리를 맡는다.
+		[[nodiscard]]
+		CSkillManager &GetSkillManager() noexcept;
+
 	private:
 		// 캐릭터의 이동 속도는 기록의 값이다.
 		[[nodiscard]]
@@ -26,5 +30,6 @@ namespace GameServer
 	private:
 		const PlayerId 								m_playerId;
 		Database::GameDB::Player::SDbCharacterUPtr 	m_upRecord;
+		CSkillManager 								m_skillManager;
 	};
 }

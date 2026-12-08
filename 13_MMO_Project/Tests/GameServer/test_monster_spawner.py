@@ -36,7 +36,7 @@ COMPOSITION = [1, 1, 1, 2]
 MAX_HP = {1: 50, 2: 150}
 
 
-def create_fixture(workspace, spawners):
+def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM):
     """Copy the game data and replace the placements of the field map with the given spawners."""
     source = workspace / 'Csv'
     shutil.copytree(ROOT / 'GameData/Csv', source)
@@ -45,7 +45,7 @@ def create_fixture(workspace, spawners):
         map_rows = list(csv.reader(file))
     map_fields = next(row for row in map_rows if row[0] == '#Field')
     field = next(row for row in map_rows if row[0] == '' and row[map_fields.index('MapId')] == str(FIELD_MAP_ID))
-    field[map_fields.index('SectorSizeCm')] = str(SECTOR_SIZE_CM)
+    field[map_fields.index('SectorSizeCm')] = str(sector_size_cm)
     with map_csv.open('w', encoding='utf-8', newline='') as file:
         csv.writer(file).writerows(map_rows)
     for name, rows_to_add in (('MapPlacement.csv', [['', placement_id, FIELD_MAP_ID, 'Spawner', x_cm, y_cm]
@@ -114,10 +114,10 @@ def is_in_view(viewer, x_cm, y_cm):
     return abs(sector(x_cm) - sector(viewer[0])) <= VIEW_RADIUS and abs(sector(y_cm) - sector(viewer[1])) <= VIEW_RADIUS
 
 
-def write_config(executable, workspace, port, worker_count):
+def write_config(executable, workspace, port, worker_count, view_radius=VIEW_RADIUS):
     config = executable.with_name('Config.conf').read_text(encoding='utf-16')
     for key, value in (('PORT', port), ('CONTENTS_WORKER_COUNT', worker_count), ('CONSOLE_LOG_LEVEL', 'Debug'),
-                       ('SECTOR_VIEW_RADIUS', VIEW_RADIUS)):
+                       ('SECTOR_VIEW_RADIUS', view_radius)):
         config, count = re.subn(rf'(?m)^(\s*- {key} = )\w+(;)', lambda match: f'{match[1]}{value}{match[2]}', config)
         assert count == 1, key
     (workspace / 'Config.conf').write_text(config, encoding='utf-16', newline='\r\n')

@@ -42,6 +42,8 @@
       <Filter>Common\GameData</Filter>
     </ClCompile>
     <ClCompile Include="CCharacter.cpp" />
+    <ClInclude Include="CSkillManager.h" />
+    <ClCompile Include="CSkillManager.cpp" />
     <ClInclude Include="CMonster.h" />
     <ClCompile Include="CMonster.cpp" />
     <ClInclude Include="CSpawner.h" />

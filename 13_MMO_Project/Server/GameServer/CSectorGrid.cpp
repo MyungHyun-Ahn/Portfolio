@@ -64,6 +64,34 @@ namespace GameServer
 		return cell;
 	}
 
+	CObject *CSectorGrid::FindObject(NetEntityId netEntityId) const
+	{
+		const auto entry = m_cellsByEntity.find(netEntityId);
+		if (entry == m_cellsByEntity.end())
+		{
+			return nullptr;
+		}
+
+		const auto &objects = GetSector(entry->second).GetObjects();
+		const auto object = objects.find(netEntityId);
+		return object != objects.end() ? object->second.get() : nullptr;
+	}
+
+	bool CSectorGrid::IsInView(GameCoreLib::SCoord2D viewer, GameCoreLib::SCoord2D target) const noexcept
+	{
+		const auto viewerCell = FindCell(viewer);
+		const auto targetCell = FindCell(target);
+		if (!viewerCell || !targetCell)
+		{
+			return false;
+		}
+
+		// 칸 번호는 부호가 없어 큰 쪽에서 작은 쪽을 뺀다.
+		const uint32 distanceX = viewerCell->m_x > targetCell->m_x ? viewerCell->m_x - targetCell->m_x : targetCell->m_x - viewerCell->m_x;
+		const uint32 distanceY = viewerCell->m_y > targetCell->m_y ? viewerCell->m_y - targetCell->m_y : targetCell->m_y - viewerCell->m_y;
+		return distanceX <= m_viewRadius && distanceY <= m_viewRadius;
+	}
+
 	void CSectorGrid::MoveObject(NetEntityId netEntityId, SSectorCell newCell)
 	{
 		auto &cell = m_cellsByEntity.find(netEntityId)->second;
