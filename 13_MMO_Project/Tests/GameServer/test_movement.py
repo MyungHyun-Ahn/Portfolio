@@ -121,6 +121,16 @@ def assert_silent(peer, reason):
     raise AssertionError(f'{reason}: {data!r}')
 
 
+def assert_closed(peer, reason):
+    """The server closes the connection without sending anything."""
+    peer.settimeout(5)
+    try:
+        data = peer.recv(1)
+    except (ConnectionResetError, ConnectionAbortedError):
+        return
+    assert data == b'', f'{reason}: {data!r}'
+
+
 def arrivals(log_path, net_entity_id, position):
     text = log_path.read_text(encoding='utf-8', errors='replace')
     return len(re.findall(rf'event=move_arrived player_id=\d+ net_entity_id={net_entity_id} '
@@ -184,10 +194,12 @@ def run(executable, workspace, worker_count, data):
                 _, _, second_entity, *_ = read_packet(second)
                 assert read_packet(first) == spawn_of(second_id, second_entity, MOVE_SPAWN)
 
-                # 입장 대기 중인 플레이어의 이동 요청은 거절되고 아무에게도 알리지 않는다.
-                loading.sendall(move_start_frame((400, -250), MOVE_SPAWN) + move_stop_frame(MOVE_SPAWN))
-                assert read_packet(loading) == ('res_move_start', REJECTED)
-                assert read_packet(loading) == ('res_move_stop', REJECTED)
+                # 입장 대기 중에 온 이동 요청은 잘못된 요청이다. 응답 없이 연결을 끊고 아무에게도 알리지 않는다.
+                for login_id, early_request in ((404, move_start_frame((400, -250), MOVE_SPAWN)), (405, move_stop_frame(MOVE_SPAWN))):
+                    early, _, _ = load(login_id, instance_id=channel)
+                    with early:
+                        early.sendall(early_request)
+                        assert_closed(early, 'a move request while loading closes the connection')
                 assert_silent(first, 'a loading player is not visible')
 
                 # 멈춘 상태에서 오차가 허용치와 같으면 보정하지 않는다. 서버는 목적지에 도착하고 도착은 통지하지 않는다.
@@ -298,7 +310,7 @@ def run(executable, workspace, worker_count, data):
                 server.wait(timeout=5)
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: '
-          'rejection while loading, tolerance boundary, correction before response, arrival without packets, '
+          'disconnect while loading, tolerance boundary, correction before response, arrival without packets, '
           'clamped destination reached, moving spawn for a late entry, stop holds position, ordered requests, '
           'move state cleared by a map handoff')
 

@@ -30,8 +30,7 @@ namespace GameServer
 
 		// 소유 객체가 스킬을 쓴다. 누가 쓰든 이 함수 하나로 들어온다. 요청 내용은 ReqSkill 패킷의 구조체를 그대로 쓴다.
 		// 검사하고 결과를 ResSkill로 알린 뒤, 승인이면 효과(발동 통지, 피해)까지 낸다.
-		// - 소유 객체가 맵에 등록돼 있어야 한다.
-		// - 요청자에게 응답을 보내지 못하면 false다.
+		// - false면 호출부가 연결을 끊는다: 소유 객체가 입장 대기 중이거나(잘못된 요청) 요청자에게 응답을 보내지 못했다.
 		// - 지금은 시전 시간이 없는 Target 스킬만 처리한다. 그 밖의 스킬은 거절한다.
 		[[nodiscard]]
 		bool UseSkill(const Game::SReqSkill &request, TimePoint now);

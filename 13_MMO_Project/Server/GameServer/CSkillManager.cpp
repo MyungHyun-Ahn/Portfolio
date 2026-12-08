@@ -18,6 +18,12 @@ namespace GameServer
 {
 	bool CSkillManager::UseSkill(const Game::SReqSkill &request, TimePoint now)
 	{
+		// 입장 대기 중에는 스킬을 쓸 수 없다. 클라이언트는 입장 완료 전에 입력을 잠그므로 잘못된 요청이다.
+		if (m_owner.GetMap() == nullptr)
+		{
+			return false;
+		}
+
 		auto &map = *m_owner.GetMap();
 		const GameData::Server::Skill::SSkillRow *pSkill = nullptr;
 		CMonster *pTarget = nullptr;

@@ -1,7 +1,14 @@
 #include "pch.h"
 #include "IncludePacketAll.g.h"
+#include "IServerPacketHandler.g.h"
+#include "ServerPacketSend.g.h"
 #include "GameDataEnums.h"
+#include "Server/GameDataAll.g.h"
 #include "CObject.h"
+#include "CSector.h"
+#include "CSectorGrid.h"
+#include "CPlayerContents.h"
+#include "CMap.h"
 #include "GameServerMetrics.h"
 
 namespace GameServer
@@ -97,6 +104,20 @@ namespace GameServer
 		// 2. 좌표를 확정한다.
 		m_position = *next;
 		m_movement.OnPositionCommitted(*next);
+	}
+
+	void CObject::notifyMoveStart(std::optional<PlayerId> excludedPlayerId) const
+	{
+		const auto destination = *m_movement.GetDestination();
+		m_pMap->SendToPlayersInView(m_position, Game::MakePacketNotiMoveStart(static_cast<uint64>(m_netEntityId),
+			GameCoreLib::RoundToCm(m_position.m_xCm), GameCoreLib::RoundToCm(m_position.m_yCm),
+			GameCoreLib::RoundToCm(destination.m_xCm), GameCoreLib::RoundToCm(destination.m_yCm)), excludedPlayerId);
+	}
+
+	void CObject::notifyMoveStop(std::optional<PlayerId> excludedPlayerId) const
+	{
+		m_pMap->SendToPlayersInView(m_position, Game::MakePacketNotiMoveStop(static_cast<uint64>(m_netEntityId),
+			GameCoreLib::RoundToCm(m_position.m_xCm), GameCoreLib::RoundToCm(m_position.m_yCm)), excludedPlayerId);
 	}
 
 	void CObject::fillSpawnData(Game::SObjectData &data) const noexcept

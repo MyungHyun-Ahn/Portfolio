@@ -468,8 +468,14 @@ namespace GameServer
 			return SendResMoveStart(sessionId, GameData::EResultCode::Rejected);
 		}
 
-		// 응답과 통지는 송신 순서를 지키도록 맵이 보낸다.
-		return pOwnerMap->StartPlayerMove(*playerId, packet);
+		CCharacter *const pCharacter = pOwnerMap->FindCharacter(*playerId);
+		if (pCharacter == nullptr)
+		{
+			return false;
+		}
+
+		// 검사와 처리는 캐릭터가 한다. 응답과 통지는 송신 순서를 지키도록 캐릭터가 맵의 송신 함수로 보낸다.
+		return pCharacter->HandleReqMoveStart(packet);
 	}
 
 	bool CGameServer::HandleReqMoveStop(uint64 sessionId, const Game::SReqMoveStop &packet) noexcept
@@ -493,8 +499,14 @@ namespace GameServer
 			return SendResMoveStop(sessionId, GameData::EResultCode::Rejected);
 		}
 
-		// 응답과 통지는 송신 순서를 지키도록 맵이 보낸다.
-		return pOwnerMap->StopPlayerMove(*playerId, packet);
+		CCharacter *const pCharacter = pOwnerMap->FindCharacter(*playerId);
+		if (pCharacter == nullptr)
+		{
+			return false;
+		}
+
+		// 검사와 처리는 캐릭터가 한다. 응답과 통지는 송신 순서를 지키도록 캐릭터가 맵의 송신 함수로 보낸다.
+		return pCharacter->HandleReqMoveStop(packet);
 	}
 
 	bool CGameServer::HandleReqSkill(uint64 sessionId, const Game::SReqSkill &packet) noexcept
@@ -522,12 +534,6 @@ namespace GameServer
 		if (pCharacter == nullptr)
 		{
 			return false;
-		}
-
-		// 입장 대기 중에는 스킬을 쓸 수 없다. 아직 섹터에 등록되지 않아 캐릭터가 맵을 가리키지 않는다.
-		if (pCharacter->GetMap() == nullptr)
-		{
-			return SendResSkill(sessionId, GameData::EResultCode::Rejected, packet.m_requestId, packet.m_skillId, 0, 0);
 		}
 
 		// 검사와 처리는 캐릭터의 스킬 매니저가 한다. 응답과 통지는 매니저가 맵의 송신 함수로 보낸다.

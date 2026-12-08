@@ -45,16 +45,6 @@ namespace GameServer
 		[[nodiscard]]
 		bool ActivatePlayer(PlayerId playerId);
 
-		// 아래 두 함수는 이동 요청 처리에서 호출한다. 담당 워커에서만 호출한다.
-		// 요청자에게는 필요하면 NotiMoveSync를 먼저, 그다음 응답을 보낸다. 주변 플레이어에게는 요청자를 빼고 통지한다.
-		// 송신 큐에 접수되지 않으면 false를 반환한다.
-		// - 목적지를 맵 경계로 잘라 현재 서버 좌표에서 이동을 시작한다. 입장 대기 중이면 거절한다.
-		[[nodiscard]]
-		bool StartPlayerMove(PlayerId playerId, const Game::SReqMoveStart &request);
-		// - 이동 중이면 현재 서버 좌표에서 멈추고 주변에 알린다. 입장 대기 중이면 거절한다.
-		[[nodiscard]]
-		bool StopPlayerMove(PlayerId playerId, const Game::SReqMoveStop &request);
-
 		// 이 맵에 객체를 소환하는 쪽(스포너, 이후 스킬 소환 등)이 부른다. 담당 워커에서만 호출한다.
 		// - 객체를 현재 좌표의 섹터에 등록하고 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiSpawn). 객체 종류와 무관하다.
 		//   아직 등록되지 않은 객체를 넘긴다. 좌표가 맵 밖이면 false다. excludedPlayerId는 통지를 받지 않을 플레이어다(없으면 빈 값).
@@ -70,9 +60,13 @@ namespace GameServer
 		[[nodiscard]]
 		CObject 		*FindObject(NetEntityId netEntityId) const;
 		// 이 맵에 있는 플레이어의 캐릭터를 찾는다. 없으면 nullptr이다. 입장 대기 중인 플레이어의 캐릭터도 찾는다.
-		// 입장을 마쳤는지는 캐릭터가 이 맵을 가리키는지(CObject::GetMap)로 안다. 포인터를 쓰는 조건은 FindObject와 같다.
+		// 입장을 마쳤는지는 캐릭터가 이 맵을 가리키는지(CObject::GetMap)로 안다. 캐릭터의 요청 처리 함수가 스스로 확인한다.
+		// 포인터를 쓰는 조건은 FindObject와 같다.
 		[[nodiscard]]
 		CCharacter 		*FindCharacter(PlayerId playerId) const;
+		// 좌표를 이 맵의 경계 안으로 자른다.
+		[[nodiscard]]
+		GameCoreLib::SCoord2D ClampToBounds(GameCoreLib::SCoord2D position) const noexcept;
 		// viewer 위치에서 target 위치가 보이는지(target의 섹터가 viewer 섹터의 조회 범위 안인지) 본다. 맵 밖의 좌표는 보이지 않는다.
 		[[nodiscard]]
 		bool 			IsInView(GameCoreLib::SCoord2D viewer, GameCoreLib::SCoord2D target) const noexcept;
@@ -115,17 +109,6 @@ namespace GameServer
 		PlayerIdVec collectPlayersInView(SSectorCell cell, std::optional<PlayerId> excludedPlayerId = std::nullopt) const;
 		// 섹터에서 제거한 객체가 사라졌음을 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiDespawn).
 		void notifyDespawn(NetEntityId netEntityId, SSectorCell cell);
-		// 객체가 이동을 시작했음을 주변 플레이어에게 알린다(NotiMoveStart). 시작점은 객체의 현재 좌표다.
-		// excludedPlayerId를 주면 그 플레이어는 받지 않는다. 스스로 이동을 시작한 요청자를 뺄 때 쓴다.
-		[[nodiscard]]
-		bool notifyMoveStart(const CObject &object, std::optional<PlayerId> excludedPlayerId = std::nullopt);
-		// 객체가 현재 좌표에서 멈췄음을 주변 플레이어에게 알린다(NotiMoveStop). excludedPlayerId는 notifyMoveStart와 같다.
-		[[nodiscard]]
-		bool notifyMoveStop(const CObject &object, std::optional<PlayerId> excludedPlayerId = std::nullopt);
-		// 클라이언트가 보고한 좌표가 서버 좌표에서 허용치보다 멀면 요청자에게 서버 좌표를 보낸다(NotiMoveSync).
-		// 보낼 필요가 없거나 송신 큐에 접수되면 true를 반환한다.
-		[[nodiscard]]
-		bool sendMoveSyncIfNeeded(PlayerId playerId, const CCharacter &character, int32 clientXCm, int32 clientYCm);
 
 	private:
 		[[nodiscard]]

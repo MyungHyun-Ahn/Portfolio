@@ -372,134 +372,6 @@ namespace GameServer
 		return true;
 	}
 
-	bool CMap::StartPlayerMove(PlayerId playerId, const Game::SReqMoveStart &request)
-	{
-		const auto player = m_players.find(playerId);
-		if (player == m_players.end() || !player->second)
-		{
-			return false;
-		}
-
-		// 입장 대기 중에는 움직이지 않는다. 클라이언트는 입장 완료 전에 입력을 잠그므로 정상 흐름에서는 오지 않는다.
-		if (m_pendingPlayers.contains(playerId))
-		{
-			return m_server.SendPacketToPlayer(playerId, Game::MakePacketResMoveStart(GameData::EResultCode::Rejected));
-		}
-
-		// 1. 목적지를 맵 경계로 잘라 현재 서버 좌표에서 출발한다. 클라이언트도 같은 경계로 잘라 같은 목적지로 간다.
-		auto &character = *player->second;
-		const auto destXCm = std::clamp(request.m_destXCm, m_mapData.GetMinXCm(), m_mapData.GetMaxXCm());
-		const auto destYCm = std::clamp(request.m_destYCm, m_mapData.GetMinYCm(), m_mapData.GetMaxYCm());
-		character.StartMove({static_cast<double>(destXCm), static_cast<double>(destYCm)});
-
-		// 2. 필요하면 보정을 응답보다 먼저 보낸다.
-		if (!sendMoveSyncIfNeeded(playerId, character, request.m_clientXCm, request.m_clientYCm))
-		{
-			return false;
-		}
-
-		// 3. 요청자에게 응답을 보낸다.
-		if (!m_server.SendPacketToPlayer(playerId, Game::MakePacketResMoveStart(GameData::EResultCode::Success)))
-		{
-			return false;
-		}
-
-		// 4. 주변 플레이어에게 시작점과 목적지를 알린다. 요청자는 이미 움직이고 있으므로 뺀다.
-		return notifyMoveStart(character, playerId);
-	}
-
-	bool CMap::StopPlayerMove(PlayerId playerId, const Game::SReqMoveStop &request)
-	{
-		const auto player = m_players.find(playerId);
-		if (player == m_players.end() || !player->second)
-		{
-			return false;
-		}
-
-		// 입장 대기 중에는 움직이지 않는다.
-		if (m_pendingPlayers.contains(playerId))
-		{
-			return m_server.SendPacketToPlayer(playerId, Game::MakePacketResMoveStop(GameData::EResultCode::Rejected));
-		}
-
-		// 1. 이동 중이었을 때만 현재 서버 좌표에서 멈추고 주변 플레이어에게 알린다. 요청자는 이미 멈췄으므로 뺀다.
-		auto &character = *player->second;
-		if (character.GetDestination())
-		{
-			character.StopMove();
-			if (!notifyMoveStop(character, playerId))
-			{
-				return false;
-			}
-		}
-
-		// 2. 필요하면 보정을 응답보다 먼저 보낸다.
-		if (!sendMoveSyncIfNeeded(playerId, character, request.m_clientXCm, request.m_clientYCm))
-		{
-			return false;
-		}
-
-		// 3. 요청자에게 응답을 보낸다.
-		return m_server.SendPacketToPlayer(playerId, Game::MakePacketResMoveStop(GameData::EResultCode::Success));
-	}
-
-	bool CMap::notifyMoveStart(const CObject &object, std::optional<PlayerId> excludedPlayerId)
-	{
-		const auto start = object.GetPosition();
-		const auto destination = object.GetDestination();
-		const auto cell = m_sectorGrid.FindCell(start);
-		if (!destination || !cell)
-		{
-			return false;
-		}
-
-		const auto receivers = collectPlayersInView(*cell, excludedPlayerId);
-		if (receivers.empty())
-		{
-			return true;
-		}
-
-		m_server.SendPacketToPlayers(receivers, Game::MakePacketNotiMoveStart(static_cast<uint64>(object.GetNetEntityId()),
-			GameCoreLib::RoundToCm(start.m_xCm), GameCoreLib::RoundToCm(start.m_yCm),
-			GameCoreLib::RoundToCm(destination->m_xCm), GameCoreLib::RoundToCm(destination->m_yCm)));
-		return true;
-	}
-
-	bool CMap::notifyMoveStop(const CObject &object, std::optional<PlayerId> excludedPlayerId)
-	{
-		const auto position = object.GetPosition();
-		const auto cell = m_sectorGrid.FindCell(position);
-		if (!cell)
-		{
-			return false;
-		}
-
-		const auto receivers = collectPlayersInView(*cell, excludedPlayerId);
-		if (receivers.empty())
-		{
-			return true;
-		}
-
-		m_server.SendPacketToPlayers(receivers, Game::MakePacketNotiMoveStop(static_cast<uint64>(object.GetNetEntityId()),
-			GameCoreLib::RoundToCm(position.m_xCm), GameCoreLib::RoundToCm(position.m_yCm)));
-		return true;
-	}
-
-	bool CMap::sendMoveSyncIfNeeded(PlayerId playerId, const CCharacter &character, int32 clientXCm, int32 clientYCm)
-	{
-		// 허용치는 서버 시작 때 CGameCheckKeyTable::Validate()가 존재를 확인한 값이다. 거리가 허용치보다 클 때만 보정한다.
-		const auto toleranceCm = static_cast<double>(*GameData::Server::GameCheck::CGameCheckKeyTable::FindMoveToleranceCm());
-		const auto position = character.GetPosition();
-		const auto distanceCm = std::hypot(position.m_xCm - clientXCm, position.m_yCm - clientYCm);
-		if (distanceCm <= toleranceCm)
-		{
-			return true;
-		}
-
-		return m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiMoveSync(static_cast<uint64>(character.GetNetEntityId()),
-			GameCoreLib::RoundToCm(position.m_xCm), GameCoreLib::RoundToCm(position.m_yCm)));
-	}
-
 	PlayerIdVec CMap::collectPlayersInView(SSectorCell cell, std::optional<PlayerId> excludedPlayerId) const
 	{
 		PlayerIdVec playerIds;
@@ -589,6 +461,12 @@ namespace GameServer
 	CObject *CMap::FindObject(NetEntityId netEntityId) const
 	{
 		return m_sectorGrid.FindObject(netEntityId);
+	}
+
+	GameCoreLib::SCoord2D CMap::ClampToBounds(GameCoreLib::SCoord2D position) const noexcept
+	{
+		return {std::clamp(position.m_xCm, static_cast<double>(m_mapData.GetMinXCm()), static_cast<double>(m_mapData.GetMaxXCm())),
+			std::clamp(position.m_yCm, static_cast<double>(m_mapData.GetMinYCm()), static_cast<double>(m_mapData.GetMaxYCm()))};
 	}
 
 	CCharacter *CMap::FindCharacter(PlayerId playerId) const

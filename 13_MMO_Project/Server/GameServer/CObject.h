@@ -45,6 +45,13 @@ namespace GameServer
 	protected:
 		CObject(GameData::EObjectType objectType, GameCoreLib::SCoord2D position) noexcept;
 
+		// 아래 두 함수는 이 객체의 이동 상태가 바뀐 것을 이 객체를 보는 플레이어들에게 알린다. 맵에 등록된 객체만 부른다.
+		// excludedPlayerId를 주면 그 플레이어는 받지 않는다. 스스로 이동을 바꾼 요청자를 뺄 때 쓴다.
+		// - 이동을 시작했다(NotiMoveStart). 시작점은 현재 좌표다. 이동 중일 때 부른다.
+		void notifyMoveStart(std::optional<PlayerId> excludedPlayerId = std::nullopt) const;
+		// - 현재 좌표에서 멈췄다(NotiMoveStop).
+		void notifyMoveStop(std::optional<PlayerId> excludedPlayerId = std::nullopt) const;
+
 		// 객체 종류마다 이동 속도를 읽는 곳이 다르다. (캐릭터는 기록, 몬스터는 몬스터 데이터)
 		[[nodiscard]]
 		virtual double getMoveSpeedCmPerSecond() const noexcept = 0;

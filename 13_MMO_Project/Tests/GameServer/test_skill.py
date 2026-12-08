@@ -11,7 +11,7 @@ import time
 
 from test_login import ROOT, completion_frame, connect, read_exact, read_login, send_login, world_move_frame
 from test_monster_spawner import create_fixture, wait_spawn_logs, write_config
-from test_movement import skill_frame
+from test_movement import assert_closed, skill_frame
 
 CHARACTER = 1
 MONSTER = 2
@@ -201,11 +201,13 @@ def run(executable, workspace, worker_count, data):
                     assert_silent(first, 'a miss sends no hit')
                     assert_silent(second, 'a miss sends no hit')
 
-                # 입장 대기 중인 플레이어의 요청은 거절한다.
+                # 입장 대기 중에 온 스킬 요청은 잘못된 요청이다. 응답 없이 연결을 끊는다.
+                early, _ = load(404, instance_id=channel)
+                with early:
+                    early.sendall(skill_frame(1, SLASH, near_hyena, (0, 0), []))
+                    assert_closed(early, 'a skill request while loading closes the connection')
                 third, _ = load(403, instance_id=channel)
                 peers.enter_context(third)
-                third.sendall(skill_frame(1, SLASH, near_hyena, (0, 0), []))
-                assert read_packet(third) == ('res_skill', REJECTED, 1, SLASH, 0, 0)
 
                 # 늦게 온 관찰자는 깎인 체력을 받는다. 맞지 않은 몬스터는 최대 체력 그대로다.
                 third_entity, _, late_monsters, _ = complete(third, 2)

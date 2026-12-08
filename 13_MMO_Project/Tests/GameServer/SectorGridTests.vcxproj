@@ -38,21 +38,38 @@
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <AdditionalOptions>/utf-8 /external:I"$(ProjectDir)..\..\Server\MHLib\includes" %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalIncludeDirectories>$(GameServerDir);$(MmoRoot)Server\NetworkLib;$(MmoRoot)Server\ContentsRuntimeLib;$(MmoRoot)Server\MHLib\includes;$(MmoRoot)Common\NetworkCommon;$(MmoRoot)Common\GameCoreLib;$(GamePackets)Common;$(GamePackets)Server;$(MmoRoot)GameData\Generated\Common;$(MmoRoot)GameData\Generated;$(MmoRoot)GameData;$(MmoRoot)Common;$(MmoRoot)Database\Generated\Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(GameServerDir);$(MmoRoot)Server\NetworkLib;$(MmoRoot)Server\ContentsRuntimeLib;$(MmoRoot)Server\MetricsLib;$(MmoRoot)Server\ServerMetrics;$(MmoRoot)Server\MHLib\includes;$(MmoRoot)Common\NetworkCommon;$(MmoRoot)Common\GameCoreLib;$(GamePackets)Common;$(GamePackets)Server;$(MmoRoot)GameData\Generated\Common;$(MmoRoot)GameData\Generated;$(MmoRoot)GameData;$(MmoRoot)Common;$(MmoRoot)Database\Generated\Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link><SubSystem>Console</SubSystem><LinkTimeCodeGeneration Condition="'$(Configuration)' == 'Release'">UseLinkTimeCodeGeneration</LinkTimeCodeGeneration></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <!-- GameServer의 섹터 관련 소스를 그대로 컴파일한다. GameServer 프로젝트 파일은 참조하지 않는다. -->
+    <!-- GameServer의 소스를 Main.cpp만 빼고 그대로 컴파일한다. 객체가 맵과 스킬 매니저를 쓰므로 섹터 소스만 따로 컴파일할 수 없다. -->
+    <!-- 소스 목록을 여기에 다시 적지 않도록 폴더의 cpp를 모두 가져온다. 폴더 밖의 소스 넷은 GameServer.vcxproj와 같게 적는다. -->
     <ClCompile Include="$(GameServerDir)pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
-    <ClCompile Include="$(GameServerDir)CObject.cpp" />
-    <ClCompile Include="$(GameServerDir)CCharacter.cpp" />
-    <ClCompile Include="$(GameServerDir)CSector.cpp" />
-    <ClCompile Include="$(GameServerDir)CSectorGrid.cpp" />
+    <ClCompile Include="$(GameServerDir)*.cpp" Exclude="$(GameServerDir)pch.cpp;$(GameServerDir)Main.cpp" />
+    <ClCompile Include="$(MmoRoot)Server\ServerMetrics\ServerMetrics.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <DisableSpecificWarnings>4100;4189;4324;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <ClCompile Include="$(MmoRoot)Common\GameData\CGameDataReader.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(GamePackets)Server\ServerPacketDispatch.g.cpp" />
+    <ClCompile Include="$(GamePackets)Server\ServerPacketSend.g.cpp" />
     <ClCompile Include="SectorGridTests.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <!-- CObject가 이동 컴포넌트를 가지므로 공용 라이브러리를 링크한다. -->
+    <!-- GameServer.vcxproj가 참조하는 라이브러리와 같다. -->
+    <ProjectReference Include="..\..\Server\NetworkLib\ServerNetworkLib.vcxproj">
+      <Project>{BABB7C61-118C-407C-A3D8-5C628A1C1B5D}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Server\ContentsRuntimeLib\ContentsRuntimeLib.vcxproj">
+      <Project>{A8ABC43B-4934-4E64-BEBE-DA29D29080BB}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Common\NetworkCommon\NetworkCommonLib.vcxproj">
+      <Project>{71D436B7-5958-42E7-A5D6-117397ACE88B}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Server\MetricsLib\MetricsLib.vcxproj">
+      <Project>{1D22E8AB-E273-4C7B-A869-AF8C711EB707}</Project>
+    </ProjectReference>
     <ProjectReference Include="..\..\Common\GameCoreLib\GameCoreLib.vcxproj">
       <Project>{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}</Project>
     </ProjectReference>
