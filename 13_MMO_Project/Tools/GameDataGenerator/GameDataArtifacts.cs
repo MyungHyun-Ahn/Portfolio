@@ -297,22 +297,28 @@ internal static class GameDataArtifacts
     {
         var text = new StringBuilder("#pragma once\n\nnamespace GameData\n{\n");
         string? currentType = null;
+        uint lastValue = 0;
+        // 행은 타입별로 값이 작은 순서다. 마지막 값 + 1을 End로 붙여, 값을 색인으로 쓰는 배열의 크기를 손으로 맞추지 않게 한다.
+        void CloseType() => text.Append("\t\t").Append(EnumDefinitions.EndMemberName).Append(" = ")
+            .Append((lastValue + 1).ToString(CultureInfo.InvariantCulture)).Append("u,\n\t};\n");
         foreach (string[] row in definitions.ToCsvTable().Rows.Skip(1))
         {
             if (currentType != row[0])
             {
                 if (currentType != null)
                 {
-                    text.Append("\t};\n\n");
+                    CloseType();
+                    text.Append('\n');
                 }
                 currentType = row[0];
                 text.Append("\tenum class ").Append(currentType).Append(" : std::uint32_t\n\t{\n");
             }
             text.Append("\t\t").Append(row[1]).Append(" = ").Append(row[2]).Append("u,\n");
+            lastValue = uint.Parse(row[2], CultureInfo.InvariantCulture);
         }
         if (currentType != null)
         {
-            text.Append("\t};\n");
+            CloseType();
         }
         text.Append("}\n");
         return CsvReader.Utf8.GetBytes(text.ToString());

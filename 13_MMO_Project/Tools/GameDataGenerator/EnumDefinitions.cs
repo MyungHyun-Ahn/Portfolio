@@ -5,6 +5,8 @@ internal sealed class EnumDefinitions
 {
     internal const string WorkbookFileName = "Enum.xlsx";
     internal const string CsvName = "Enum";
+    // 생성된 C++ 열거형 끝에 붙는 값의 이름이다. 값은 가장 큰 멤버 값 + 1이라 멤버 이름과 uint32 최댓값으로는 쓸 수 없다.
+    internal const string EndMemberName = "End";
 
     // 생성될 C++ 이름에 예약어와 프로젝트의 Windows 예약 토큰을 쓰지 않는다.
     private static readonly HashSet<string> ReservedNames = new("""
@@ -72,13 +74,17 @@ internal sealed class EnumDefinitions
             {
                 throw Error("A", "Invalid enum type name for the GameData namespace.");
             }
-            if (!IsGeneratedCppName(name) || name == type)
+            if (!IsGeneratedCppName(name) || name == type || name == EndMemberName)
             {
                 throw Error("B", "Invalid enum member name.");
             }
             if (text.Contains('\0') || !uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out uint number))
             {
                 throw Error("C", "Enum value must be a uint32 integer.");
+            }
+            if (number == uint.MaxValue)
+            {
+                throw Error("C", "Enum value 4294967295 is reserved for the generated End.");
             }
             if (!m_types.TryGetValue(type, out Dictionary<string, uint>? members))
             {
@@ -164,7 +170,7 @@ internal sealed class EnumDefinitions
             IXLCell nameCell = sheet.Cell(row, 1);
             IXLCell valueCell = sheet.Cell(row, 2);
             string name = nameCell.DataType == XLDataType.Text ? nameCell.GetString() : string.Empty;
-            if (!IsCppName(name) || name == sheet.Name)
+            if (!IsCppName(name) || name == sheet.Name || name == EndMemberName)
             {
                 throw Error(nameCell, "Invalid enum member name.");
             }
@@ -174,6 +180,10 @@ internal sealed class EnumDefinitions
                 throw Error(valueCell, "Enum value must be a uint32 integer in an Excel numeric cell.");
             }
             uint value = (uint)number.Number;
+            if (value == uint.MaxValue)
+            {
+                throw Error(valueCell, "Enum value 4294967295 is reserved for the generated End.");
+            }
             if (!members.TryAdd(name, value))
             {
                 throw Error(nameCell, $"Duplicate enum member '{name}'.");

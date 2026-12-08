@@ -478,6 +478,8 @@ class CsvToArtifactsTests(unittest.TestCase):
         self.assertEqual(outputs['Data/Client/Player/PlayerMovement.cdat'], binary_header('PlayerMovement', 2, client_schema, 3) + client_rows)
         self.assertIn(b'enum class DamageType : std::uint32_t', outputs['Common/GameDataEnums.h'])
         self.assertIn(b'Fire = 9u,', outputs['Common/GameDataEnums.h'])
+        # 생성기가 가장 큰 값 + 1을 End로 붙인다.
+        self.assertIn(b'\t\tIce = 2u,\n\t\tFire = 9u,\n\t\tEnd = 10u,\n\t};\n', outputs['Common/GameDataEnums.h'])
         self.assertIn(b'std::optional<std::string>', outputs['Server/Player/PlayerMovement.h'])
         self.assertIn(b'std::optional<std::vector<float>>', outputs['Client/Player/PlayerMovement.h'])
         if os.environ.get('GAME_DATA_TEST_MSVC') == '1':
@@ -548,6 +550,8 @@ class CsvToArtifactsTests(unittest.TestCase):
             ([['EGameDataReadResult', 'Fire', '1']], 'GameData namespace'),
             ([['SGameDataFormat', 'Fire', '1']], 'GameData namespace'),
             ([['DamageType', 'return', '1']], 'Invalid enum member'),
+            ([['DamageType', 'End', '1']], 'Invalid enum member'),
+            ([['DamageType', 'Fire', '4294967295']], 'reserved for the generated End'),
         ]:
             with self.subTest(rows=rows):
                 write_csv(enum_path, [['Type', 'Name', 'Value'], *rows])

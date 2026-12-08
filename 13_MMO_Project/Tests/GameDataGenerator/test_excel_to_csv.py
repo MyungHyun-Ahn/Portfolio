@@ -187,7 +187,7 @@ class ExcelToCsvTests(unittest.TestCase):
     def test_enum_workbook_and_field_generate_catalog_and_symbolic_csv(self):
         enum_path = self.input / "Enum.xlsx"
         damage = [("Fire", 9), ("None", 0), (None, None), ("Ice", 2)]
-        weather = [("Fire", 1), ("Rain", 4294967295)]
+        weather = [("Fire", 1), ("Rain", 4294967294)]
         header = [("Name", "Value")]
         write_enum_workbook(enum_path, [("WeatherType", header + weather), ("DamageType", header + damage)])
         enum_bytes = enum_path.read_bytes()
@@ -202,7 +202,7 @@ class ExcelToCsvTests(unittest.TestCase):
         self.assertEqual(enum_path.read_bytes(), enum_bytes)
         enum_csv = self.output / "Enum.csv"
         expected = (b"Type,Name,Value\r\nDamageType,None,0\r\nDamageType,Ice,2\r\nDamageType,Fire,9\r\n"
-                    b"WeatherType,Fire,1\r\nWeatherType,Rain,4294967295\r\n")
+                    b"WeatherType,Fire,1\r\nWeatherType,Rain,4294967294\r\n")
         self.assertEqual(enum_csv.read_bytes(), expected)
         self.assertEqual({path.name for path in self.output.iterdir()}, {"Enum.csv", "PlayerMovement.csv"})
         write_enum_workbook(enum_path, [("DamageType", header + damage[::-1]), ("WeatherType", header + weather[::-1])])
@@ -287,6 +287,8 @@ class ExcelToCsvTests(unittest.TestCase):
             ("DamageType", [("Name", "Value"), ("Fire", 1), ("Ice", 1)], "B3", "Duplicate enum value"),
             ("DamageType", [("Name", "Value"), ("return", 1)], "A2", "member name"),
             ("DamageType", [("Name", "Value"), ("Ice__Wall", 1)], "A2", "member name"),
+            ("DamageType", [("Name", "Value"), ("End", 1)], "A2", "member name"),
+            ("DamageType", [("Name", "Value"), ("Fire", 4294967295)], "B2", "reserved for the generated End"),
             ("DamageType", [("Name", "Value"), ("Fire", None)], "B2", "uint32"),
             ("DamageType", [("Name", "Value"), ("Fire", "1")], "B2", "uint32"),
             ("DamageType", [("Name", "Value"), ("Fire", -1)], "B2", "uint32"),

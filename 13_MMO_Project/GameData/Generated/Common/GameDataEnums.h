@@ -6,6 +6,7 @@ namespace GameData
 	{
 		Character = 1u,
 		Monster = 2u,
+		End = 3u,
 	};
 
 	enum class EResultCode : std::uint32_t
@@ -14,29 +15,34 @@ namespace GameData
 		Rejected = 1u,
 		InvalidLoginId = 2u,
 		DuplicateLogin = 3u,
+		End = 4u,
 	};
 
 	enum class Language : std::uint32_t
 	{
 		Korean = 1u,
 		English = 2u,
+		End = 3u,
 	};
 
 	enum class MapType : std::uint32_t
 	{
 		Town = 1u,
 		Field = 2u,
+		End = 3u,
 	};
 
 	enum class PlacementType : std::uint32_t
 	{
 		Spawner = 1u,
+		End = 2u,
 	};
 
 	enum class SkillAreaAnchor : std::uint32_t
 	{
 		Caster = 1u,
 		Point = 2u,
+		End = 3u,
 	};
 
 	enum class SkillAreaShape : std::uint32_t
@@ -45,6 +51,7 @@ namespace GameData
 		Circle = 1u,
 		Cone = 2u,
 		Rectangle = 3u,
+		End = 4u,
 	};
 
 	enum class SkillTargeting : std::uint32_t
@@ -52,5 +59,6 @@ namespace GameData
 		Target = 1u,
 		AutoTarget = 2u,
 		NonTarget = 3u,
+		End = 4u,
 	};
 }

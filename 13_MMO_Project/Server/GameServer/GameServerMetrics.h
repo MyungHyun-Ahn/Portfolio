@@ -14,8 +14,8 @@ namespace GameServer
 	// 사용하는 소스는 GameDataEnums.h를 먼저 포함한다.
 	namespace GameServerMetricsDetail
 	{
-		// 오브젝트 타입이 늘면 마지막 값과 GameServerMetrics.cpp의 라벨 이름을 함께 늘린다.
-		inline constexpr size_t kObjectTypeCount = static_cast<size_t>(GameData::EObjectType::Monster) + 1;
+		// End는 게임 데이터 생성기가 붙이는 값(가장 큰 값 + 1)이다. 오브젝트 타입이 늘면 GameServerMetrics.cpp의 라벨 이름만 늘린다.
+		inline constexpr size_t kObjectTypeCount = static_cast<size_t>(GameData::EObjectType::End);
 
 		inline std::array<std::atomic<uint64>, kObjectTypeCount> 	g_createdObjects{};
 		inline std::array<std::atomic<uint64>, kObjectTypeCount> 	g_destroyedObjects{};
