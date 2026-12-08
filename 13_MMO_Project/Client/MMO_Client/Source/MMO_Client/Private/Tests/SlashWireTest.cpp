@@ -1,0 +1,185 @@
+#include "CoreMinimal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Animation/AnimationAsset.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/WidgetComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/FileManager.h"
+#include "InputKeyEventArgs.h"
+#include "MMOSelfCharacter.h"
+#include "NearbyMonster.h"
+#include "Widgets/SWindow.h"
+#include "Engine/Texture.h"
+#include "UObject/UObjectIterator.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/FileHelper.h"
+#include "Components/BoxComponent.h"
+#include "Slate/WidgetRenderer.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "ImageUtils.h"
+#include "Widgets/Text/STextBlock.h"
+
+namespace
+{
+SWidget* FindTagged(SWidget& Widget, FName Tag)
+{
+	if (Widget.GetTag() == Tag) return &Widget;
+	auto* Children = Widget.GetChildren();
+	for (int32 I = 0; Children && I < Children->Num(); ++I)
+	{
+		if (auto* Found = FindTagged(*Children->GetChildAt(I), Tag)) return Found;
+	}
+	return {};
+}
+
+FString ReadLabel(SWidget& Widget, FName Tag)
+{
+	auto* Label = static_cast<STextBlock*>(FindTagged(Widget, Tag));
+	return Label ? Label->GetText().ToString() : FString();
+}
+
+void CapturePanel(SWindow& Window, const FString& Path)
+{
+	if (auto* Panel = FindTagged(Window, TEXT("CombatPanel")))
+	{
+		FWidgetRenderer Renderer(true);
+		auto* Target = Renderer.DrawWidget(Panel->AsShared(), FVector2D(1280, 720));
+		TUniquePtr<FArchive> Output(IFileManager::Get().CreateFileWriter(*Path));
+		if (Target && Output) FImageUtils::ExportRenderTarget2DAsPNG(Target, *Output);
+	}
+}
+
+FString Pose(AActor* Actor, const TCHAR* Role)
+{
+	const auto* Mesh = Actor ? Actor->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
+	auto* Node = Mesh ? Mesh->GetSingleNodeInstance() : nullptr;
+	const FString Asset = GetNameSafe(Node ? Node->GetCurrentAsset() : nullptr);
+	if (Asset == TEXT("MM_Attack_01"))
+	{
+		const FVector Hand = Mesh->GetSocketTransform(TEXT("hand_r"), RTS_Component).GetLocation();
+		UE_LOG(LogTemp, Display, TEXT("event=slash_hand role=%s time=%.3f hand=%.2f:%.2f:%.2f"), Role, Node->GetCurrentTime(), Hand.X, Hand.Y, Hand.Z);
+	}
+	return Asset;
+}
+
+FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입력과 표시 관찰"),
+ FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* Initial)
+ {
+	if (!Initial || !Initial->IsGameWorld()) return;
+	FString Permit;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("SlashPermit="), Permit)) return;
+	auto* GI = Initial->GetGameInstance();
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI, [GI, Permit, Pressed = false, Last = FString(), Step = 0, LastReady = -1, Captured = false](float) mutable
+	{
+		auto* World = GI->GetWorld();
+		auto* PC = World ? GI->GetFirstLocalPlayerController(World) : nullptr;
+		auto* Self = PC ? Cast<AMMOSelfCharacter>(PC->GetPawn()) : nullptr;
+		auto* View = GI->GetGameViewportClient();
+		if (!Self || PC->IsMoveInputIgnored() || !View || !View->Viewport) return true;
+		auto Key = [&](FKey K, EInputEvent E)
+		{
+			PC->InputKey(FInputKeyEventArgs(View->Viewport, INPUTDEVICEID_NONE, K, E, FPlatformTime::Cycles64()));
+		};
+		if (!Step)
+		{
+			FVector Eye;
+			FRotator Rotation;
+			PC->GetPlayerViewPoint(Eye, Rotation);
+			const FVector Ray = Rotation.Vector();
+			if (Ray.Z < -.01)
+			{
+				const FVector Point = Eye + Ray * ((20. - Eye.Z) / Ray.Z);
+				UE_LOG(LogTemp, Display, TEXT("event=slash_ray x=%d y=%d"), FMath::RoundToInt(Point.X), FMath::RoundToInt(Point.Y));
+				Step = 1;
+			}
+		}
+		if (Step > 0)
+		{
+			FString Cmd;
+			const FString File = Permit + FString::FromInt(Step);
+			if (IFileManager::Get().FileExists(*File) && FFileHelper::LoadFileToString(Cmd, *File))
+			{
+				if (Cmd == TEXT("cursor")) { Key(EKeys::LeftControl, IE_Pressed); Key(EKeys::LeftControl, IE_Released); }
+				else if (Cmd == TEXT("far") || Cmd == TEXT("near"))
+				{
+					for (TActorIterator<ANearbyMonster> It(World); It; ++It)
+						if (It->GetEntityId() == (Cmd == TEXT("far") ? 88 : 99))
+						{
+							FVector2D Pixel;
+							if (PC->ProjectWorldLocationToScreen(It->FindComponentByClass<UBoxComponent>()->Bounds.Origin, Pixel))
+								PC->SetMouseLocation(FMath::RoundToInt(Pixel.X), FMath::RoundToInt(Pixel.Y));
+						}
+				}
+				else if (Cmd == TEXT("capture") && View->GetWindow())
+				{
+					CapturePanel(*View->GetWindow(), Permit + TEXT("-ui.png"));
+				}
+				else if (Cmd == TEXT("corner")) PC->SetMouseLocation(8, 8);
+				else if (Cmd == TEXT("rmb")) { Key(EKeys::RightMouseButton, IE_Pressed); Key(EKeys::RightMouseButton, IE_Released); }
+				else if (Cmd == TEXT("q")) { Key(EKeys::Q, IE_Pressed); Key(EKeys::Q, IE_Released); }
+				else if (Cmd == TEXT("disabled"))
+					for (auto K : {EKeys::W,EKeys::E,EKeys::R,EKeys::A,EKeys::S,EKeys::D,EKeys::F})
+					{ Key(K, IE_Pressed); Key(K, IE_Released); }
+				UE_LOG(LogTemp, Display, TEXT("event=slash_command step=%d cmd=%s"), Step, *Cmd);
+				++Step;
+			}
+		}
+		if (!Pressed && IFileManager::Get().FileExists(*Permit))
+		{
+			for (auto Event : {IE_Pressed, IE_Repeat, IE_Released})
+				Key(EKeys::Q, Event);
+			UE_LOG(LogTemp, Display, TEXT("event=slash_input"));
+			Pressed = true;
+		}
+		FString Head, Target, Observed;
+		if (const auto Window = View->GetWindow())
+		{
+			Target = ReadLabel(*Window, TEXT("SlashTargetName"));
+			const UMaterialInstanceDynamic* MI = nullptr;
+			for (TObjectIterator<UMaterialInstanceDynamic> It; It; ++It)
+			{
+				UTexture* Texture = nullptr;
+				if (It->GetTextureParameterValue(FMaterialParameterInfo(TEXT("Icon")), Texture) &&
+					Texture && Texture->GetFName() == TEXT("Q_single_slash"))
+				{
+					MI = *It;
+					break;
+				}
+			}
+			float Fraction;
+			if (MI && MI->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Ready")), Fraction))
+			{
+				if (!Captured && Fraction >= .45f && Fraction < .6f)
+				{
+					CapturePanel(*Window, Permit + TEXT("-cooldown.png"));
+					Captured = true;
+				}
+				const int32 Quarter = FMath::FloorToInt(Fraction * 4);
+				if (LastReady != Quarter)
+				{
+					UE_LOG(LogTemp, Display, TEXT("event=slash_icon ready=%.3f"), Fraction);
+					LastReady = Quarter;
+				}
+			}
+		}
+		for (TActorIterator<ANearbyMonster> It(World); It; ++It)
+			if (const auto* Label = It->FindComponentByClass<UWidgetComponent>())
+				if (auto Widget = Label->GetSlateWidget()) Head = ReadLabel(*Widget, TEXT("MonsterHp"));
+		for (TActorIterator<AActor> It(World); It; ++It)
+			if (It->GetClass()->GetFName() == TEXT("NearbyCharacter")) Observed = Pose(*It, TEXT("peer"));
+		const FString Snapshot = FString::Printf(TEXT("self=%s observed=%s target=[%s] head=[%s]"), *Pose(Self, TEXT("self")), *Observed, *Target, *Head);
+		if (Snapshot != Last)
+		{
+			UE_LOG(LogTemp, Display, TEXT("event=slash_view %s"), *Snapshot);
+			Last = Snapshot;
+		}
+		return true;
+	}));
+ }));
+}
+#endif

@@ -249,6 +249,11 @@ namespace Game
 		return true;
 	}
 
+	void CDummyClient::onSkillResponse(GameData::EResultCode result, std::uint32_t) noexcept
+	{
+		if (result != GameData::EResultCode::Success) ++m_stats.m_skillRejections[static_cast<size_t>(result)];
+	}
+
 	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept
 	{
 		notifyValidators(SMoveStartResponseEvent{{}, result});

@@ -38,7 +38,11 @@ namespace
 		void onSelfSkill(uint32_t, Point o, Point a) noexcept override { CHECK(starts == fires+1); ++fires; origin=o; aim=a; }
 		void onSelfSkillCastOrigin(uint32_t id, Point o) noexcept override { CHECK(id==7 && o.m_xCm==12 && o.m_yCm==14); ++origins; }
 		void onSkillResponse(GameData::EResultCode result, uint32_t id) noexcept override {
-			CHECK((responses==0) == (result==GameData::EResultCode::Rejected)); CHECK(id==1 || id==7); ++responses;
+			using R = GameData::EResultCode;
+			constexpr R expected[]{R::UnknownSkill, R::SkillCooldown, R::SkillOutOfRange, R::Rejected, R::Rejected,
+				R::Success, R::SkillOutOfRange, R::Success, R::Success, R::Success};
+			CHECK(responses < 10 && result == expected[responses]);
+			CHECK(id == (responses < 8 ? 1u : 7u)); ++responses;
 		}
 		void onObservedSkillCast(uint64_t caster, uint32_t id, Point o, Point a) noexcept override {
 			CHECK(caster==55 && id==4 && o.m_xCm==-4 && a.m_yCm==13); ++casts;
@@ -95,6 +99,11 @@ int main()
 	CHECK(client.ReqWorldMoveCompletion());
 	wait(State::Completed);
 	pump([&]{return client.GetObservedObjects().size()==3;});
+	std::uint64_t target{};
+	double remaining{}, total{};
+	CHECK(client.FindSkillTarget(1, 291, 0, target) && target == 55);
+	CHECK(!client.FindSkillTarget(2, 0, 0, target));
+	CHECK(client.GetSkillCooldown(1, remaining, total) && remaining == 0 && total == .8);
 	for (auto id : {0, 2, 6}) CHECK(!client.RequestSkill(id,55,0,0));
 	for (auto target : {0, 56, 57}) CHECK(!client.RequestSkill(1,target,0,0));
 	CHECK(client.StartSelfMove(80,0,false));
@@ -103,18 +112,19 @@ int main()
 	CHECK(!failNextAllocation && client.m_skillState.CanUse(7) && !client.m_skillState.IsMoveLocked());
 	CHECK(client.starts==0 && client.fires==0 && client.GetSelfMovement()->GetDestination());
 	CHECK(client.RequestSkill(1,55,-99,-99));
+	CHECK(client.GetSkillCooldown(1, remaining, total) && remaining == total);
 	CHECK(client.starts==1 && client.fires==1 && client.origin.m_xCm==0 && client.aim.m_xCm==290);
 	CHECK(!client.GetSelfMovement()->GetDestination() && client.GetPendingMoveCount()==1);
 	CHECK(!client.StartSelfMove(20,5,false) && !client.RequestSkill(1,55,0,0));
-	pump([&]{return client.responses==1;});
+	pump([&]{return client.responses==5;});
 	CHECK(client.m_skillState.GetCooldown(1)==800 && client.m_skillState.IsMoveLockedBy(1));
 	client.StepSkills(1);
 	CHECK(client.StartSelfMove(80,0,false));
-	pump([&]{return client.responses==2;});
+	pump([&]{return client.responses==6;});
 	CHECK(client.GetSelfMovement()->GetDestination() && client.GetSelfMovement()->GetPosition().m_xCm==0 && client.origins==0);
 	CHECK(client.RequestSkill(7,55,-99,-99));
 	CHECK(!client.RequestSkill(1,55,0,0) && client.starts==2 && client.fires==1);
-	pump([&]{return client.responses==4;});
+	pump([&]{return client.responses==9;});
 	CHECK(client.origins==1 && client.GetSelfMovement()->GetPosition().m_xCm==12);
 	client.StepSkills(0.25);
 	CHECK(client.StartSelfMove(90,14,false));
@@ -122,7 +132,7 @@ int main()
 	CHECK(client.GetSelfMovement()->GetPosition().m_xCm>12 && client.fires==1);
 	client.StepSkills(0.25); client.StepSkills(0.25);
 	CHECK(client.fires==2 && client.origin.m_xCm==12 && client.origin.m_yCm==14 && client.aim.m_xCm==290 && client.aim.m_yCm==0);
-	pump([&]{return client.responses==5;});
+	pump([&]{return client.responses==10;});
 	CHECK(client.origins==1 && client.GetSelfMovement()->GetDestination());
 	CHECK(client.hits==2 && client.skills==1 && client.casts==1 && client.missingHits==1 && client.missingCasters==2);
 	CHECK(client.GetObservedObjects().at(55).m_hp==0 && client.GetObservedObjects().at(56).m_hp==70);

@@ -77,6 +77,7 @@ namespace Game
 		bool onConnect() noexcept override;
 		void onRecvRejected() noexcept override;
 		void onGameDisconnected(bool wasConnected, DWORD error) noexcept override;
+		void onSkillResponse(GameData::EResultCode result, std::uint32_t skill) noexcept override;
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
 		void onMoveStopResponse(GameData::EResultCode result) noexcept override;
 		void onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept override;

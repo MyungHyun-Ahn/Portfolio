@@ -258,10 +258,10 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 		}
 		else if (Stage == 2 && Now - Since >= .35)
 		{
-			Key(EKeys::S, IE_Pressed);
+			Key(EKeys::SpaceBar, IE_Pressed);
 			UE_LOG(LogTemp, Display, TEXT("event=click_wire stop pawn=%u x=%.4f y=%.4f"), Self->GetUniqueID(), P.X, P.Y);
 		}
-		else if (Stage == 3) Key(EKeys::S, IE_Released);
+		else if (Stage == 3) Key(EKeys::SpaceBar, IE_Released);
 		else if (Stage == 4 && Now - Since >= .25)
 		{
 			UE_LOG(LogTemp, Display, TEXT("event=click_wire settled pawn=%u x=%.4f y=%.4f mesh=%.4f"), Self->GetUniqueID(), P.X, P.Y, Self->GetMesh()->GetComponentRotation().Yaw);

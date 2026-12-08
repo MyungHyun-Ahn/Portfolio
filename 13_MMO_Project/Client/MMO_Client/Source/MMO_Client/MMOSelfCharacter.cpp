@@ -1,5 +1,6 @@
 #include "MMOSelfCharacter.h"
 #include "CharacterLocomotion.h"
+#include "SlashAnimation.h"
 #include "Engine/GameInstance.h"
 #include "GameLoginSubsystem.h"
 #include "Camera/CameraComponent.h"
@@ -14,6 +15,7 @@ AMMOSelfCharacter::AMMOSelfCharacter()
 {
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Body(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
 	GetMesh()->SetSkeletalMeshAsset(Body.Object);
+	SlashAnimation = CreateDefaultSubobject<USlashAnimation>(TEXT("SlashAnimation"));
 	CharacterLocomotion::Configure(*GetMesh());
 	GetMesh()->SetRelativeLocation(FVector(0, 0, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
 	GetMesh()->SetRelativeRotation(FRotator(0, -90, 0));
@@ -67,6 +69,7 @@ void AMMOSelfCharacter::ApplyLook(double X, double Y)
 void AMMOSelfCharacter::UpdateLocomotion(double VX, double VY)
 {
 	const FVector Velocity(VX, VY, 0);
+	SlashAnimation->UpdateSpeed(Velocity.Size());
 	CharacterLocomotion::UpdateSpeed(*GetMesh(), Velocity.Size());
 	if (!Velocity.IsNearlyZero())
 	{

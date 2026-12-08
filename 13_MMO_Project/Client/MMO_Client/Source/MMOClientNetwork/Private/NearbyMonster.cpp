@@ -1,4 +1,11 @@
 #include "NearbyMonster.h"
+#include "Components/BoxComponent.h"
+#include "TimerManager.h"
+#include "Animation/AnimSequence.h"
+#include "Misc/PackageName.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Notifications/SProgressBar.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
@@ -18,6 +25,13 @@ namespace
 ANearbyMonster::ANearbyMonster()
 {
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+	Selection = CreateDefaultSubobject<UBoxComponent>(TEXT("Selection"));
+	Selection->SetupAttachment(GetRootComponent());
+	Selection->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Selection->SetCollisionObjectType(ECC_WorldDynamic);
+	Selection->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Selection->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+	Selection->SetGenerateOverlapEvents(false);
 	Body = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Body"));
 	Body->SetupAttachment(GetRootComponent());
 	// 메시는 +Y를 보고 만들어져 있다. 주변 캐릭터와 같이 돌려 +X를 보게 한다.
@@ -36,10 +50,32 @@ ANearbyMonster::ANearbyMonster()
 	NameLabel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
-void ANearbyMonster::SetAppearance(USkeletalMesh* Mesh, float Scale, const FText& Name)
+FText ANearbyMonster::GetHealthLabel() const
 {
+	return FText::Format(NSLOCTEXT("Combat", "MonsterHp", "{0}  {1}/{2}"), DisplayName, FText::AsNumber(Hp), FText::AsNumber(MaxHp));
+}
+
+void ANearbyMonster::SetAppearance(uint64 Id, USkeletalMesh* Mesh, float Scale, const FText& Name, uint32 InitialHp, uint32 MaximumHp)
+{
+	EntityId = Id;
+	Hp = InitialHp;
+	MaxHp = MaximumHp;
 	float HeightCm = PlaceholderSizeCm * Scale;
+	DeathAnimation = nullptr;
+	DeathEndsAt = 0.;
+	Body->SetRelativeRotation(FRotator(0, -90, 0));
+	Placeholder->SetRelativeRotation(FRotator::ZeroRotator);
+	Selection->SetCollisionEnabled(Hp ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 	Body->SetSkeletalMeshAsset(Mesh);
+	if (Mesh && Mesh->GetOutermost()->GetName() == TEXT("/Game/Fab/Hyena/Hyenas_A1"))
+	{
+		auto Clip = [](const TCHAR* Package) -> UAnimSequence*
+		{
+			return FPackageName::DoesPackageExist(Package) ? LoadObject<UAnimSequence>(nullptr, Package) : nullptr;
+		};
+		if (auto* Idle = Clip(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Idle"))) Body->PlayAnimation(Idle, true);
+		DeathAnimation = Clip(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Die"));
+	}
 	Body->SetRelativeScale3D(FVector(Scale));
 	Placeholder->SetVisibility(Mesh == nullptr);
 	if (Mesh)
@@ -54,6 +90,49 @@ void ANearbyMonster::SetAppearance(USkeletalMesh* Mesh, float Scale, const FText
 		Placeholder->SetRelativeLocation(FVector(0, 0, HeightCm / 2));
 	}
 	NameLabel->SetRelativeLocation(FVector(0, 0, HeightCm + LabelGapCm));
-	NameLabel->SetSlateWidget(SNew(STextBlock).Text(Name).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
-		.ColorAndOpacity(FLinearColor::White).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(FLinearColor::Black));
+	DisplayName = Name;
+	FVector Extent(HeightCm * .5f);
+	FVector Center(0, 0, Extent.Z);
+	if (Mesh)
+	{
+		const auto Bounds = Mesh->GetBounds().TransformBy(Body->GetRelativeTransform());
+		Extent = Bounds.BoxExtent;
+		Center = Bounds.Origin;
+	}
+	Selection->SetBoxExtent(Extent);
+	Selection->SetRelativeLocation(Center);
+	NameLabel->SetSlateWidget(SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SAssignNew(DamageLabel, STextBlock)]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Tag(TEXT("MonsterHp")).Text_Lambda([this] {
+			return GetHealthLabel();
+		}).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
+		.ColorAndOpacity(FLinearColor::White).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(FLinearColor::Black)]
+		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).WidthOverride(78).HeightOverride(6)[SNew(SProgressBar)
+		.Percent_Lambda([this]() -> TOptional<float> { return GetHealthFraction(); })
+		.FillColorAndOpacity(FLinearColor(.75f,.05f,.025f))]]);
+}
+
+void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
+{
+	Hp = NewHp;
+	DamageLabel->SetText(FText::AsNumber(Damage));
+	GetWorldTimerManager().SetTimer(DamageTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		DamageLabel->SetText(FText::GetEmpty());
+	}), .65f, false);
+	if (Hp == 0)
+	{
+		Selection->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		DeathEndsAt = GetWorld()->GetTimeSeconds() + (DeathAnimation ? DeathAnimation->GetPlayLength() : .65f);
+		if (DeathAnimation) Body->PlayAnimation(DeathAnimation, false);
+		else Body->SetRelativeRotation(FRotator(0, -90, 80));
+		Placeholder->SetRelativeRotation(FRotator(0, 0, 80));
+	}
+}
+
+void ANearbyMonster::FinishDespawn()
+{
+	const double Remaining = DeathEndsAt - GetWorld()->GetTimeSeconds();
+	if (Hp == 0 && Remaining > 0.) SetLifeSpan(Remaining);
+	else Destroy();
 }

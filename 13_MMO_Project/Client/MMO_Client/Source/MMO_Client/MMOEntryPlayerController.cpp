@@ -2,6 +2,8 @@
 #include "GameLoginSubsystem.h"
 #include "MMOMovementSettings.h"
 #include "MMOSelfCharacter.h"
+#include "NearbyMonster.h"
+#include "Private/UI/SCombatPanel.h"
 #include "Private/UI/SMapMoveDebug.h"
 #include "Components/InputComponent.h"
 #include "Engine/GameInstance.h"
@@ -83,6 +85,7 @@ void AMMOEntryPlayerController::ApplyPlayInput()
 {
 	UpdateCenterGuide();
 	UpdateMapMovePanel();
+	UpdateCombatPanel();
 	bShowMouseCursor = PlayInput != EPlayInput::Look;
 	auto* Local = GetLocalPlayer();
 	auto* EntryWorld = GetWorld();
@@ -175,6 +178,7 @@ void AMMOEntryPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 	PlayInput = EPlayInput::Blocked;
 	UpdateCenterGuide();
 	UpdateMapMovePanel();
+	UpdateCombatPanel();
 	Super::EndPlay(Reason);
 }
 
@@ -226,7 +230,9 @@ void AMMOEntryPlayerController::SetupInputComponent()
 	Super::SetupInputComponent();
 	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AMMOEntryPlayerController::PressDestination);
 	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &AMMOEntryPlayerController::ReleaseDestination);
-	InputComponent->BindKey(EKeys::S, IE_Pressed, this, &AMMOEntryPlayerController::PressStop);
+	InputComponent->BindKey(EKeys::Q, IE_Pressed, this, &AMMOEntryPlayerController::PressSlash);
+	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AMMOEntryPlayerController::SelectMonster);
+	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AMMOEntryPlayerController::PressStop);
 }
 
 void AMMOEntryPlayerController::PressDestination()
@@ -245,7 +251,7 @@ void AMMOEntryPlayerController::ReleaseDestination()
 void AMMOEntryPlayerController::PressStop()
 {
 	ReleaseDestination();
-	if (!GetPawn<AMMOSelfCharacter>() || IsMoveInputIgnored()) return;
+	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || !GetPawn<AMMOSelfCharacter>() || IsMoveInputIgnored()) return;
 	if (auto* Login = FindLogin(GetGameInstance())) Login->StopSelfMove(GetWorld());
 }
 
@@ -263,6 +269,7 @@ void AMMOEntryPlayerController::PlayerTick(float DeltaTime)
 		ApplyPlayInput();
 	}
 	Super::PlayerTick(DeltaTime);
+	if (Selected.IsValid() && Selected->GetHp() == 0) Selected.Reset();
 	if (!bHoldingDestination) return;
 	if (!IsInputKeyDown(EKeys::LeftMouseButton) || !GetPawn<AMMOSelfCharacter>() || IsMoveInputIgnored())
 	{
@@ -279,24 +286,71 @@ void AMMOEntryPlayerController::PlayerTick(float DeltaTime)
 
 void AMMOEntryPlayerController::SampleDestination(bool bHeldSample)
 {
-	auto* Login = FindLogin(GetGameInstance());
-	if (!Login) return;
+	FHitResult Hit;
+	if (TraceGround(Hit))
+		if (auto* Login = FindLogin(GetGameInstance()))
+			Login->StartSelfMove(GetWorld(), Hit.ImpactPoint.X, Hit.ImpactPoint.Y, bHeldSample);
+}
+
+bool AMMOEntryPlayerController::TraceGround(FHitResult& Hit) const
+{
 	if (PlayInput == EPlayInput::Look)
 	{
 		auto* Self = GetPawn<AMMOSelfCharacter>();
-		if (!Self) return;
+		if (!Self) return false;
 		FVector Eye;
 		FRotator View;
 		GetPlayerViewPoint(Eye, View);
-		FHitResult Floor;
-		const FCollisionQueryParams Query(SCENE_QUERY_STAT(LookDestination), false, Self);
-		if (GetWorld()->LineTraceSingleByObjectType(Floor, Eye, Eye + View.Vector() * HALF_WORLD_MAX,
-			FCollisionObjectQueryParams(ECC_WorldStatic), Query) && Self->GetCharacterMovement()->IsWalkable(Floor))
-			Login->StartSelfMove(GetWorld(), Floor.ImpactPoint.X, Floor.ImpactPoint.Y, bHeldSample);
+		return GetWorld()->LineTraceSingleByObjectType(Hit, Eye, Eye + View.Vector() * HALF_WORLD_MAX,
+			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(NAME_None, false, Self))
+			&& Self->GetCharacterMovement()->IsWalkable(Hit);
+	}
+	static const TArray<TEnumAsByte<EObjectTypeQuery>> GroundObjects{UEngineTypes::ConvertToObjectType(ECC_WorldStatic)};
+	return GetHitResultUnderCursorForObjects(GroundObjects, false, Hit);
+}
+
+void AMMOEntryPlayerController::SelectMonster()
+{
+	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || IsMoveInputIgnored()) return;
+	FHitResult Hit;
+	if (PlayInput == EPlayInput::Look)
+	{
+		FVector Eye;
+		FRotator View;
+		GetPlayerViewPoint(Eye, View);
+		GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + View.Vector() * HALF_WORLD_MAX, ECC_GameTraceChannel1);
+	}
+	else GetHitResultUnderCursorByChannel(UEngineTypes::ConvertToTraceType(ECC_GameTraceChannel1), false, Hit);
+	Selected = Cast<ANearbyMonster>(Hit.GetActor());
+}
+
+void AMMOEntryPlayerController::PressSlash()
+{
+	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || IsMoveInputIgnored()) return;
+	auto* Login = FindLogin(GetGameInstance());
+	if (!Login) return;
+	if (!Selected.IsValid() || Selected->GetHp() == 0)
+	{
+		FHitResult Ground;
+		Selected = TraceGround(Ground) ? Login->FindSlashTarget(GetWorld(), FVector2D(Ground.ImpactPoint)) : nullptr;
+	}
+	if (Selected.IsValid() && Login->RequestSlash(GetWorld(), Selected->GetEntityId())) ReleaseDestination();
+}
+
+void AMMOEntryPlayerController::UpdateCombatPanel()
+{
+	auto* Local = GetLocalPlayer();
+	auto* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	if (!Local || !Viewport || PlayInput == EPlayInput::Blocked)
+	{
+		Selected.Reset();
+		if (Local && Viewport && CombatPanel) Viewport->RemoveViewportWidgetForPlayer(Local, CombatPanel.ToSharedRef());
+		CombatPanel.Reset();
 		return;
 	}
-	FHitResult Ground;
-	static const TArray<TEnumAsByte<EObjectTypeQuery>> GroundObjects{UEngineTypes::ConvertToObjectType(ECC_WorldStatic)};
-	if (GetHitResultUnderCursorForObjects(GroundObjects, false, Ground))
-		Login->StartSelfMove(GetWorld(), Ground.ImpactPoint.X, Ground.ImpactPoint.Y, bHeldSample);
+	if (CombatPanel) return;
+	CombatPanel = SNew(SCombatPanel).Tag(TEXT("CombatPanel"))
+		.Target_Lambda([this]() { return Selected.Get(); })
+		.Ready_Lambda([this]() { auto* Login = FindLogin(GetGameInstance()); return Login ? Login->SlashReadyFraction(GetWorld()) : 1.f; });
+	Viewport->AddViewportWidgetForPlayer(Local, CombatPanel.ToSharedRef(), 1);
 }

@@ -17,6 +17,9 @@ public:
 	bool StartSelfMove(double x, double y, bool isHeld) noexcept;
 	bool StopSelfMove() noexcept;
 	[[nodiscard]] bool RequestSkill(std::uint32_t skillId, std::uint64_t targetId, int aimXCm, int aimYCm) noexcept;
+	[[nodiscard]] bool FindSkillTarget(std::uint32_t skillId, double aimX, double aimY, std::uint64_t& outTargetId) const noexcept;
+	[[nodiscard]] bool GetSkillCooldown(std::uint32_t skillId, double& outRemain, double& outTotal) const noexcept;
+	[[nodiscard]] bool IsMoveLocked() const noexcept { return m_skillState.IsMoveLocked(); }
 	void StepSkills(double deltaSeconds) noexcept;
 	EMovementStep StepSelfMovement(double deltaSeconds) noexcept
 	{

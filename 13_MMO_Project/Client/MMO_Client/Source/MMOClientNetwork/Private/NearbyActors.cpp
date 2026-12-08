@@ -1,10 +1,25 @@
 #include "NearbyActors.h"
+#include "SlashAnimation.h"
+#include "GameLoginSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "GameFramework/PlayerController.h"
 #include "NearbyCharacter.h"
 #include "Components/LineBatchComponent.h"
 #include "NearbyMonster.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
+
+void FNearbyActors::SkillRejected(uint32 Skill, uint32 MessageId)
+{
+	const char* Message = nullptr;
+	if (!GameLoginBridge::GetText(MessageId, Message)) return;
+	UE_LOG(LogTemp, Display, TEXT("event=skill_rejected skill=%u message=%u | %s"), Skill, MessageId, UTF8_TO_TCHAR(Message));
+	if (UWorld* Entry = World.Get())
+	{
+		if (APlayerController* Controller = Entry->GetFirstPlayerController()) Controller->ClientMessage(UTF8_TO_TCHAR(Message));
+	}
+}
 
 void FNearbyActors::Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname)
 {
@@ -27,7 +42,7 @@ void FNearbyActors::Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname)
 	Actor->SetNickname(Nickname);
 }
 
-void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId)
+void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, uint32 Hp, uint32 MaxHp)
 {
 	check(IsInGameThread());
 	UWorld* Entry = World.Get();
@@ -74,10 +89,20 @@ void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId)
 	const char* pName = nullptr;
 	const FText Name = GameLoginBridge::GetText(NameStringId, pName) ? FText::FromString(UTF8_TO_TCHAR(pName)) :
 		FText::FromString(FString::Printf(TEXT("#%u"), NameStringId));
-	Actor->SetAppearance(Mesh, ScalePercent / 100.f, Name);
+	Actor->SetAppearance(Id, Mesh, ScalePercent / 100.f, Name, Hp, MaxHp);
 	UE_LOG(LogTemp, Log,
 		TEXT("event=nearby_monster_spawned id=%llu monster_id=%u x_cm=%d y_cm=%d mesh=%d scale_percent=%u | 주변 몬스터를 표시했습니다."),
 		Id, MonsterId, X, Y, Mesh ? 1 : 0, ScalePercent);
+}
+
+ANearbyMonster* FNearbyActors::FindMonster(uint64 Id) const
+{
+	return Monsters.FindRef(Id).Get();
+}
+
+void FNearbyActors::SkillHit(uint64, uint32, uint64 Target, uint32 Damage, uint32 Hp)
+{
+	if (auto* Monster = FindMonster(Target)) Monster->ApplyHit(Damage, Hp);
 }
 
 void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection, double VX, double VY)
@@ -104,6 +129,33 @@ void FNearbyActors::SkillCastOriginChanged(uint64 Id, uint32 Skill, double X, do
 
 void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY)
 {
+	if (Skill == 1 && World.IsValid())
+	{
+		AActor* Caster = Actors.FindRef(Id).Get();
+		auto* GI = World->GetGameInstance();
+		auto* Login = GI ? GI->GetSubsystem<UGameLoginSubsystem>() : nullptr;
+		uint64 SelfId;
+		int32 SelfX, SelfY;
+		if (Login && Login->GetSelfSpawn(World.Get(), SelfId, SelfX, SelfY) && SelfId == Id)
+			if (auto* PC = GI->GetFirstLocalPlayerController(World.Get())) Caster = PC->GetPawn();
+		const FVector Direction = FVector(AimX - X, AimY - Y, 0).GetSafeNormal();
+		if (Caster)
+			if (auto* Animation = Caster->FindComponentByClass<USlashAnimation>()) Animation->Play(Direction);
+		if (auto* Lines = World->GetLineBatcher(UWorld::ELineBatcherType::WorldPersistent))
+		{
+			const FVector Side(-Direction.Y, Direction.X, 0);
+			const FVector Start(X, Y, 90);
+			FVector Previous = Start + Direction * 55 - Side * 65 + FVector(0, 0, 30);
+			for (int32 I = 1; I <= 8; ++I)
+			{
+				const float T = I / 8.f;
+				const FVector Next = Start + Direction * (55 + 50 * FMath::Sin(PI * T))
+					+ Side * (130 * T - 65) + FVector(0, 0, 30 - 60 * T);
+				Lines->DrawLine(Previous, Next, FLinearColor(1.f,.82f,.52f), SDPG_World, 2.5f, .14f);
+				Previous = Next;
+			}
+		}
+	}
 	const auto* Cast = Casts.Find(Id);
 	if (Cast && Cast->Skill == Skill) Casts.Remove(Id);
 	GameLoginBridge::SSkillArea Area;
@@ -164,7 +216,12 @@ void FNearbyActors::Despawn(uint64 Id)
 	if (Actors.RemoveAndCopyValue(Id, Actor) && bAlive && Actor.IsValid()) Actor->Destroy();
 	if (Monsters.RemoveAndCopyValue(Id, Monster) && bAlive && Monster.IsValid())
 	{
-		Monster->Destroy();
+		Monster->FinishDespawn();
+		if (Monster.IsValid())
+		{
+			DepartingMonsters.RemoveAll([](const auto& Item) { return !Item.IsValid(); });
+			DepartingMonsters.Add(Monster);
+		}
 		UE_LOG(LogTemp, Log, TEXT("event=nearby_monster_despawned id=%llu | 주변 몬스터 표시를 지웠습니다."), Id);
 	}
 }
@@ -177,6 +234,8 @@ void FNearbyActors::Clear()
 	{
 		for (auto& Entry : Actors)
 			if (auto* Actor = Entry.Value.Get()) Actor->Destroy();
+		for (auto& Item : DepartingMonsters)
+			if (auto* Monster = Item.Get()) Monster->Destroy();
 		for (auto& Entry : Monsters)
 			if (auto* Monster = Entry.Value.Get()) Monster->Destroy();
 	}
@@ -184,4 +243,5 @@ void FNearbyActors::Clear()
 	Activations.Reset();
 	Actors.Reset();
 	Monsters.Reset();
+	DepartingMonsters.Reset();
 }

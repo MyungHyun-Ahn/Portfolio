@@ -17,6 +17,8 @@ public:
 	void UpdateGameplayDebug(const TOptional<FVector2D>& Destination);
 	uint64 GetNetEntityId() const { return NetEntityId; }
 private:
+	UPROPERTY()
+	TObjectPtr<class USlashAnimation> SlashAnimation;
 	bool bGameplayDebug = false;
 	UPROPERTY(Transient)
 	TObjectPtr<class ULineBatchComponent> DebugLines;

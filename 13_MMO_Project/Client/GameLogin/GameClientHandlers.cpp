@@ -7,6 +7,7 @@
 #include "HitArea.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace Game
 {
@@ -284,6 +285,57 @@ namespace Game
 		return true;
 	}
 
+	namespace
+	{
+		bool IsTargetInRange(const SObservedObject& object, GameCoreLib::SCoord2D origin, double range) noexcept
+		{
+			if (object.m_objectType != GameData::EObjectType::Monster || object.m_hp == 0)
+			{
+				return false;
+			}
+			const auto* pMonster = GameData::Client::Monster::CMonsterTable::Find(object.m_monsterId);
+			return pMonster && GameCoreLib::IsInCircle(origin, range, {object.m_xCm, object.m_yCm}, pMonster->GetHitRadiusCm());
+		}
+	}
+
+	bool GameClient::FindSkillTarget(std::uint32_t skillId, double aimX, double aimY, std::uint64_t& outTargetId) const noexcept
+	{
+		const auto* pSkill = GameData::Client::Skill::CSkillTable::Find(skillId);
+		if (!m_selfMovement || !pSkill || pSkill->GetTargeting() != GameData::SkillTargeting::Target)
+		{
+			return false;
+		}
+		const auto origin = m_selfMovement->GetPosition();
+		double best = std::numeric_limits<double>::infinity();
+		outTargetId = 0;
+		for (const auto& [id, object] : GetObservedObjects())
+		{
+			if (!IsTargetInRange(object, origin, pSkill->GetCastRangeCm()))
+			{
+				continue;
+			}
+			const double distance = std::hypot(object.m_xCm - aimX, object.m_yCm - aimY);
+			if (distance < best || (distance == best && id < outTargetId))
+			{
+				best = distance;
+				outTargetId = id;
+			}
+		}
+		return outTargetId != 0;
+	}
+
+	bool GameClient::GetSkillCooldown(std::uint32_t skillId, double& outRemain, double& outTotal) const noexcept
+	{
+		const auto* pSkill = GameData::Client::Skill::CSkillTable::Find(skillId);
+		if (!pSkill)
+		{
+			return false;
+		}
+		outRemain = m_skillState.GetCooldown(skillId) / 1000.;
+		outTotal = pSkill->GetCooldownMs() / 1000.;
+		return true;
+	}
+
 	bool GameClient::RequestSkill(std::uint32_t skillId, std::uint64_t targetId, int, int) noexcept
 	{
 		if (m_worldMove.GetState() != CWorldMoveResponse::EState::Completed || m_worldMove.IsMovePending() ||
@@ -295,11 +347,10 @@ namespace Game
 		if (!skill || skill->GetTargeting() != GameData::SkillTargeting::Target) return false;
 		const auto& objects = GetObservedObjects();
 		const auto it = objects.find(targetId);
-		if (it == objects.end() || it->second.m_objectType != GameData::EObjectType::Monster) return false;
-		const auto* monster = GameData::Client::Monster::CMonsterTable::Find(it->second.m_monsterId);
+		if (it == objects.end()) return false;
 		const auto origin = m_selfMovement->GetPosition();
 		const GameCoreLib::SCoord2D aim{it->second.m_xCm, it->second.m_yCm};
-		if (!monster || !GameCoreLib::IsInCircle(origin, skill->GetCastRangeCm(), aim, monster->GetHitRadiusCm())) return false;
+		if (!IsTargetInRange(it->second, origin, skill->GetCastRangeCm())) return false;
 
 		const auto requestId = m_lastSkillRequestId + 1u;
 		if (!m_skillState.UseIfSent(*skill, requestId, origin, aim, [&]() noexcept {
@@ -332,7 +383,19 @@ namespace Game
 			if (m_selfMovement && m_skillState.IsMoveLockedBy(packet.m_requestId)) m_selfMovement->StopAt(origin);
 			if (m_skillState.SetCastOrigin(packet.m_requestId, origin)) onSelfSkillCastOrigin(packet.m_skillId, origin);
 		}
-		onSkillResponse(packet.m_result, packet.m_skillId);
+		using R = GameData::EResultCode;
+		switch (packet.m_result)
+		{
+		case R::Success:
+		case R::UnknownSkill:
+		case R::SkillCooldown:
+		case R::SkillOutOfRange:
+			onSkillResponse(packet.m_result, packet.m_skillId);
+			break;
+		default:
+			onSkillResponse(R::Rejected, packet.m_skillId);
+			break;
+		}
 		return true;
 	}
 

@@ -44,10 +44,12 @@ def exchange(c):
     send(c, 'HBQiiBiiIH', 7, 1, 57, 0, 0, 0, 0, 0, 1, ord('a'))
     expect('Hiiii', 9, 80, 0, 0, 0)
     expect('HIIQiiH', 16, 1, 1, 55, 290, 0, 0)
-    send(c, 'HBIIii', 17, 1, 1, 1, -12, -14)
+    for reason in (4, 5, 6, 1, 2):
+        send(c, 'HBIIii', 17, reason, 1, 1, -12, -14)
     expect('Hiiii', 9, 80, 0, 0, 0)
     send(c, 'HBIIii', 17, 0, 1, 1, -18, -21)
     expect('HIIQiiH', 16, 2, 7, 55, 290, 0, 0)
+    send(c, 'HBIIii', 17, 6, 1, 1, -50, -60)
     send(c, 'HBIIii', 17, 0, 1, 1, -8, -4)
     send(c, 'HBIIii', 17, 0, 2, 7, 12, 14)
     expect('Hiiii', 9, 90, 14, 12, 14)

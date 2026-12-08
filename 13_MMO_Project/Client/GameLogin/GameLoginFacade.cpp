@@ -53,10 +53,28 @@ namespace GameLoginBridge
 			using GameClient::GetMoveSpeedCmPerSecond;
 			std::wstring m_loginId;
 			bool m_hasFailed = false;
-			INearbyActors* m_pNearby = nullptr; // Tick 호출 중에만 빌린다.
+			INearbyActors* m_pNearby = nullptr; // 요청·틱에서 훅을 전달하는 동안만 빌린다.
 
 		private:
 			using Coord = GameCoreLib::SCoord2D;
+			void onSkillResponse(GameData::EResultCode result, std::uint32_t skill) noexcept override
+			{
+				using R = GameData::EResultCode;
+				if (!m_pNearby || result == R::Success) return;
+				unsigned int message = 1023;
+				switch (result)
+				{
+				case R::UnknownSkill: message = 1024; break;
+				case R::SkillCooldown: message = 1025; break;
+				case R::SkillOutOfRange: message = 1026; break;
+				default: break;
+				}
+				m_pNearby->SkillRejected(skill, message);
+			}
+			void onObservedSkillHit(std::uint64_t caster, std::uint32_t skill, std::uint64_t target, std::uint32_t damage, std::uint32_t hp) noexcept override
+			{
+				if (m_pNearby) m_pNearby->SkillHit(caster, skill, target, damage, hp);
+			}
 			void onSelfSkillCast(std::uint32_t skill, Coord origin, Coord aim) noexcept override
 			{
 				std::uint64_t id;
@@ -91,7 +109,7 @@ namespace GameLoginBridge
 				}
 				if (object.m_objectType == GameData::EObjectType::Monster)
 				{
-					m_pNearby->SpawnMonster(id, object.m_xCm, object.m_yCm, object.m_monsterId);
+					m_pNearby->SpawnMonster(id, object.m_xCm, object.m_yCm, object.m_monsterId, object.m_hp, object.m_maxHp);
 				}
 				else if (object.m_objectType == GameData::EObjectType::Character)
 				{
@@ -284,6 +302,33 @@ namespace GameLoginBridge
 			{
 				return m_upClient && m_upClient->StartSelfMove(x, y, isHeld);
 			}
+			bool RequestSkill(INearbyActors* nearby, unsigned int skill, unsigned long long target, int aimX, int aimY) noexcept override
+			{
+				if (!m_upClient) return false;
+				m_upClient->m_pNearby = nearby;
+				const bool sent = m_upClient->RequestSkill(skill, target, aimX, aimY);
+				m_upClient->m_pNearby = nullptr;
+				return sent;
+			}
+			bool FindSkillTarget(unsigned int skill, double x, double y, unsigned long long& target) const noexcept override
+			{
+				return m_upClient && m_upClient->FindSkillTarget(skill, x, y, target);
+			}
+			bool GetSkillCooldown(unsigned int skill, double& remain, double& total) const noexcept override
+			{
+				return m_upClient && m_upClient->GetSkillCooldown(skill, remain, total);
+			}
+			bool IsMoveLocked() const noexcept override { return m_upClient && m_upClient->IsMoveLocked(); }
+			bool GetObservedHp(unsigned long long id, unsigned int& hp, unsigned int& maxHp) const noexcept override
+			{
+				if (!m_upClient) return false;
+				const auto& objects = m_upClient->GetObservedObjects();
+				const auto it = objects.find(id);
+				if (it == objects.end() || it->second.m_objectType != GameData::EObjectType::Monster) return false;
+				hp = it->second.m_hp;
+				maxHp = it->second.m_maxHp;
+				return true;
+			}
 			bool StopSelfMove() noexcept override
 			{
 				return m_upClient && m_upClient->StopSelfMove();
@@ -460,6 +505,17 @@ namespace GameLoginBridge
 			return false;
 		}
 		outpLevelAssetPath = pMap->GetLevelAssetPath().c_str();
+		return true;
+	}
+
+	bool GetSkill(unsigned int skill, unsigned int& name, unsigned int& cooldownMs, unsigned int& castMs, unsigned int& projectileRadius) noexcept
+	{
+		const auto* row = GameData::Client::Skill::CSkillTable::Find(skill);
+		if (!row) return false;
+		name = row->GetNameStringId();
+		cooldownMs = row->GetCooldownMs();
+		castMs = row->GetCastTimeMs();
+		projectileRadius = row->GetProjectileRadiusCm();
 		return true;
 	}
 

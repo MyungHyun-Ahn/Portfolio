@@ -513,6 +513,12 @@ namespace Game
 			<< ", \"started\": " << m_stats.m_reconnectStarted << ", \"ready\": " << m_stats.m_reconnectReady
 			<< ", \"failures\": " << m_stats.m_reconnectFailures << "}";
 		saveViewSummary(file);
+		const auto count = [this](GameData::EResultCode result) { return m_stats.m_skillRejections[static_cast<size_t>(result)]; };
+		file << ",\n  \"skill_rejections\": {"
+			<< "\"Rejected\": " << count(GameData::EResultCode::Rejected)
+			<< ", \"UnknownSkill\": " << count(GameData::EResultCode::UnknownSkill)
+			<< ", \"SkillCooldown\": " << count(GameData::EResultCode::SkillCooldown)
+			<< ", \"SkillOutOfRange\": " << count(GameData::EResultCode::SkillOutOfRange) << "}";
 		file << ",\n  \"failure_count\": " << m_stats.m_failureCount << ",\n  \"failures\": [";
 		for (size_t index = 0; index < m_stats.m_failureCount && index < m_stats.m_failures.size(); ++index)
 		{

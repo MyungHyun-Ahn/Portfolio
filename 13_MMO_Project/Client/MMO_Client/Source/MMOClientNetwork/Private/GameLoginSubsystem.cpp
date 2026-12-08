@@ -292,6 +292,26 @@ bool UGameLoginSubsystem::StartSelfMove(const UWorld* World, double X, double Y,
 	return CanMove(World) && Session->StartSelfMove(X, Y, bHeldSample);
 }
 
+ANearbyMonster* UGameLoginSubsystem::FindSlashTarget(const UWorld* World, FVector2D Aim) const
+{
+	uint64 Id = 0;
+	if (CanMove(World) && Nearby && Session->FindSkillTarget(1, Aim.X, Aim.Y, Id)) return Nearby->FindMonster(Id);
+	return nullptr;
+}
+
+bool UGameLoginSubsystem::RequestSlash(const UWorld* World, uint64 Target)
+{
+	return CanMove(World) && Session->RequestSkill(Nearby.Get(), 1, Target, 0, 0);
+}
+
+float UGameLoginSubsystem::SlashReadyFraction(const UWorld* World) const
+{
+	double Remain, Total;
+	if (CanMove(World) && Session->GetSkillCooldown(1, Remain, Total) && Total > 0)
+		return FMath::Clamp(1. - Remain / Total, 0., 1.);
+	return 1.f;
+}
+
 void UGameLoginSubsystem::StopSelfMove(const UWorld* World)
 {
 	if (CanMove(World)) Session->StopSelfMove();

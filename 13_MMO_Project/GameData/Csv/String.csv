@@ -44,3 +44,7 @@
 ,4000004,불기둥,Flame Pillar
 ,4000005,회전 베기,Whirlwind
 ,4000006,화염구,Fireball
+,1023,스킬 사용이 거절됐습니다.,Skill rejected.
+,1024,알 수 없는 스킬입니다.,Unknown skill.
+,1025,아직 스킬을 다시 사용할 수 없습니다.,Skill is on cooldown.
+,1026,대상이 사거리 밖에 있습니다.,Target is out of range.

@@ -18,6 +18,7 @@ namespace GameLoginBridge
 		EAreaShape shape;
 		double x, y, dx, dy, radius, halfAngleRadians, halfWidth, length;
 	};
+	[[nodiscard]] bool GetSkill(unsigned int skill, unsigned int& name, unsigned int& cooldownMs, unsigned int& castMs, unsigned int& projectileRadius) noexcept;
 	[[nodiscard]] bool GetSkillArea(unsigned int skill, double x, double y, double aimX, double aimY, SSkillArea& out) noexcept;
 
 	// 모든 호출과 해제는 Tick을 소유한 앱 스레드에서 한다.
@@ -28,7 +29,9 @@ namespace GameLoginBridge
 		virtual void Spawn(unsigned long long id, int x, int y, const wchar_t* pNickname) = 0;
 		// 주변 몬스터가 보이기 시작했다. 이름과 메시는 monsterId로 클라이언트 Monster 테이블에서 찾는다.
 		// 사라질 때는 캐릭터와 같이 Despawn(id)가 온다.
-		virtual void SpawnMonster(unsigned long long id, int x, int y, unsigned int monsterId) = 0;
+		virtual void SpawnMonster(unsigned long long id, int x, int y, unsigned int monsterId, unsigned int hp, unsigned int maxHp) = 0;
+		virtual void SkillRejected(unsigned int skill, unsigned int messageId) = 0;
+		virtual void SkillHit(unsigned long long caster, unsigned int skill, unsigned long long target, unsigned int damage, unsigned int hp) = 0;
 		virtual void Despawn(unsigned long long id) = 0;
 		virtual void Move(unsigned long long id, double x, double y, bool isCorrection, double vx, double vy) = 0;
 		virtual void SkillCastStarted(unsigned long long caster, unsigned int skill, double x, double y, double aimX, double aimY) = 0;
@@ -49,6 +52,11 @@ namespace GameLoginBridge
 		virtual bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept = 0;
 		virtual bool ConfigureMovement(unsigned int mapId) noexcept = 0;
 		virtual bool StartSelfMove(double x, double y, bool isHeld) noexcept = 0;
+		virtual bool RequestSkill(INearbyActors* nearby, unsigned int skill, unsigned long long target, int aimX, int aimY) noexcept = 0;
+		virtual bool FindSkillTarget(unsigned int skill, double x, double y, unsigned long long& target) const noexcept = 0;
+		virtual bool GetSkillCooldown(unsigned int skill, double& remain, double& total) const noexcept = 0;
+		virtual bool GetObservedHp(unsigned long long id, unsigned int& hp, unsigned int& maxHp) const noexcept = 0;
+		virtual bool IsMoveLocked() const noexcept = 0;
 		virtual bool StopSelfMove() noexcept = 0;
 		// 경과 시간(초)만큼 본인과 주변 이동을 진행한다. 렌더 프레임마다 불러도 된다. deltaSeconds는 유한한 0 이상 값이어야 한다(호출자 계약).
 		virtual void StepMovement(INearbyActors* pNearby, double deltaSeconds) noexcept = 0;
