@@ -4,6 +4,7 @@
 #include "DbPacketConversions.h"
 #include "GameDataEnums.h"
 #include "CObject.h"
+#include "CSkillManager.h"
 #include "CCharacter.h"
 
 namespace GameServer
@@ -12,6 +13,7 @@ namespace GameServer
 		: CObject(GameData::EObjectType::Character, {})
 		, m_playerId(playerId)
 		, m_upRecord(std::move(upRecord))
+		, m_skillManager(*this)
 	{
 	}
 
@@ -30,6 +32,11 @@ namespace GameServer
 	const Database::GameDB::Player::SDbCharacter &CCharacter::GetRecord() const noexcept
 	{
 		return *m_upRecord;
+	}
+
+	CSkillManager &CCharacter::GetSkillManager() noexcept
+	{
+		return m_skillManager;
 	}
 
 	Game::SObjectDataUPtr CCharacter::MakeSpawnData() const

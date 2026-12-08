@@ -9,3 +9,4 @@
 #include "CMovementComponent.h"
 #include "Random.h"
 #include "HitArea.h"
+#include "Damage.h"

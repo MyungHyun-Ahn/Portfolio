@@ -17,7 +17,10 @@ namespace GameData
 		Rejected = 1u,
 		InvalidLoginId = 2u,
 		DuplicateLogin = 3u,
-		End = 4u,
+		UnknownSkill = 4u,
+		SkillCooldown = 5u,
+		SkillOutOfRange = 6u,
+		End = 7u,
 	};
 
 	enum class Language : std::uint32_t

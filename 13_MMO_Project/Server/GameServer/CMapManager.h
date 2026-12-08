@@ -8,13 +8,13 @@ namespace GameServer
 		CMapManager(ContentsRuntimeLib::CContentsRuntime &runtime, CGameServer &server,
 			ContentsRuntimeLib::ContentsInstanceId firstInstanceId, uint32 sectorViewRadius) noexcept;
 
-		// 반환된 맵에는 입장 자리 하나가 예약되어 있다. MovePlayerTo가 이 예약을 반드시 소비하거나 취소한다.
+		// 반환된 맵에는 입장 자리 하나가 예약되어 있다. MovePlayerTo가 이 예약을 반드시 소비하거나 취소한다. 배정하지 못하면 nullptr이다.
 		[[nodiscard]]
-		std::optional<std::reference_wrapper<CMap>> FindOrCreateMap(uint32 mapId,
+		CMap *FindOrCreateMap(uint32 mapId,
 			ContentsRuntimeLib::ContentsInstanceId requestedInstanceId, ContentsRuntimeLib::ContentsInstanceId sourceId);
-		// 해당 인스턴스의 프레임 또는 완료에서만 사용한다. 다른 워커로 참조를 전달하지 않는다.
+		// 해당 인스턴스의 프레임 또는 완료에서만 사용한다. 다른 워커로 포인터를 전달하지 않는다. 없는 인스턴스면 nullptr이다.
 		[[nodiscard]]
-		std::optional<std::reference_wrapper<CMap>> FindMapOnOwnerWorker(ContentsRuntimeLib::ContentsInstanceId instanceId) const;
+		CMap *FindMapOnOwnerWorker(ContentsRuntimeLib::ContentsInstanceId instanceId) const;
 
 		// 새 맵이 쓰는 섹터 조회 반경(서버 설정)이다. 생성 뒤 바뀌지 않아 어느 스레드에서 읽어도 된다.
 		[[nodiscard]]
@@ -40,8 +40,8 @@ namespace GameServer
 		// - m_mapsRWLock → 런타임 등록 락 → 워커 작업 락 → 완료 메일박스 락
 		// 런타임 락이나 이동 큐 락을 쥔 채 이 락을 잡지 않는다.
 		mutable std::shared_mutex 				m_mapsRWLock;
-		MapRefUMultiMap 																			m_mapsById;
-		MapRefUMap 																					m_mapsByInstanceId;
+		MapUMultiMap 																				m_mapsById;
+		MapUMap 																					m_mapsByInstanceId;
 		InstanceIdVec 																				m_retiringInstances;
 		ContentsRuntimeLib::ContentsInstanceId 														m_nextInstanceId;
 

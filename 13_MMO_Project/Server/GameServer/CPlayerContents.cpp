@@ -7,6 +7,7 @@
 #include "IncludeDbAll.h"
 #include "GameDataEnums.h"
 #include "CObject.h"
+#include "CSkillManager.h"
 #include "CCharacter.h"
 #include "Server/GameDataAll.g.h"
 #include "CSector.h"

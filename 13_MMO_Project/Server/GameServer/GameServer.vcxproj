@@ -80,6 +80,8 @@
     <ClInclude Include="CCharacter.h" />
     <ClCompile Include="..\..\Common\GameData\CGameDataReader.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="CCharacter.cpp" />
+    <ClInclude Include="CSkillManager.h" />
+    <ClCompile Include="CSkillManager.cpp" />
     <ClInclude Include="CMonster.h" />
     <ClCompile Include="CMonster.cpp" />
     <ClInclude Include="CSpawner.h" />

@@ -21,6 +21,17 @@ namespace GameServer
 		uint32 		GetMonsterId() const noexcept;
 		[[nodiscard]]
 		CSpawner 	*GetSpawner() const noexcept;
+		// 방어력과 몸 반지름은 Monster 표의 값이다.
+		[[nodiscard]]
+		uint32 		GetDefense() const noexcept;
+		[[nodiscard]]
+		uint32 		GetHitRadiusCm() const noexcept;
+
+		// 피해를 받아 체력을 깎고 남은 체력을 반환한다. 0 아래로 내려가지 않는다. 통지는 부르는 쪽이 보낸다.
+		uint32 		ApplyDamage(uint32 damage) noexcept;
+		// 체력이 0이다.
+		[[nodiscard]]
+		bool 		IsDead() const noexcept;
 
 		[[nodiscard]]
 		Game::SObjectDataUPtr MakeSpawnData() const override;

@@ -4,6 +4,7 @@
 #include "IncludeDbAll.h"
 #include "Server/GameDataAll.g.h"
 #include "CObject.h"
+#include "CSkillManager.h"
 #include "CCharacter.h"
 #include "CSector.h"
 #include "CSectorGrid.h"

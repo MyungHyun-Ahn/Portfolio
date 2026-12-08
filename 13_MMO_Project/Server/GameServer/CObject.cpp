@@ -75,6 +75,16 @@ namespace GameServer
 		return m_movement.GetDestination();
 	}
 
+	CMap *CObject::GetMap() const noexcept
+	{
+		return m_pMap;
+	}
+
+	void CObject::SetMap(CMap *pMap) noexcept
+	{
+		m_pMap = pMap;
+	}
+
 	void CObject::OnUpdate(double tickSeconds) noexcept
 	{
 		// 1. MovementComponent 업데이트 좌표 갱신

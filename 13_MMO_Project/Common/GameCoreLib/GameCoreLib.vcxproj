@@ -44,10 +44,12 @@
     <ClInclude Include="CMovementComponent.h" />
     <ClInclude Include="Random.h" />
     <ClInclude Include="HitArea.h" />
+    <ClInclude Include="Damage.h" />
     <ClCompile Include="GameCoreLibPch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClCompile Include="CMovementComponent.cpp" />
     <ClCompile Include="Random.cpp" />
     <ClCompile Include="HitArea.cpp" />
+    <ClCompile Include="Damage.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

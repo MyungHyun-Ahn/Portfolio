@@ -22,35 +22,35 @@ namespace GameServer
 		return m_sectorViewRadius;
 	}
 
-	std::optional<std::reference_wrapper<CMap>> CMapManager::FindOrCreateMap(uint32 mapId,
+	CMap *CMapManager::FindOrCreateMap(uint32 mapId,
 		ContentsRuntimeLib::ContentsInstanceId requestedInstanceId, ContentsRuntimeLib::ContentsInstanceId sourceId)
 	{
 		// 배정도 상태 변경이다. 조회부터 예약 또는 등록까지 한 쓰기 락에서 끝낸다.
 		std::unique_lock mapsRWLock(m_mapsRWLock);
 		if (m_isClosing)
 		{
-			return std::nullopt;
+			return nullptr;
 		}
 
 		if (requestedInstanceId != 0)
 		{
 			const auto target = m_mapsByInstanceId.find(requestedInstanceId);
 			if (requestedInstanceId == sourceId || target == m_mapsByInstanceId.end() ||
-				target->second.get().GetMapId() != mapId || !target->second.get().TryReserveWorldMoveLocked())
+				target->second->GetMapId() != mapId || !target->second->TryReserveWorldMoveLocked())
 			{
-				return std::nullopt;
+				return nullptr;
 			}
 
 			return target->second;
 		}
 
-		std::optional<std::reference_wrapper<CMap>> target;
+		CMap *pTarget = nullptr;
 		uint32 maxOccupancy = 0;
 		bool isCurrentMap = false;
 		const auto [first, last] = m_mapsById.equal_range(mapId);
 		for (auto entry = first; entry != last; ++entry)
 		{
-			auto &map = entry->second.get();
+			auto &map = *entry->second;
 			if (map.GetInstanceId() == sourceId)
 			{
 				isCurrentMap = true;
@@ -58,51 +58,52 @@ namespace GameServer
 			}
 
 			const auto occupancy = map.GetOccupancyIfNotFull();
-			if (occupancy && (!target || *occupancy > maxOccupancy
-				|| (*occupancy == maxOccupancy && map.GetInstanceId() < target->get().GetInstanceId())))
+			if (occupancy && (pTarget == nullptr || *occupancy > maxOccupancy
+				|| (*occupancy == maxOccupancy && map.GetInstanceId() < pTarget->GetInstanceId())))
 			{
-				target = map;
+				pTarget = &map;
 				maxOccupancy = *occupancy;
 			}
 		}
 
-		if (target)
+		if (pTarget != nullptr)
 		{
-			return target->get().TryReserveWorldMoveLocked() ? target : std::nullopt;
+			return pTarget->TryReserveWorldMoveLocked() ? pTarget : nullptr;
 		}
 
 		if (isCurrentMap || m_nextInstanceId == (std::numeric_limits<ContentsRuntimeLib::ContentsInstanceId>::max)())
 		{
-			return std::nullopt;
+			return nullptr;
 		}
 
 		const auto *pMapData = GameData::Server::World::CMapTable::Find(mapId);
 		if (pMapData == nullptr)
 		{
-			return std::nullopt;
+			return nullptr;
 		}
 
 		const auto instanceId = m_nextInstanceId++;
 		auto upMap = std::make_unique<CMap>(instanceId, *pMapData, m_server, *this);
 
-		const auto map = std::ref(*upMap);
-		if (!map.get().TryReserveWorldMoveLocked() || !m_runtime.RegisterContents(std::move(upMap), true))
+		// 소유권을 런타임에 넘기기 전에 포인터를 잡아 둔다.
+		CMap *const pMap = upMap.get();
+		if (!pMap->TryReserveWorldMoveLocked() || !m_runtime.RegisterContents(std::move(upMap), true))
 		{
-			return std::nullopt;
+			return nullptr;
 		}
 
-		m_mapsById.emplace(mapId, map);
-		m_mapsByInstanceId.emplace(instanceId, map);
-		return map;
+		m_mapsById.emplace(mapId, pMap);
+		m_mapsByInstanceId.emplace(instanceId, pMap);
+		return pMap;
 	}
 
-	std::optional<std::reference_wrapper<CMap>> CMapManager::FindMapOnOwnerWorker(ContentsRuntimeLib::ContentsInstanceId instanceId) const
+	CMap *CMapManager::FindMapOnOwnerWorker(ContentsRuntimeLib::ContentsInstanceId instanceId) const
 	{
 		std::shared_lock mapsRWLock(m_mapsRWLock);
 		const auto map = m_mapsByInstanceId.find(instanceId);
 		if (map == m_mapsByInstanceId.end())
 		{
-			return std::nullopt;
+			return nullptr;
 		}
 		return map->second;
 	}
@@ -124,7 +125,7 @@ namespace GameServer
 		const auto [first, last] = m_mapsById.equal_range(mapId);
 		for (auto entry = first; entry != last; ++entry)
 		{
-			if (entry->second.get().GetInstanceId() == instanceId)
+			if (entry->second->GetInstanceId() == instanceId)
 			{
 				m_mapsById.erase(entry);
 				break;
@@ -163,7 +164,7 @@ namespace GameServer
 		m_isClosing = true;
 		for (const auto &[instanceId, map] : m_mapsByInstanceId)
 		{
-			map.get().CloseWorldMoveQueue();
+			map->CloseWorldMoveQueue();
 		}
 	}
 
@@ -173,8 +174,8 @@ namespace GameServer
 		std::shared_lock mapsRWLock(m_mapsRWLock);
 		for (const auto &[instanceId, map] : m_mapsByInstanceId)
 		{
-			const uint32 occupancy = map.get().GetOccupancy();
-			auto &[playerCount, maxInstancePlayers] = outPlayersByMapId[map.get().GetMapId()];
+			const uint32 occupancy = map->GetOccupancy();
+			auto &[playerCount, maxInstancePlayers] = outPlayersByMapId[map->GetMapId()];
 			playerCount += occupancy;
 			maxInstancePlayers = (std::max)(maxInstancePlayers, occupancy);
 		}

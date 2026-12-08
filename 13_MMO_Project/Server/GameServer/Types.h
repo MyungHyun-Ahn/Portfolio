@@ -22,6 +22,7 @@ namespace Game
 	struct SObjectData;
 	struct SReqMoveStart;
 	struct SReqMoveStop;
+	struct SReqSkill;
 
 	using SObjectDataPtr = std::shared_ptr<SObjectData>;
 	using SObjectDataUPtr = std::unique_ptr<SObjectData>;
@@ -48,6 +49,7 @@ namespace GameServer
 	class CObject;
 	class CSector;
 	class CSectorGrid;
+	class CSkillManager;
 	class CSpawner;
 	class CPlayerContents;
 	class CPlayerSessionRegistry;
@@ -118,8 +120,9 @@ namespace GameServer
 	// - 입장 대기 중인 플레이어와 그 대기가 만료되는 시각.
 	using PendingPlayerUMap = std::unordered_map<PlayerId, std::chrono::steady_clock::time_point>;
 	using WorldMoveVec = std::vector<std::tuple<PlayerId, CCharacterPtr, WorldMoveApproval>>;
-	using MapRefUMultiMap = std::unordered_multimap<uint32, std::reference_wrapper<CMap>>;
-	using MapRefUMap = std::unordered_map<ContentsRuntimeLib::ContentsInstanceId, std::reference_wrapper<CMap>>;
+	// - 맵을 소유하지 않는 목록. 맵의 소유권은 런타임에 있다.
+	using MapUMultiMap = std::unordered_multimap<uint32, CMap *>;
+	using MapUMap = std::unordered_map<ContentsRuntimeLib::ContentsInstanceId, CMap *>;
 	using InstanceIdVec = std::vector<ContentsRuntimeLib::ContentsInstanceId>;
 	using SessionPlayerUMap = std::unordered_map<uint64, PlayerId>;
 	using PlayerSessionUMap = std::unordered_map<PlayerId, uint64>;
