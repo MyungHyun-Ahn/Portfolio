@@ -58,8 +58,14 @@ namespace GameServer
 		// 이 맵에 객체를 소환하는 쪽(스포너, 이후 스킬 소환 등)이 부른다. 담당 워커에서만 호출한다.
 		// - 객체를 현재 좌표의 섹터에 등록하고 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiSpawn). 객체 종류와 무관하다.
 		//   아직 등록되지 않은 객체를 넘긴다. 좌표가 맵 밖이면 false다. excludedPlayerId는 통지를 받지 않을 플레이어다(없으면 빈 값).
+		//   등록한 객체는 이 맵을 가리킨다(CObject::GetMap).
 		[[nodiscard]]
 		bool EnterObject(const CObjectPtr &spObject, std::optional<PlayerId> excludedPlayerId);
+		// EnterObject의 짝이다. 객체를 섹터에서 빼고 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiDespawn). 담당 워커에서만 호출한다.
+		// - 등록되지 않은 ID면 아무것도 하지 않는다(입장 대기 중에 끊긴 플레이어).
+		// - 객체는 건드리지 않고 ID만 쓴다. 다른 맵으로 넘긴 뒤에도 부를 수 있다.
+		//   그래서 객체가 가리키는 맵을 지우는 일(CObject::SetMap)은 부르는 쪽이 객체를 아직 갖고 있을 때 한다.
+		void LeaveObject(NetEntityId netEntityId);
 
 		void OnPlayerDisconnected(PlayerId playerId) override;
 		[[nodiscard]]

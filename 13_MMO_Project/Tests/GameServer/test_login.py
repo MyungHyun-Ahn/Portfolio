@@ -120,12 +120,21 @@ def check_world_move_routing_boundary():
     destination = (source / 'CMap.cpp').read_text(encoding='utf-8')
     map_transfer = re.search(r'bool CMap::MovePlayerTo\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert map_transfer and re.fullmatch(
-        r'\s*const auto player = m_players\.find\(playerId\);\s*const auto netEntityId = [^\n]+;\s*'
-        r'if \(!CPlayerContents::MovePlayerTo\([^\n]+\)\)\s*(?:return false;|\{\s*return false;\s*\})\s*'
-        r'const auto cell = m_sectorGrid\.LeaveObject\(netEntityId\);\s*if \(cell\)\s*\{\s*notifyDespawn\(netEntityId, \*cell\);\s*\}\s*'
+        r'\s*const auto player = m_players\.find\(playerId\);\s*CCharacter \*const pCharacter = [^\n]+;\s*'
+        r'const auto netEntityId = [^\n]+;\s*'
+        r'if \(pCharacter != nullptr\)\s*\{\s*pCharacter->SetMap\(nullptr\);\s*\}\s*'
+        r'if \(!CPlayerContents::MovePlayerTo\([^\n]+\)\)\s*\{\s*'
+        r'if \(pCharacter != nullptr\)\s*\{\s*pCharacter->SetMap\(this\);\s*\}\s*return false;\s*\}\s*'
+        r'LeaveObject\(netEntityId\);\s*'
         r'm_occupancy\.fetch_sub\(1\);\s*return true;\s*',
         re.sub(r'//[^\n]*', '', map_transfer[1])), (
-        'capture the entity ID before the handoff; leave the sector, notify the departure and release one slot only after it succeeds')
+        'capture the entity ID and clear the map pointer before the handoff, restore the pointer when it fails; '
+        'leave the sector, notify the departure and release one slot only after it succeeds')
+    leave = re.search(r'void CMap::LeaveObject\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
+    assert leave and re.fullmatch(
+        r'\s*const auto cell = m_sectorGrid\.LeaveObject\(netEntityId\);\s*'
+        r'if \(cell\)\s*\{\s*notifyDespawn\(netEntityId, \*cell\);\s*\}\s*',
+        leave[1]), 'leaving uses only the entity ID, so it is safe after the character was handed to another map'
     update = re.search(r'void CMap::updateFrame\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*disconnectExpiredPendingPlayers\(\);\s*CPlayerContents::OnUpdate\(frameInterval\);',
                                re.sub(r'//[^\n]*', '', update[1])), (

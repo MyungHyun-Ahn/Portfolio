@@ -565,6 +565,8 @@ namespace GameServer
 			return false;
 		}
 
+		spObject->SetMap(this);
+
 		// 등록한 뒤에 모으므로 플레이어 본인도 조회 범위에 있다. 뺄 플레이어는 호출자가 정한다.
 		const auto receivers = collectPlayersInView(*cell, excludedPlayerId);
 		if (!receivers.empty())
@@ -572,6 +574,15 @@ namespace GameServer
 			m_server.SendPacketToPlayers(receivers, Game::MakePacketNotiSpawn(spObject->MakeSpawnData()));
 		}
 		return true;
+	}
+
+	void CMap::LeaveObject(NetEntityId netEntityId)
+	{
+		const auto cell = m_sectorGrid.LeaveObject(netEntityId);
+		if (cell)
+		{
+			notifyDespawn(netEntityId, *cell);
+		}
 	}
 
 	void CMap::notifyDespawn(NetEntityId netEntityId, SSectorCell cell)
@@ -592,12 +603,8 @@ namespace GameServer
 		if (player != m_players.end() && player->second)
 		{
 			// 입장 대기 중이었다면 섹터에 등록된 적이 없어 빈 값이 정상이고, 공개된 적이 없으므로 퇴장도 알리지 않는다.
-			const auto netEntityId = player->second->GetNetEntityId();
-			const auto cell = m_sectorGrid.LeaveObject(netEntityId);
-			if (cell)
-			{
-				notifyDespawn(netEntityId, *cell);
-			}
+			player->second->SetMap(nullptr);
+			LeaveObject(player->second->GetNetEntityId());
 		}
 
 		m_pendingPlayers.erase(playerId);
@@ -612,20 +619,26 @@ namespace GameServer
 
 	bool CMap::MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve)
 	{
-		// 접수 뒤에는 캐릭터가 대상 워커의 것이다. 섹터에서 지울 ID를 접수 전에 잡아 둔다.
+		// 접수 뒤에는 캐릭터가 대상 워커의 것이다. 섹터에서 지울 ID를 접수 전에 잡아 두고, 캐릭터가 가리키는 맵도 접수 전에 지운다.
+		// 접수가 거절되면 캐릭터가 이 맵에 남으므로 다시 가리키게 한다.
 		const auto player = m_players.find(playerId);
-		const auto netEntityId = player != m_players.end() && player->second ? player->second->GetNetEntityId() : NetEntityId{};
+		CCharacter *const pCharacter = player != m_players.end() ? player->second.get() : nullptr;
+		const auto netEntityId = pCharacter != nullptr ? pCharacter->GetNetEntityId() : NetEntityId{};
+		if (pCharacter != nullptr)
+		{
+			pCharacter->SetMap(nullptr);
+		}
 		if (!CPlayerContents::MovePlayerTo(playerId, target, std::move(approve)))
 		{
+			if (pCharacter != nullptr)
+			{
+				pCharacter->SetMap(this);
+			}
 			return false;
 		}
 
 		// 입장을 마친 플레이어만 이동 요청이 통과하므로 여기서는 항상 섹터에 있다.
-		const auto cell = m_sectorGrid.LeaveObject(netEntityId);
-		if (cell)
-		{
-			notifyDespawn(netEntityId, *cell);
-		}
+		LeaveObject(netEntityId);
 
 		m_occupancy.fetch_sub(1);
 		return true;

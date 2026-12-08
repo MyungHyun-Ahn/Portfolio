@@ -32,6 +32,12 @@ namespace GameServer
 		[[nodiscard]]
 		std::optional<GameCoreLib::SCoord2D> GetDestination() const noexcept;
 
+		// 이 객체가 지금 등록된 맵이다. 어느 맵에도 없으면(입장 대기, 맵 이동 대기) nullptr이다.
+		[[nodiscard]]
+		CMap *GetMap() const noexcept;
+		// 맵의 입장·퇴장 경로(CMap::EnterObject, OnPlayerDisconnected, MovePlayerTo)만 부른다.
+		void SetMap(CMap *pMap) noexcept;
+
 		// 맵 워커에서 활성 객체의 자기 상태만 갱신한다. 이동 중이면 객체의 이동 속도로 한 스텝 움직이고, 목적지에 닿으면 멈춘다.
 		// 파생 타입이 재정의하면 이동을 위해 이 함수를 함께 호출한다.
 		virtual void OnUpdate(double tickSeconds) noexcept;
@@ -50,5 +56,12 @@ namespace GameServer
 		const GameData::EObjectType m_objectType;
 		GameCoreLib::SCoord2D m_position;
 		GameCoreLib::CMovementComponent m_movement;
+		// 일반 포인터로 드는 이유: 포인터가 있으면 그 맵은 반드시 살아 있다.
+		// - 맵에 등록된 동안에는 맵이 이 객체를 들고 있어서(섹터 목록, 플레이어 목록) 맵이 먼저 사라질 수 없다.
+		// - 넣고 지우는 곳은 맵의 입장·퇴장 경로뿐이다. 다른 맵으로 넘길 때는 넘기기 전에 지운다.
+		// - 객체는 자기 맵의 워커에서만 갱신되므로 다른 스레드가 이 포인터로 맵에 닿지 않는다.
+		// weak_ptr을 쓰지 않는 이유: 맵이 먼저 파괴되는 경우는 위 구조에서 생기지 않는다. 생길 수 있는 실수는
+		// 나올 때 지우지 않아 이전 맵을 가리키는 것인데, 이전 맵이 살아 있어 weak_ptr로도 잡히지 않는다.
+		CMap *m_pMap{};
 	};
 }
