@@ -8,7 +8,7 @@ class UStaticMeshComponent;
 class UWidgetComponent;
 
 // 주변 몬스터의 표시다. Pawn이 아니며 컨트롤러와 입력을 소유하지 않는다.
-UCLASS()
+UCLASS(Config=Game)
 class MMOCLIENTNETWORK_API ANearbyMonster final : public AActor
 {
 	GENERATED_BODY()
@@ -29,8 +29,24 @@ private:
 	FText DisplayName;
 	UPROPERTY()
 	TObjectPtr<class UBoxComponent> Selection;
-	TSharedPtr<class STextBlock> DamageLabel;
-	FTimerHandle DamageTimer;
+	UPROPERTY(Config)
+	float DamageNumberLifetimeSeconds;
+	// 한 번에 온 여러 타(같은 대상의 연타)의 숫자를 차례로 띄우는 간격.
+	UPROPERTY(Config)
+	float DamageNumberIntervalSeconds;
+	struct FDamageNumber
+	{
+		double HitTime;
+		float OffsetX;
+		TSharedRef<class STextBlock> Label;
+	};
+	TArray<FDamageNumber> DamageNumbers;
+	TSharedPtr<class SVerticalBox> DamageRows;
+	TSharedPtr<SVerticalBox> HealthPanel;
+	bool bDeparting = false;
+	void Tick(float DeltaSeconds) override;
+	void UpdatePresentation();
+	void UpdateDamageRows(double Now);
 	UPROPERTY()
 	TObjectPtr<class UAnimSequence> DeathAnimation;
 	double DeathEndsAt = 0.;

@@ -1,4 +1,5 @@
 #include "SGameLogin.h"
+#include "MMOGameFonts.h"
 #include "GameLoginSubsystem.h"
 #include "Misc/Paths.h"
 #include "Algo/AllOf.h"
@@ -25,9 +26,9 @@ namespace
 		return UGameLoginSubsystem::GetText(Key);
 	}
 
-	TSharedRef<STextBlock> Label(EMMOUiString Key, int32 Size, const FLinearColor& Color, FName Face = TEXT("Regular"))
+	TSharedRef<STextBlock> Label(EMMOUiString Key, int32 Size, const FLinearColor& Color)
 	{
-		return SNew(STextBlock).Text_Lambda([Key] { return Text(Key); }).ColorAndOpacity(Color).Font(FCoreStyle::GetDefaultFontStyle(Face, Size));
+		return SNew(STextBlock).Text_Lambda([Key] { return Text(Key); }).ColorAndOpacity(Color).Font(MMOGameFonts::UI(Size));
 	}
 
 	FText LanguageName(EMMOLanguage Language)
@@ -54,26 +55,26 @@ void SGameLogin::Construct(const FArguments& Args)
 	const FString ImagePath = FPaths::ProjectContentDir() / TEXT("Slate/Login/AshenGate.png");
 	Backdrop = MakeShared<FSlateDynamicImageBrush>(FName(*ImagePath), FVector2D(1440, 810));
 	auto Form = SNew(SVerticalBox);
-	Form->AddSlot().AutoHeight()[Label(EMMOUiString::LoginChapter, 11, Brass, TEXT("Bold"))];
-	Form->AddSlot().AutoHeight().Padding(0, 8, 0, 24)[Label(EMMOUiString::LoginTitle, 36, Ivory, TEXT("Light"))];
-	Form->AddSlot().AutoHeight().Padding(0, 0, 0, 7)[Label(EMMOUiString::LoginAccountIdLabel, 10, Brass, TEXT("Bold"))];
-	Form->AddSlot().AutoHeight()[SAssignNew(IdField, SEditableTextBox)
+	Form->AddSlot().AutoHeight()[Label(EMMOUiString::LoginChapter, 11, Brass)];
+	Form->AddSlot().AutoHeight().Padding(0, 8, 0, 24)[Label(EMMOUiString::LoginTitle, 36, Ivory)];
+	Form->AddSlot().AutoHeight().Padding(0, 0, 0, 7)[Label(EMMOUiString::LoginAccountIdLabel, 10, Brass)];
+	Form->AddSlot().AutoHeight()[SAssignNew(IdField, SEditableTextBox).Font(MMOGameFonts::UI(12))
 		.HintText_Lambda([] { return Text(EMMOUiString::LoginAccountIdHint); }).Padding(FMargin(10, 8)).IsEnabled(this, &SGameLogin::CanSubmit)
 		.OnTextChanged(this, &SGameLogin::OnIdChanged).OnTextCommitted(this, &SGameLogin::OnCommitted)];
-	Form->AddSlot().AutoHeight().Padding(0, 16, 0, 7)[Label(EMMOUiString::LoginPasswordLabel, 10, Brass, TEXT("Bold"))];
+	Form->AddSlot().AutoHeight().Padding(0, 16, 0, 7)[Label(EMMOUiString::LoginPasswordLabel, 10, Brass)];
 	// 시험 비밀번호는 마스킹만 하고 위젯 바깥으로 읽지 않는다.
-	Form->AddSlot().AutoHeight()[SNew(SEditableTextBox).IsPassword(true).HintText_Lambda([] { return Text(EMMOUiString::LoginPasswordHint); })
+	Form->AddSlot().AutoHeight()[SNew(SEditableTextBox).Font(MMOGameFonts::UI(12)).IsPassword(true).HintText_Lambda([] { return Text(EMMOUiString::LoginPasswordHint); })
 		.Padding(FMargin(10, 8)).IsEnabled(this, &SGameLogin::CanSubmit)];
-	Form->AddSlot().AutoHeight().Padding(0, 16, 0, 7)[Label(EMMOUiString::LoginServerLabel, 10, Brass, TEXT("Bold"))];
+	Form->AddSlot().AutoHeight().Padding(0, 16, 0, 7)[Label(EMMOUiString::LoginServerLabel, 10, Brass)];
 	Form->AddSlot().AutoHeight()[SNew(SComboBox<TSharedPtr<int32>>).OptionsSource(&ServerIndices).InitiallySelectedItem(SelectedServer)
 		.IsEnabled(this, &SGameLogin::CanSubmit)
 		.OnSelectionChanged_Lambda([this](TSharedPtr<int32> Item, ESelectInfo::Type) { if (Item) SelectedServer = Item; })
 		.OnGenerateWidget_Lambda([this](TSharedPtr<int32> Item)
 		{
-			return SNew(STextBlock).Text_Lambda([this, Index = Item ? *Item : -1] { return ServerLabel(Index); });
+			return SNew(STextBlock).Font(MMOGameFonts::UI(12)).Text_Lambda([this, Index = Item ? *Item : -1] { return ServerLabel(Index); });
 		})
-		[SNew(STextBlock).Text(this, &SGameLogin::SelectedServerLabel)]];
-	Form->AddSlot().AutoHeight().Padding(0, 16, 0, 7)[Label(EMMOUiString::LoginLanguageLabel, 10, Brass, TEXT("Bold"))];
+		[SNew(STextBlock).Font(MMOGameFonts::UI(12)).Text(this, &SGameLogin::SelectedServerLabel)]];
+	Form->AddSlot().AutoHeight().Padding(0, 16, 0, 7)[Label(EMMOUiString::LoginLanguageLabel, 10, Brass)];
 	// 접속 중에도 바꿀 수 있다. 화면 글자만 바뀌고 세션에는 영향이 없다.
 	Form->AddSlot().AutoHeight()[SNew(SComboBox<TSharedPtr<EMMOLanguage>>).OptionsSource(&Languages).InitiallySelectedItem(SelectedLanguage)
 		.OnSelectionChanged_Lambda([this](TSharedPtr<EMMOLanguage> Item, ESelectInfo::Type)
@@ -84,13 +85,13 @@ void SGameLogin::Construct(const FArguments& Args)
 		})
 		.OnGenerateWidget_Lambda([](TSharedPtr<EMMOLanguage> Item)
 		{
-			return SNew(STextBlock).Text_Lambda([Language = Item ? *Item : EMMOLanguage::Korean] { return LanguageName(Language); });
+			return SNew(STextBlock).Font(MMOGameFonts::UI(12)).Text_Lambda([Language = Item ? *Item : EMMOLanguage::Korean] { return LanguageName(Language); });
 		})
-		[SNew(STextBlock).Text(this, &SGameLogin::SelectedLanguageLabel)]];
+		[SNew(STextBlock).Font(MMOGameFonts::UI(12)).Text(this, &SGameLogin::SelectedLanguageLabel)]];
 	Form->AddSlot().AutoHeight().Padding(0, 22, 0, 9)[SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(12, 9))
 		.ButtonColorAndOpacity(FLinearColor(FColor(156, 101, 62))).IsEnabled(this, &SGameLogin::CanSubmit)
-		.OnClicked(this, &SGameLogin::Submit)[Label(EMMOUiString::LoginSubmit, 13, Ivory, TEXT("Bold"))]];
-	Form->AddSlot().AutoHeight()[SNew(STextBlock).Text(this, &SGameLogin::Status).ColorAndOpacity(Ivory).WrapTextAt(290)];
+		.OnClicked(this, &SGameLogin::Submit)[Label(EMMOUiString::LoginSubmit, 13, Ivory)]];
+	Form->AddSlot().AutoHeight()[SNew(STextBlock).Font(MMOGameFonts::UI(12)).Text(this, &SGameLogin::Status).ColorAndOpacity(Ivory).WrapTextAt(290)];
 
 	const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
 	ChildSlot[SNew(SOverlay)
@@ -113,7 +114,7 @@ bool SGameLogin::CanSubmit() const
 {
 	if (!Session.IsValid()) return false;
 	const auto Phase = Session->GetLoginPhase();
-	return Phase == EGameLoginPhase::Idle || Phase == EGameLoginPhase::Rejected || Phase == EGameLoginPhase::Failed;
+	return Session->NeedsEntryRecovery() || Phase == EGameLoginPhase::Idle || Phase == EGameLoginPhase::Rejected || Phase == EGameLoginPhase::Failed;
 }
 
 FText SGameLogin::ServerLabel(int32 Index) const
@@ -178,6 +179,7 @@ FText SGameLogin::Status() const
 {
 	if (!Session.IsValid()) return Text(EMMOUiString::LoginServiceUnavailable);
 	if (InputError.IsSet()) return Text(*InputError);
+	if (Session->NeedsEntryRecovery()) return Text(EMMOUiString::LoginNoResponse);
 	switch (Session->GetLoginPhase())
 	{
 	case EGameLoginPhase::Connecting: return Text(EMMOUiString::LoginConnecting);

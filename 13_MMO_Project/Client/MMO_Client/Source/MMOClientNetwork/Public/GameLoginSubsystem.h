@@ -37,11 +37,16 @@ public:
 	// 시험용 -MMOGamePort=<포트>가 있으면 ServerId 대신 127.0.0.1:<포트>로 접속한다.
 	bool SubmitLoginId(const FString& Id, uint32 ServerId);
 	EGameLoginPhase GetLoginPhase() const;
+	bool NeedsEntryRecovery() const { return bEntryFailed; }
+	bool HasPaintedTravelCover() const;
+	void OnSelfCameraView(const UWorld* World, uint64 EntityId);
+	void FailWorldEntry();
 	bool GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const;
 	bool StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample);
 	class ANearbyMonster* FindSlashTarget(const UWorld* World, FVector2D Aim) const;
-	bool RequestSlash(const UWorld* World, uint64 Target);
-	float SlashReadyFraction(const UWorld* World) const;
+	bool RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim);
+	TOptional<float> SelfCastProgress(const UWorld* World) const;
+	float SkillReadyFraction(const UWorld* World, uint32 SkillId) const;
 	void StopSelfMove(const UWorld* World);
 	void DrawSkillAreas(const UWorld* World, class ULineBatchComponent& Lines, double FloorZ) const;
 	bool GetSelfDestination(const UWorld* World, FVector2D& Destination) const;
@@ -57,6 +62,15 @@ private:
 	bool IsEnteredWorld(const UWorld* World) const;
 	static bool EnsureGameData();
 	void CloseSession();
+	void ShowCover();
+	void RemoveCover();
+	TSharedPtr<class SWorldTransitionCover> Cover;
+	TWeakObjectPtr<class UGameViewportClient> CoverViewport;
+	TWeakObjectPtr<UWorld> DepartureWorld;
+	bool bAwaitingCover = false;
+	bool bEntryFailed = false;
+	bool bFading = false;
+	float FadeSeconds = 0.f;
 	bool bMovementConfigured = false;
 	TPimplPtr<class FNearbyActors> Nearby;
 	bool TickSession(float DeltaSeconds);

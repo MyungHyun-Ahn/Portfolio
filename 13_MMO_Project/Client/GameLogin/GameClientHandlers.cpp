@@ -5,6 +5,7 @@
 #include "GameLoginId.h"
 #include "Client/GameDataAll.g.h"
 #include "HitArea.h"
+#include "Tables/Common/SkillHitArea.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -205,6 +206,11 @@ namespace Game
 		if (m_pendingMoves)
 		{
 			--m_pendingMoves;
+			if (packet.m_result == GameData::EResultCode::Rejected && m_pendingMoves == 0 && m_selfMovement)
+			{
+				m_selfMovement->StopAt(m_selfMovement->GetPosition());
+				m_lastMoveDestination.reset();
+			}
 		}
 		onMoveStartResponse(packet.m_result);
 		return true;
@@ -287,6 +293,43 @@ namespace Game
 
 	namespace
 	{
+		bool PredictSkillTargets(const ObservedObjectUMap& objects, const GameCoreLib::SHitArea& area,
+			std::uint32_t maxTargetCount, std::vector<std::uint64_t>& outTargetIds) noexcept
+		{
+			try
+			{
+				// 거리 제곱이 같으면 NetEntityId가 작은 대상을 먼저 고른다.
+				std::vector<std::pair<double, std::uint64_t>> candidates;
+				for (const auto& [id, object] : objects)
+				{
+					if (object.m_objectType != GameData::EObjectType::Monster || object.m_hp == 0)
+					{
+						continue;
+					}
+					const auto* pMonster = GameData::Client::Monster::CMonsterTable::Find(object.m_monsterId);
+					if (!pMonster || !GameCoreLib::IsInHitArea(area, {object.m_xCm, object.m_yCm}, pMonster->GetHitRadiusCm()))
+					{
+						continue;
+					}
+					const double dx = object.m_xCm - area.m_origin.m_xCm;
+					const double dy = object.m_yCm - area.m_origin.m_yCm;
+					candidates.emplace_back(dx * dx + dy * dy, id);
+				}
+				const auto count = std::min<std::size_t>(maxTargetCount, candidates.size());
+				std::partial_sort(candidates.begin(), candidates.begin() + count, candidates.end());
+				outTargetIds.reserve(count);
+				for (std::size_t i = 0; i < count; ++i)
+				{
+					outTargetIds.push_back(candidates[i].second);
+				}
+				return true;
+			}
+			catch (const std::bad_alloc&)
+			{
+				return false;
+			}
+		}
+
 		bool IsTargetInRange(const SObservedObject& object, GameCoreLib::SCoord2D origin, double range) noexcept
 		{
 			if (object.m_objectType != GameData::EObjectType::Monster || object.m_hp == 0)
@@ -336,7 +379,7 @@ namespace Game
 		return true;
 	}
 
-	bool GameClient::RequestSkill(std::uint32_t skillId, std::uint64_t targetId, int, int) noexcept
+	bool GameClient::RequestSkill(std::uint32_t skillId, std::uint64_t targetId, int aimXCm, int aimYCm) noexcept
 	{
 		if (m_worldMove.GetState() != CWorldMoveResponse::EState::Completed || m_worldMove.IsMovePending() ||
 			!m_selfMovement || !m_skillState.CanUse(skillId))
@@ -344,18 +387,56 @@ namespace Game
 			return false;
 		}
 		const auto* skill = GameData::Client::Skill::CSkillTable::Find(skillId);
-		if (!skill || skill->GetTargeting() != GameData::SkillTargeting::Target) return false;
-		const auto& objects = GetObservedObjects();
-		const auto it = objects.find(targetId);
-		if (it == objects.end()) return false;
+		if (!skill)
+		{
+			return false;
+		}
 		const auto origin = m_selfMovement->GetPosition();
-		const GameCoreLib::SCoord2D aim{it->second.m_xCm, it->second.m_yCm};
-		if (!IsTargetInRange(it->second, origin, skill->GetCastRangeCm())) return false;
+		GameCoreLib::SCoord2D aim{static_cast<double>(aimXCm), static_cast<double>(aimYCm)};
+		std::vector<std::uint64_t> targetIds;
+		const auto& objects = GetObservedObjects();
+		switch (skill->GetTargeting())
+		{
+		case GameData::SkillTargeting::Target:
+		{
+			const auto it = objects.find(targetId);
+			if (it == objects.end() || !IsTargetInRange(it->second, origin, skill->GetCastRangeCm()))
+			{
+				return false;
+			}
+			aim = {it->second.m_xCm, it->second.m_yCm};
+			break;
+		}
+		case GameData::SkillTargeting::AutoTarget:
+		{
+			const auto area = GameData::MakeSkillHitArea(*skill, origin, aim);
+			if (!area || !PredictSkillTargets(objects, *area, skill->GetMaxTargetCount(), targetIds))
+			{
+				return false;
+			}
+			targetId = 0;
+			break;
+		}
+		case GameData::SkillTargeting::NonTarget:
+		{
+			if (skill->GetProjectileSpeedCmPerSec() != 0 || skill->GetDurationMs() != 0 ||
+				skill->GetAreaAnchor() != GameData::SkillAreaAnchor::Caster ||
+				skill->GetAreaShape() != GameData::SkillAreaShape::Circle || !GameData::MakeSkillHitArea(*skill, origin, origin))
+			{
+				return false;
+			}
+			aim = origin;
+			targetId = 0;
+			break;
+		}
+		default:
+			return false;
+		}
 
 		const auto requestId = m_lastSkillRequestId + 1u;
 		if (!m_skillState.UseIfSent(*skill, requestId, origin, aim, [&]() noexcept {
 			return SendReqSkill(requestId, skillId, targetId, static_cast<int>(std::round(aim.m_xCm)),
-				static_cast<int>(std::round(aim.m_yCm)), {});
+				static_cast<int>(std::round(aim.m_yCm)), targetIds);
 		})) return false;
 		m_lastSkillRequestId = requestId;
 		if (skill->GetMoveLockMs() != 0)
@@ -377,6 +458,7 @@ namespace Game
 	bool GameClient::HandleResSkill(const SResSkill& packet) noexcept
 	{
 		if (!m_worldMove.AcceptsNearby()) return true;
+		m_skillState.SetCastAccepted(packet.m_requestId, packet.m_skillId, packet.m_result == GameData::EResultCode::Success);
 		if (packet.m_result == GameData::EResultCode::Success)
 		{
 			const GameCoreLib::SCoord2D origin{double(packet.m_originXCm), double(packet.m_originYCm)};

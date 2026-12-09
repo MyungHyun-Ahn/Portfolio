@@ -1,4 +1,6 @@
 #include "SCombatPanel.h"
+#include "MMOGameFonts.h"
+#include "SkillBarRecipe.h"
 #include "NearbyMonster.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -52,32 +54,52 @@ namespace
 void SCombatPanel::Construct(const FArguments& Args)
 {
 	const auto Target = Args._Target;
-	const TCHAR* Assets[] = {TEXT("Q_single_slash"), TEXT("W_wide_sweep"), TEXT("E_piercing_thrust"),
-		TEXT("R_fire_pillar"), TEXT("A_spinning_slash"), TEXT("S_fireball")};
-	const TCHAR* Keys = TEXT("QWERASDF");
-	auto Grid = SNew(SGridPanel);
-	for (int32 I = 0; I < 8; ++I)
+	const auto CastProgress = Args._CastProgress;
+	auto Grid = SNew(SGridPanel).Tag(TEXT("SkillGrid"));
+	for (int32 I = 0; I < UE_ARRAY_COUNT(MMOSkillBar::Slots); ++I)
 	{
+		const auto& Slot = MMOSkillBar::Slots[I];
+		const bool bEnabled = Slot.SkillId != 0;
 		auto Content = SNew(SOverlay);
-		if (I < UE_ARRAY_COUNT(Assets))
-			Content->AddSlot()[SNew(SSkillIcon).Tag(FName(*FString::Chr(Keys[I]))).Asset(Assets[I]).Ready(I == 0 ? Args._Ready : TAttribute<float>(0.f))];
+		if (Slot.Icon)
+		{
+			TAttribute<float> Ready(0.f);
+			if (bEnabled && Args._Ready.IsBound())
+			{
+				Ready = TAttribute<float>::CreateLambda([GetReady = Args._Ready, SkillId = Slot.SkillId]()
+				{
+					return GetReady.Execute(SkillId);
+				});
+			}
+			Content->AddSlot()[SNew(SSkillIcon).Tag(FName(Slot.Key)).Asset(Slot.Icon).Ready(Ready)];
+		}
 		Content->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(3,0)
-			[SNew(STextBlock).Text(FText::FromString(FString::Chr(Keys[I]))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
-			.ColorAndOpacity(I == 0 ? FLinearColor::White : FLinearColor(.58f,.58f,.58f))
+			[SNew(STextBlock).Text(FText::FromString(Slot.Key)).Font(MMOGameFonts::UI(13))
+			.ColorAndOpacity(bEnabled ? FLinearColor::White : FLinearColor(.58f,.58f,.58f))
 			.ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor::Black)];
 		Grid->AddSlot(I % 4, I / 4).Padding(2)
 			[SNew(SBox).WidthOverride(54).HeightOverride(54)[SNew(SBorder).Padding(1)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(I == 0 ? FLinearColor(.6f,.47f,.28f) : FLinearColor(.035f,.035f,.035f))[Content]]];
+			.BorderBackgroundColor(bEnabled ? FLinearColor(.6f,.47f,.28f) : FLinearColor(.035f,.035f,.035f))[Content]]];
 	}
 	SetVisibility(EVisibility::HitTestInvisible);
 	ChildSlot[SNew(SOverlay)
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0,0,0,16)[Grid]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0,0,0,16)
+		[SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,6)
+			[SNew(SBox).Tag(TEXT("SelfCastGauge")).WidthOverride(200).HeightOverride(10)
+				.Visibility_Lambda([CastProgress] { return CastProgress.Get(TOptional<float>()).IsSet() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				[SNew(SBorder).Padding(2).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderBackgroundColor(FLinearColor(.025f,.035f,.05f,.95f))
+				[SNew(SBox).HAlign(HAlign_Left)
+					[SNew(SBox).Tag(TEXT("SelfCastFill")).WidthOverride_Lambda([CastProgress] { return FOptionalSize(196.f * CastProgress.Get(TOptional<float>()).Get(0.f)); })
+					[SNew(SImage).Image(FCoreStyle::Get().GetBrush("WhiteBrush")).ColorAndOpacity(FLinearColor(.14f,.76f,1.f))]]]]]
+			+ SVerticalBox::Slot().AutoHeight()[Grid]]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0,24)
 		[SNew(SBox).WidthOverride(240).Visibility_Lambda([Target] {
 			auto* M = Target.Get(); return M && M->GetHp() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 		[SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Tag(TEXT("SlashTargetName")).Text_Lambda([Target] {
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Font(MMOGameFonts::UI(12)).Tag(TEXT("SlashTargetName")).Text_Lambda([Target] {
 				auto* M = Target.Get(); return M ? M->GetHealthLabel() : FText::GetEmpty(); })]
 			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(12)[SNew(SProgressBar).Tag(TEXT("SlashTargetHp"))
 				.Percent_Lambda([Target]() -> TOptional<float> {

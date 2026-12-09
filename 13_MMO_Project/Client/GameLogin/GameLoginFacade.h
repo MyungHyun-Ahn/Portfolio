@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstdint>
+#include "GameDataEnums.h"
+
 namespace GameLoginBridge
 {
 	enum class EPhase
@@ -50,10 +53,12 @@ namespace GameLoginBridge
 		virtual bool Submit(const wchar_t* pId) noexcept = 0;
 		virtual void Tick(INearbyActors* pNearby, double deltaSeconds) noexcept = 0;
 		virtual bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept = 0;
+		virtual bool IsEntryRejected() const noexcept = 0;
 		virtual bool ConfigureMovement(unsigned int mapId) noexcept = 0;
 		virtual bool StartSelfMove(double x, double y, bool isHeld) noexcept = 0;
 		virtual bool RequestSkill(INearbyActors* nearby, unsigned int skill, unsigned long long target, int aimX, int aimY) noexcept = 0;
 		virtual bool FindSkillTarget(unsigned int skill, double x, double y, unsigned long long& target) const noexcept = 0;
+		virtual bool GetSelfCastProgress(double& outFraction) const noexcept = 0;
 		virtual bool GetSkillCooldown(unsigned int skill, double& remain, double& total) const noexcept = 0;
 		virtual bool GetObservedHp(unsigned long long id, unsigned int& hp, unsigned int& maxHp) const noexcept = 0;
 		virtual bool IsMoveLocked() const noexcept = 0;
@@ -79,12 +84,7 @@ namespace GameLoginBridge
 	bool LoadGameData(const wchar_t* pClientDataRoot) noexcept;
 	// 모든 세션을 없앤 뒤에 부른다.
 	void UnloadGameData() noexcept;
-	// 표시 문자열의 언어다. 값은 게임 데이터 Language enum과 같다.
-	enum class ELanguage : unsigned int
-	{
-		Korean = 1,
-		English = 2
-	};
+	using ELanguage = GameData::Language;
 	// GetText와 GetServer의 이름이 쓸 언어를 정한다. 기본은 Korean이다. Tick을 소유한 앱 스레드에서 부른다.
 	void SetLanguage(ELanguage language) noexcept;
 	[[nodiscard]]

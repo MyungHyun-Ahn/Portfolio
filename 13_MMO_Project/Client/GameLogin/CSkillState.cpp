@@ -42,7 +42,9 @@ namespace Game
 			m_moveLockMs = skill.GetMoveLockMs();
 			m_lockRequestId = requestId;
 		}
-		m_castMs = skill.GetCastTimeMs();
+		m_castDurationMs = skill.GetCastTimeMs();
+		m_castMs = m_castDurationMs;
+		m_castAccepted = false;
 		if (m_castMs > 0)
 		{
 			m_cast = SSkillCast{skill.GetSkillId(), requestId, origin, aim};
@@ -55,6 +57,24 @@ namespace Game
 		m_castMs = 0;
 		m_moveLockMs = 0;
 		m_lockRequestId = 0;
+	}
+
+	void CSkillState::SetCastAccepted(std::uint32_t requestId, std::uint32_t skillId, bool accepted) noexcept
+	{
+		if (m_cast && m_cast->m_requestId == requestId && m_cast->m_skillId == skillId)
+		{
+			m_castAccepted = accepted;
+		}
+	}
+
+	bool CSkillState::GetSelfCastProgress(double& outFraction) const noexcept
+	{
+		if (!m_cast || !m_castAccepted)
+		{
+			return false;
+		}
+		outFraction = 1.0 - m_castMs / m_castDurationMs;
+		return true;
 	}
 
 	bool CSkillState::SetCastOrigin(std::uint32_t requestId, GameCoreLib::SCoord2D origin) noexcept

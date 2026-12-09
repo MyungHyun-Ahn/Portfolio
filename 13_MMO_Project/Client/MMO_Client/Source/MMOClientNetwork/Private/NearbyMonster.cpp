@@ -1,6 +1,6 @@
 #include "NearbyMonster.h"
 #include "Components/BoxComponent.h"
-#include "TimerManager.h"
+#include "MMOGameFonts.h"
 #include "Animation/AnimSequence.h"
 #include "Misc/PackageName.h"
 #include "Widgets/Layout/SBox.h"
@@ -11,7 +11,7 @@
 #include "Components/WidgetComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
-#include "Styling/CoreStyle.h"
+#include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -24,6 +24,8 @@ namespace
 
 ANearbyMonster::ANearbyMonster()
 {
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 	Selection = CreateDefaultSubobject<UBoxComponent>(TEXT("Selection"));
 	Selection->SetupAttachment(GetRootComponent());
@@ -47,6 +49,7 @@ ANearbyMonster::ANearbyMonster()
 	NameLabel->SetupAttachment(GetRootComponent());
 	NameLabel->SetWidgetSpace(EWidgetSpace::Screen);
 	NameLabel->SetDrawAtDesiredSize(true);
+	NameLabel->SetPivot(FVector2D(.5f, 1.f));
 	NameLabel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
@@ -57,6 +60,10 @@ FText ANearbyMonster::GetHealthLabel() const
 
 void ANearbyMonster::SetAppearance(uint64 Id, USkeletalMesh* Mesh, float Scale, const FText& Name, uint32 InitialHp, uint32 MaximumHp)
 {
+	DamageNumbers.Reset();
+	bDeparting = false;
+	SetActorTickEnabled(false);
+	Body->SetVisibility(true);
 	EntityId = Id;
 	Hp = InitialHp;
 	MaxHp = MaximumHp;
@@ -102,25 +109,44 @@ void ANearbyMonster::SetAppearance(uint64 Id, USkeletalMesh* Mesh, float Scale, 
 	Selection->SetBoxExtent(Extent);
 	Selection->SetRelativeLocation(Center);
 	NameLabel->SetSlateWidget(SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SAssignNew(DamageLabel, STextBlock)]
+		+ SVerticalBox::Slot().AutoHeight()[SAssignNew(DamageRows, SVerticalBox)]
+		+ SVerticalBox::Slot().AutoHeight()[SAssignNew(HealthPanel, SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Tag(TEXT("MonsterHp")).Text_Lambda([this] {
 			return GetHealthLabel();
-		}).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
+		}).Font(MMOGameFonts::UI(12))
 		.ColorAndOpacity(FLinearColor::White).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(FLinearColor::Black)]
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).WidthOverride(78).HeightOverride(6)[SNew(SProgressBar)
 		.Percent_Lambda([this]() -> TOptional<float> { return GetHealthFraction(); })
-		.FillColorAndOpacity(FLinearColor(.75f,.05f,.025f))]]);
+		.FillColorAndOpacity(FLinearColor(.75f,.05f,.025f))]]]);
 }
 
 void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
 {
 	Hp = NewHp;
-	DamageLabel->SetText(FText::AsNumber(Damage));
-	GetWorldTimerManager().SetTimer(DamageTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+	if (DamageNumberLifetimeSeconds > 0.f)
 	{
-		DamageLabel->SetText(FText::GetEmpty());
-	}), .65f, false);
-	if (Hp == 0)
+		const auto Label = SNew(STextBlock).Text(FText::AsNumber(Damage)).Font(MMOGameFonts::Damage(18))
+			.ColorAndOpacity(FLinearColor::FromSRGBColor(FColor(255, 138, 36)))
+			.ShadowOffset(FVector2D(1, 2)).ShadowColorAndOpacity(FLinearColor::Black);
+		DamageRows->AddSlot().AutoHeight().HAlign(HAlign_Center)[Label];
+		const float OffsetX = FMath::FRandRange(4.f, 12.f) * (FMath::RandBool() ? 1.f : -1.f);
+		Label->SetRenderTransform(FSlateRenderTransform(FVector2f(OffsetX, 0.f)));
+		// 앞 숫자가 아직 뜨는 중이면 간격을 두고 이어 띄운다. 뜰 때까지는 접어 둔다(UpdateDamageRows가 편다).
+		const double Now = GetWorld()->GetTimeSeconds();
+		double HitTime = Now;
+		if (!DamageNumbers.IsEmpty())
+		{
+			HitTime = FMath::Max(Now, DamageNumbers.Last().HitTime + DamageNumberIntervalSeconds);
+		}
+		if (HitTime > Now)
+		{
+			Label->SetVisibility(EVisibility::Collapsed);
+		}
+		DamageNumbers.Add({HitTime, OffsetX, Label});
+		SetActorTickEnabled(true);
+	}
+	// 체력 0 뒤의 타도 오므로 사망 연출은 처음 0이 된 타에서 한 번만 시작한다.
+	if (Hp == 0 && DeathEndsAt <= 0.)
 	{
 		Selection->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		DeathEndsAt = GetWorld()->GetTimeSeconds() + (DeathAnimation ? DeathAnimation->GetPlayLength() : .65f);
@@ -132,7 +158,59 @@ void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
 
 void ANearbyMonster::FinishDespawn()
 {
-	const double Remaining = DeathEndsAt - GetWorld()->GetTimeSeconds();
-	if (Hp == 0 && Remaining > 0.) SetLifeSpan(Remaining);
-	else Destroy();
+	if (Hp != 0 || DeathEndsAt <= 0.)
+	{
+		Destroy();
+		return;
+	}
+	bDeparting = true;
+	SetActorTickEnabled(true);
+	UpdatePresentation();
+}
+
+void ANearbyMonster::UpdateDamageRows(double Now)
+{
+	int32 Expired = 0;
+	for (const FDamageNumber& Row : DamageNumbers)
+	{
+		const double Age = Now - Row.HitTime;
+		if (Age >= DamageNumberLifetimeSeconds)
+		{
+			DamageRows->RemoveSlot(Row.Label);
+			++Expired;
+		}
+		else if (Age >= 0.)
+		{
+			Row.Label->SetVisibility(EVisibility::Visible);
+			Row.Label->SetRenderTransform(FSlateRenderTransform(FVector2f(Row.OffsetX, -24.f * Age / DamageNumberLifetimeSeconds)));
+		}
+	}
+	if (Expired > 0)
+	{
+		DamageNumbers.RemoveAt(0, Expired, EAllowShrinking::No);
+	}
+}
+
+void ANearbyMonster::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	UpdatePresentation();
+}
+
+void ANearbyMonster::UpdatePresentation()
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	UpdateDamageRows(Now);
+	if (bDeparting && Now >= DeathEndsAt)
+	{
+		if (DamageNumbers.IsEmpty())
+		{
+			Destroy();
+			return;
+		}
+		Body->SetVisibility(false);
+		Placeholder->SetVisibility(false);
+		HealthPanel->SetVisibility(EVisibility::Hidden);
+	}
+	SetActorTickEnabled(bDeparting || !DamageNumbers.IsEmpty());
 }

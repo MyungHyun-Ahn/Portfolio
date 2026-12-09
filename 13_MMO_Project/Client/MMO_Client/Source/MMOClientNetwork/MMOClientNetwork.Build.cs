@@ -6,7 +6,8 @@ public class MMOClientNetwork : ModuleRules
 	public MMOClientNetwork(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PrivateDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "Slate", "SlateCore", "UMG" });
+		PublicDependencyModuleNames.AddRange(new[] { "Core", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new[] { "CoreUObject", "Engine", "Slate", "UMG", "Niagara" });
 		// 네이티브 라이브러리는 UE 전용 중간 경로에서 같은 컴파일러와 릴리스 CRT로 빌드한다.
 		const string ToolVersion = "14.50.35717";
 		if (Target.Platform != UnrealTargetPlatform.Win64 || Target.Architecture != UnrealArch.X64 ||
@@ -17,6 +18,7 @@ public class MMOClientNetwork : ModuleRules
 		}
 		string ProjectDir = Path.GetFullPath(Path.Combine(ModuleDirectory, "../.."));
 		string Root = Path.GetFullPath(Path.Combine(ProjectDir, "../.."));
+		PublicIncludePaths.Add(Path.Combine(Root, "GameData/Generated/Common"));
 		PrivateIncludePaths.Add(Path.Combine(Root, "Client/ClientNetworkLib"));
 		PrivateIncludePaths.Add(Path.Combine(Root, "Common/NetworkCommon"));
 		PrivateIncludePaths.Add(Path.Combine(Root, "Client/UEChatLogin"));
@@ -32,6 +34,10 @@ public class MMOClientNetwork : ModuleRules
 		{
 			RuntimeDependencies.Add("$(ProjectDir)/Content/GameData/" + Table,
 				Path.Combine(Root, "GameData/Generated/Data/Client", Table), StagedFileType.NonUFS);
+		}
+		foreach (string FileName in new[] { "NanumGothicBold.ttf", "K_Damage.ttf", "NOTICE.txt" })
+		{
+			RuntimeDependencies.Add("$(ProjectDir)/Content/Fonts/" + FileName, StagedFileType.NonUFS);
 		}
 		PublicSystemLibraries.Add("ws2_32.lib");
 	}

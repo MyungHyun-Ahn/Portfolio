@@ -70,9 +70,13 @@ with socket.socket() as listener:
                 expect(conn, 'Hiiii', 9, 80, -8, 30, -8)
                 expect(conn, 'Hiiii', 9, 40, 22, 40, -8)
                 send(conn, 'HQii', 15, entity, -60, -50)
+                send(conn, 'HB', 10, 1)  # 이전 요청의 거절은 새 이동을 취소하지 않는다.
                 send(conn, 'HB', 10, 0)
-                send(conn, 'HB', 10, 1)  # 거절 응답도 미응답 수를 줄이고 결과를 훅에 넘긴다.
                 expect(conn, 'Hiiii', 9, 0, 22, 40, 22)
+                send(conn, 'HQii', 15, entity, 18, 12)
+                send(conn, 'HB', 10, 1)
+                # 거절 처리로 정지 요청을 보내지 않는다. 다음 패킷은 새 클릭이다.
+                expect(conn, 'Hiiii', 9, 0, 22, 18, 12)
                 # Close with that final request still pending.
             assert proc.wait(timeout=8) == 0
         finally:

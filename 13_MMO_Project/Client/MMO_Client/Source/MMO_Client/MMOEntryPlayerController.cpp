@@ -1,4 +1,5 @@
 #include "MMOEntryPlayerController.h"
+#include "SkillBarRecipe.h"
 #include "GameLoginSubsystem.h"
 #include "MMOMovementSettings.h"
 #include "MMOSelfCharacter.h"
@@ -230,7 +231,10 @@ void AMMOEntryPlayerController::SetupInputComponent()
 	Super::SetupInputComponent();
 	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AMMOEntryPlayerController::PressDestination);
 	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &AMMOEntryPlayerController::ReleaseDestination);
-	InputComponent->BindKey(EKeys::Q, IE_Pressed, this, &AMMOEntryPlayerController::PressSlash);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Slash.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressSlash);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Sweep.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressSweep);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Pierce.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressPierce);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Whirlwind.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressWhirlwind);
 	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AMMOEntryPlayerController::SelectMonster);
 	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AMMOEntryPlayerController::PressStop);
 }
@@ -334,7 +338,41 @@ void AMMOEntryPlayerController::PressSlash()
 		FHitResult Ground;
 		Selected = TraceGround(Ground) ? Login->FindSlashTarget(GetWorld(), FVector2D(Ground.ImpactPoint)) : nullptr;
 	}
-	if (Selected.IsValid() && Login->RequestSlash(GetWorld(), Selected->GetEntityId())) ReleaseDestination();
+	if (Selected.IsValid() && Login->RequestSkill(GetWorld(), MMOSkillBar::Slash.SkillId, Selected->GetEntityId(), FVector2D::ZeroVector)) ReleaseDestination();
+}
+
+void AMMOEntryPlayerController::PressSweep()
+{
+	PressGroundSkill(MMOSkillBar::Sweep.SkillId);
+}
+void AMMOEntryPlayerController::PressPierce()
+{
+	PressGroundSkill(MMOSkillBar::Pierce.SkillId);
+}
+void AMMOEntryPlayerController::PressWhirlwind()
+{
+	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || IsMoveInputIgnored())
+	{
+		return;
+	}
+	if (auto* Login = FindLogin(GetGameInstance()))
+	{
+		// 시전자 중심 원의 좌표는 공용 세션의 현재 이동 위치로 정한다.
+		Login->RequestSkill(GetWorld(), MMOSkillBar::Whirlwind.SkillId, 0, FVector2D::ZeroVector);
+	}
+}
+void AMMOEntryPlayerController::PressGroundSkill(uint32 SkillId)
+{
+	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || IsMoveInputIgnored())
+	{
+		return;
+	}
+	auto* Login = FindLogin(GetGameInstance());
+	FHitResult Ground;
+	if (Login && TraceGround(Ground) && Login->RequestSkill(GetWorld(), SkillId, 0, FVector2D(Ground.ImpactPoint)))
+	{
+		ReleaseDestination();
+	}
 }
 
 void AMMOEntryPlayerController::UpdateCombatPanel()
@@ -351,6 +389,15 @@ void AMMOEntryPlayerController::UpdateCombatPanel()
 	if (CombatPanel) return;
 	CombatPanel = SNew(SCombatPanel).Tag(TEXT("CombatPanel"))
 		.Target_Lambda([this]() { return Selected.Get(); })
-		.Ready_Lambda([this]() { auto* Login = FindLogin(GetGameInstance()); return Login ? Login->SlashReadyFraction(GetWorld()) : 1.f; });
+		.CastProgress_Lambda([this]() -> TOptional<float>
+		{
+			auto* Login = FindLogin(GetGameInstance());
+			return Login ? Login->SelfCastProgress(GetWorld()) : TOptional<float>();
+		})
+		.Ready_Lambda([this](uint32 SkillId)
+		{
+			auto* Login = FindLogin(GetGameInstance());
+			return Login ? Login->SkillReadyFraction(GetWorld(), SkillId) : 1.f;
+		});
 	Viewport->AddViewportWidgetForPlayer(Local, CombatPanel.ToSharedRef(), 1);
 }
