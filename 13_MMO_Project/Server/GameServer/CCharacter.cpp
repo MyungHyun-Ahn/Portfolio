@@ -130,6 +130,12 @@ namespace GameServer
 		m_moveLockedUntil = {};
 	}
 
+	void CCharacter::OnLeaveMap() noexcept
+	{
+		// 캐스팅 중인 스킬이 있다면 취소한다.
+		m_skillManager.CancelCast();
+	}
+
 	bool CCharacter::sendMoveSyncIfNeeded(int32 clientXCm, int32 clientYCm) const
 	{
 		// 거리가 허용치보다 클 때만 보정한다.

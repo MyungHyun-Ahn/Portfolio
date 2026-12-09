@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "IncludePacketAll.g.h"
 #include "IServerPacketHandler.g.h"
 #include "ServerPacketSend.g.h"
 #include "CPlayerSessionRegistry.h"

@@ -149,10 +149,12 @@ namespace GameServer
 
 		// 4. 활성 섹터의 몬스터 AI와 이동. (미구현)
 
-		// 5. 몬스터 생성과 소멸 반영. 생성은 스포너가 맡는다. (소멸은 미구현)
-		updateSpawners();
+		// 5. 스킬 갱신: 끝나는 시각이 지난 시전을 발동한다. 이동과 섹터 반영이 모두 끝난 좌표와 시야로 판정하고 알리므로,
+		//    같은 프레임에 시야에 들어온 플레이어도 시전자의 스폰을 발동보다 먼저 받는다. (지속 범위와 투사체의 갱신은 미구현)
+		updateSkills();
 
-		// 6. 최종 명단으로 주변 조회와 통지 발행. (미구현)
+		// 6. 몬스터 생성: 리스폰 시각이 된 몬스터를 스포너가 낸다. 소멸(사망)은 피해를 준 자리(스킬 발동)에서 바로 맵에서 뺀다.
+		updateSpawners();
 
 		// 유휴 판정: 자리가 차 있는 동안에는 유휴 시작 시각을 미룬다.
 		if (m_occupancy.load() != 0)
@@ -193,6 +195,18 @@ namespace GameServer
 					L"event=move_arrived player_id=%llu net_entity_id=%llu x_cm=%d y_cm=%d | 목적지에 도착했습니다.",
 					static_cast<uint64>(playerId), static_cast<uint64>(spCharacter->GetNetEntityId()),
 					GameCoreLib::RoundToCm(position.m_xCm), GameCoreLib::RoundToCm(position.m_yCm));
+			}
+		}
+	}
+
+	void CMap::updateSkills()
+	{
+		for (const auto &[playerId, spCharacter] : m_players)
+		{
+			// 입장 대기 중인 플레이어는 스킬을 쓸 수 없으므로 시전 중이 아니다.
+			if (spCharacter)
+			{
+				spCharacter->GetSkillManager().OnUpdate();
 			}
 		}
 	}
@@ -527,6 +541,7 @@ namespace GameServer
 		if (player != m_players.end() && player->second)
 		{
 			// 입장 대기 중이었다면 섹터에 등록된 적이 없어 빈 값이 정상이고, 공개된 적이 없으므로 퇴장도 알리지 않는다.
+			player->second->OnLeaveMap();
 			player->second->SetMap(nullptr);
 			LeaveObject(player->second->GetNetEntityId());
 		}
@@ -550,6 +565,7 @@ namespace GameServer
 		const auto netEntityId = pCharacter != nullptr ? pCharacter->GetNetEntityId() : NetEntityId{};
 		if (pCharacter != nullptr)
 		{
+			pCharacter->OnLeaveMap();
 			pCharacter->SetMap(nullptr);
 		}
 		if (!CPlayerContents::MovePlayerTo(playerId, target, std::move(approve)))

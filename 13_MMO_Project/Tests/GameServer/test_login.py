@@ -124,13 +124,14 @@ def check_world_move_routing_boundary():
     assert map_transfer and re.fullmatch(
         r'\s*const auto player = m_players\.find\(playerId\);\s*CCharacter \*const pCharacter = [^\n]+;\s*'
         r'const auto netEntityId = [^\n]+;\s*'
-        r'if \(pCharacter != nullptr\)\s*\{\s*pCharacter->SetMap\(nullptr\);\s*\}\s*'
+        r'if \(pCharacter != nullptr\)\s*\{\s*pCharacter->OnLeaveMap\(\);\s*pCharacter->SetMap\(nullptr\);\s*\}\s*'
         r'if \(!CPlayerContents::MovePlayerTo\([^\n]+\)\)\s*\{\s*'
         r'if \(pCharacter != nullptr\)\s*\{\s*pCharacter->SetMap\(this\);\s*\}\s*return false;\s*\}\s*'
         r'LeaveObject\(netEntityId\);\s*'
         r'm_occupancy\.fetch_sub\(1\);\s*return true;\s*',
         re.sub(r'//[^\n]*', '', map_transfer[1])), (
-        'capture the entity ID and clear the map pointer before the handoff, restore the pointer when it fails; '
+        'capture the entity ID, end the work in this map (OnLeaveMap) and clear the map pointer before the handoff, '
+        'restore the pointer when it fails; '
         'leave the sector, notify the departure and release one slot only after it succeeds')
     leave = re.search(r'void CMap::LeaveObject\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert leave and re.fullmatch(

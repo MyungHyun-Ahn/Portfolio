@@ -17,7 +17,8 @@ namespace GameData::Server::GameCheck
 		bool Validate() const override
 		{
 			return Find(kMoveToleranceKey) != nullptr && Find(kSkillRangeToleranceKey) != nullptr &&
-				Find(kSkillCooldownToleranceKey) != nullptr && Find(kSkillMoveLockToleranceKey) != nullptr;
+				Find(kSkillCooldownToleranceKey) != nullptr && Find(kSkillMoveLockToleranceKey) != nullptr &&
+				Find(kSkillCastToleranceKey) != nullptr;
 		}
 
 		// 클라이언트가 보고한 좌표와 서버 좌표의 허용 거리(cm)다. 거리가 이 값보다 클 때만 NotiMoveSync로 보정한다.
@@ -48,11 +49,19 @@ namespace GameData::Server::GameCheck
 			return Find(kSkillMoveLockToleranceKey)->GetValue();
 		}
 
+		// 진행 중인 시전이 이 시간(ms) 이하로 남았으면 그 시전을 먼저 발동하고 새 스킬 요청을 받아들인다. 클라이언트와 서버의 시각 차이를 봐준다.
+		[[nodiscard]]
+		static std::uint32_t GetSkillCastToleranceMs()
+		{
+			return Find(kSkillCastToleranceKey)->GetValue();
+		}
+
 	private:
 		// GameCheckKey의 항목 번호다. 값은 Excel의 Value에서 읽는다.
 		static constexpr std::uint32_t kMoveToleranceKey = 1;
 		static constexpr std::uint32_t kSkillRangeToleranceKey = 2;
 		static constexpr std::uint32_t kSkillCooldownToleranceKey = 3;
 		static constexpr std::uint32_t kSkillMoveLockToleranceKey = 4;
+		static constexpr std::uint32_t kSkillCastToleranceKey = 5;
 	};
 }

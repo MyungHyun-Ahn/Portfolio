@@ -30,15 +30,15 @@ namespace GameServer
 
 		// AutoTarget의 목록은 클라이언트가 범위 판정으로 만든다. 개수를 넘거나 같은 ID가 두 번 든 목록은
 		// 정상 클라이언트가 만들 수 없는 잘못된 요청이라 끊는다. 재사용 대기나 방향 같은 거절 사유보다 먼저 본다.
-		if (pSkill != nullptr && pSkill->GetTargeting() == GameData::SkillTargeting::AutoTarget && !isValidTargetIds(*pSkill, request.m_targetIds))
+		if (pSkill != nullptr && pSkill->GetTargeting() == GameData::SkillTargeting::AutoTarget &&
+			!isValidTargetIds(*pSkill, request.m_targetIds))
 		{
 			return false;
 		}
 
-		CMonster *pTarget = nullptr;
-		// 검사와 재사용 대기·이동 잠금의 시작이 같은 시각을 쓰도록 한 번만 읽는다.
+		// 검사와 재사용 대기·이동 잠금·시전의 시작이 같은 시각을 쓰도록 한 번만 읽는다.
 		const TimePoint now = std::chrono::steady_clock::now();
-		const GameData::EResultCode result = checkSkill(map, request, now, pSkill, pTarget);
+		const GameData::EResultCode result = checkSkill(request, now, pSkill);
 		if (result != GameData::EResultCode::Success)
 		{
 			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
@@ -46,6 +46,13 @@ namespace GameServer
 				static_cast<uint64>(m_owner.GetPlayerId()), request.m_requestId, request.m_skillId, request.m_targetId,
 				static_cast<uint32>(result));
 			return map.SendToPlayer(m_owner.GetPlayerId(), Game::MakePacketResSkill(result, request.m_requestId, request.m_skillId, 0, 0));
+		}
+
+		// 검사를 통과했는데 시전 중이면 허용 오차 안에 끝날 시전이다(checkSkill). 그 시전을 먼저 발동한 뒤 새 스킬을 승인한다.
+		// 거절되는 요청은 여기까지 오지 않으므로 진행 중인 시전의 발동 시각을 바꾸지 않는다.
+		if (m_cast.has_value())
+		{
+			completeCast();
 		}
 
 		// 승인. 서버의 상태(재사용 대기, 이동 잠금)를 먼저 바꾸고 알린다.
@@ -56,7 +63,7 @@ namespace GameServer
 			m_owner.LockMove(now + std::chrono::milliseconds{pSkill->GetMoveLockMs()});
 		}
 
-		// ReqSkill의 응답은 스킬의 승인 여부이다.
+		// ReqSkill의 응답은 스킬의 승인 여부이다. 기준점은 지금 시전자의 서버 좌표이고 발동까지 고정한다.
 		const auto origin = m_owner.GetPosition();
 		const int32 originXCm = GameCoreLib::RoundToCm(origin.m_xCm);
 		const int32 originYCm = GameCoreLib::RoundToCm(origin.m_yCm);
@@ -66,55 +73,56 @@ namespace GameServer
 			return false;
 		}
 
-		// 발동은 시전자에게 일어난 일이라 시전자의 위치를 보는 플레이어가 받는다. 빗나가도 보낸다.
-		// 조준점은 대상이 있으면 대상의 좌표, 없으면 요청에 실린 값(클라이언트가 본 대상의 좌표)이다.
-		int32 aimXCm = request.m_aimXCm;
-		int32 aimYCm = request.m_aimYCm;
-		if (pTarget != nullptr)
+		// 시전 시간이 없으면 바로 발동한다.
+		if (pSkill->GetCastTimeMs() == 0)
 		{
-			const auto targetPosition = pTarget->GetPosition();
-			aimXCm = GameCoreLib::RoundToCm(targetPosition.m_xCm);
-			aimYCm = GameCoreLib::RoundToCm(targetPosition.m_yCm);
-		}
-		map.SendToPlayersInView(origin, Game::MakePacketNotiSkill(static_cast<uint64>(m_owner.GetNetEntityId()), request.m_skillId,
-			originXCm, originYCm, aimXCm, aimYCm), m_owner.GetPlayerId());
-
-		// 맞을 대상을 정한다. Target은 검사에서 찾은 대상 하나(없으면 빗나감), AutoTarget은 요청 목록에서 범위 안의 대상이다.
-		std::vector<CMonster *> targets;
-		if (pSkill->GetTargeting() == GameData::SkillTargeting::AutoTarget)
-		{
-			targets = findAutoTargets(map, *pSkill, request);
-		}
-		else if (pTarget != nullptr)
-		{
-			targets.push_back(pTarget);
+			activate(*pSkill, request, origin);
+			return true;
 		}
 
-		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
-			L"event=skill_used player_id=%llu request_id=%u skill_id=%u target_id=%llu hit_count=%zu | 스킬을 사용했습니다.",
-			static_cast<uint64>(m_owner.GetPlayerId()), request.m_requestId, request.m_skillId, request.m_targetId, targets.size());
-
-		if (!targets.empty())
-		{
-			applyHits(map, *pSkill, request.m_requestId, targets);
-		}
+		// 시전을 시작한다. 시전자를 보는 플레이어가 시전 동작과 범위 예고를 그리도록 알린다. 본인은 요청한 때부터 스스로 그린다.
+		// 발동은 끝나는 시각이 지난 프레임에 OnUpdate가 한다.
+		map.SendToPlayersInView(origin, Game::MakePacketNotiSkillCast(static_cast<uint64>(m_owner.GetNetEntityId()), request.m_skillId,
+			originXCm, originYCm, request.m_aimXCm, request.m_aimYCm), m_owner.GetPlayerId());
+		m_cast = SCast{request, pSkill, now + std::chrono::milliseconds{pSkill->GetCastTimeMs()}, origin};
 		return true;
 	}
 
-	GameData::EResultCode CSkillManager::checkSkill(CMap &map, const Game::SReqSkill &request, TimePoint now,
-		const GameData::Server::Skill::SSkillRow *pSkill, CMonster *&outpTarget) const
+	void CSkillManager::OnUpdate()
+	{
+		// 캐스팅 시간이 다 되었다면, 스킬을 발동한다.
+		if (m_cast.has_value() && m_cast->m_endsAt <= std::chrono::steady_clock::now())
+		{
+			completeCast();
+		}
+	}
+
+	void CSkillManager::CancelCast() noexcept
+	{
+		m_cast.reset();
+	}
+
+	GameData::EResultCode CSkillManager::checkSkill(const Game::SReqSkill &request, TimePoint now,
+		const GameData::Server::Skill::SSkillRow *pSkill) const
 	{
 		using GameData::EResultCode;
 		using GameData::Server::GameCheck::CGameCheckKeyTable;
 
-		outpTarget = nullptr;
 		if (pSkill == nullptr)
 		{
 			return EResultCode::UnknownSkill;
 		}
 
-		// 논타겟팅과 시전 시간은 이후 단계에서 연다. 그때까지의 임시 거절이라 사유를 나누지 않는다.
-		if (pSkill->GetTargeting() == GameData::SkillTargeting::NonTarget || pSkill->GetCastTimeMs() != 0)
+		// 논타겟팅은 이후 단계에서 연다. 그때까지의 임시 거절이라 사유를 나누지 않는다.
+		if (pSkill->GetTargeting() == GameData::SkillTargeting::NonTarget)
+		{
+			return EResultCode::Rejected;
+		}
+
+		// 시전 중에는 다른 스킬을 쓸 수 없다. 클라이언트는 요청을 보낸 때부터, 서버는 승인한 때부터 시전을 재므로
+		// 서버의 시전이 조금 늦게 끝난다. 허용 오차 안에 끝날 시전은 시전 중으로 보지 않는다(승인하면 UseSkill이 먼저 발동한다).
+		const std::chrono::milliseconds castTolerance{CGameCheckKeyTable::GetSkillCastToleranceMs()};
+		if (m_cast.has_value() && now + castTolerance < m_cast->m_endsAt)
 		{
 			return EResultCode::Rejected;
 		}
@@ -127,9 +135,11 @@ namespace GameServer
 			return EResultCode::SkillCooldown;
 		}
 
+		const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
+
 		// AutoTarget은 조준점으로 범위의 방향을 정한다. 조준점이 시전자의 서버 좌표와 같으면 방향이 없어 거절한다.
 		// 클라이언트가 본 자기 위치와 서버 좌표는 다를 수 있어 정상 클라이언트도 보낼 수 있으므로 끊지 않는다.
-		// 목록의 대상은 여기서 보지 않는다. 범위 밖의 대상은 승인한 뒤 그 대상만 뺀다.
+		// 목록의 대상은 여기서 보지 않는다. 범위 밖의 대상은 발동할 때 그 대상만 뺀다.
 		if (pSkill->GetTargeting() == GameData::SkillTargeting::AutoTarget)
 		{
 			const GameCoreLib::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
@@ -138,7 +148,6 @@ namespace GameServer
 				return EResultCode::Rejected;
 			}
 			// 조준점에 놓는 범위(Point)는 조준점이 사거리 안이어야 한다. 시전자의 서버 좌표가 클라이언트가 본 위치와 다를 수 있어 허용 오차를 둔다.
-			const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
 			if (pSkill->GetAreaAnchor() == GameData::SkillAreaAnchor::Point &&
 				!GameCoreLib::IsInCircle(m_owner.GetPosition(), static_cast<double>(pSkill->GetCastRangeCm()), aim, reachToleranceCm))
 			{
@@ -148,23 +157,80 @@ namespace GameServer
 		}
 
 		// Target: 대상이 살아 있는 몬스터이면 사거리 안이어야 한다. 몸이 사거리에 걸치면 닿는다.
-		// 대상이 맵에 없으면(방금 죽은 몬스터 등) 거절하지 않는다. 승인하고 빗나간다.
-		outpTarget = findTarget(map, static_cast<NetEntityId>(request.m_targetId));
-		if (outpTarget != nullptr)
+		// 대상이 맵에 없으면(방금 죽은 몬스터 등) 거절하지 않는다. 승인하고 빗나간다. 맞을지는 발동할 때 다시 본다.
+		const CMonster *const pTarget = findTarget(static_cast<NetEntityId>(request.m_targetId));
+		if (pTarget != nullptr && !GameCoreLib::IsInCircle(m_owner.GetPosition(), static_cast<double>(pSkill->GetCastRangeCm()),
+			pTarget->GetPosition(), static_cast<double>(pTarget->GetHitRadiusCm()) + reachToleranceCm))
 		{
-			const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
-			if (!GameCoreLib::IsInCircle(m_owner.GetPosition(), static_cast<double>(pSkill->GetCastRangeCm()), outpTarget->GetPosition(),
-				static_cast<double>(outpTarget->GetHitRadiusCm()) + reachToleranceCm))
-			{
-				return EResultCode::SkillOutOfRange;
-			}
+			return EResultCode::SkillOutOfRange;
 		}
 
 		return EResultCode::Success;
 	}
 
-	CMonster *CSkillManager::findTarget(CMap &map, NetEntityId targetId) const
+	void CSkillManager::completeCast()
 	{
+		// 비운 뒤에 발동한다. 발동 중에는 시전 중이 아니다.
+		const SCast cast = std::move(*m_cast);
+		m_cast.reset();
+		activate(*cast.m_pSkill, cast.m_request, cast.m_origin);
+	}
+
+	void CSkillManager::activate(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
+		GameCoreLib::SCoord2D origin)
+	{
+		auto &map = *m_owner.GetMap();
+
+		// 맞을 대상을 지금 상태로 다시 찾는다. 시전하는 동안 죽거나 사라진 대상은 빗나간다.
+		// - Target: 대상이 보이고 살아 있으며 기준점에서 사거리 안이면 맞는다.
+		// - AutoTarget: 요청 목록에서 기준점에 놓은 범위 안의 대상만 맞는다.
+		std::vector<CMonster *> targets;
+		CMonster *pTarget = nullptr;
+		if (skill.GetTargeting() == GameData::SkillTargeting::AutoTarget)
+		{
+			targets = findAutoTargets(skill, request, origin);
+		}
+		else
+		{
+			const double reachToleranceCm =
+				static_cast<double>(GameData::Server::GameCheck::CGameCheckKeyTable::GetSkillRangeToleranceCm());
+			pTarget = findTarget(static_cast<NetEntityId>(request.m_targetId));
+			if (pTarget != nullptr && GameCoreLib::IsInCircle(origin, static_cast<double>(skill.GetCastRangeCm()), pTarget->GetPosition(),
+				static_cast<double>(pTarget->GetHitRadiusCm()) + reachToleranceCm))
+			{
+				targets.push_back(pTarget);
+			}
+		}
+
+		// 발동은 시전자에게 일어난 일이라 시전자의 위치를 보는 플레이어가 받는다. 빗나가도 보낸다. 기준점은 고정한 값이다.
+		// 조준점은 Target의 대상이 있으면 대상의 좌표, 없으면 요청에 실린 값(클라이언트가 본 대상의 좌표)이다.
+		int32 aimXCm = request.m_aimXCm;
+		int32 aimYCm = request.m_aimYCm;
+		if (pTarget != nullptr)
+		{
+			const auto targetPosition = pTarget->GetPosition();
+			aimXCm = GameCoreLib::RoundToCm(targetPosition.m_xCm);
+			aimYCm = GameCoreLib::RoundToCm(targetPosition.m_yCm);
+		}
+
+		map.SendToPlayersInView(m_owner.GetPosition(), Game::MakePacketNotiSkill(static_cast<uint64>(m_owner.GetNetEntityId()),
+			request.m_skillId, GameCoreLib::RoundToCm(origin.m_xCm), GameCoreLib::RoundToCm(origin.m_yCm), aimXCm, aimYCm),
+			m_owner.GetPlayerId());
+
+		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+			L"event=skill_used player_id=%llu request_id=%u skill_id=%u target_id=%llu hit_count=%zu | 스킬을 사용했습니다.",
+			static_cast<uint64>(m_owner.GetPlayerId()), request.m_requestId, request.m_skillId, request.m_targetId, targets.size());
+
+		if (!targets.empty())
+		{
+			applyHits(skill, request.m_requestId, targets);
+		}
+	}
+
+	CMonster *CSkillManager::findTarget(NetEntityId targetId) const
+	{
+		const auto &map = *m_owner.GetMap();
+
 		// 지금 피해를 받는 것은 몬스터뿐이다.
 		CObject *const pObject = map.FindObject(targetId);
 		if (pObject == nullptr || pObject->GetObjectType() != GameData::EObjectType::Monster)
@@ -182,14 +248,14 @@ namespace GameServer
 		return pMonster;
 	}
 
-	std::vector<CMonster *> CSkillManager::findAutoTargets(CMap &map, const GameData::Server::Skill::SSkillRow &skill,
-		const Game::SReqSkill &request) const
+	std::vector<CMonster *> CSkillManager::findAutoTargets(const GameData::Server::Skill::SSkillRow &skill,
+		const Game::SReqSkill &request, GameCoreLib::SCoord2D origin) const
 	{
 		using GameData::Server::GameCheck::CGameCheckKeyTable;
 
-		// 검사(checkSkill)가 같은 시전자 좌표와 조준점으로 범위가 만들어지는 것을 확인했다.
+		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
 		const GameCoreLib::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
-		const GameCoreLib::SHitArea area = *GameData::MakeSkillHitArea(skill, m_owner.GetPosition(), aim);
+		const GameCoreLib::SHitArea area = *GameData::MakeSkillHitArea(skill, origin, aim);
 		const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
 
 		std::vector<CMonster *> targets;
@@ -197,7 +263,7 @@ namespace GameServer
 		for (const uint64 targetId : request.m_targetIds)
 		{
 			// 보이지 않거나 죽었거나 범위 밖인 대상은 그 대상만 뺀다. 몸이 범위에 걸치면 맞는다.
-			CMonster *const pTarget = findTarget(map, static_cast<NetEntityId>(targetId));
+			CMonster *const pTarget = findTarget(static_cast<NetEntityId>(targetId));
 			if (pTarget != nullptr && GameCoreLib::IsInHitArea(area, pTarget->GetPosition(),
 				static_cast<double>(pTarget->GetHitRadiusCm()) + reachToleranceCm))
 			{
@@ -228,9 +294,9 @@ namespace GameServer
 		return true;
 	}
 
-	void CSkillManager::applyHits(CMap &map, const GameData::Server::Skill::SSkillRow &skill, uint32 requestId,
-		const std::vector<CMonster *> &targets)
+	void CSkillManager::applyHits(const GameData::Server::Skill::SSkillRow &skill, uint32 requestId, const std::vector<CMonster *> &targets)
 	{
+		auto &map = *m_owner.GetMap();
 		const uint32 attack = static_cast<uint32>(m_owner.GetRecord().m_attack);
 		const uint64 casterId = static_cast<uint64>(m_owner.GetNetEntityId());
 

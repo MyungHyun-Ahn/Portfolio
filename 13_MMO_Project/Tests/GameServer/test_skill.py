@@ -15,7 +15,7 @@ import time
 from net_frame import read_frame
 from test_login import ROOT, completion_frame, connect, read_login, send_login, world_move_frame
 from test_monster_spawner import create_fixture, wait_spawn_logs, write_config
-from test_movement import assert_closed, move_start_frame, move_stop_frame, skill_frame
+from test_movement import assert_closed, move_start_frame, move_stop_frame, skill_frame, wait_arrival
 
 CHARACTER = 1
 MONSTER = 2
@@ -69,6 +69,25 @@ SWEEP_FRONT = (200301, 150, 0, 0)
 SWEEP_SIDE = (200302, 150, 150, 0)
 SWEEP_BACK = (200303, -300, 0, 0)
 SWEEP_SPAWNERS = (SWEEP_FRONT, SWEEP_SIDE, SWEEP_BACK)
+# 시전 시험: 꿰뚫기(스킬 3) AutoTarget 직사각형 폭 150 × 길이 600, 배율 120 %, 시전 600 ms, 이동 잠금 600 ms.
+PIERCE = 3
+PIERCE_DAMAGE = {HYENA: 12 - 2, ALPHA: 12 - 4}
+PIERCE_CAST_SECONDS = 0.6
+# 시험용 스킬(실제 표에 없음). 재사용 대기를 짧게 둬 같은 회차에서 여러 번 쓴다.
+# - 읊조림: 시전자 중심 원 반지름 100, 시전 600 ms, 이동 잠금 600 ms. 하이에나 피해 8 - 2.
+# - 일격: Target, 하이에나를 한 번에 죽인다(배율 10000 %).
+# - 걸으며 쓰기: 시전자 중심 원, 시전 375 ms, 이동 잠금 0. 시전 중에 걸을 수 있다.
+CHANT = 92
+CHANT_DAMAGE = 10 - 2
+CHANT_CAST_SECONDS = 0.6
+CHANT_ROW = [CHANT, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 100, 600, 600, 0, 0, 0, 0, 0]
+NUKE = 93
+NUKE_DAMAGE = 1000 - 2
+NUKE_ROW = [NUKE, 4000001, 'Target', 250, 'None', 'Caster', 0, 0, 0, 0, 1, 10000, 100, 0, 0, 0, 0, 0, 0, 0]
+WALK_CAST = 94
+# 시전 시험 픽스처의 시전 허용 오차(GameCheckKey 5). 실제 값(100 ms)보다 넓혀 일찍 끝냈는지를 시각으로 가린다.
+CAST_TOLERANCE_MS = 400
+WALK_CAST_ROW = [WALK_CAST, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 100, 375, 0, 0, 0, 0, 0, 0]
 # 실제 표에 없는 조합: 조준점에 놓는 원(Point) AutoTarget. 사거리 200, 반지름 100. 닿는 조준점은 사거리 + 허용 오차 150 = 350 cm까지다.
 BURST = 90
 BURST_ROW = [BURST, 4000002, 'AutoTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 8, 100, 1000, 0, 0, 0, 0, 0, 0, 0]
@@ -107,6 +126,9 @@ def read_packet(peer):
     if opcode == 17:
         assert size == 19
         return ('res_skill', *struct.unpack_from('<BIIii', body, 2))
+    if opcode == 18:
+        assert size == 30
+        return ('noti_skill_cast', *struct.unpack_from('<QIiiii', body, 2))
     if opcode == 19:
         assert size == 30
         return ('noti_skill', *struct.unpack_from('<QIiiii', body, 2))
@@ -214,10 +236,8 @@ def run(executable, workspace, worker_count, data):
                 # 재사용 대기는 스킬을 쓴 캐릭터의 것이다. 다른 플레이어는 바로 쓸 수 있다.
                 expect_slash(second, second_entity, [first], near_hyena, NEAR[1:3], SLASH_DAMAGE[HYENA], 34)
 
-                # 표에 없는 스킬과 아직 처리하지 않는 스킬(시전 시간이 있는 스킬, NonTarget)은 거절한다. 재사용 대기보다 먼저 본다.
-                # 응답의 결과가 사유다.
+                # 표에 없는 스킬과 아직 처리하지 않는 스킬(NonTarget)은 거절한다. 재사용 대기보다 먼저 본다. 응답의 결과가 사유다.
                 expect_rejected(first, 99, near_hyena, UNKNOWN_SKILL)
-                expect_rejected(first, 3, near_hyena, REJECTED)
                 expect_rejected(first, 5, near_hyena, REJECTED)
 
                 # 닿는 거리는 대상의 몸 반지름을 포함한다. 하이에나는 440 cm에서 딱 닿고 441 cm에서 닿지 않는다.
@@ -435,6 +455,49 @@ def run_hidden_target(executable, workspace, data):
     print(f'PASS: {executable.parent.parent.name}, view radius 0: a monster within reach but out of view is missed')
 
 
+def field_entry(port, server, log_path, spawners):
+    """Return enter(login_id, character_count, dead_count=0) -> (peer, own entity) for one field instance,
+    and the spawned monsters by placement.
+
+    The first entry waits for the spawner logs. Later entries join the same instance. dead_count monsters were killed before.
+    """
+    spawned = {}
+    instance = [0]
+
+    def enter(login_id, character_count, dead_count=0):
+        peer = connect(port, server)
+        peer.settimeout(5)
+        send_login(peer, str(login_id))
+        result, player_id, _ = read_login(peer)
+        assert result == 0 and player_id > 0
+        peer.sendall(world_move_frame(FIELD_MAP_ID, instance[0]))
+        kind, result, moved_map_id, instance[0] = read_packet(peer)
+        assert (kind, result, moved_map_id) == ('world_move', 0, FIELD_MAP_ID)
+        if not spawned:
+            spawned.update({spawner[0]: wait_spawn_logs(server, log_path, spawner[0], 4) for spawner in spawners})
+        peer.sendall(completion_frame())
+        monster_count = 4 * len(spawners) - dead_count
+        listed = [read_packet(peer) for _ in range(monster_count + character_count)]
+        assert sum(packet[0] == 'monster' for packet in listed) == monster_count, listed
+        kind, result, entity, x_cm, y_cm = read_packet(peer)
+        assert (kind, result, x_cm, y_cm) == ('completion', 0, *SPAWN)
+        return peer, entity
+
+    return enter, spawned
+
+
+def drain(peer):
+    """Read and drop everything that arrives until the peer is silent."""
+    peer.settimeout(0.3)
+    try:
+        while True:
+            read_packet(peer)
+    except TimeoutError:
+        pass
+    finally:
+        peer.settimeout(5)
+
+
 def run_auto_target(executable, workspace, data):
     """Instant AutoTarget skills: only listed targets inside the area are hit, hits are grouped by sector, bad lists close."""
     workspace.mkdir()
@@ -449,29 +512,7 @@ def run_auto_target(executable, workspace, data):
         server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
                                   stdout=log, stderr=subprocess.STDOUT)
         try:
-            spawned = {}
-            instance_id = 0
-
-            def enter(login_id, character_count):
-                """Log in to the field instance and finish the entry. Returns (peer, own entity)."""
-                nonlocal instance_id
-                peer = connect(port, server)
-                peer.settimeout(5)
-                send_login(peer, str(login_id))
-                result, player_id, _ = read_login(peer)
-                assert result == 0 and player_id > 0
-                peer.sendall(world_move_frame(FIELD_MAP_ID, instance_id))
-                kind, result, moved_map_id, instance_id = read_packet(peer)
-                assert (kind, result, moved_map_id) == ('world_move', 0, FIELD_MAP_ID)
-                if not spawned:
-                    spawned.update({spawner[0]: wait_spawn_logs(server, log_path, spawner[0], 4) for spawner in SWEEP_SPAWNERS})
-                peer.sendall(completion_frame())
-                listed = [read_packet(peer) for _ in range(4 * len(SWEEP_SPAWNERS) + character_count)]
-                assert sum(packet[0] == 'monster' for packet in listed) == 4 * len(SWEEP_SPAWNERS), listed
-                kind, result, entity, x_cm, y_cm = read_packet(peer)
-                assert (kind, result, x_cm, y_cm) == ('completion', 0, *SPAWN)
-                return peer, entity
-
+            enter, spawned = field_entry(port, server, log_path, SWEEP_SPAWNERS)
             observer, _ = enter(421, 0)
             with observer:
                 front = [(monster, entity) for monster, entity, _, _ in spawned[SWEEP_FRONT[0]]]
@@ -574,6 +615,179 @@ def run_auto_target(executable, workspace, data):
           'overlapping move locks keep the later end, aim range of a Point area')
 
 
+def run_cast(executable, workspace, data):
+    """Skills with a cast time: the activation after the cast, rejection during the cast, the cast tolerance,
+    a target that dies during the cast, leaving the map, and the spawn before the activation at a sector border."""
+    workspace.mkdir()
+    shutil.copy2(executable, workspace / executable.name)
+    shutil.copytree(data, workspace / 'Data/Server')
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    write_config(executable, workspace, port, 1)
+    log_path = workspace / 'server.log'
+    with log_path.open('wb') as log:
+        server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            enter, spawned = field_entry(port, server, log_path, SWEEP_SPAWNERS)
+            observer, _ = enter(431, 0)
+            caster, caster_entity = enter(432, 1)
+            killer, killer_entity = enter(433, 2)
+            with observer, caster, killer:
+                assert read_packet(observer) == ('character', caster_entity, *SPAWN)
+                for peer in (observer, caster):
+                    assert read_packet(peer) == ('character', killer_entity, *SPAWN)
+                watchers = (observer, killer)
+                front = [(monster, entity) for monster, entity, _, _ in spawned[SWEEP_FRONT[0]]]
+                hyenas = [entity for monster, entity in front if monster == HYENA]
+                hp = {entity: MAX_HP[monster] for monster, entity in front}
+
+                def hit(request_id, skill_id, damages):
+                    """The hit notification of the request. damages: (entity, damage) in the order of the request."""
+                    hits = []
+                    for entity, damage in damages:
+                        hp[entity] = max(0, hp[entity] - damage)
+                        hits.append((entity, damage, hp[entity]))
+                    return ('noti_skill_hit', caster_entity, request_id, skill_id, hits)
+
+                def wait_until(start, seconds):
+                    time.sleep(max(0.0, start + seconds - time.monotonic()))
+
+                # 꿰뚫기(실제 표의 스킬 3): 승인 응답은 바로, 관찰자는 시전 시작을 받는다. 피해는 시전 시간(600 ms) 뒤에
+                # 발동 통지와 함께 온다. 관찰자는 시전 → 발동 → 피해 순서로 받는다.
+                cast_at = time.monotonic()
+                caster.sendall(skill_frame(1, PIERCE, 0, SWEEP_AIM, [entity for _, entity in front]))
+                assert read_packet(caster) == ('res_skill', SUCCESS, 1, PIERCE, *SPAWN)
+                for peer in watchers:
+                    assert read_packet(peer) == ('noti_skill_cast', caster_entity, PIERCE, *SPAWN, *SWEEP_AIM)
+                pierce_hit = hit(1, PIERCE, [(entity, PIERCE_DAMAGE[monster]) for monster, entity in front])
+                assert read_packet(caster) == pierce_hit
+                assert time.monotonic() - cast_at >= PIERCE_CAST_SECONDS - 0.05, 'the hit waits for the cast time'
+                for peer in watchers:
+                    assert read_packet(peer) == ('noti_skill', caster_entity, PIERCE, *SPAWN, *SWEEP_AIM)
+                    assert read_packet(peer) == pierce_hit
+
+                # 시전 중에는 다른 스킬을 쓸 수 없다(Rejected). 시전 허용 오차(이 픽스처는 400 ms로 넓혔다) 안이라도 거절될 요청은
+                # 진행 중인 시전을 앞당기지 않는다: 거절 응답이 먼저 오고 피해는 시전이 저절로 끝나는 시각(600 ms)에 온다.
+                # 서버가 승인하는 프레임(20 fps)은 송신보다 최대 50 ms 늦으므로 100 ms의 요청은 500 ms 이상, 300 ms의 요청은
+                # 250~350 ms가 남은 때 처리된다. 앞의 것은 허용 오차 밖이고 뒤의 것은 안이다.
+                cast_at = time.monotonic()
+                caster.sendall(skill_frame(2, CHANT, 0, SWEEP_AIM, [hyenas[0]]))
+                assert read_packet(caster) == ('res_skill', SUCCESS, 2, CHANT, *SPAWN)
+                for peer in watchers:
+                    assert read_packet(peer) == ('noti_skill_cast', caster_entity, CHANT, *SPAWN, *SWEEP_AIM)
+                wait_until(cast_at, 0.1)
+                caster.sendall(skill_frame(3, SLASH, hyenas[0], (0, 0), []))
+                assert read_packet(caster) == ('res_skill', REJECTED, 3, SLASH, 0, 0), 'no other skill during a cast'
+                wait_until(cast_at, 0.3)
+                caster.sendall(skill_frame(4, 99, 0, (0, 0), []))
+                assert read_packet(caster) == ('res_skill', UNKNOWN_SKILL, 4, 99, 0, 0), \
+                    'a rejected request does not bring the cast forward'
+                chant_hit = hit(2, CHANT, [(hyenas[0], CHANT_DAMAGE)])
+                assert read_packet(caster) == chant_hit
+                assert time.monotonic() - cast_at >= CHANT_CAST_SECONDS - 0.05, 'the cast ends at its own time after a rejection'
+                for peer in watchers:
+                    assert read_packet(peer) == ('noti_skill', caster_entity, CHANT, *SPAWN, *SWEEP_AIM)
+                    assert read_packet(peer) == chant_hit
+
+                # 허용 오차 안의 정상 요청은 받아들인다. 진행 중인 시전을 그 자리에서 먼저 발동하고 새 스킬을 승인한다.
+                # 피해가 시전이 저절로 끝나는 시각보다 일찍 와야 한다(저절로 끝난 뒤에 요청이 처리되면 순서는 같아도 늦다).
+                cast_at = time.monotonic()
+                caster.sendall(skill_frame(5, CHANT, 0, SWEEP_AIM, [hyenas[0]]))
+                assert read_packet(caster) == ('res_skill', SUCCESS, 5, CHANT, *SPAWN)
+                for peer in watchers:
+                    assert read_packet(peer) == ('noti_skill_cast', caster_entity, CHANT, *SPAWN, *SWEEP_AIM)
+                wait_until(cast_at, 0.3)
+                caster.sendall(skill_frame(6, SLASH, hyenas[0], (0, 0), []))
+                chant_hit = hit(5, CHANT, [(hyenas[0], CHANT_DAMAGE)])
+                slash_hit = hit(6, SLASH, [(hyenas[0], SLASH_DAMAGE[HYENA])])
+                assert read_packet(caster) == chant_hit, 'the cast ending within the tolerance activates first'
+                assert time.monotonic() - cast_at < CHANT_CAST_SECONDS - 0.1, 'the tolerance brings the cast forward'
+                assert read_packet(caster) == ('res_skill', SUCCESS, 6, SLASH, *SPAWN)
+                assert read_packet(caster) == slash_hit
+                for peer in watchers:
+                    assert read_packet(peer) == ('noti_skill', caster_entity, CHANT, *SPAWN, *SWEEP_AIM)
+                    assert read_packet(peer) == chant_hit
+                    assert read_packet(peer) == ('noti_skill', caster_entity, SLASH, *SPAWN, *SWEEP_FRONT[1:3])
+                    assert read_packet(peer) == slash_hit
+
+                # 시전 중에 대상이 죽으면 빗나간다. 발동은 알리고 피해 통지는 없다.
+                time.sleep(SLASH_COOLDOWN_SECONDS)
+                caster.sendall(skill_frame(7, CHANT, 0, SWEEP_AIM, [hyenas[1]]))
+                assert read_packet(caster) == ('res_skill', SUCCESS, 7, CHANT, *SPAWN)
+                for peer in watchers:
+                    assert read_packet(peer) == ('noti_skill_cast', caster_entity, CHANT, *SPAWN, *SWEEP_AIM)
+                killer.sendall(skill_frame(1, NUKE, hyenas[1], (0, 0), []))
+                assert read_packet(killer) == ('res_skill', SUCCESS, 1, NUKE, *SPAWN)
+                nuke_hit = ('noti_skill_hit', killer_entity, 1, NUKE, [(hyenas[1], NUKE_DAMAGE, 0)])
+                for peer in (observer, caster, killer):
+                    if peer is not killer:
+                        assert read_packet(peer) == ('noti_skill', killer_entity, NUKE, *SPAWN, *SWEEP_FRONT[1:3])
+                    assert read_packet(peer) == nuke_hit
+                    assert read_packet(peer) == ('despawn', hyenas[1])
+                for peer in watchers:
+                    assert read_packet(peer) == ('noti_skill', caster_entity, CHANT, *SPAWN, *SWEEP_AIM)
+                for peer in (observer, caster, killer):
+                    assert_silent(peer, 'a target that died during the cast is missed')
+
+                # 시전 중에 맵을 옮기면 시전이 끊긴다. 옛 맵의 관찰자는 퇴장만 받고 발동은 받지 않는다.
+                time.sleep(SLASH_COOLDOWN_SECONDS)
+                caster.sendall(skill_frame(8, CHANT, 0, SWEEP_AIM, [hyenas[2]]))
+                assert read_packet(caster) == ('res_skill', SUCCESS, 8, CHANT, *SPAWN)
+                for peer in watchers:
+                    assert read_packet(peer) == ('noti_skill_cast', caster_entity, CHANT, *SPAWN, *SWEEP_AIM)
+                caster.sendall(world_move_frame(TOWN_MAP_ID))
+                kind, result, moved_map_id, _ = read_packet(caster)
+                assert (kind, result, moved_map_id) == ('world_move', 0, TOWN_MAP_ID)
+                for peer in watchers:
+                    assert read_packet(peer) == ('despawn', caster_entity)
+                caster.sendall(completion_frame())
+                kind, result, _, _, _ = read_packet(caster)
+                assert (kind, result) == ('completion', 0)
+                time.sleep(CHANT_CAST_SECONDS)
+                for peer in (observer, caster, killer):
+                    assert_silent(peer, 'a cast ends when the caster leaves the map')
+
+                # 섹터 경계: 시전 중에 걷던 시전자가 관찰자의 시야에 들어오는 프레임에 시전이 끝나도 관찰자는 시전자의 스폰을
+                # 발동보다 먼저 받는다. 섹터 300 cm, 시야 반경 1이라 (0, 0)의 관찰자는 x -500 이상을 본다.
+                # (-700, 0)에서 450 cm/s(프레임마다 22.5 cm)로 +x로 걸으면 같은 프레임부터 세어 9번째 이동(약 400 ms 뒤)에
+                # -497.5가 되어 시야에 들어온다. 걸으며 쓰는 시험용 스킬의 시전 375 ms는 그 프레임의 스킬 갱신에서 끝난다.
+                walker, walker_entity = enter(434, 2, dead_count=1)
+                with walker:
+                    for peer in watchers:
+                        assert read_packet(peer) == ('character', walker_entity, *SPAWN)
+                    walker.sendall(move_start_frame((-700, 0), SPAWN))
+                    assert read_packet(walker) == ('res_move_start', SUCCESS)
+                    wait_arrival(server, log_path, walker_entity, (-700, 0))
+                    for peer in watchers:
+                        assert read_packet(peer)[:2] == ('noti_move_start', walker_entity)
+                        assert read_packet(peer) == ('despawn', walker_entity)
+                    drain(walker)
+                    walker.sendall(skill_frame(1, WALK_CAST, 0, (0, 0), []) + move_start_frame((-400, 0), (-700, 0)))
+                    assert read_packet(walker)[:3] == ('res_skill', SUCCESS, 1)
+                    for peer in watchers:
+                        entered = read_packet(peer)
+                        assert entered[:2] == ('character', walker_entity), entered
+                        activation = read_packet(peer)
+                        assert activation == ('noti_skill', walker_entity, WALK_CAST, -700, 0, 0, 0), activation
+            server.stdin.write(b'/exit\n')
+            server.stdin.flush()
+            assert server.wait(timeout=10) == 0
+        except Exception:
+            print(log_path.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
+            raise
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.wait(timeout=5)
+            server.stdin.close()
+    print(f'PASS: {executable.parent.parent.name}, cast: activation after the cast time (cast, activation, hit), '
+          'rejection during the cast, a rejected request does not bring the cast forward, a request within the tolerance '
+          'activates the cast first, a target dying during the cast is missed, leaving the map ends the cast, '
+          'spawn before activation at a sector border')
+
+
 if __name__ == '__main__':
     configurations = sys.argv[1:] or ['Debug', 'Release']
     with tempfile.TemporaryDirectory(prefix='game-server-skill-') as temp:
@@ -581,6 +795,8 @@ if __name__ == '__main__':
         data = create_fixture(workspace / 'fixture', SPAWNERS, SECTOR_SIZE_CM, RESPAWN_SECONDS)
         narrow_data = create_fixture(workspace / 'narrow-fixture', (VISIBLE, HIDDEN), NARROW_SECTOR_SIZE_CM)
         sweep_data = create_fixture(workspace / 'sweep-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[BURST_ROW, HOLD_ROW])
+        cast_data = create_fixture(workspace / 'cast-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
+                                   skills=[CHANT_ROW, NUKE_ROW, WALK_CAST_ROW], check_values={5: CAST_TOLERANCE_MS})
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')
             executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
@@ -588,3 +804,4 @@ if __name__ == '__main__':
                 run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)
             run_hidden_target(executable, workspace / f'{configuration}-hidden', narrow_data)
             run_auto_target(executable, workspace / f'{configuration}-auto', sweep_data)
+            run_cast(executable, workspace / f'{configuration}-cast', cast_data)

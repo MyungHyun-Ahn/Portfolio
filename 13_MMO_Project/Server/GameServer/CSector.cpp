@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "IncludePacketAll.g.h"
 #include "GameDataEnums.h"
 #include "IncludeDbAll.h"
 #include "CObject.h"
