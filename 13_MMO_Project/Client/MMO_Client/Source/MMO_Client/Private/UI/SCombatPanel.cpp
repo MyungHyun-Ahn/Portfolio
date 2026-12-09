@@ -1,4 +1,5 @@
 #include "SCombatPanel.h"
+#include "SkillBarRecipe.h"
 #include "NearbyMonster.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -52,23 +53,32 @@ namespace
 void SCombatPanel::Construct(const FArguments& Args)
 {
 	const auto Target = Args._Target;
-	const TCHAR* Assets[] = {TEXT("Q_single_slash"), TEXT("W_wide_sweep"), TEXT("E_piercing_thrust"),
-		TEXT("R_fire_pillar"), TEXT("A_spinning_slash"), TEXT("S_fireball")};
-	const TCHAR* Keys = TEXT("QWERASDF");
 	auto Grid = SNew(SGridPanel);
-	for (int32 I = 0; I < 8; ++I)
+	for (int32 I = 0; I < UE_ARRAY_COUNT(MMOSkillBar::Slots); ++I)
 	{
+		const auto& Slot = MMOSkillBar::Slots[I];
+		const bool bEnabled = Slot.SkillId != 0;
 		auto Content = SNew(SOverlay);
-		if (I < UE_ARRAY_COUNT(Assets))
-			Content->AddSlot()[SNew(SSkillIcon).Tag(FName(*FString::Chr(Keys[I]))).Asset(Assets[I]).Ready(I == 0 ? Args._Ready : TAttribute<float>(0.f))];
+		if (Slot.Icon)
+		{
+			TAttribute<float> Ready(0.f);
+			if (bEnabled && Args._Ready.IsBound())
+			{
+				Ready = TAttribute<float>::CreateLambda([GetReady = Args._Ready, SkillId = Slot.SkillId]()
+				{
+					return GetReady.Execute(SkillId);
+				});
+			}
+			Content->AddSlot()[SNew(SSkillIcon).Tag(FName(Slot.Key)).Asset(Slot.Icon).Ready(Ready)];
+		}
 		Content->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(3,0)
-			[SNew(STextBlock).Text(FText::FromString(FString::Chr(Keys[I]))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
-			.ColorAndOpacity(I == 0 ? FLinearColor::White : FLinearColor(.58f,.58f,.58f))
+			[SNew(STextBlock).Text(FText::FromString(Slot.Key)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
+			.ColorAndOpacity(bEnabled ? FLinearColor::White : FLinearColor(.58f,.58f,.58f))
 			.ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor::Black)];
 		Grid->AddSlot(I % 4, I / 4).Padding(2)
 			[SNew(SBox).WidthOverride(54).HeightOverride(54)[SNew(SBorder).Padding(1)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(I == 0 ? FLinearColor(.6f,.47f,.28f) : FLinearColor(.035f,.035f,.035f))[Content]]];
+			.BorderBackgroundColor(bEnabled ? FLinearColor(.6f,.47f,.28f) : FLinearColor(.035f,.035f,.035f))[Content]]];
 	}
 	SetVisibility(EVisibility::HitTestInvisible);
 	ChildSlot[SNew(SOverlay)

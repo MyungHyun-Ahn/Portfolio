@@ -17,6 +17,7 @@ public class MMOClientNetwork : ModuleRules
 		}
 		string ProjectDir = Path.GetFullPath(Path.Combine(ModuleDirectory, "../.."));
 		string Root = Path.GetFullPath(Path.Combine(ProjectDir, "../.."));
+		PublicIncludePaths.Add(Path.Combine(Root, "GameData/Generated/Common"));
 		PrivateIncludePaths.Add(Path.Combine(Root, "Client/ClientNetworkLib"));
 		PrivateIncludePaths.Add(Path.Combine(Root, "Common/NetworkCommon"));
 		PrivateIncludePaths.Add(Path.Combine(Root, "Client/UEChatLogin"));

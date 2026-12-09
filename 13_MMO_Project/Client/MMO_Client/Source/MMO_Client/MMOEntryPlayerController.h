@@ -38,6 +38,9 @@ private:
 	void PressStop();
 	void SelectMonster();
 	void PressSlash();
+	void PressSweep();
+	void PressPierce();
+	void PressGroundSkill(uint32 SkillId);
 	bool TraceGround(FHitResult& Hit) const;
 	void UpdateCombatPanel();
 	TSharedPtr<SWidget> CombatPanel;

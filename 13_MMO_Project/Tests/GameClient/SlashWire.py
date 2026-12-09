@@ -1,4 +1,4 @@
-"""Exercise Q through a real UE controller and verify the target request on TCP."""
+"""Exercise Q/W/E through the UE controller and verify exact skill requests on TCP."""
 import math
 import re
 import select
@@ -119,13 +119,37 @@ def run():
                 wait_log(log, r'event=nearby_monster_despawned id=88')
                 wait_log(log, r'(?s)event=nearby_monster_despawned id=88.*?event=slash_view[^\n]*target=\[\]')
 
+                # 99는 커서로 가리키기만 하고 선택하지 않는다. W는 후보 목록에만 99를 보낸다.
+                send(c, 'HQ', 8, 77)
+                wait_log(log, 'event=nearby_monster_despawned id=77')
+                key('near')
+                key('disabled')
+                assert not select.select([c], [], [], .2)[0], 'inactive key or out-of-range Q sent a frame'
+
+                def expect_area(cmd, sequence, skill, candidates):
+                    key(cmd)
+                    match = wait_log(log, rf'event=skill_ground step={step} x=(-?\d+) y=(-?\d+)')
+                    aim = tuple(map(int, match.groups()))
+                    actual = frame(c)
+                    expected = struct.pack('<HIIQiiH' + 'Q' * len(candidates),
+                                           16, sequence, skill, 0, *aim, len(candidates), *candidates)
+                    assert actual == expected, (cmd, expected.hex(), actual.hex())
+                    send(c, 'HBIIii', 17, 0, sequence, skill, 0, 0)
+                    return aim
+
+                cursor_aim = expect_area('w', 3, 2, (99,))
+                send(c, 'HQ', 8, 99)
+                wait_log(log, 'event=nearby_monster_despawned id=99')
+                key('cursor')  # 시점 모드로 돌아간 뒤 몬스터가 하나도 없이 E를 쓴다.
+                look_aim = expect_area('e', 4, 3, ())
+                assert look_aim != cursor_aim and (0, 0) not in (look_aim, cursor_aim), (look_aim, cursor_aim)
                 key('capture')
                 if select.select([c], [], [], .2)[0]:
                     raise AssertionError('unexpected additional frame')
                 assert p.wait(timeout=48) == 0
                 for name in ('input-cooldown.png', 'input-ui.png'):
                     assert (directory / name).stat().st_size > 0, name
-                print('PASS look/cursor selection, fallback and selected Q, HP, poses and slot cooldown', flush=True)
+                print('PASS look/cursor selection, fallback and selected Q, cursor W and look E, HP, poses and slot cooldown', flush=True)
         finally:
             if p.poll() is None:
                 p.kill()

@@ -1,4 +1,5 @@
 #include "GameLoginSubsystem.h"
+#include "SkillBarRecipe.h"
 #include "NearbyActors.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -295,19 +296,19 @@ bool UGameLoginSubsystem::StartSelfMove(const UWorld* World, double X, double Y,
 ANearbyMonster* UGameLoginSubsystem::FindSlashTarget(const UWorld* World, FVector2D Aim) const
 {
 	uint64 Id = 0;
-	if (CanMove(World) && Nearby && Session->FindSkillTarget(1, Aim.X, Aim.Y, Id)) return Nearby->FindMonster(Id);
+	if (CanMove(World) && Nearby && Session->FindSkillTarget(MMOSkillBar::Slash.SkillId, Aim.X, Aim.Y, Id)) return Nearby->FindMonster(Id);
 	return nullptr;
 }
 
-bool UGameLoginSubsystem::RequestSlash(const UWorld* World, uint64 Target)
+bool UGameLoginSubsystem::RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim)
 {
-	return CanMove(World) && Session->RequestSkill(Nearby.Get(), 1, Target, 0, 0);
+	return CanMove(World) && Session->RequestSkill(Nearby.Get(), SkillId, Target, FMath::RoundToInt32(Aim.X), FMath::RoundToInt32(Aim.Y));
 }
 
-float UGameLoginSubsystem::SlashReadyFraction(const UWorld* World) const
+float UGameLoginSubsystem::SkillReadyFraction(const UWorld* World, uint32 SkillId) const
 {
 	double Remain, Total;
-	if (CanMove(World) && Session->GetSkillCooldown(1, Remain, Total) && Total > 0)
+	if (CanMove(World) && Session->GetSkillCooldown(SkillId, Remain, Total) && Total > 0)
 		return FMath::Clamp(1. - Remain / Total, 0., 1.);
 	return 1.f;
 }

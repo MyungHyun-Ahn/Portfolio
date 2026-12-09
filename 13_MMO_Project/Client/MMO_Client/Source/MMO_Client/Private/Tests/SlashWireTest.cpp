@@ -122,8 +122,36 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 				else if (Cmd == TEXT("corner")) PC->SetMouseLocation(8, 8);
 				else if (Cmd == TEXT("rmb")) { Key(EKeys::RightMouseButton, IE_Pressed); Key(EKeys::RightMouseButton, IE_Released); }
 				else if (Cmd == TEXT("q")) { Key(EKeys::Q, IE_Pressed); Key(EKeys::Q, IE_Released); }
+				else if (Cmd == TEXT("w") || Cmd == TEXT("e"))
+				{
+					FHitResult Ground;
+					bool bHit;
+					if (Cmd == TEXT("w"))
+					{
+						const TArray<TEnumAsByte<EObjectTypeQuery>> Objects{UEngineTypes::ConvertToObjectType(ECC_WorldStatic)};
+						bHit = PC->GetHitResultUnderCursorForObjects(Objects, false, Ground);
+					}
+					else
+					{
+						FVector Eye;
+						FRotator ViewRotation;
+						PC->GetPlayerViewPoint(Eye, ViewRotation);
+						bHit = World->LineTraceSingleByObjectType(Ground, Eye, Eye + ViewRotation.Vector() * HALF_WORLD_MAX,
+							FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(NAME_None, false, Self));
+					}
+					if (bHit)
+					{
+						UE_LOG(LogTemp, Display, TEXT("event=skill_ground step=%d x=%d y=%d"), Step,
+							FMath::RoundToInt(Ground.ImpactPoint.X), FMath::RoundToInt(Ground.ImpactPoint.Y));
+					}
+					const FKey SkillKey = Cmd == TEXT("w") ? EKeys::W : EKeys::E;
+					for (auto Event : {IE_Pressed, IE_Repeat, IE_Released})
+					{
+						Key(SkillKey, Event);
+					}
+				}
 				else if (Cmd == TEXT("disabled"))
-					for (auto K : {EKeys::W,EKeys::E,EKeys::R,EKeys::A,EKeys::S,EKeys::D,EKeys::F})
+					for (auto K : {EKeys::R,EKeys::A,EKeys::S,EKeys::D,EKeys::F})
 					{ Key(K, IE_Pressed); Key(K, IE_Released); }
 				UE_LOG(LogTemp, Display, TEXT("event=slash_command step=%d cmd=%s"), Step, *Cmd);
 				++Step;

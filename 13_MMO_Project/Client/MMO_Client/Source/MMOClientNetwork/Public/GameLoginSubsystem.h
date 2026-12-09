@@ -40,8 +40,8 @@ public:
 	bool GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const;
 	bool StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample);
 	class ANearbyMonster* FindSlashTarget(const UWorld* World, FVector2D Aim) const;
-	bool RequestSlash(const UWorld* World, uint64 Target);
-	float SlashReadyFraction(const UWorld* World) const;
+	bool RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim);
+	float SkillReadyFraction(const UWorld* World, uint32 SkillId) const;
 	void StopSelfMove(const UWorld* World);
 	void DrawSkillAreas(const UWorld* World, class ULineBatchComponent& Lines, double FloorZ) const;
 	bool GetSelfDestination(const UWorld* World, FVector2D& Destination) const;

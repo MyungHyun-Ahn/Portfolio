@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstdint>
+#include "GameDataEnums.h"
+
 namespace GameLoginBridge
 {
 	enum class EPhase
@@ -79,12 +82,7 @@ namespace GameLoginBridge
 	bool LoadGameData(const wchar_t* pClientDataRoot) noexcept;
 	// 모든 세션을 없앤 뒤에 부른다.
 	void UnloadGameData() noexcept;
-	// 표시 문자열의 언어다. 값은 게임 데이터 Language enum과 같다.
-	enum class ELanguage : unsigned int
-	{
-		Korean = 1,
-		English = 2
-	};
+	using ELanguage = GameData::Language;
 	// GetText와 GetServer의 이름이 쓸 언어를 정한다. 기본은 Korean이다. Tick을 소유한 앱 스레드에서 부른다.
 	void SetLanguage(ELanguage language) noexcept;
 	[[nodiscard]]
