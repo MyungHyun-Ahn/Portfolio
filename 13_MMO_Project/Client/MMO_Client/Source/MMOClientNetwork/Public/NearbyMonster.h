@@ -31,6 +31,9 @@ private:
 	TObjectPtr<class UBoxComponent> Selection;
 	UPROPERTY(Config)
 	float DamageNumberLifetimeSeconds;
+	// 한 번에 온 여러 타(같은 대상의 연타)의 숫자를 차례로 띄우는 간격.
+	UPROPERTY(Config)
+	float DamageNumberIntervalSeconds;
 	struct FDamageNumber
 	{
 		double HitTime;

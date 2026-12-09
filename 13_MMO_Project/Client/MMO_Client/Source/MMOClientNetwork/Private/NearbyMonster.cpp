@@ -131,10 +131,22 @@ void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
 		DamageRows->AddSlot().AutoHeight().HAlign(HAlign_Center)[Label];
 		const float OffsetX = FMath::FRandRange(4.f, 12.f) * (FMath::RandBool() ? 1.f : -1.f);
 		Label->SetRenderTransform(FSlateRenderTransform(FVector2f(OffsetX, 0.f)));
-		DamageNumbers.Add({GetWorld()->GetTimeSeconds(), OffsetX, Label});
+		// 앞 숫자가 아직 뜨는 중이면 간격을 두고 이어 띄운다. 뜰 때까지는 접어 둔다(UpdateDamageRows가 편다).
+		const double Now = GetWorld()->GetTimeSeconds();
+		double HitTime = Now;
+		if (!DamageNumbers.IsEmpty())
+		{
+			HitTime = FMath::Max(Now, DamageNumbers.Last().HitTime + DamageNumberIntervalSeconds);
+		}
+		if (HitTime > Now)
+		{
+			Label->SetVisibility(EVisibility::Collapsed);
+		}
+		DamageNumbers.Add({HitTime, OffsetX, Label});
 		SetActorTickEnabled(true);
 	}
-	if (Hp == 0)
+	// 체력 0 뒤의 타도 오므로 사망 연출은 처음 0이 된 타에서 한 번만 시작한다.
+	if (Hp == 0 && DeathEndsAt <= 0.)
 	{
 		Selection->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		DeathEndsAt = GetWorld()->GetTimeSeconds() + (DeathAnimation ? DeathAnimation->GetPlayLength() : .65f);
@@ -167,8 +179,9 @@ void ANearbyMonster::UpdateDamageRows(double Now)
 			DamageRows->RemoveSlot(Row.Label);
 			++Expired;
 		}
-		else
+		else if (Age >= 0.)
 		{
+			Row.Label->SetVisibility(EVisibility::Visible);
 			Row.Label->SetRenderTransform(FSlateRenderTransform(FVector2f(Row.OffsetX, -24.f * Age / DamageNumberLifetimeSeconds)));
 		}
 	}
