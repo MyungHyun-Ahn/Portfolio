@@ -23,6 +23,7 @@
 
 int main(void)
 {
+	MHLib::diagnostics::CCrashDump::Init();
 	using MHLib::utils::ELogLevel;
 	using MHLib::utils::g_pLogger;
 	SetConsoleOutputCP(CP_UTF8);

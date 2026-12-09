@@ -12,6 +12,7 @@
 
 int main(void)
 {
+	MHLib::diagnostics::CCrashDump::Init();
 	const auto processStart = Game::TClock::now();
 	MHLib::utils::g_pLogger = MHLib::utils::CLogger::GetInstance();
 	MHLib::utils::g_pLogger->SetMainDirectory(L"LogFile");

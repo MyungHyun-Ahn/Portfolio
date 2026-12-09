@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cerrno>
 #include <cstdlib>
+#include <csignal>
 #include <ctime>
 #include <process.h>
 #include <cwchar>
