@@ -14,27 +14,21 @@ OUT = ROOT / 'Build/Tests/GameClientStep3'
 EDITOR = os.environ.get('UE_EDITOR', 'C:/Program Files/Epic Games/UE_5.8/Engine/Binaries/Win64/UnrealEditor-Cmd.exe')
 
 
-def exact(sock, size):
-    data = bytearray()
-    while len(data) < size:
-        block = sock.recv(size - len(data))
-        if not block:
-            if data:
-                raise ValueError('partial frame')
-            raise EOFError
-        data.extend(block)
-    return bytes(data)
+sys.path.insert(0, str(ROOT / 'Tests/GameServer'))
+from net_frame import encode_frame, read_frame
 
 
 def frame(sock):
-    code, length, key, checksum = struct.unpack('<BHBB', exact(sock, 5))
-    assert (code, key, checksum) == (0x77, 0, 0)
-    return exact(sock, length)
+    if not sock.recv(1, socket.MSG_PEEK):
+        raise EOFError
+    try:
+        return read_frame(sock)
+    except EOFError as error:
+        raise ValueError('partial frame') from error
 
 
 def send(sock, fmt, *values):
-    data = struct.pack('<' + fmt, *values)
-    sock.sendall(struct.pack('<BHBB', 0x77, len(data), 0, 0) + data)
+    sock.sendall(encode_frame(struct.pack('<' + fmt, *values)))
 
 
 def wait_log(log, pattern):

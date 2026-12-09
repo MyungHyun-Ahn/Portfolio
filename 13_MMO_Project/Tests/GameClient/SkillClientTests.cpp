@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Packet/Game/Custom/GameProtocol.h"
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
@@ -78,7 +79,8 @@ int main()
 	}
 	ClientNetworkLib::CClientManager network;
 	ClientNetworkLib::SClientNetworkSettings settings;
-	settings.m_packetMode = NetworkCommonLib::EPacketMode::Lan;
+	settings.m_packetMode = NetworkCommonLib::EPacketMode::Net;
+	MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
 	CHECK(network.Init(settings));
 	CClientFixture client(network);
 	CHECK(client.Connect("127.0.0.1", port, 0x77, 5000));

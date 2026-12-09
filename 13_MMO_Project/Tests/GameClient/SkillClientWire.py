@@ -1,4 +1,4 @@
-"""Independent LAN peer for the native GameClient Target-skill fixture."""
+"""Independent Net-mode peer for the native GameClient Target-skill fixture."""
 import os
 from pathlib import Path
 import shutil

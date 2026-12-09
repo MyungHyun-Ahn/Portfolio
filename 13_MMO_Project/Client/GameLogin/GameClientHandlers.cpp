@@ -205,6 +205,11 @@ namespace Game
 		if (m_pendingMoves)
 		{
 			--m_pendingMoves;
+			if (packet.m_result == GameData::EResultCode::Rejected && m_pendingMoves == 0 && m_selfMovement)
+			{
+				m_selfMovement->StopAt(m_selfMovement->GetPosition());
+				m_lastMoveDestination.reset();
+			}
 		}
 		onMoveStartResponse(packet.m_result);
 		return true;

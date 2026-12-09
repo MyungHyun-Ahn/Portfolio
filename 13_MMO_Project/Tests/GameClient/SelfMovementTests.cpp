@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Packet/Game/Custom/GameProtocol.h"
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
@@ -78,7 +79,8 @@ int main(void)
 {
 	ClientNetworkLib::CClientManager network;
 	ClientNetworkLib::SClientNetworkSettings settings;
-	settings.m_packetMode = NetworkCommonLib::EPacketMode::Lan;
+	settings.m_packetMode = NetworkCommonLib::EPacketMode::Net;
+	MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
 	Check(network.Init(settings), "network.Init(settings) failed");
 	CTestClient client(network);
 	const char* portText = std::getenv("TEST_PORT");
@@ -179,7 +181,7 @@ int main(void)
 	// 훅: 응답 결과를 그대로 넘기고, 내 캐릭터의 보정만 적용 전 위치·서버 위치·적용 여부와 함께 넘긴다.
 	using GameData::EResultCode;
 	const std::vector<EResultCode> expectedResults{EResultCode::Success, EResultCode::Success, EResultCode::Success,
-		EResultCode::Success, EResultCode::Rejected};
+		EResultCode::Rejected, EResultCode::Success};
 	Check(client.m_moveStartResults == expectedResults, "move start response hook results");
 	const SSyncCall expectedSyncs[]{{{5, 2}, {-70, 40}, false}, {{15, 2}, {-70, 40}, false}, {{15, 2}, {20, -8}, true},
 		{{30, -8}, {10, -8}, true}, {{40, 2}, {-60, -50}, false}};
@@ -225,6 +227,14 @@ int main(void)
 
 	Check(client.StartSelfMove(0, 22, false), "StartSelfMove(0, 22) failed");
 	Check(client.GetPendingMoveCount() == 1, "expected pending move count: 1");
+	stepTo(30, 22);
+	waitForReplies();
+	position(18, 12);
+	Check(!client.GetSelfMovement()->GetDestination(), "final rejected start retained its destination");
+	stepTo(18, 12);
+
+	Check(client.StartSelfMove(0, 22, false), "new click after rejection failed");
+	Check(client.GetPendingMoveCount() == 1, "expected only the new click pending");
 	Wait(client, "timed out waiting for disconnect", [&]() { return !client.GetSelfMovement(); });
 	Check(client.GetPendingMoveCount() == 0, "expected pending move count: 0");
 	network.Stop();

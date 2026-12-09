@@ -112,15 +112,12 @@ def run():
                 key('disabled')
                 key('corner')
                 key('rmb')
-                start = log.read_text(encoding='utf-8-sig', errors='replace').split('cmd=corner')[-1]
-                assert 'target=[]' in start, start[-800:]
+                wait_log(log, r'(?s)cmd=corner.*?cmd=rmb.*?event=slash_view[^\n]*target=\[\]')
                 key('far')
                 key('rmb')
                 send(c, 'HQ', 8, 88)
                 wait_log(log, r'event=nearby_monster_despawned id=88')
-                time.sleep(.2)
-                end = log.read_text(encoding='utf-8-sig', errors='replace').split('event=nearby_monster_despawned id=88')[-1]
-                assert 'target=[]' in end, end[-800:]
+                wait_log(log, r'(?s)event=nearby_monster_despawned id=88.*?event=slash_view[^\n]*target=\[\]')
 
                 key('capture')
                 if select.select([c], [], [], .2)[0]:
