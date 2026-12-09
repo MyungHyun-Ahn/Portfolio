@@ -1,0 +1,27 @@
+Local font inventory. No standalone license file accompanied these binaries.
+Verify terms for these exact files before distributing fonts or a build containing them.
+For local builds place unmodified copies in Content/Fonts using the names below.
+
+NanumGothicBold.ttf (source: 나눔고딕Bold.ttf)
+SHA-256: fd53e5049abbafd1ede4ea9a5e2839a6568cf3b462f9760f200ae4545837bad8
+OS/2.fsType: 0x0008
+name ID 0: COPYRIGHT © 2008 NHN Corporation. All rights reserved. Font designed by Sandoll Communications Inc.
+name ID 1: NanumGothic Bold
+name ID 2: Regular
+name ID 5: Version 1.00
+name ID 7: NanumGothic Bold is a registered trademark of NHN Corporation.
+name ID 8: NHN Corporation
+name ID 9: Kwon Bruce; Nicolas Noh; Sung-woo Choi; Go-un Cha; Soo-hyun Park;
+name ID 13: NHN Corporation
+name ID 14: http://www.nhncorp.com
+name ID 1: 나눔고딕 Bold
+name ID 9: 권경석; 노영권; 최성우; 차고운; 박수현;
+
+K_Damage.ttf (source: K_Damage.ttf)
+SHA-256: db4e811e8acc3657243a8f0592317596b262ff282fbf7d9eb1d8d39bbc5532f0
+OS/2.fsType: 0x0008
+name ID 0: (c) Copyright Yoon Design Inc. 2000
+name ID 1: YDI2002
+name ID 2: Regular
+name ID 5: Version 2.00
+name ID 1: -2002

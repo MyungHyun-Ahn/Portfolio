@@ -1,4 +1,5 @@
 #include "SCombatPanel.h"
+#include "MMOGameFonts.h"
 #include "SkillBarRecipe.h"
 #include "NearbyMonster.h"
 #include "Engine/Texture2D.h"
@@ -73,7 +74,7 @@ void SCombatPanel::Construct(const FArguments& Args)
 			Content->AddSlot()[SNew(SSkillIcon).Tag(FName(Slot.Key)).Asset(Slot.Icon).Ready(Ready)];
 		}
 		Content->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(3,0)
-			[SNew(STextBlock).Text(FText::FromString(Slot.Key)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
+			[SNew(STextBlock).Text(FText::FromString(Slot.Key)).Font(MMOGameFonts::UI(13))
 			.ColorAndOpacity(bEnabled ? FLinearColor::White : FLinearColor(.58f,.58f,.58f))
 			.ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor::Black)];
 		Grid->AddSlot(I % 4, I / 4).Padding(2)
@@ -98,7 +99,7 @@ void SCombatPanel::Construct(const FArguments& Args)
 		[SNew(SBox).WidthOverride(240).Visibility_Lambda([Target] {
 			auto* M = Target.Get(); return M && M->GetHp() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 		[SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Tag(TEXT("SlashTargetName")).Text_Lambda([Target] {
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Font(MMOGameFonts::UI(12)).Tag(TEXT("SlashTargetName")).Text_Lambda([Target] {
 				auto* M = Target.Get(); return M ? M->GetHealthLabel() : FText::GetEmpty(); })]
 			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(12)[SNew(SProgressBar).Tag(TEXT("SlashTargetHp"))
 				.Percent_Lambda([Target]() -> TOptional<float> {
