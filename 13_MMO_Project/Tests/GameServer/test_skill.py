@@ -1,4 +1,7 @@
-"""Exercise instant Target skills: range with the body radius, cooldown, damage, death and respawn, who receives which notification."""
+"""Exercise instant Target and AutoTarget skills.
+
+Range with the body radius, cooldown, damage, death and respawn, the area check, and who receives which notification.
+"""
 import contextlib
 from pathlib import Path
 import shutil
@@ -52,6 +55,26 @@ MONSTER_COUNT = 4 * len(SPAWNERS)
 NARROW_SECTOR_SIZE_CM = 500
 VISIBLE = (200201, 200, 0, 0)
 HIDDEN = (200202, -200, 0, 0)
+# 휩쓸기(스킬 2): AutoTarget, 부채꼴 반지름 350, 120도, 최대 8, 배율 80 %, 재사용 대기 3초, 시전 시간 0.
+SWEEP = 2
+SWEEP_DAMAGE = {HYENA: 8 - 2, ALPHA: 8 - 4}
+SWEEP_COOLDOWN_SECONDS = 3
+# 오토타겟 시험: 섹터 300 cm, 조회 반경 1. -5000부터 세면 입장 좌표 (0, 0)은 섹터 (16, 16)이다. +x로 조준한다.
+# - 앞: 섹터 (17, 16), 부채꼴 안
+# - 옆: 섹터 (17, 17), 45도 방향이라 부채꼴 안
+# - 뒤: 섹터 (15, 16), 보이지만 꼭짓점에서 300 cm 뒤라 몸 반지름과 허용 오차(190)를 더해도 닿지 않는다
+SWEEP_SECTOR_SIZE_CM = 300
+SWEEP_AIM = (100, 0)
+SWEEP_FRONT = (200301, 150, 0, 0)
+SWEEP_SIDE = (200302, 150, 150, 0)
+SWEEP_BACK = (200303, -300, 0, 0)
+SWEEP_SPAWNERS = (SWEEP_FRONT, SWEEP_SIDE, SWEEP_BACK)
+# 실제 표에 없는 조합: 조준점에 놓는 원(Point) AutoTarget. 사거리 200, 반지름 100. 닿는 조준점은 사거리 + 허용 오차 150 = 350 cm까지다.
+BURST = 90
+BURST_ROW = [BURST, 4000002, 'AutoTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 8, 100, 1000, 0, 0, 0, 0, 0, 0, 0]
+# 이동 잠금 겹침 시험용: 시전자 중심 원(방향 필요 없음), 이동 잠금 1000 ms. 베기(300 ms)와 끝나는 시각이 멀어 타이밍 여유가 크다.
+HOLD = 91
+HOLD_ROW = [HOLD, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1000, 0, 1000, 0, 0, 0, 0, 0]
 
 
 def read_packet(peer):
@@ -191,9 +214,11 @@ def run(executable, workspace, worker_count, data):
                 # 재사용 대기는 스킬을 쓴 캐릭터의 것이다. 다른 플레이어는 바로 쓸 수 있다.
                 expect_slash(second, second_entity, [first], near_hyena, NEAR[1:3], SLASH_DAMAGE[HYENA], 34)
 
-                # 표에 없는 스킬과 아직 처리하지 않는 스킬(AutoTarget)은 거절한다. 재사용 대기보다 먼저 본다. 응답의 결과가 사유다.
+                # 표에 없는 스킬과 아직 처리하지 않는 스킬(시전 시간이 있는 스킬, NonTarget)은 거절한다. 재사용 대기보다 먼저 본다.
+                # 응답의 결과가 사유다.
                 expect_rejected(first, 99, near_hyena, UNKNOWN_SKILL)
-                expect_rejected(first, 2, near_hyena, REJECTED)
+                expect_rejected(first, 3, near_hyena, REJECTED)
+                expect_rejected(first, 5, near_hyena, REJECTED)
 
                 # 닿는 거리는 대상의 몸 반지름을 포함한다. 하이에나는 440 cm에서 딱 닿고 441 cm에서 닿지 않는다.
                 time.sleep(SLASH_COOLDOWN_SECONDS)
@@ -390,8 +415,8 @@ def run_hidden_target(executable, workspace, data):
                 assert read_packet(peer) == ('res_skill', SUCCESS, 2, SLASH, *SPAWN)
                 assert read_packet(peer) == ('noti_skill_hit', entity, 2, SLASH, [(hyena[VISIBLE[0]], SLASH_DAMAGE[HYENA], 42)])
                 # 로그는 따로 쓰이므로 종료 전에 두 줄이 다 나올 때까지 기다린다.
-                expected = (f'event=skill_used player_id={player_id} request_id=1 skill_id=1 target_id={hyena[HIDDEN[0]]} hit=0',
-                            f'event=skill_used player_id={player_id} request_id=2 skill_id=1 target_id={hyena[VISIBLE[0]]} hit=1')
+                expected = (f'event=skill_used player_id={player_id} request_id=1 skill_id=1 target_id={hyena[HIDDEN[0]]} hit_count=0',
+                            f'event=skill_used player_id={player_id} request_id=2 skill_id=1 target_id={hyena[VISIBLE[0]]} hit_count=1')
                 deadline = time.monotonic() + 5
                 while not all(line in log_path.read_text(encoding='utf-8', errors='replace') for line in expected):
                     assert time.monotonic() < deadline, 'the skill logs did not appear'
@@ -410,15 +435,156 @@ def run_hidden_target(executable, workspace, data):
     print(f'PASS: {executable.parent.parent.name}, view radius 0: a monster within reach but out of view is missed')
 
 
+def run_auto_target(executable, workspace, data):
+    """Instant AutoTarget skills: only listed targets inside the area are hit, hits are grouped by sector, bad lists close."""
+    workspace.mkdir()
+    shutil.copy2(executable, workspace / executable.name)
+    shutil.copytree(data, workspace / 'Data/Server')
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    write_config(executable, workspace, port, 1)
+    log_path = workspace / 'server.log'
+    with log_path.open('wb') as log:
+        server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            spawned = {}
+            instance_id = 0
+
+            def enter(login_id, character_count):
+                """Log in to the field instance and finish the entry. Returns (peer, own entity)."""
+                nonlocal instance_id
+                peer = connect(port, server)
+                peer.settimeout(5)
+                send_login(peer, str(login_id))
+                result, player_id, _ = read_login(peer)
+                assert result == 0 and player_id > 0
+                peer.sendall(world_move_frame(FIELD_MAP_ID, instance_id))
+                kind, result, moved_map_id, instance_id = read_packet(peer)
+                assert (kind, result, moved_map_id) == ('world_move', 0, FIELD_MAP_ID)
+                if not spawned:
+                    spawned.update({spawner[0]: wait_spawn_logs(server, log_path, spawner[0], 4) for spawner in SWEEP_SPAWNERS})
+                peer.sendall(completion_frame())
+                listed = [read_packet(peer) for _ in range(4 * len(SWEEP_SPAWNERS) + character_count)]
+                assert sum(packet[0] == 'monster' for packet in listed) == 4 * len(SWEEP_SPAWNERS), listed
+                kind, result, entity, x_cm, y_cm = read_packet(peer)
+                assert (kind, result, x_cm, y_cm) == ('completion', 0, *SPAWN)
+                return peer, entity
+
+            observer, _ = enter(421, 0)
+            with observer:
+                front = [(monster, entity) for monster, entity, _, _ in spawned[SWEEP_FRONT[0]]]
+                side = [(monster, entity) for monster, entity, _, _ in spawned[SWEEP_SIDE[0]]]
+                back = [(monster, entity) for monster, entity, _, _ in spawned[SWEEP_BACK[0]]]
+
+                # 목록이 MaxTargetCount(8)를 넘거나 같은 ID가 두 번 든 요청은 정상 클라이언트가 만들 수 없다. 응답 없이 끊는다.
+                # 다른 거절 사유(방향 없음, 재사용 대기)가 겹쳐도 끊는다. 재사용 대기는 빈 목록 휩쓸기로 먼저 건다.
+                oversized = [entity for _, entity in front + side + back[:1]]
+                duplicated = [front[0][1], front[0][1]]
+                for login_id, target_ids, aim, cooling_down in ((422, oversized, SWEEP_AIM, False), (423, duplicated, SWEEP_AIM, False),
+                                                                (425, duplicated, SPAWN, False), (426, duplicated, SWEEP_AIM, True)):
+                    bad, bad_entity = enter(login_id, 1)
+                    with bad:
+                        assert read_packet(observer) == ('character', bad_entity, *SPAWN)
+                        if cooling_down:
+                            bad.sendall(skill_frame(1, SWEEP, 0, SWEEP_AIM, []))
+                            assert read_packet(bad) == ('res_skill', SUCCESS, 1, SWEEP, *SPAWN)
+                            assert read_packet(observer) == ('noti_skill', bad_entity, SWEEP, *SPAWN, *SWEEP_AIM)
+                        bad.sendall(skill_frame(2, SWEEP, 0, aim, target_ids))
+                        assert_closed(bad, f'a bad target list ({login_id}) closes the connection')
+                    assert read_packet(observer) == ('despawn', bad_entity)
+
+                caster, caster_entity = enter(424, 1)
+                with caster:
+                    assert read_packet(observer) == ('character', caster_entity, *SPAWN)
+                    # 앞 4마리, 옆 3마리, 뒤 1마리를 목록에 넣는다. 뒤의 하이에나는 부채꼴 밖이라 빠진다.
+                    listed = front + side[1:] + back[:1]
+                    target_ids = [entity for _, entity in listed]
+
+                    # 조준점이 시전자의 서버 좌표와 같으면 방향이 없어 거절한다. 정상 클라이언트도 보낼 수 있으므로 끊지 않는다.
+                    caster.sendall(skill_frame(1, SWEEP, 0, SPAWN, target_ids))
+                    assert read_packet(caster) == ('res_skill', REJECTED, 1, SWEEP, 0, 0)
+                    assert_silent(observer, 'a rejected skill notifies nobody')
+
+                    # 맞은 대상은 섹터별로 묶여 온다. 앞(섹터 x 17)과 옆(섹터 y 17)이 따로 오고, 목록의 순서를 지킨다.
+                    # 시전자와 관찰자는 두 섹터를 모두 보므로 둘 다 받는다. 시전자는 자기 발동을 받지 않는다.
+                    caster.sendall(skill_frame(2, SWEEP, 0, SWEEP_AIM, target_ids))
+                    assert read_packet(caster) == ('res_skill', SUCCESS, 2, SWEEP, *SPAWN)
+                    hits = [('noti_skill_hit', caster_entity, 2, SWEEP,
+                             [(entity, SWEEP_DAMAGE[monster], MAX_HP[monster] - SWEEP_DAMAGE[monster]) for monster, entity in group])
+                            for group in (front, side[1:])]
+                    assert [read_packet(caster) for _ in hits] == hits
+                    assert read_packet(observer) == ('noti_skill', caster_entity, SWEEP, *SPAWN, *SWEEP_AIM)
+                    assert [read_packet(observer) for _ in hits] == hits
+                    assert_silent(caster, 'a target outside the area is not hit')
+                    assert_silent(observer, 'a target outside the area is not hit')
+
+                    # 재사용 대기는 Target 스킬과 같다.
+                    caster.sendall(skill_frame(3, SWEEP, 0, SWEEP_AIM, target_ids))
+                    assert read_packet(caster) == ('res_skill', SKILL_COOLDOWN, 3, SWEEP, 0, 0)
+
+                    # 빈 목록은 빈 곳에 휘두른 것이다. 승인하고 발동을 알리며 피해 통지는 없다.
+                    time.sleep(SWEEP_COOLDOWN_SECONDS)
+                    caster.sendall(skill_frame(4, SWEEP, 0, SWEEP_AIM, []))
+                    assert read_packet(caster) == ('res_skill', SUCCESS, 4, SWEEP, *SPAWN)
+                    assert read_packet(observer) == ('noti_skill', caster_entity, SWEEP, *SPAWN, *SWEEP_AIM)
+                    assert_silent(caster, 'an empty list hits nobody')
+                    assert_silent(observer, 'an empty list hits nobody')
+
+                    # 이동 잠금이 겹치면 늦게 끝나는 쪽이 남는다. 1000 ms 잠금 스킬 바로 뒤에 베기(300 ms)를 써도 덮어쓰지 않는다.
+                    front_hyena = next(entity for monster, entity in front if monster == HYENA)
+                    held_at = time.monotonic()
+                    caster.sendall(skill_frame(5, HOLD, 0, SWEEP_AIM, []) + skill_frame(6, SLASH, front_hyena, (0, 0), []))
+                    slash_hit = ('noti_skill_hit', caster_entity, 6, SLASH,
+                                 [(front_hyena, SLASH_DAMAGE[HYENA], MAX_HP[HYENA] - SWEEP_DAMAGE[HYENA] - SLASH_DAMAGE[HYENA])])
+                    assert read_packet(caster) == ('res_skill', SUCCESS, 5, HOLD, *SPAWN)
+                    assert read_packet(caster) == ('res_skill', SUCCESS, 6, SLASH, *SPAWN)
+                    assert read_packet(caster) == slash_hit
+                    assert read_packet(observer) == ('noti_skill', caster_entity, HOLD, *SPAWN, *SWEEP_AIM)
+                    assert read_packet(observer) == ('noti_skill', caster_entity, SLASH, *SPAWN, *SWEEP_FRONT[1:3])
+                    assert read_packet(observer) == slash_hit
+                    # 송신으로부터 600 ms: 베기의 잠금은 이미 끝났지만 앞의 잠금이 약 400 ms 남아 거절된다(허용 오차 100 ms).
+                    # 서버가 승인한 시각이 송신보다 조금 늦어도 두 결과 사이에 수백 ms 여유가 있다. 거절 앞에 서 있는 좌표를 보정으로 받는다.
+                    time.sleep(max(0.0, held_at + 0.6 - time.monotonic()))
+                    caster.sendall(move_start_frame((500, 0), SPAWN))
+                    assert read_packet(caster) == ('noti_move_sync', caster_entity, *SPAWN)
+                    assert read_packet(caster) == ('res_move_start', REJECTED), 'a shorter move lock does not cut a longer one'
+                    assert_silent(observer, 'a rejected move notifies nobody')
+
+                    # 조준점에 놓는 원(Point)은 조준점이 사거리 + 허용 오차 안이어야 한다. 밖이면 SkillOutOfRange다.
+                    caster.sendall(skill_frame(7, BURST, 0, (351, 0), []))
+                    assert read_packet(caster) == ('res_skill', SKILL_OUT_OF_RANGE, 7, BURST, 0, 0)
+                    caster.sendall(skill_frame(8, BURST, 0, (350, 0), []))
+                    assert read_packet(caster) == ('res_skill', SUCCESS, 8, BURST, *SPAWN)
+                    assert read_packet(observer) == ('noti_skill', caster_entity, BURST, *SPAWN, 350, 0)
+            server.stdin.write(b'/exit\n')
+            server.stdin.flush()
+            assert server.wait(timeout=10) == 0
+        except Exception:
+            print(log_path.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
+            raise
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.wait(timeout=5)
+            server.stdin.close()
+    print(f'PASS: {executable.parent.parent.name}, auto target: listed targets inside the area are hit, '
+          'hits grouped by sector, empty list, rejection without a direction, oversized or duplicated list closes before other reasons, '
+          'overlapping move locks keep the later end, aim range of a Point area')
+
+
 if __name__ == '__main__':
     configurations = sys.argv[1:] or ['Debug', 'Release']
     with tempfile.TemporaryDirectory(prefix='game-server-skill-') as temp:
         workspace = Path(temp)
         data = create_fixture(workspace / 'fixture', SPAWNERS, SECTOR_SIZE_CM, RESPAWN_SECONDS)
         narrow_data = create_fixture(workspace / 'narrow-fixture', (VISIBLE, HIDDEN), NARROW_SECTOR_SIZE_CM)
+        sweep_data = create_fixture(workspace / 'sweep-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[BURST_ROW, HOLD_ROW])
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')
             executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
             for worker_count in (1, 2):
                 run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)
             run_hidden_target(executable, workspace / f'{configuration}-hidden', narrow_data)
+            run_auto_target(executable, workspace / f'{configuration}-auto', sweep_data)

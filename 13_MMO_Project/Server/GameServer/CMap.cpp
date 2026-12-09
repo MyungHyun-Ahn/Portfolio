@@ -481,6 +481,13 @@ namespace GameServer
 		return m_sectorGrid.IsInView(viewer, target);
 	}
 
+	bool CMap::IsSameSector(GameCoreLib::SCoord2D first, GameCoreLib::SCoord2D second) const noexcept
+	{
+		const auto firstCell = m_sectorGrid.FindCell(first);
+		const auto secondCell = m_sectorGrid.FindCell(second);
+		return firstCell && secondCell && firstCell->m_x == secondCell->m_x && firstCell->m_y == secondCell->m_y;
+	}
+
 	bool CMap::SendToPlayer(PlayerId playerId, const ServerNetworkLib::SendPacketPtr &spPacket)
 	{
 		return m_server.SendPacketToPlayer(playerId, spPacket);

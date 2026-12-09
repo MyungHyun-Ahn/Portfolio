@@ -115,7 +115,8 @@ namespace GameServer
 
 	void CCharacter::LockMove(TimePoint until)
 	{
-		m_moveLockedUntil = until;
+		// 잠금이 겹치면 늦게 끝나는 쪽을 남긴다. 긴 잠금 뒤에 짧은 잠금 스킬을 써도 앞의 잠금이 줄지 않는다. 클라이언트도 더 긴 잠금을 유지한다.
+		m_moveLockedUntil = (std::max)(m_moveLockedUntil, until);
 		if (GetDestination())
 		{
 			StopMove();

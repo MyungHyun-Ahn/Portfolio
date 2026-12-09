@@ -37,10 +37,11 @@ COMPOSITION = [1, 1, 1, 2]
 MAX_HP = {1: 50, 2: 150}
 
 
-def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_seconds=None):
+def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_seconds=None, skills=()):
     """Copy the game data and replace the placements of the field map with the given spawners.
 
     respawn_seconds replaces the respawn time of every spawner kind to shorten tests that wait for a respawn.
+    skills are extra Skill rows (field values in the Skill.csv column order) for combinations the real table does not have.
     """
     source = workspace / 'Csv'
     shutil.copytree(ROOT / 'GameData/Csv', source)
@@ -62,6 +63,12 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
                 row[spawner_fields.index('RespawnSeconds')] = str(respawn_seconds)
         with spawner_csv.open('w', encoding='utf-8', newline='') as file:
             csv.writer(file).writerows(spawner_rows)
+    if skills:
+        skill_csv = source / 'Skill.csv'
+        with skill_csv.open(encoding='utf-8-sig', newline='') as file:
+            skill_rows = list(csv.reader(file))
+        with skill_csv.open('w', encoding='utf-8', newline='') as file:
+            csv.writer(file).writerows([*skill_rows, *(['', *row] for row in skills)])
     for name, rows_to_add in (('MapPlacement.csv', [['', placement_id, FIELD_MAP_ID, 'Spawner', x_cm, y_cm]
                                                     for placement_id, x_cm, y_cm, _ in spawners]),
                               ('MapSpawnerPlacement.csv', [['', placement_id, 1, radius_cm]
