@@ -195,6 +195,9 @@ namespace GameLoginBridge
 					{
 						ClientNetworkLib::SClientNetworkSettings settings;
 						settings.m_packetMode = NetworkCommonLib::EPacketMode::Net;
+						// 입장 때 주변 객체 스폰 통지가 한 명당 패킷 하나씩 몰려온다. 기본값(512)이면 수백 명 맵에서 수신함이 넘쳐 끊긴다.
+						// 더미 설정, 서버의 세션당 송신 큐 상한과 같은 값이다.
+						settings.m_maxQueuedPacketCount = 4000;
 						// 키는 프로세스 전역이다. 첫 세션의 네트워크를 시작하기 전에 설정한다.
 						MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
 						if (!m_network.Init(settings))
