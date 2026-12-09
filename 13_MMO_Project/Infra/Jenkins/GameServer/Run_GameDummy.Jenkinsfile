@@ -3,19 +3,23 @@ def notifySlack(String status, String color) {
         message: "*${status}*\nJob: ${env.JOB_NAME}\nBuild: #${env.BUILD_NUMBER}\nURL: ${env.BUILD_URL}"
 }
 
-def configured = params.containsKey('IP') && params.containsKey('DISCONNECT_MODE')
+// 두 더미 노드에서 같은 명령으로 동시에 실행한다. CLIENT_COUNT는 전체 인원이고 반씩 나눈다(홀수면 첫 노드가 하나 더).
+// 계정은 ACCOUNT_BASE부터 첫 노드, 이어서 둘째 노드 순으로 겹치지 않게 나눈다. 실행 파일은 Copy_GameDummy가 복사해 둔 폴더에서 가져온다.
+def dummyNodes = ['windows-build-server-01', 'windows-dummy-server-01']
+def configured = params.containsKey('IP') && params.containsKey('DISCONNECT_MODE') && params.containsKey('RELEASE')
 properties([disableConcurrentBuilds(), parameters([
+    string(name: 'RELEASE', defaultValue: '', description: '실행할 더미 폴더 이름(C:/MMO/GameDummy/<YYMMDD-HHMMSS>-GameDummy). 비우면 가장 최근 것. Copy_GameDummy가 두 노드에 만든다.', trim: true),
     string(name: 'IP', defaultValue: '100.100.119.76', description: '서버 잡과 같은 리슨 IPv4(game-server의 Tailscale IPv4).', trim: true),
     string(name: 'PORT', defaultValue: '26011', description: '서버 잡과 같은 포트 (1~65535).', trim: true),
-    string(name: 'CLIENT_COUNT', defaultValue: '10', description: '더미 봇 수 (1~99999).', trim: true),
-    string(name: 'ACCOUNT_BASE', defaultValue: '1', description: '첫 봇 번호. 로그인 ID는 BOT_ + 5자리 번호 (1~99999, 마지막 번호도 99999 이하).', trim: true),
+    string(name: 'CLIENT_COUNT', defaultValue: '10', description: '전체 더미 봇 수 (2~99999). 두 노드가 반씩 나눈다.', trim: true),
+    string(name: 'ACCOUNT_BASE', defaultValue: '1', description: '첫 봇 번호. 첫 노드가 여기서부터, 둘째 노드가 이어서 받는다. 로그인 ID는 BOT_ + 5자리 번호 (마지막 번호도 99999 이하).', trim: true),
     string(name: 'RUN_DURATION_MS', defaultValue: '60000', description: '더미 프로세스 시작부터 새 접속을 멈추고 정리할 때까지의 시간 (ms). Jenkins 별도 상한 없음; DummyClient 범위: 1~4294967295.', trim: true),
     string(name: 'WORKER_COUNT', defaultValue: '1', description: '네트워크 IOCP 워커 수 (1~16).', trim: true),
     string(name: 'APP_WORKER_COUNT', defaultValue: '1', description: '앱 워커 수 (1~16).', trim: true),
-    string(name: 'CONNECT_ATTEMPTS_PER_INTERVAL', defaultValue: '50', description: '100 ms마다 시도할 접속 수. 1000명 이상은 5 정도로 천천히 넣는다.', trim: true),
+    string(name: 'CONNECT_ATTEMPTS_PER_INTERVAL', defaultValue: '50', description: '노드마다 100 ms마다 시도할 접속 수(두 노드 합은 2배). 1000명 이상은 1~2 정도로 천천히 넣는다.', trim: true),
     string(name: 'OBSERVER_DRIFT_CHECK', defaultValue: '1', description: '관찰자 화면 오차 검사 (1=켜짐, 0=꺼짐). 밀집 부하 시험에서는 0.', trim: true),
     string(name: 'AREA_RADIUS_CM', defaultValue: '0', description: '0보다 크면 입장 위치 중심 반경(cm) 안에서만 이동해 봇을 한곳에 모은다. 밀집 시험용.', trim: true),
-    string(name: 'DISCONNECT_COUNT_PER_INTERVAL', defaultValue: '0', description: '1초마다 끊고 재접속시킬 봇 수 (0이면 재접속 없음).', trim: true),
+    string(name: 'DISCONNECT_COUNT_PER_INTERVAL', defaultValue: '0', description: '노드마다 1초마다 끊고 재접속시킬 봇 수 (0이면 재접속 없음, 두 노드 합은 2배).', trim: true),
     choice(name: 'DISCONNECT_MODE', choices: ['Graceful', 'Abrupt', 'Mixed'], description: '재접속 시 끊는 방식.')
 ])])
 if (!configured) {
@@ -32,11 +36,47 @@ try {
         error('RUN_DURATION_MS must be an integer between 1 and 4294967295.')
     }
     int timeoutSeconds = (int)((durationMs + 999L).intdiv(1000L) + 300L)
-    node('windows-build-server-01') {
-        timeout(time: timeoutSeconds, unit: 'SECONDS') {
-            try {
-                stage('Run Release DummyClient') {
-                    powershell '''
+    def countText = params.CLIENT_COUNT
+    def baseText = params.ACCOUNT_BASE
+    if (!(countText ==~ /[0-9]{1,5}/) || !(baseText ==~ /[0-9]{1,5}/)) {
+        error('CLIENT_COUNT and ACCOUNT_BASE must be integers between 1 and 99999.')
+    }
+    int clientCount = countText.toInteger()
+    int accountBase = baseText.toInteger()
+    if (clientCount < dummyNodes.size() || accountBase < 1 || accountBase + clientCount - 1 > 99999) {
+        error('CLIENT_COUNT must be at least 2 and ACCOUNT_BASE + CLIENT_COUNT - 1 must not exceed 99999.')
+    }
+    def release = params.RELEASE
+    if (!(release ==~ /([0-9]{6}-[0-9]{6}-GameDummy)?/)) {
+        error('RELEASE must be empty or a folder name like 260208-221530-GameDummy.')
+    }
+    if (release == '') {
+        node(dummyNodes[0]) {
+            def latest = powershell(returnStdout: true, script: '''
+$latest = Get-ChildItem -LiteralPath 'C:/MMO/GameDummy' -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $PSItem.Name -match '^[0-9]{6}-[0-9]{6}-GameDummy$' } | Sort-Object Name | Select-Object -Last 1
+if (-not $latest) { throw 'No release under C:/MMO/GameDummy. Run Copy_GameDummy first.' }
+Write-Output $latest.Name
+''').trim()
+            release = latest.substring(latest.lastIndexOf('\n') + 1).trim()
+        }
+    }
+    echo "Release: ${release}"
+    def runs = [:]
+    int nextAccount = accountBase
+    for (int i = 0; i < dummyNodes.size(); ++i) {
+        // 홀수 인원은 앞 노드가 하나 더 맡는다.
+        int nodeCount = clientCount.intdiv(dummyNodes.size()) + (i < clientCount % dummyNodes.size() ? 1 : 0)
+        def nodeName = dummyNodes[i]
+        def nodeEnv = ["CLIENT_COUNT=${nodeCount}".toString(), "ACCOUNT_BASE=${nextAccount}".toString(), "DUMMY_RELEASE=${release}".toString()]
+        echo "${nodeName}: CLIENT_COUNT=${nodeCount}, ACCOUNT_BASE=${nextAccount}"
+        nextAccount += nodeCount
+        runs[nodeName] = {
+            node(nodeName) {
+                timeout(time: timeoutSeconds, unit: 'SECONDS') {
+                    try {
+                        withEnv(nodeEnv) {
+                            powershell '''
 $ErrorActionPreference = 'Stop'
 function Read-Number($name, [long]$min, [long]$max) {
     $raw = [Environment]::GetEnvironmentVariable($name)
@@ -86,10 +126,14 @@ try {
 } finally {
     $probe.Dispose()
 }
-$source = 'C:/MyServer/Portfolio/13_MMO_Project/Build/Client/Release/DummyClient'
-$run = Join-Path $env:WORKSPACE ('dummy-' + $env:BUILD_NUMBER)
+$source = Join-Path 'C:/MMO/GameDummy' $env:DUMMY_RELEASE
+foreach ($name in @('DummyClient.exe', 'DummyClientConfig.conf', 'Data', 'version.txt')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $source $name))) { throw "$name is missing in $source. Run Copy_GameDummy first." }
+}
+# 노드 이름을 붙여 두 노드의 결과를 아티팩트에서 구분한다.
+$run = Join-Path $env:WORKSPACE ('dummy-' + $env:BUILD_NUMBER + '-' + $env:NODE_NAME)
 New-Item -Path $run -ItemType Directory | Out-Null
-Copy-Item -LiteralPath (Join-Path $source 'DummyClient.exe'), (Join-Path $source 'DummyClientConfig.conf') -Destination $run
+Copy-Item -LiteralPath (Join-Path $source 'DummyClient.exe'), (Join-Path $source 'DummyClientConfig.conf'), (Join-Path $source 'version.txt') -Destination $run
 Copy-Item -LiteralPath (Join-Path $source 'Data') -Destination $run -Recurse
 $configPath = Join-Path $run 'DummyClientConfig.conf'
 $config = [IO.File]::ReadAllText($configPath, [Text.Encoding]::Unicode)
@@ -104,11 +148,16 @@ try {
 }
 exit $code
 '''
+                        }
+                    } finally {
+                        archiveArtifacts artifacts: "dummy-${env.BUILD_NUMBER}-${nodeName}/DummyReports/**/RunSummary.json", allowEmptyArchive: true
+                    }
                 }
-            } finally {
-                archiveArtifacts artifacts: "dummy-${env.BUILD_NUMBER}/DummyReports/**/RunSummary.json", allowEmptyArchive: true
             }
         }
+    }
+    stage('Run Release DummyClient') {
+        parallel runs
     }
 } catch (org.jenkinsci.plugins.workflow.steps.FlowInterruptedException interrupted) {
     throw interrupted
