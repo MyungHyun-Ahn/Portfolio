@@ -35,7 +35,7 @@ namespace
 		using Point = GameCoreLib::SCoord2D;
 		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{};
 		Point origin{}, aim{};
-		void onSelfSkillCast(uint32_t, Point, Point) noexcept override { ++starts; }
+		void onSelfSkillCast(uint32_t, Point o, Point a) noexcept override { ++starts; origin=o; aim=a; }
 		void onSelfSkill(uint32_t, Point o, Point a) noexcept override { CHECK(starts == fires+1); ++fires; origin=o; aim=a; }
 		void onSelfSkillCastOrigin(uint32_t id, Point o) noexcept override { CHECK(id==7 && o.m_xCm==12 && o.m_yCm==14); ++origins; }
 		void onSkillResponse(GameData::EResultCode result, uint32_t id) noexcept override {
@@ -138,12 +138,25 @@ int main()
 	CHECK(client.origins==1 && client.GetSelfMovement()->GetDestination());
 	CHECK(client.hits==2 && client.skills==1 && client.casts==1 && client.missingHits==1 && client.missingCasters==2);
 	CHECK(client.GetObservedObjects().at(55).m_hp==0 && client.GetObservedObjects().at(56).m_hp==70);
+	pump([&]{return client.GetObservedObjects().contains(90);});
+	CHECK(!client.RequestSkill(2, 55, 22, 14) && !client.RequestSkill(3, 55, 22, 14));
+	CHECK(client.RequestSkill(2, 55, 22, 700));
+	CHECK(client.starts==3 && client.fires==3 && client.aim.m_yCm==700 && client.m_skillState.IsMoveLockedBy(3));
+	client.StepSkills(.4);
+	CHECK(client.RequestSkill(3, 55, 22, 700));
+	CHECK(client.starts==4 && client.fires==3 && client.origin.m_xCm==22 && client.origin.m_yCm==14);
+	CHECK(client.aim.m_xCm==22 && client.aim.m_yCm==700 && client.m_skillState.IsMoveLockedBy(4));
+	client.StepSkills(.6);
+	CHECK(client.fires==4 && client.aim.m_xCm==22 && client.aim.m_yCm==700 && client.GetObservedObjects().at(80).m_hp==100);
+	client.StepSkills(3);
+	CHECK(client.RequestSkill(2, 55, 22, -700));
+	CHECK(client.fires==5 && client.aim.m_yCm==-700);
 	CHECK(client.RequestWorldMove(9));
 	CHECK(!client.RequestSkill(1,55,0,0));
 	pump([&]{return !client.GetWorldMove().IsMovePending();});
 	CHECK(!client.GetObservedObjects().contains(55));
 	client.Disconnect();
-	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==2 && client.m_skillState.GetCooldown(1)==0);
+	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==5 && client.m_skillState.GetCooldown(1)==0);
 	pump([&]{return !client.IsActive();});
 	network.Stop();
 }

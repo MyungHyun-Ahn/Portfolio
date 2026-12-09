@@ -1,4 +1,4 @@
-"""Independent Net-mode peer for the native GameClient Target-skill fixture."""
+"""Independent Net-mode peer for the native GameClient skill fixture."""
 import os
 from pathlib import Path
 import shutil
@@ -19,6 +19,10 @@ def fixture_data(path):
     count, = struct.unpack_from('<I', data, count_at)
     row = list(struct.unpack_from('<19I', data, count_at + 4))
     assert row[0] == 1 and len(data) == count_at + 4 + count * 76
+    # Pierce: a tie straddles the fixture's smaller target limit.
+    pierce = count_at + 4 + 2 * 76
+    assert struct.unpack_from('<I', data, pierce)[0] == 3
+    struct.pack_into('<I', data, pierce + 10 * 4, 3)
     row[0], row[12], row[13] = 7, 500, 250
     struct.pack_into('<I', data, count_at, count + 1)
     skill.write_bytes(data + struct.pack('<19I', *row))
@@ -58,6 +62,17 @@ def exchange(c):
             send(c, 'HQIiiii', op, caster, 4, -4, 7, 11, 13)
     send(c, 'HQIIHQIIQIIQII', 20, 999, 1, 1, 3, 56, 30, 70, 777, 1, 0, 55, 100, 0)
     send(c, 'HBIIii', 17, 0, 2, 7, -80, -40)
+    # Caster (22,14) faces north. Radius 40: side contact at 115, cone tip at 390.
+    for entity, dx, dy, hp in ((83, 0, 180, 100), (82, 0, 180, 100), (81, 0, 180, 100),
+                               (80, 115, 100, 100), (84, 116, 100, 100), (85, 0, 390, 100),
+                               (86, 0, 391, 100), (87, 0, 90, 0), (88, 0, 100, 100)):
+        send(c, 'HBQiiBiiIII', 7, 2, entity, 22+dx, 14+dy, 0, 0, 0, 1, hp, 100)
+    send(c, 'HQ', 8, 88)
+    send(c, 'HBQiiBiiQIii', 7, 3, 89, 22, 74, 0, 0, 0, 23, 4, 22, 114)
+    send(c, 'HBQiiBiiQI', 7, 4, 90, 22, 74, 0, 0, 0, 23, 6)
+    expect('HIIQiiH6Q', 16, 3, 2, 0, 22, 700, 6, 80, 84, 81, 82, 83, 85)
+    expect('HIIQiiH3Q', 16, 4, 3, 0, 22, 700, 3, 80, 81, 82)
+    expect('HIIQiiH', 16, 5, 2, 0, 22, -700, 0)
     expect('HIQ', 3, 9, 0)
     send(c, 'HQ', 8, 55)
     send(c, 'HBIQ', 4, 1, 0, 0)
@@ -88,4 +103,4 @@ if __name__ == '__main__':
             finally:
                 if proc.poll() is None:
                     proc.kill()
-    print('PASS: native Target skill frames, hooks, movement, stale approvals, visibility and death/despawn')
+    print('PASS: native Target and AutoTarget skill frames, hooks, movement, stale approvals, visibility and death/despawn')
