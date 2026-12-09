@@ -167,6 +167,21 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 		FString Head, Target, Observed;
 		if (const auto Window = View->GetWindow())
 		{
+			if (auto* Gauge = FindTagged(*Window, TEXT("SelfCastGauge")))
+			{
+				auto* Fill = FindTagged(*Gauge, TEXT("SelfCastFill"));
+				auto* Grid = FindTagged(*Window, TEXT("SkillGrid"));
+				if (Fill && Grid && Grid->GetCachedGeometry().GetLocalSize().X > 0)
+				{
+					const auto& G = Gauge->GetCachedGeometry();
+					const auto& K = Grid->GetCachedGeometry();
+					UE_LOG(LogTemp, Display, TEXT("event=cast_view step=%d shown=%d passive=%d fill=%.2f gridY=%.2f gap=%.2f center=%.2f"),
+						Step, Gauge->GetVisibility().IsVisible(), Gauge->GetVisibility() == EVisibility::HitTestInvisible,
+						Fill->GetCachedGeometry().GetLocalSize().X, K.GetAbsolutePosition().Y,
+						K.GetAbsolutePosition().Y - G.LocalToAbsolute(FVector2D(0, G.GetLocalSize().Y)).Y,
+						K.LocalToAbsolute(K.GetLocalSize() * .5f).X - G.LocalToAbsolute(G.GetLocalSize() * .5f).X);
+				}
+			}
 			Target = ReadLabel(*Window, TEXT("SlashTargetName"));
 			const UMaterialInstanceDynamic* MI = nullptr;
 			for (TObjectIterator<UMaterialInstanceDynamic> It; It; ++It)

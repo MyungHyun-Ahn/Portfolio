@@ -41,6 +41,7 @@ public:
 	bool StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample);
 	class ANearbyMonster* FindSlashTarget(const UWorld* World, FVector2D Aim) const;
 	bool RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim);
+	TOptional<float> SelfCastProgress(const UWorld* World) const;
 	float SkillReadyFraction(const UWorld* World, uint32 SkillId) const;
 	void StopSelfMove(const UWorld* World);
 	void DrawSkillAreas(const UWorld* World, class ULineBatchComponent& Lines, double FloorZ) const;

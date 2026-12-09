@@ -318,6 +318,10 @@ namespace GameLoginBridge
 			{
 				return m_upClient && m_upClient->FindSkillTarget(skill, x, y, target);
 			}
+			bool GetSelfCastProgress(double& outFraction) const noexcept override
+			{
+				return m_upClient && m_upClient->GetSelfCastProgress(outFraction);
+			}
 			bool GetSkillCooldown(unsigned int skill, double& remain, double& total) const noexcept override
 			{
 				return m_upClient && m_upClient->GetSkillCooldown(skill, remain, total);

@@ -57,6 +57,7 @@ namespace GameLoginBridge
 		virtual bool StartSelfMove(double x, double y, bool isHeld) noexcept = 0;
 		virtual bool RequestSkill(INearbyActors* nearby, unsigned int skill, unsigned long long target, int aimX, int aimY) noexcept = 0;
 		virtual bool FindSkillTarget(unsigned int skill, double x, double y, unsigned long long& target) const noexcept = 0;
+		virtual bool GetSelfCastProgress(double& outFraction) const noexcept = 0;
 		virtual bool GetSkillCooldown(unsigned int skill, double& remain, double& total) const noexcept = 0;
 		virtual bool GetObservedHp(unsigned long long id, unsigned int& hp, unsigned int& maxHp) const noexcept = 0;
 		virtual bool IsMoveLocked() const noexcept = 0;

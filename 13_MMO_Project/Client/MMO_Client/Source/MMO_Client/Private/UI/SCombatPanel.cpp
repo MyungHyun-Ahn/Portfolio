@@ -53,7 +53,8 @@ namespace
 void SCombatPanel::Construct(const FArguments& Args)
 {
 	const auto Target = Args._Target;
-	auto Grid = SNew(SGridPanel);
+	const auto CastProgress = Args._CastProgress;
+	auto Grid = SNew(SGridPanel).Tag(TEXT("SkillGrid"));
 	for (int32 I = 0; I < UE_ARRAY_COUNT(MMOSkillBar::Slots); ++I)
 	{
 		const auto& Slot = MMOSkillBar::Slots[I];
@@ -82,7 +83,17 @@ void SCombatPanel::Construct(const FArguments& Args)
 	}
 	SetVisibility(EVisibility::HitTestInvisible);
 	ChildSlot[SNew(SOverlay)
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0,0,0,16)[Grid]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0,0,0,16)
+		[SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,6)
+			[SNew(SBox).Tag(TEXT("SelfCastGauge")).WidthOverride(200).HeightOverride(10)
+				.Visibility_Lambda([CastProgress] { return CastProgress.Get(TOptional<float>()).IsSet() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				[SNew(SBorder).Padding(2).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderBackgroundColor(FLinearColor(.025f,.035f,.05f,.95f))
+				[SNew(SBox).HAlign(HAlign_Left)
+					[SNew(SBox).Tag(TEXT("SelfCastFill")).WidthOverride_Lambda([CastProgress] { return FOptionalSize(196.f * CastProgress.Get(TOptional<float>()).Get(0.f)); })
+					[SNew(SImage).Image(FCoreStyle::Get().GetBrush("WhiteBrush")).ColorAndOpacity(FLinearColor(.14f,.76f,1.f))]]]]]
+			+ SVerticalBox::Slot().AutoHeight()[Grid]]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0,24)
 		[SNew(SBox).WidthOverride(240).Visibility_Lambda([Target] {
 			auto* M = Target.Get(); return M && M->GetHp() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })

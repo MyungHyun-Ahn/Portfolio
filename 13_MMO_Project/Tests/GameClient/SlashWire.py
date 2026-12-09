@@ -143,6 +143,16 @@ def run():
                 key('cursor')  # 시점 모드로 돌아간 뒤 몬스터가 하나도 없이 E를 쓴다.
                 look_aim = expect_area('e', 4, 3, ())
                 assert look_aim != cursor_aim and (0, 0) not in (look_aim, cursor_aim), (look_aim, cursor_aim)
+                active_step = step + 1  # The driver advances its step after dispatching the key.
+                wait_log(log, rf'(?s)event=cast_view step={active_step} shown=1.*?event=cast_view step={active_step} shown=0')
+                samples = re.findall(r'event=cast_view step=(\d+) shown=(\d) passive=(\d) fill=([.\d]+) gridY=([.\d]+) gap=([- .\d]+) center=([- .\d]+)',
+                                     log.read_text(encoding='utf-8-sig', errors='replace'))
+                visible = [(float(fill), float(gap), float(center)) for s, shown, passive, fill, _, gap, center in samples
+                           if shown == '1' and int(s) == active_step and passive == '1' and float(fill) > 0]
+                assert len(visible) >= 2 and visible[-1][0] > visible[0][0], visible
+                assert all(0 < gap < 12 and abs(center) < 1 for _, gap, center in visible), visible
+                assert all(int(s) == active_step for s, shown, *_ in samples if shown == '1'), samples
+                assert len({y for _, _, _, _, y, _, _ in samples}) == 1, 'hotbar moved' 
                 key('capture')
                 if select.select([c], [], [], .2)[0]:
                     raise AssertionError('unexpected additional frame')

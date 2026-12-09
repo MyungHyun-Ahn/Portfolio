@@ -305,6 +305,16 @@ bool UGameLoginSubsystem::RequestSkill(const UWorld* World, uint32 SkillId, uint
 	return CanMove(World) && Session->RequestSkill(Nearby.Get(), SkillId, Target, FMath::RoundToInt32(Aim.X), FMath::RoundToInt32(Aim.Y));
 }
 
+TOptional<float> UGameLoginSubsystem::SelfCastProgress(const UWorld* World) const
+{
+	double Fraction{};
+	if (IsEnteredWorld(World) && Session->GetSelfCastProgress(Fraction))
+	{
+		return static_cast<float>(Fraction);
+	}
+	return {};
+}
+
 float UGameLoginSubsystem::SkillReadyFraction(const UWorld* World, uint32 SkillId) const
 {
 	double Remain, Total;

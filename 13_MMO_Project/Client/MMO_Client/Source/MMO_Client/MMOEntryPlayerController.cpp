@@ -376,6 +376,11 @@ void AMMOEntryPlayerController::UpdateCombatPanel()
 	if (CombatPanel) return;
 	CombatPanel = SNew(SCombatPanel).Tag(TEXT("CombatPanel"))
 		.Target_Lambda([this]() { return Selected.Get(); })
+		.CastProgress_Lambda([this]() -> TOptional<float>
+		{
+			auto* Login = FindLogin(GetGameInstance());
+			return Login ? Login->SelfCastProgress(GetWorld()) : TOptional<float>();
+		})
 		.Ready_Lambda([this](uint32 SkillId)
 		{
 			auto* Login = FindLogin(GetGameInstance());

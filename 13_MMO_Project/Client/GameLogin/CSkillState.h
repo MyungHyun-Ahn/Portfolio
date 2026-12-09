@@ -24,6 +24,8 @@ namespace Game
 	class CSkillState
 	{
 	public:
+		[[nodiscard]] bool GetSelfCastProgress(double& outFraction) const noexcept;
+		void SetCastAccepted(std::uint32_t requestId, std::uint32_t skillId, bool accepted) noexcept;
 		[[nodiscard]] bool CanUse(std::uint32_t skillId) const noexcept;
 		[[nodiscard]] bool Use(const GameData::Client::Skill::SSkillRow& skill, std::uint32_t requestId,
 			GameCoreLib::SCoord2D origin, GameCoreLib::SCoord2D aim) noexcept
@@ -64,6 +66,8 @@ namespace Game
 		CooldownUMap m_cooldownsMs;
 		std::optional<SSkillCast> m_cast;
 		double m_castMs{};
+		double m_castDurationMs{};
+		bool m_castAccepted{};
 		double m_moveLockMs{};
 		std::uint32_t m_lockRequestId{};
 	};
