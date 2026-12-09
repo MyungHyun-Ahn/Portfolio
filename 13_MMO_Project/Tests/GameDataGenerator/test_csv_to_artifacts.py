@@ -438,6 +438,16 @@ class CsvToArtifactsTests(unittest.TestCase):
             self.run_emit(*tables)
             self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '0')
             write_csv(self.input / 'Skill.csv', skill_rows)
+        # 대상 수 × 타수가 NotiSkillHit의 hits 상한(32)을 넘는 스킬(16마리 × 3타)이 있으면 서버 묶음을 거절한다.
+        with self.subTest(too_many_skill_hits=True):
+            broken = [row.copy() for row in skill_rows]
+            whirlwind = next(row for row in broken if row[0] == '' and row[skill_fields.index('SkillId')] == '5')
+            assert whirlwind[skill_fields.index('MaxTargetCount')] == '16'
+            whirlwind[skill_fields.index('AttackCount')] = '3'
+            write_csv(self.input / 'Skill.csv', broken)
+            self.run_emit(*tables)
+            self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '0')
+            write_csv(self.input / 'Skill.csv', skill_rows)
         for field in ('MaxUserCount', 'IdleTimeoutSeconds'):
             with self.subTest(invalid_runtime_map_field=field):
                 # 최소값 메타데이터만 완화해 레이아웃이 같은 잘못된 바이너리를 만든다.

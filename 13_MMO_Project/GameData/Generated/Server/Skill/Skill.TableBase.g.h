@@ -87,6 +87,10 @@ namespace GameData::Server::Skill
 			{
 				return false;
 			}
+			if (!reader.ReadValue(outRow.m_attackCount))
+			{
+				return false;
+			}
 			if (!reader.ReadValue(outRow.m_cooldownMs))
 			{
 				return false;

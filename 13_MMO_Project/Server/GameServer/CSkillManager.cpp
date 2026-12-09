@@ -348,14 +348,23 @@ namespace GameServer
 		const uint32 attack = static_cast<uint32>(m_owner.GetRecord().m_attack);
 		const uint64 casterId = static_cast<uint64>(m_owner.GetNetEntityId());
 
-		// 1. 모든 대상에게 피해를 준다. 통지에 실을 내용은 대상과 같은 순서로 둔다.
-		std::vector<Game::SSkillHit> hits(targets.size());
+		// 1. 모든 대상에게 피해를 준다. 대상마다 타수(AttackCount)만큼 피해를 따로 계산해 타마다 통지 항목 하나를 둔다.
+		//    체력이 0이 된 뒤의 타도 담는다(남은 체력 0). 항목은 대상 순서, 한 대상 안에서는 타 순서이고 대상마다 자기 항목의 구간을 기억한다.
+		std::vector<Game::SSkillHit> hits;
+		hits.reserve(targets.size() * skill.GetAttackCount());
+		std::vector<std::pair<size_t, size_t>> hitRanges(targets.size());
 		for (size_t index = 0; index < targets.size(); ++index)
 		{
 			CMonster *const pTarget = targets[index];
-			hits[index].m_targetId = static_cast<uint64>(pTarget->GetNetEntityId());
-			hits[index].m_damage = GameCoreLib::CalculateDamage(attack, skill.GetDamagePercent(), pTarget->GetDefense());
-			hits[index].m_hp = pTarget->ApplyDamage(hits[index].m_damage);
+			hitRanges[index].first = hits.size();
+			for (uint32 attackIndex = 0; attackIndex < skill.GetAttackCount(); ++attackIndex)
+			{
+				Game::SSkillHit &hit = hits.emplace_back();
+				hit.m_targetId = static_cast<uint64>(pTarget->GetNetEntityId());
+				hit.m_damage = GameCoreLib::CalculateDamage(attack, skill.GetDamagePercent(), pTarget->GetDefense());
+				hit.m_hp = pTarget->ApplyDamage(hit.m_damage);
+			}
+			hitRanges[index].second = hits.size();
 		}
 
 		// 2. 피해는 대상에게 일어난 일이라 대상의 위치를 보는 플레이어가 받는다. 시전자도 대상을 보고 있으면 받는다.
@@ -374,7 +383,7 @@ namespace GameServer
 			{
 				if (!notified[index] && map.IsSameSector(sectorPosition, targets[index]->GetPosition()))
 				{
-					sectorHits.push_back(hits[index]);
+					sectorHits.insert(sectorHits.end(), hits.begin() + hitRanges[index].first, hits.begin() + hitRanges[index].second);
 					notified[index] = true;
 				}
 			}
@@ -386,10 +395,10 @@ namespace GameServer
 		//    뺀 뒤에는 대상이 소멸할 수 있으므로 더 쓰지 않는다.
 		for (size_t index = 0; index < targets.size(); ++index)
 		{
-			if (hits[index].m_hp == 0)
+			if (hits[hitRanges[index].second - 1].m_hp == 0)
 			{
 				targets[index]->OnDeath();
-				map.LeaveObject(static_cast<NetEntityId>(hits[index].m_targetId));
+				map.LeaveObject(targets[index]->GetNetEntityId());
 			}
 		}
 	}

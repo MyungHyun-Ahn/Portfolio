@@ -3,6 +3,7 @@
 namespace GameData
 {
 	// 한 스킬이 한 번에 맞힐 수 있는 대상 수의 상한이다. ReqSkill의 target_ids와 NotiSkillHit의 hits가 담는 최대 개수(32)와 같아야 한다.
+	// 서버는 대상 수 × 타수(AttackCount)도 이 값으로 제한한다(CSkillTable::Validate).
 	inline constexpr std::uint32_t kMaxSkillTargetCount = 32;
 
 	// Skill 표 한 행의 열 조합이 맞는지 본다. 서버와 클라이언트의 CSkillTable::Validate()가 같이 쓴다.

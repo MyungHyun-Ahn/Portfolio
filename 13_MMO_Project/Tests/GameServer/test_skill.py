@@ -69,44 +69,49 @@ SWEEP_FRONT = (200301, 150, 0, 0)
 SWEEP_SIDE = (200302, 150, 150, 0)
 SWEEP_BACK = (200303, -300, 0, 0)
 SWEEP_SPAWNERS = (SWEEP_FRONT, SWEEP_SIDE, SWEEP_BACK)
-# 즉발 논타겟 시험: 회전 베기(스킬 5) 시전자 중심 원 반지름 300, 최대 16, 배율 90 %, 재사용 대기 4초.
+# 즉발 논타겟 시험: 회전 베기(스킬 5) 시전자 중심 원 반지름 300, 최대 16, 배율 90 %, 2타, 재사용 대기 4초.
 SPIN = 5
 SPIN_DAMAGE = {HYENA: 9 - 2, ALPHA: 9 - 4}
 SPIN_COOLDOWN_SECONDS = 4
+SPIN_ATTACK_COUNT = 2
 HIT_RADIUS = {HYENA: 40, ALPHA: 60}
 # 시험용 NonTarget 즉발(실제 표에 없음). 피해 배율 100 %(하이에나 8, 우두머리 6), 재사용 대기 100 ms.
 # - 상한: 시전자 중심 원 반지름 300, 최대 5마리.
 # - 조준점 원: 조준점 중심 원 반지름 100, 사거리 200.
 AREA_DAMAGE = {HYENA: 10 - 2, ALPHA: 10 - 4}
 CAPPED = 95
-CAPPED_ROW = [CAPPED, 4000005, 'NonTarget', 0, 'Circle', 'Caster', 300, 0, 0, 0, 5, 100, 100, 0, 0, 0, 0, 0, 0, 0]
+CAPPED_ROW = [CAPPED, 4000005, 'NonTarget', 0, 'Circle', 'Caster', 300, 0, 0, 0, 5, 100, 1, 100, 0, 0, 0, 0, 0, 0, 0]
 AIMED = 96
-AIMED_ROW = [AIMED, 4000005, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 16, 100, 100, 0, 0, 0, 0, 0, 0, 0]
-# 시전 시험: 꿰뚫기(스킬 3) AutoTarget 직사각형 폭 150 × 길이 600, 배율 120 %, 시전 600 ms, 이동 잠금 600 ms.
+# - 연타: Target, 8타, 배율 100 %(하이에나 8). 체력 50인 하이에나는 7타째에 죽고 8타째도 체력 0으로 온다.
+MULTI = 97
+MULTI_ROW = [MULTI, 4000001, 'Target', 250, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 8, 100, 0, 0, 0, 0, 0, 0, 0]
+AIMED_ROW = [AIMED, 4000005, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 16, 100, 1, 100, 0, 0, 0, 0, 0, 0, 0]
+# 시전 시험: 꿰뚫기(스킬 3) AutoTarget 직사각형 폭 150 × 길이 600, 배율 120 %, 4타, 시전 600 ms, 이동 잠금 600 ms.
 PIERCE = 3
 PIERCE_DAMAGE = {HYENA: 12 - 2, ALPHA: 12 - 4}
 PIERCE_CAST_SECONDS = 0.6
+PIERCE_ATTACK_COUNT = 4
 # 시험용 스킬(실제 표에 없음). 재사용 대기를 짧게 둬 같은 회차에서 여러 번 쓴다.
 # - 읊조림: 시전자 중심 원 반지름 100, 시전 600 ms, 이동 잠금 600 ms. 하이에나 피해 8 - 2.
 # - 일격: Target, 하이에나를 한 번에 죽인다(배율 10000 %).
 # - 걸으며 쓰기: 시전자 중심 원, 시전 375 ms, 이동 잠금 0. 시전 중에 걸을 수 있다.
 CHANT = 92
-CHANT_DAMAGE = 10 - 2
+CHANT_DAMAGE = {HYENA: 10 - 2, ALPHA: 10 - 4}
 CHANT_CAST_SECONDS = 0.6
-CHANT_ROW = [CHANT, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 100, 600, 600, 0, 0, 0, 0, 0]
+CHANT_ROW = [CHANT, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1, 100, 600, 600, 0, 0, 0, 0, 0]
 NUKE = 93
 NUKE_DAMAGE = 1000 - 2
-NUKE_ROW = [NUKE, 4000001, 'Target', 250, 'None', 'Caster', 0, 0, 0, 0, 1, 10000, 100, 0, 0, 0, 0, 0, 0, 0]
+NUKE_ROW = [NUKE, 4000001, 'Target', 250, 'None', 'Caster', 0, 0, 0, 0, 1, 10000, 1, 100, 0, 0, 0, 0, 0, 0, 0]
 WALK_CAST = 94
 # 시전 시험 픽스처의 시전 허용 오차(GameCheckKey 5). 실제 값(100 ms)보다 넓혀 일찍 끝냈는지를 시각으로 가린다.
 CAST_TOLERANCE_MS = 400
-WALK_CAST_ROW = [WALK_CAST, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 100, 375, 0, 0, 0, 0, 0, 0]
+WALK_CAST_ROW = [WALK_CAST, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1, 100, 375, 0, 0, 0, 0, 0, 0]
 # 실제 표에 없는 조합: 조준점에 놓는 원(Point) AutoTarget. 사거리 200, 반지름 100. 닿는 조준점은 사거리 + 허용 오차 150 = 350 cm까지다.
 BURST = 90
-BURST_ROW = [BURST, 4000002, 'AutoTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 8, 100, 1000, 0, 0, 0, 0, 0, 0, 0]
+BURST_ROW = [BURST, 4000002, 'AutoTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 8, 100, 1, 1000, 0, 0, 0, 0, 0, 0, 0]
 # 이동 잠금 겹침 시험용: 시전자 중심 원(방향 필요 없음), 이동 잠금 1000 ms. 베기(300 ms)와 끝나는 시각이 멀어 타이밍 여유가 크다.
 HOLD = 91
-HOLD_ROW = [HOLD, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1000, 0, 1000, 0, 0, 0, 0, 0]
+HOLD_ROW = [HOLD, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1, 1000, 0, 1000, 0, 0, 0, 0, 0]
 
 
 def read_packet(peer):
@@ -452,8 +457,8 @@ def run_hidden_target(executable, workspace, data):
                 assert read_packet(peer) == ('res_skill', SUCCESS, 3, SPIN, *SPAWN)
                 visible_hp = {entity: MAX_HP[monster] for monster, entity, _, _ in spawned[VISIBLE[0]]}
                 visible_hp[hyena[VISIBLE[0]]] -= SLASH_DAMAGE[HYENA]
-                spin_hits = {(target, SPIN_DAMAGE[monster], visible_hp[target] - SPIN_DAMAGE[monster])
-                             for monster, target, _, _ in spawned[VISIBLE[0]]}
+                spin_hits = [(target, SPIN_DAMAGE[monster], visible_hp[target] - SPIN_DAMAGE[monster] * count)
+                             for monster, target, _, _ in spawned[VISIBLE[0]] for count in range(1, SPIN_ATTACK_COUNT + 1)]
                 kind, attacker, hit_request_id, hit_skill_id, entries = read_packet(peer)
                 assert (kind, attacker, hit_request_id, hit_skill_id) == ('noti_skill_hit', entity, 3, SPIN)
                 assert sorted(entries) == sorted(spin_hits), entries
@@ -677,9 +682,10 @@ def run_area(executable, workspace, data):
                 alive = {placement: list(group) for placement, group in spawned.items()}
                 hp = {entity: MAX_HP[monster] for group in alive.values() for monster, entity, _, _ in group}
 
-                def expect_area(request_id, skill_id, aim, center, radius_cm, max_count, damage):
+                def expect_area(request_id, skill_id, aim, center, radius_cm, max_count, damage, attack_count=1):
                     """Use a NonTarget skill and check the hits. Which targets are hit beyond max_count and their order are not defined:
-                    the hits are max_count (or all) of the monsters in the area, one notification per sector (= placement)."""
+                    the hits are max_count (or all) of the monsters in the area, one notification per sector (= placement).
+                    Each target has attack_count entries in a row (no target dies here)."""
                     caster.sendall(skill_frame(request_id, skill_id, 0, aim, []))
                     assert read_packet(caster) == ('res_skill', SUCCESS, request_id, skill_id, *SPAWN)
                     inside = area_targets(alive, center, radius_cm)
@@ -692,7 +698,9 @@ def run_area(executable, workspace, data):
                         pass
                     finally:
                         caster.settimeout(5)
-                    hit_entities = [entity for hit in hits for entity, _, _ in hit[4]]
+                    entries = [entity for hit in hits for entity, _, _ in hit[4]]
+                    hit_entities = entries[::attack_count]
+                    assert entries == [entity for entity in hit_entities for _ in range(attack_count)], hits
                     assert len(hit_entities) == min(len(inside), max_count) == len(set(hit_entities)), (hits, inside)
                     placements = []
                     for kind, attacker, hit_request_id, hit_skill_id, entries in hits:
@@ -709,10 +717,23 @@ def run_area(executable, workspace, data):
                     assert_silent(observer, 'only the monsters in the area are hit')
                     return len(hit_entities)
 
-                # 회전 베기(실제 표의 스킬 5): 원은 방향이 없어 조준점이 시전자 좌표와 같아도 된다. 앞(150 cm), 옆(212 cm),
-                # 뒤(300 cm) 12마리가 모두 원에 걸치고 섹터 셋으로 나뉘어 온다.
-                assert expect_area(1, SPIN, SPAWN, SPAWN, 300, 16, SPIN_DAMAGE) == 12
-                # 상한: 범위 안 12마리 중 5마리만 맞는다. 어느 5마리인지는 정하지 않는다.
+                # 연타: 대상 하나에 타마다 항목이 하나씩 온다. 체력이 0이 된 7타째 뒤의 8타째도 체력 0으로 온다. 사망은 피해 통지 뒤에 온다.
+                monster, victim, x_cm, y_cm = next(entry for entry in alive[SWEEP_SIDE[0]] if entry[0] == HYENA)
+                caster.sendall(skill_frame(10, MULTI, victim, (0, 0), []))
+                assert read_packet(caster) == ('res_skill', SUCCESS, 10, MULTI, *SPAWN)
+                multi_hit = ('noti_skill_hit', caster_entity, 10, MULTI,
+                             [(victim, AREA_DAMAGE[HYENA], max(0, MAX_HP[HYENA] - AREA_DAMAGE[HYENA] * count)) for count in range(1, 9)])
+                assert read_packet(caster) == multi_hit
+                assert read_packet(caster) == ('despawn', victim)
+                assert read_packet(observer) == ('noti_skill', caster_entity, MULTI, *SPAWN, x_cm, y_cm)
+                assert read_packet(observer) == multi_hit
+                assert read_packet(observer) == ('despawn', victim)
+                alive[SWEEP_SIDE[0]].remove((monster, victim, x_cm, y_cm))
+
+                # 회전 베기(실제 표의 스킬 5, 2타): 원은 방향이 없어 조준점이 시전자 좌표와 같아도 된다. 앞(150 cm), 옆(212 cm),
+                # 뒤(300 cm)의 남은 11마리가 모두 원에 걸치고 섹터 셋으로 나뉘어 온다. 대상마다 두 항목이 연달아 온다.
+                assert expect_area(1, SPIN, SPAWN, SPAWN, 300, 16, SPIN_DAMAGE, SPIN_ATTACK_COUNT) == 11
+                # 상한: 범위 안 11마리 중 5마리만 맞는다. 어느 5마리인지는 정하지 않는다.
                 assert expect_area(2, CAPPED, SPAWN, SPAWN, 300, 5, AREA_DAMAGE) == 5
 
                 # 조준점 원(Point)은 조준점이 사거리 + 허용 오차(150) 안이어야 한다. 밖이면 SkillOutOfRange다.
@@ -724,7 +745,7 @@ def run_area(executable, workspace, data):
                 time.sleep(0.2)
                 assert expect_area(5, AIMED, SWEEP_FRONT[1:3], SWEEP_FRONT[1:3], 100, 16, AREA_DAMAGE) >= 4
 
-                # 죽은 몬스터는 대상이 아니다. 앞의 하이에나 하나를 일격으로 죽인 뒤 다시 회전 베기를 쓰면 11마리만 맞는다.
+                # 죽은 몬스터는 대상이 아니다. 앞의 하이에나 하나를 일격으로 죽인 뒤 다시 회전 베기를 쓰면 10마리만 맞는다.
                 monster, victim, x_cm, y_cm = next(entry for entry in alive[SWEEP_FRONT[0]] if entry[0] == HYENA)
                 caster.sendall(skill_frame(6, NUKE, victim, (0, 0), []))
                 assert read_packet(caster) == ('res_skill', SUCCESS, 6, NUKE, *SPAWN)
@@ -736,7 +757,7 @@ def run_area(executable, workspace, data):
                 assert read_packet(observer) == ('despawn', victim)
                 alive[SWEEP_FRONT[0]].remove((monster, victim, x_cm, y_cm))
                 time.sleep(SPIN_COOLDOWN_SECONDS)
-                assert expect_area(7, SPIN, SPAWN, SPAWN, 300, 16, SPIN_DAMAGE) == 11
+                assert expect_area(7, SPIN, SPAWN, SPAWN, 300, 16, SPIN_DAMAGE, SPIN_ATTACK_COUNT) == 10
 
                 # 지속 범위(불기둥, 4)와 투사체(화염구, 6)는 아직 처리하지 않는다.
                 for request_id, skill_id in ((8, 4), (9, 6)):
@@ -755,7 +776,7 @@ def run_area(executable, workspace, data):
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, non-target: alive monsters in the area up to the cap, '
           'hits grouped by sector, no direction needed for a circle, aim range of a Point area, an empty area, '
-          'area at the aim point, a dead monster is not a target')
+          'area at the aim point, a dead monster is not a target, attack counts (an entry per hit, all hits even after death)')
 
 
 def run_cast(executable, workspace, data):
@@ -784,6 +805,7 @@ def run_cast(executable, workspace, data):
                 watchers = (observer, killer)
                 front = [(monster, entity) for monster, entity, _, _ in spawned[SWEEP_FRONT[0]]]
                 hyenas = [entity for monster, entity in front if monster == HYENA]
+                alpha = next(entity for monster, entity in front if monster == ALPHA)
                 hp = {entity: MAX_HP[monster] for monster, entity in front}
 
                 def hit(request_id, skill_id, damages):
@@ -804,7 +826,9 @@ def run_cast(executable, workspace, data):
                 assert read_packet(caster) == ('res_skill', SUCCESS, 1, PIERCE, *SPAWN)
                 for peer in watchers:
                     assert read_packet(peer) == ('noti_skill_cast', caster_entity, PIERCE, *SPAWN, *SWEEP_AIM)
-                pierce_hit = hit(1, PIERCE, [(entity, PIERCE_DAMAGE[monster]) for monster, entity in front])
+                # 꿰뚫기는 4타다. 대상마다 네 항목이 연달아 오고 각 항목의 체력은 그 타를 반영한 값이다(하이에나 50 → 40 → 30 → 20 → 10).
+                pierce_hit = hit(1, PIERCE, [(entity, PIERCE_DAMAGE[monster])
+                                             for monster, entity in front for _ in range(PIERCE_ATTACK_COUNT)])
                 assert read_packet(caster) == pierce_hit
                 assert time.monotonic() - cast_at >= PIERCE_CAST_SECONDS - 0.05, 'the hit waits for the cast time'
                 for peer in watchers:
@@ -816,18 +840,18 @@ def run_cast(executable, workspace, data):
                 # 서버가 승인하는 프레임(20 fps)은 송신보다 최대 50 ms 늦으므로 100 ms의 요청은 500 ms 이상, 300 ms의 요청은
                 # 250~350 ms가 남은 때 처리된다. 앞의 것은 허용 오차 밖이고 뒤의 것은 안이다.
                 cast_at = time.monotonic()
-                caster.sendall(skill_frame(2, CHANT, 0, SWEEP_AIM, [hyenas[0]]))
+                caster.sendall(skill_frame(2, CHANT, 0, SWEEP_AIM, [alpha]))
                 assert read_packet(caster) == ('res_skill', SUCCESS, 2, CHANT, *SPAWN)
                 for peer in watchers:
                     assert read_packet(peer) == ('noti_skill_cast', caster_entity, CHANT, *SPAWN, *SWEEP_AIM)
                 wait_until(cast_at, 0.1)
-                caster.sendall(skill_frame(3, SLASH, hyenas[0], (0, 0), []))
+                caster.sendall(skill_frame(3, SLASH, alpha, (0, 0), []))
                 assert read_packet(caster) == ('res_skill', REJECTED, 3, SLASH, 0, 0), 'no other skill during a cast'
                 wait_until(cast_at, 0.3)
                 caster.sendall(skill_frame(4, 99, 0, (0, 0), []))
                 assert read_packet(caster) == ('res_skill', UNKNOWN_SKILL, 4, 99, 0, 0), \
                     'a rejected request does not bring the cast forward'
-                chant_hit = hit(2, CHANT, [(hyenas[0], CHANT_DAMAGE)])
+                chant_hit = hit(2, CHANT, [(alpha, CHANT_DAMAGE[ALPHA])])
                 assert read_packet(caster) == chant_hit
                 assert time.monotonic() - cast_at >= CHANT_CAST_SECONDS - 0.05, 'the cast ends at its own time after a rejection'
                 for peer in watchers:
@@ -837,14 +861,14 @@ def run_cast(executable, workspace, data):
                 # 허용 오차 안의 정상 요청은 받아들인다. 진행 중인 시전을 그 자리에서 먼저 발동하고 새 스킬을 승인한다.
                 # 피해가 시전이 저절로 끝나는 시각보다 일찍 와야 한다(저절로 끝난 뒤에 요청이 처리되면 순서는 같아도 늦다).
                 cast_at = time.monotonic()
-                caster.sendall(skill_frame(5, CHANT, 0, SWEEP_AIM, [hyenas[0]]))
+                caster.sendall(skill_frame(5, CHANT, 0, SWEEP_AIM, [alpha]))
                 assert read_packet(caster) == ('res_skill', SUCCESS, 5, CHANT, *SPAWN)
                 for peer in watchers:
                     assert read_packet(peer) == ('noti_skill_cast', caster_entity, CHANT, *SPAWN, *SWEEP_AIM)
                 wait_until(cast_at, 0.3)
-                caster.sendall(skill_frame(6, SLASH, hyenas[0], (0, 0), []))
-                chant_hit = hit(5, CHANT, [(hyenas[0], CHANT_DAMAGE)])
-                slash_hit = hit(6, SLASH, [(hyenas[0], SLASH_DAMAGE[HYENA])])
+                caster.sendall(skill_frame(6, SLASH, alpha, (0, 0), []))
+                chant_hit = hit(5, CHANT, [(alpha, CHANT_DAMAGE[ALPHA])])
+                slash_hit = hit(6, SLASH, [(alpha, SLASH_DAMAGE[ALPHA])])
                 assert read_packet(caster) == chant_hit, 'the cast ending within the tolerance activates first'
                 assert time.monotonic() - cast_at < CHANT_CAST_SECONDS - 0.1, 'the tolerance brings the cast forward'
                 assert read_packet(caster) == ('res_skill', SUCCESS, 6, SLASH, *SPAWN)
@@ -939,7 +963,7 @@ if __name__ == '__main__':
         narrow_data = create_fixture(workspace / 'narrow-fixture', (VISIBLE, HIDDEN), NARROW_SECTOR_SIZE_CM)
         sweep_data = create_fixture(workspace / 'sweep-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[BURST_ROW, HOLD_ROW])
         area_data = create_fixture(workspace / 'area-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
-                                   skills=[CAPPED_ROW, AIMED_ROW, NUKE_ROW])
+                                   skills=[CAPPED_ROW, AIMED_ROW, NUKE_ROW, MULTI_ROW])
         cast_data = create_fixture(workspace / 'cast-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
                                    skills=[CHANT_ROW, NUKE_ROW, WALK_CAST_ROW], check_values={5: CAST_TOLERANCE_MS})
         for configuration in configurations:
