@@ -53,22 +53,23 @@ private:
 		if (!World || !World->IsGameWorld() || !World->HasBegunPlay() || !FSlateApplication::IsInitialized()) return;
 		auto* Instance = World->GetGameInstance();
 		if (!Instance) return;
+		auto* Session = Instance->GetSubsystem<UGameLoginSubsystem>();
+		if (!Session) return;
 		if (auto* View = Presentations.Find(World))
 		{
 			// 화면을 제거한 이후에도 월드가 정리될 때까지 항목을 유지해 재전환을 막는다.
-			if (View->Screen && Instance->GetSubsystem<UGameLoginSubsystem>()->GetLoginPhase() == EGameLoginPhase::Accepted)
+			if (View->Screen && Session->GetLoginPhase() == EGameLoginPhase::Accepted && Session->HasPaintedTravelCover())
 			{
 				RemoveScreen(*View);
 				UE_LOG(LogMMO_Client, Log, TEXT("event=game_screen_entered | 로그인 화면을 닫았습니다."));
 			}
-			return;
+			if (!Session->NeedsEntryRecovery() || View->Screen) return;
 		}
 		auto* Controller = Instance->GetFirstLocalPlayerController(World);
 		auto* Viewport = Instance->GetGameViewportClient();
-		auto* Session = Instance->GetSubsystem<UGameLoginSubsystem>();
 		if (!Controller || !Viewport || !Session || !Viewport->GetGameViewportWidget().IsValid()) return;
-		auto& View = Presentations.Add(World);
-		if (World->URL.HasOption(TEXT("MMOEntry")) || Session->GetLoginPhase() == EGameLoginPhase::Accepted)
+		auto& View = Presentations.FindOrAdd(World);
+		if (!Session->NeedsEntryRecovery() && (World->URL.HasOption(TEXT("MMOEntry")) || Session->GetLoginPhase() == EGameLoginPhase::Accepted))
 		{
 			// The entry game mode owns input across completion and disconnect.
 			if (!World->URL.HasOption(TEXT("MMOEntry"))) Controller->SetInputMode(FInputModeUIOnly());

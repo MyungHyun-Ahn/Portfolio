@@ -1,5 +1,8 @@
 #include "GameLoginSubsystem.h"
 #include "SkillBarRecipe.h"
+#include "SWorldTransitionCover.h"
+#include "Engine/GameViewportClient.h"
+#include "Misc/App.h"
 #include "NearbyActors.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -123,7 +126,7 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 		return false;
 	}
 	// 다른 서버를 고르면 이전 서버와의 세션을 닫고 새로 만든다.
-	if (Session && SessionServerId != ServerId)
+	if (bEntryFailed || (Session && SessionServerId != ServerId))
 	{
 		CloseSession();
 	}
@@ -180,8 +183,7 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 		{
 			if (FailedWorld && FailedWorld == GetGameInstance()->GetWorld())
 			{
-				TravelTicket.Reset();
-				if (CompletionWorld.Get() == FailedWorld) CloseSession();
+				FailWorldEntry();
 			}
 		});
 		TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UGameLoginSubsystem::TickSession));
@@ -189,6 +191,50 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 	if (!Session->Submit(*Id)) return false;
 	CompletionWorld.Reset();
 	return true;
+}
+
+void UGameLoginSubsystem::ShowCover()
+{
+	RemoveCover();
+	auto* Viewport = GetGameInstance()->GetGameViewportClient();
+	if (!FApp::CanEverRender() || !Viewport || !Viewport->GetGameViewportWidget().IsValid()) return;
+	CoverViewport = Viewport;
+	Cover = SNew(SWorldTransitionCover).Message(GetText(EMMOUiString::LoginWaiting));
+	Viewport->AddViewportWidgetContent(Cover.ToSharedRef(), MAX_int32);
+}
+
+void UGameLoginSubsystem::RemoveCover()
+{
+	if (Cover && CoverViewport.IsValid()) CoverViewport->RemoveViewportWidgetContent(Cover.ToSharedRef());
+	Cover.Reset();
+	CoverViewport.Reset();
+	bFading = false;
+	FadeSeconds = 0.f;
+}
+
+bool UGameLoginSubsystem::HasPaintedTravelCover() const
+{
+	return !bEntryFailed && (Cover ? Cover->HasPainted() : !FApp::CanEverRender());
+}
+
+void UGameLoginSubsystem::FailWorldEntry()
+{
+	bEntryFailed = true;
+	bAwaitingCover = false;
+	DepartureWorld.Reset();
+	TravelTicket.Reset();
+	RemoveCover();
+}
+
+void UGameLoginSubsystem::OnSelfCameraView(const UWorld* World, uint64 EntityId)
+{
+	uint64 Id;
+	int32 X, Y;
+	if (Cover && !bFading && GetSelfSpawn(World, Id, X, Y) && EntityId == Id)
+	{
+		// 현재 뷰의 제출이 끝난 다음 세션 틱부터만 불투명도를 낮춘다.
+		bFading = true;
+	}
 }
 
 bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
@@ -203,12 +249,28 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 		Session->StepMovement(Nearby.Get(), DeltaSeconds);
 	}
 	if (Nearby) Nearby->StepSkillFlashes(DeltaSeconds);
+	const auto PreviousPhase = Session->GetPhase();
 	Session->Tick(World && World == CompletionWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr, DeltaSeconds);
 	if (Nearby && Session->GetPhase() == GameLoginBridge::EPhase::Failed)
 	{
 		Nearby->Clear();
 		Nearby.Reset();
 		CompletionWorld.Reset();
+	}
+	if (Session->GetPhase() == GameLoginBridge::EPhase::Failed || Session->IsEntryRejected())
+	{
+		FailWorldEntry();
+	}
+	else if (PreviousPhase != GameLoginBridge::EPhase::Accepted && Session->GetPhase() == GameLoginBridge::EPhase::Accepted)
+	{
+		ShowCover();
+	}
+	if (bFading && Cover)
+	{
+		constexpr float DurationSeconds = 0.25f;
+		FadeSeconds += DeltaSeconds;
+		if (FadeSeconds >= DurationSeconds) RemoveCover();
+		else Cover->SetRenderOpacity(1.f - FadeSeconds / DurationSeconds);
 	}
 	unsigned int MapId = 0;
 	unsigned long long InstanceId = 0;
@@ -234,14 +296,21 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 	const char* pLevelAssetPath = nullptr;
 	const bool bHasLevel = GameLoginBridge::GetMapLevel(MapId, pLevelAssetPath);
 	const FString Target = bHasLevel ? FString(UTF8_TO_TCHAR(pLevelAssetPath)) : FString();
-	if (!World || World->GetGameInstance() != GetGameInstance() || !World->IsGameWorld() || World->bIsTearingDown) return true;
+	if (bEntryFailed || !World || World->GetGameInstance() != GetGameInstance() || !World->IsGameWorld() || World->bIsTearingDown) return true;
 	if (TravelMapId != MapId || TravelInstanceId != InstanceId)
 	{
+		if (!Cover || TravelInstanceId != 0) ShowCover();
+		bAwaitingCover = true;
 		TravelMapId = MapId;
 		TravelInstanceId = InstanceId;
 		CompletionWorld.Reset();
 		TravelTicket.Reset();
-		if (Nearby) Nearby->Clear();
+			}
+			if (bAwaitingCover)
+			{
+				if (Cover && !Cover->HasPainted()) return true;
+				bAwaitingCover = false;
+				if (Nearby) Nearby->Clear();
 		Nearby.Reset();
 		bMovementConfigured = Session->ConfigureMovement(MapId);
 		if (!bMovementConfigured)
@@ -249,22 +318,30 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 			UE_LOG(LogTemp, Warning, TEXT("event=self_movement_disabled map=%u | 이동 데이터를 설정하지 못했습니다. 월드 입장은 계속합니다."), MapId);
 		}
 		if (!bHasLevel)
-		{
+				{
+					FailWorldEntry();
 			UE_LOG(LogTemp, Error, TEXT("event=world_level_missing map=%u | Map 테이블에 레벨 경로가 없습니다."), MapId);
 			return true;
 		}
 		if (!FPackageName::DoesPackageExist(Target))
-		{
+				{
+					FailWorldEntry();
 			UE_LOG(LogTemp, Error, TEXT("event=world_package_missing package=%s"), *Target);
 			return true;
 		}
+		DepartureWorld = World;
 		TravelTicket = FGuid::NewGuid().ToString();
 		UE_LOG(LogTemp, Log, TEXT("event=world_travel_requested map=%u instance=%llu package=%s"), MapId, InstanceId, *Target);
 		UGameplayStatics::OpenLevel(World, FName(*Target), true, TEXT("game=/Script/MMO_Client.MMOEntryGameMode?MMOEntry=") + TravelTicket);
 	}
-	else if (!TravelTicket.IsEmpty() && World->HasBegunPlay() && UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) == Target &&
-		TravelTicket == World->URL.GetOption(TEXT("MMOEntry="), TEXT("")))
-	{
+	else if (!TravelTicket.IsEmpty() && DepartureWorld.Get() != World && World->HasBegunPlay())
+		{
+			DepartureWorld.Reset();
+			if (UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) != Target || TravelTicket != World->URL.GetOption(TEXT("MMOEntry="), TEXT("")))
+			{
+				FailWorldEntry();
+				return true;
+			}
 		TravelTicket.Reset(); // 접수 실패도 자동 재시도하지 않는다.
 		const bool bSubmitted = Session->RequestCompletion();
 		if (bSubmitted)
@@ -272,6 +349,7 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 			CompletionWorld = World;
 			Nearby = MakePimpl<FNearbyActors>(*World);
 		}
+		else FailWorldEntry();
 		UE_LOG(LogTemp, Log, TEXT("event=world_ready map=%u instance=%llu submitted=%d"), MapId, InstanceId, bSubmitted);
 	}
 	return true;
@@ -382,6 +460,10 @@ EGameLoginPhase UGameLoginSubsystem::GetLoginPhase() const
 
 void UGameLoginSubsystem::CloseSession()
 {
+	RemoveCover();
+	DepartureWorld.Reset();
+	bAwaitingCover = false;
+	bEntryFailed = false;
 	bMovementConfigured = false;
 	if (Nearby) Nearby->Clear();
 	Nearby.Reset();

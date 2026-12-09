@@ -113,7 +113,7 @@ bool SGameLogin::CanSubmit() const
 {
 	if (!Session.IsValid()) return false;
 	const auto Phase = Session->GetLoginPhase();
-	return Phase == EGameLoginPhase::Idle || Phase == EGameLoginPhase::Rejected || Phase == EGameLoginPhase::Failed;
+	return Session->NeedsEntryRecovery() || Phase == EGameLoginPhase::Idle || Phase == EGameLoginPhase::Rejected || Phase == EGameLoginPhase::Failed;
 }
 
 FText SGameLogin::ServerLabel(int32 Index) const
@@ -178,6 +178,7 @@ FText SGameLogin::Status() const
 {
 	if (!Session.IsValid()) return Text(EMMOUiString::LoginServiceUnavailable);
 	if (InputError.IsSet()) return Text(*InputError);
+	if (Session->NeedsEntryRecovery()) return Text(EMMOUiString::LoginNoResponse);
 	switch (Session->GetLoginPhase())
 	{
 	case EGameLoginPhase::Connecting: return Text(EMMOUiString::LoginConnecting);

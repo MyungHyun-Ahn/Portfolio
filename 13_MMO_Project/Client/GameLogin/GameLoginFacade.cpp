@@ -267,6 +267,10 @@ namespace GameLoginBridge
 				}
 			}
 
+			bool IsEntryRejected() const noexcept override
+			{
+				return m_upClient && m_upClient->GetWorldMove().GetState() == Game::CWorldMoveResponse::EState::Rejected;
+			}
 			bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept override
 			{
 				if (!m_upClient)
