@@ -15,6 +15,7 @@ namespace
 {
 	constexpr uint32 Sweep = MMOSkillBar::Sweep.SkillId;
 	constexpr uint32 Pierce = MMOSkillBar::Pierce.SkillId;
+	constexpr uint32 Whirlwind = MMOSkillBar::Whirlwind.SkillId;
 
 	UStaticMesh* LoadFxMesh(const TCHAR* Name)
 	{
@@ -26,6 +27,18 @@ namespace
 	FRotator FxYaw(FVector2D Origin, FVector2D Aim)
 	{
 		return FVector(Aim.X - Origin.X, Aim.Y - Origin.Y, 0).Rotation();
+	}
+}
+
+const FSkillFxSelection* USkillFxSettings::FindSelection(uint32 Skill) const
+{
+	switch (Skill)
+	{
+	case MMOSkillBar::Slash.SkillId: return &Q;
+	case Sweep: return &W;
+	case Pierce: return &E;
+	case Whirlwind: return &A;
+	default: return nullptr;
 	}
 }
 
@@ -49,15 +62,29 @@ bool AutoTargetVfx::GetActivationScale(uint32 Skill, const GameLoginBridge::SSki
 
 bool FNearbyActors::ShowSelectedFx(uint64 Id, uint32 Skill, FVector2D Origin, FVector2D Aim, FVector Scale, double Reach, double Duration)
 {
-	const auto* Settings = GetDefault<USkillFxSettings>();
-	const auto& Selection = Skill == Sweep ? Settings->W : (Skill == Pierce ? Settings->E : Settings->Q);
-	if (Selection.System.IsNull() || Origin.Equals(Aim) || !World.IsValid() || World->bIsTearingDown)
+	const auto* Slot = GetDefault<USkillFxSettings>()->FindSelection(Skill);
+	if (!Slot || !World.IsValid() || World->bIsTearingDown || (Skill != Whirlwind && Origin.Equals(Aim)))
 	{
 		return false;
 	}
-	auto* System = Cast<UNiagaraSystem>(Selection.System.ResolveObject());
-	if (!System && FPackageName::DoesPackageExist(Selection.System.GetLongPackageName()))
+	const auto& Selection = *Slot;
+	auto ReportAssetFailure = [&](const TCHAR* Reason)
 	{
+		if (Skill == Whirlwind && !ReportedWhirlwindAssets.Contains(Selection.System))
+		{
+			ReportedWhirlwindAssets.Add(Selection.System);
+			UE_LOG(LogTemp, Warning, TEXT("event=selected_fx_failed reason=%s skill=%u asset=%s | 회전 베기 에셋을 사용할 수 없습니다."),
+				Reason, Skill, *Selection.System.ToString());
+		}
+	};
+	auto* System = Cast<UNiagaraSystem>(Selection.System.ResolveObject());
+	if (!System)
+	{
+		if (Selection.System.IsNull() || !FPackageName::DoesPackageExist(Selection.System.GetLongPackageName()))
+		{
+			ReportAssetFailure(TEXT("asset_missing"));
+			return false;
+		}
 		System = Cast<UNiagaraSystem>(Selection.System.TryLoad());
 	}
 #if WITH_EDITOR
@@ -70,9 +97,10 @@ bool FNearbyActors::ShowSelectedFx(uint64 Id, uint32 Skill, FVector2D Origin, FV
 #endif
 	if (!System || !System->IsValid())
 	{
+		ReportAssetFailure(TEXT("asset_load_failed"));
 		return false;
 	}
-	const FRotator Yaw = FxYaw(Origin, Aim);
+	const FRotator Yaw = Skill == Whirlwind ? FRotator::ZeroRotator : FxYaw(Origin, Aim);
 	const FVector Location = FVector(Origin, 0) + Yaw.RotateVector(Selection.Offset);
 	const FTransform Transform(Yaw.Quaternion() * Selection.Rotation.Quaternion(), Location, Scale * Selection.Scale);
 	FActorSpawnParameters Params;
@@ -85,6 +113,10 @@ bool FNearbyActors::ShowSelectedFx(uint64 Id, uint32 Skill, FVector2D Origin, FV
 	auto* Actor = World->SpawnActor<ANiagaraActor>(ANiagaraActor::StaticClass(), Transform, Params);
 	if (!Actor)
 	{
+		if (Skill == Whirlwind && !World->bIsTearingDown)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("event=selected_fx_failed reason=spawn_failed skill=%u | 회전 베기 액터를 생성할 수 없습니다."), Skill);
+		}
 		return false;
 	}
 	Actor->SetActorEnableCollision(false);
@@ -126,8 +158,24 @@ bool FNearbyActors::ShowSelectedFx(uint64 Id, uint32 Skill, FVector2D Origin, FV
 
 void FNearbyActors::ShowAutoTargetFx(uint64 Id, uint32 Skill, bool bWindup, FVector2D Aim, const GameLoginBridge::SSkillArea& Area)
 {
-	if (Skill != Pierce && (Skill != Sweep || bWindup)) return;
 	if (!World.IsValid() || World->bIsTearingDown) return;
+	if (Skill == Whirlwind && !bWindup)
+	{
+		const auto* Settings = GetDefault<USkillFxSettings>();
+		const double ArtRadius = Settings->WhirlwindArtRadiusCm;
+		const double Duration = Settings->A.DisplaySeconds;
+		if (Area.shape != GameLoginBridge::EAreaShape::Circle || !FMath::IsFinite(Area.radius) || Area.radius <= 0 ||
+			!FMath::IsFinite(ArtRadius) || ArtRadius <= 0 || !FMath::IsFinite(Duration) || Duration <= 0)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("event=selected_fx_invalid skill=%u shape=%d radius=%g artRadius=%g duration=%g | 회전 베기 표시 데이터가 잘못되었습니다."),
+				Skill, static_cast<int32>(Area.shape), Area.radius, ArtRadius, Duration);
+			return;
+		}
+		const double XY = Area.radius / ArtRadius;
+		ShowSelectedFx(Id, Skill, {Area.x, Area.y}, Aim, FVector(XY, XY, 1), Area.radius, Duration);
+		return;
+	}
+	if (Skill != Pierce && (Skill != Sweep || bWindup)) return;
 	const FVector2D Origin(Area.x, Area.y);
 	if (Origin.Equals(Aim)) return;
 	FVector Scale = FVector::OneVector;

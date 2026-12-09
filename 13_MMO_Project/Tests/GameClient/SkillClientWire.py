@@ -24,8 +24,12 @@ def fixture_data(path):
     assert struct.unpack_from('<I', data, pierce)[0] == 3
     struct.pack_into('<I', data, pierce + 10 * 4, 3)
     row[0], row[12], row[13] = 7, 500, 250
-    struct.pack_into('<I', data, count_at, count + 1)
-    skill.write_bytes(data + struct.pack('<19I', *row))
+    whirlwind = list(struct.unpack_from('<19I', data, count_at + 4 + 4 * 76))
+    assert whirlwind[0] == 5 and whirlwind[14] == 0
+    # 표 검증을 통과하는 지속 원형 스킬: 지속 시간과 피해 간격을 함께 설정한다.
+    whirlwind[0], whirlwind[14], whirlwind[15] = 8, 1000, 500
+    struct.pack_into('<I', data, count_at, count + 2)
+    skill.write_bytes(data + struct.pack('<19I', *row) + struct.pack('<19I', *whirlwind))
 
 
 def exchange(c):
@@ -73,6 +77,9 @@ def exchange(c):
     expect('HIIQiiH6Q', 16, 3, 2, 0, 22, 700, 6, 80, 84, 81, 82, 83, 85)
     expect('HIIQiiH3Q', 16, 4, 3, 0, 22, 700, 3, 80, 81, 82)
     expect('HIIQiiH', 16, 5, 2, 0, 22, -700, 0)
+    expect('Hiiii', 9, 90, 14, 22, 14)
+    expect('HIIQiiH', 16, 6, 5, 0, 22, 14, 0)
+    send(c, 'HBIIii', 17, 0, 6, 5, -80, -40)
     expect('HIQ', 3, 9, 0)
     send(c, 'HQ', 8, 55)
     send(c, 'HBIQ', 4, 1, 0, 0)
@@ -103,4 +110,4 @@ if __name__ == '__main__':
             finally:
                 if proc.poll() is None:
                     proc.kill()
-    print('PASS: native Target and AutoTarget skill frames, hooks, movement, stale approvals, visibility and death/despawn')
+    print('PASS: native Target, AutoTarget and whirlwind skill frames, hooks, movement, stale approvals, visibility and death/despawn')

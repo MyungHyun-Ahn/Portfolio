@@ -1,5 +1,6 @@
-"""Exercise Q/W/E through the UE controller and verify exact skill requests on TCP."""
+"""Exercise Q/W/E/A through the UE controller and verify exact skill requests on TCP."""
 import math
+import os
 import re
 import select
 import time
@@ -27,10 +28,13 @@ def run():
         args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.Slash'
         args.remove('-nullrhi')
         args.remove('-forcelogflush')
-        args[args.index('-seconds=8')] = '-seconds=40'
+        strict_fx = os.environ.get('REQUIRE_WHIRLWIND_FX') == '1'
+        args[args.index('-seconds=8')] = '-seconds=150' if strict_fx else '-seconds=40'
         args += ['-logflushinterval=0.1']
         args += ['-ddc=(InstalledEnginePak,Local)', f'-LocalDataCachePath={out / "DDC"}', '-NoZenAutoLaunch']
         args += ['-windowed', '-ForceRes', '-ResX=1280', '-ResY=720', '-RenderOffScreen', '-d3d11', '-AllowSoftwareRendering', '-MMOLanguage=en', f'-SlashPermit={permit.as_posix()}']
+        if strict_fx:
+            args.append('-ObserveWhirlwind')
         p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         try:
             with listener.accept()[0] as c:
@@ -153,13 +157,66 @@ def run():
                 assert all(0 < gap < 12 and abs(center) < 1 for _, gap, center in visible), visible
                 assert all(int(s) == active_step for s, shown, *_ in samples if shown == '1'), samples
                 assert len({y for _, _, _, _, y, _, _ in samples}) == 1, 'hotbar moved' 
+                # Keep LMB held and its first request pending across A. After the ACK,
+                # another start must come from held sampling, not another press.
+                send(c, 'HBQiiBiiIII', 7, 2, 101, 100, 0, 0, 0, 0, 1, 100, 100)
+                wait_log(log, 'event=nearby_monster_spawned id=101')
+                if strict_fx:
+                    # 촬영은 이동 입력 전에 별도의 관찰자 발동으로 끝낸다.
+                    key('spin_capture')
+                    def wait_image(name):
+                        image = directory / name
+                        deadline = time.monotonic() + 60
+                        while not image.exists() or image.stat().st_size == 0:
+                            assert p.poll() is None and time.monotonic() < deadline, name
+                            time.sleep(.03)
+                    wait_image('input-spin-base.png')
+                    send(c, 'HQIiiii', 19, 57, 5, 0, 120, 0, 120)
+                    for i in range(10):
+                        wait_image(f'input-spin-{i:02}.png')
+                    key('spin_done')
+                key('hold')
+                op, dest_x, dest_y, ox, oy = struct.unpack('<Hiiii', frame(c))
+                assert (op, ox, oy) == (9, 0, 0) and dest_x > 0
+                key('a')
+                spin_step = step + 1
+                op, seq, skill, target, ax, ay, count = struct.unpack('<HIIQiiH', frame(c))
+                assert (op, seq, skill, target, count) == (16, 5, 5, 0, 0)
+                assert 0 < ax < dest_x and ay == dest_y == 0, (ax, ay, dest_x, dest_y)
+                if strict_fx:
+                    send(c, 'HQIiiii', 19, 57, 5, -90, 120, -90, 120)
+                send(c, 'HBIIii', 17, 0, 5, 5, ax, ay)
+                wait_log(log, rf'event=spin_icon step={spin_step} quarter=0')
+                key('a')  # new press during cooldown, not just key repeat
+                send(c, 'HB', 10, 0)
+                op, final_x, final_y, rx, ry = struct.unpack('<Hiiii', frame(c))
+                assert op == 9 and rx > ax and ry == ay, (op, rx, ry, ax, ay)
+                print('held A', (seq, skill, ax, ay), 'resumed move', (op, final_x, final_y, rx, ry), flush=True)
+                key('release')
+                send(c, 'HB', 10, 0)
+                wait_log(log, rf'(?s)event=spin_icon step={spin_step} quarter=0.*?event=spin_icon step=\d+ quarter=4')
+                key('repeat')  # ready, but not a press edge
+                assert not select.select([c], [], [], .2)[0], 'repeat-only A sent a packet'
+                key('sky')
+                key('sky_a')
+                wait_log(log, rf'event=spin_ground step={step} hit=0')
+                assert struct.unpack('<HIIQiiH', frame(c)) == (16, 6, 5, 0, final_x, final_y, 0)
+                wait_log(log, rf'event=spin_icon step={step + 1} quarter=0')
+                text = log.read_text(encoding='utf-8-sig', errors='replace')
+                gauges = re.findall(r'event=cast_view step=(\d+) shown=(\d)', text)
+                assert {int(s) for s, _ in gauges if int(s) >= spin_step} >= {spin_step, step + 1}
+                assert not any(int(s) >= spin_step and shown == '1' for s, shown in gauges)
                 key('capture')
                 if select.select([c], [], [], .2)[0]:
                     raise AssertionError('unexpected additional frame')
+                if strict_fx:
+                    wait_log(log, rf'event=spin_fx x={ax} y={ay} ')
+                    wait_log(log, r'event=spin_fx x=-90 y=120 ')
+                    key('finish')
                 assert p.wait(timeout=48) == 0
                 for name in ('input-cooldown.png', 'input-ui.png'):
                     assert (directory / name).stat().st_size > 0, name
-                print('PASS look/cursor selection, fallback and selected Q, cursor W and look E, HP, poses and slot cooldown', flush=True)
+                print('PASS look/cursor selection, fallback and selected Q, cursor W and look E, moving A, HP, poses and slot cooldown', flush=True)
         finally:
             if p.poll() is None:
                 p.kill()

@@ -126,6 +126,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSelectedSkillFxTest, "MMO.GameClient.SelectedS
 bool FSelectedSkillFxTest::RunTest(const FString&)
 {
 	const auto* Settings = GetDefault<USkillFxSettings>();
+	TestNull(TEXT("Unknown skill does not select Q"), Settings->FindSelection(4));
 	const FSkillFxSelection* Slots[] = { &Settings->Q, &Settings->W, &Settings->E };
 	uint32 Name, Cooldown, CastMs, Radius;
 	const bool bAlreadyLoaded = GameLoginBridge::GetSkill(3, Name, Cooldown, CastMs, Radius);
@@ -229,6 +230,40 @@ bool FSelectedSkillFxTest::RunTest(const FString&)
 		}
 		Nearby.Clear();
 	}
+	{
+		auto* Mutable = GetMutableDefault<USkillFxSettings>();
+		TGuardValue<FSoftObjectPath> Missing(Mutable->A.System, FSoftObjectPath(TEXT("/Game/MissingSpin.MissingSpin")));
+		AddExpectedMessage(TEXT("reason=asset_missing skill=5"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+		Nearby.SkillActivated(1, 5, 0, 0, 0, 0);
+		Nearby.SkillActivated(1, 5, 0, 0, 0, 0);
+		TestFalse(TEXT("Missing spin has no Niagara substitute"), !!TActorIterator<ANiagaraActor>(World));
+		TestFalse(TEXT("Missing spin has no mesh substitute"), !!TActorIterator<AStaticMeshActor>(World));
+	}
+	const auto& Spin = Settings->A;
+	const FSoftObjectPath Whirlwind(TEXT("/Game/Fab/CombatQWE/NS_A_Whirlwind.NS_A_Whirlwind"));
+	TestTrue(TEXT("A selects Whirlwind"), Spin.System == Whirlwind);
+	if (FPackageName::DoesPackageExist(Whirlwind.GetLongPackageName()))
+	{
+		GameLoginBridge::SSkillArea Area{};
+		const FVector Origin(83, -97, 0);
+		Nearby.SkillActivated(0x100000001ULL, 5, Origin.X, Origin.Y, Origin.X, Origin.Y);
+		TArray<ANiagaraActor*> Actors;
+		for (TActorIterator<ANiagaraActor> It(World); It; ++It) Actors.Add(*It);
+		if (TestEqual(TEXT("Caster-centered activation spawns once"), Actors.Num(), 1))
+		{
+			auto* Actor = Actors[0];
+			TestTrue(TEXT("A system identity"), FSoftObjectPath(Actor->GetNiagaraComponent()->GetAsset()) == Whirlwind);
+			TestTrue(TEXT("A is grounded at the caster"), Actor->GetActorLocation().Equals(Origin + Spin.Offset));
+			TestTrue(TEXT("A radius follows data"), GameLoginBridge::GetSkillArea(5, Origin.X, Origin.Y, Origin.X, Origin.Y, Area) &&
+				Settings->WhirlwindArtRadiusCm > 0 && Actor->GetActorScale3D().Equals(Spin.Scale * FVector(Area.radius / Settings->WhirlwindArtRadiusCm, Area.radius / Settings->WhirlwindArtRadiusCm, 1)));
+			Nearby.StepSkillFlashes(Spin.DisplaySeconds * .75);
+			TestTrue(TEXT("A survives before its deadline"), IsValid(Actor));
+			Nearby.StepSkillFlashes(Spin.DisplaySeconds * .26);
+			TestFalse(TEXT("A expires at its own deadline"), IsValid(Actor));
+		}
+	}
+	else TestFalse(TEXT("Acceptance requires selected A asset"), FParse::Param(FCommandLine::Get(), TEXT("RequireSelectedSkillFx")));
+	Nearby.Clear();
 	World->DestroyWorld(false);
 	return true;
 }

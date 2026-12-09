@@ -40,6 +40,7 @@ private:
 	void PressSlash();
 	void PressSweep();
 	void PressPierce();
+	void PressWhirlwind();
 	void PressGroundSkill(uint32 SkillId);
 	bool TraceGround(FHitResult& Hit) const;
 	void UpdateCombatPanel();

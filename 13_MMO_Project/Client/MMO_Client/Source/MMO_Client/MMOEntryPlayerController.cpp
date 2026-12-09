@@ -234,6 +234,7 @@ void AMMOEntryPlayerController::SetupInputComponent()
 	InputComponent->BindKey(FKey(FName(MMOSkillBar::Slash.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressSlash);
 	InputComponent->BindKey(FKey(FName(MMOSkillBar::Sweep.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressSweep);
 	InputComponent->BindKey(FKey(FName(MMOSkillBar::Pierce.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressPierce);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Whirlwind.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressWhirlwind);
 	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AMMOEntryPlayerController::SelectMonster);
 	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AMMOEntryPlayerController::PressStop);
 }
@@ -347,6 +348,18 @@ void AMMOEntryPlayerController::PressSweep()
 void AMMOEntryPlayerController::PressPierce()
 {
 	PressGroundSkill(MMOSkillBar::Pierce.SkillId);
+}
+void AMMOEntryPlayerController::PressWhirlwind()
+{
+	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || IsMoveInputIgnored())
+	{
+		return;
+	}
+	if (auto* Login = FindLogin(GetGameInstance()))
+	{
+		// 시전자 중심 원의 좌표는 공용 세션의 현재 이동 위치로 정한다.
+		Login->RequestSkill(GetWorld(), MMOSkillBar::Whirlwind.SkillId, 0, FVector2D::ZeroVector);
+	}
 }
 void AMMOEntryPlayerController::PressGroundSkill(uint32 SkillId)
 {

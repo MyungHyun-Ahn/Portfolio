@@ -41,6 +41,7 @@ private:
 		TWeakObjectPtr<UMaterialInstanceDynamic> Material;
 	};
 	TMultiMap<uint64, FAutoTargetFx> AutoTargetFx;
+	TSet<FSoftObjectPath> ReportedWhirlwindAssets;
 	bool ShowSelectedFx(uint64 Id, uint32 Skill, FVector2D Origin, FVector2D Aim, FVector Scale, double Reach, double Duration);
 	void ShowAutoTargetFx(uint64 Id, uint32 Skill, bool bWindup, FVector2D Aim, const GameLoginBridge::SSkillArea& Area);
 	void CorrectAutoTargetFx(uint64 Id, uint32 Skill, FVector2D Origin);

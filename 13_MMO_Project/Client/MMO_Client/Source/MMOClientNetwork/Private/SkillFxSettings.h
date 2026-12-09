@@ -29,7 +29,12 @@ class USkillFxSettings : public UObject
 	GENERATED_BODY()
 
 public:
+	const FSkillFxSelection* FindSelection(uint32 Skill) const;
+
 	UPROPERTY(Config) FSkillFxSelection Q;
 	UPROPERTY(Config) FSkillFxSelection W;
 	UPROPERTY(Config) FSkillFxSelection E;
+	UPROPERTY(Config) FSkillFxSelection A;
+	// 스케일 1인 원본 이펙트의 반경. 스킬 판정 반경은 테이블에서 읽는다.
+	UPROPERTY(Config) float WhirlwindArtRadiusCm = 0.f;
 };

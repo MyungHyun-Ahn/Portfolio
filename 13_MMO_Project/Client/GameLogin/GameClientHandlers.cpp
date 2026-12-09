@@ -417,6 +417,18 @@ namespace Game
 			targetId = 0;
 			break;
 		}
+		case GameData::SkillTargeting::NonTarget:
+		{
+			if (skill->GetProjectileSpeedCmPerSec() != 0 || skill->GetDurationMs() != 0 ||
+				skill->GetAreaAnchor() != GameData::SkillAreaAnchor::Caster ||
+				skill->GetAreaShape() != GameData::SkillAreaShape::Circle || !GameData::MakeSkillHitArea(*skill, origin, origin))
+			{
+				return false;
+			}
+			aim = origin;
+			targetId = 0;
+			break;
+		}
 		default:
 			return false;
 		}

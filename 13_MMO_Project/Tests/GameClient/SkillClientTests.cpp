@@ -42,6 +42,12 @@ namespace
 			using R = GameData::EResultCode;
 			constexpr R expected[]{R::UnknownSkill, R::SkillCooldown, R::SkillOutOfRange, R::Rejected, R::Rejected,
 				R::Success, R::SkillOutOfRange, R::Success, R::Success, R::Success};
+			if (responses == 10)
+			{
+				CHECK(id == 5 && result == R::Success);
+				++responses;
+				return;
+			}
 			CHECK(responses < 10 && result == expected[responses]);
 			CHECK(id == (responses < 8 ? 1u : 7u)); ++responses;
 		}
@@ -151,12 +157,28 @@ int main()
 	client.StepSkills(3);
 	CHECK(client.RequestSkill(2, 55, 22, -700));
 	CHECK(client.fires==5 && client.aim.m_yCm==-700);
+	client.StepSkills(1);
+	CHECK(client.StartSelfMove(90, 14, false));
+	const auto pendingMoves = client.GetPendingMoveCount();
+	CHECK(!client.RequestSkill(4, 80, 30, 14) && !client.RequestSkill(6, 80, 30, 14));
+	CHECK(!client.RequestSkill(8, 80, 22, 14));
+	CHECK(client.GetSkillCooldown(8, remaining, total) && remaining == 0 && total > 0);
+	CHECK(client.RequestSkill(5, 80, 22, 14));
+	CHECK(!client.RequestSkill(5, 80, 22, 14));
+	CHECK(client.starts == 6 && client.fires == 6 && client.aim.m_xCm == 22 && client.aim.m_yCm == 14);
+	pump([&](){ return client.responses == 11; });
+	double castFraction{};
+	CHECK(!client.GetSelfCastProgress(castFraction) && !client.m_skillState.IsMoveLocked());
+	CHECK(client.GetSelfMovement()->GetPosition().m_xCm == 22 && client.GetSelfMovement()->GetDestination());
+	CHECK(client.GetSelfMovement()->GetDestination()->m_xCm == 90 && client.GetPendingMoveCount() == pendingMoves);
+	client.StepSelfMovement(.1);
+	CHECK(client.GetSelfMovement()->GetPosition().m_xCm == 32 && client.GetObservedObjects().at(80).m_hp == 100 && client.hits == 2);
 	CHECK(client.RequestWorldMove(9));
 	CHECK(!client.RequestSkill(1,55,0,0));
 	pump([&]{return !client.GetWorldMove().IsMovePending();});
 	CHECK(!client.GetObservedObjects().contains(55));
 	client.Disconnect();
-	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==5 && client.m_skillState.GetCooldown(1)==0);
+	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==6 && client.m_skillState.GetCooldown(1)==0);
 	pump([&]{return !client.IsActive();});
 	network.Stop();
 }
