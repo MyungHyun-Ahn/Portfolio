@@ -1,5 +1,4 @@
 #include "GameLoginSubsystem.h"
-#include "SkillBarRecipe.h"
 #include "SWorldTransitionCover.h"
 #include "Engine/GameViewportClient.h"
 #include "Misc/App.h"
@@ -369,13 +368,6 @@ bool UGameLoginSubsystem::IsEnteredWorld(const UWorld* World) const
 bool UGameLoginSubsystem::StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample)
 {
 	return CanMove(World) && Session->StartSelfMove(X, Y, bHeldSample);
-}
-
-ANearbyMonster* UGameLoginSubsystem::FindSlashTarget(const UWorld* World, FVector2D Aim) const
-{
-	uint64 Id = 0;
-	if (CanMove(World) && Nearby && Session->FindSkillTarget(MMOSkillBar::Slash.SkillId, Aim.X, Aim.Y, Id)) return Nearby->FindMonster(Id);
-	return nullptr;
 }
 
 bool UGameLoginSubsystem::RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim)

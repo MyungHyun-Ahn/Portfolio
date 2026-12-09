@@ -10,4 +10,10 @@ class UMMOMovementSettings final : public UDeveloperSettings
 public:
 	UPROPERTY(Config, EditAnywhere, Category="Input", meta=(ClampMin="0.01", Units="s"))
 	float HoldIntervalSeconds = 0.2f;
+	UPROPERTY(Config, EditAnywhere, Category="Camera", meta=(Units="deg"))
+	float CameraPitch;
+	UPROPERTY(Config, EditAnywhere, Category="Camera", meta=(Units="deg"))
+	float CameraYaw;
+	UPROPERTY(Config, EditAnywhere, Category="Camera", meta=(ClampMin="1", Units="cm"))
+	float CameraDistanceCm;
 };

@@ -117,8 +117,8 @@ def run():
     red = [0, 0, full, full, full, full, 0, full] + [len(flash + circles)] * 2 + [len(circles)] * 4
     summaries = [tuple(map(int, m)) for m in re.findall(r'event=debug_edges stage=(\d+) red=(\d+) total=(\d+)', text)]
     assert summaries == [(i, r, r + green[i]) for i, r in enumerate(red)], summaries
-    counts = re.findall(r'event=debug_probe stage=(\d+) lines=(\d+)', text)
-    assert counts == [(str(i), str(n)) for i, n in enumerate(green)], counts
+    counts = re.findall(r'event=debug_probe stage=(\d+) lines=(\d+) cursor=(\d)', text)
+    assert counts == [(str(i), str(n), '1') for i, n in enumerate(green)], counts
     for i in (2, 3, 4, 5, 7):
         line = re.search(rf'event=debug_line stage={i} green=1 origin=1 offset=([\d.]+) level=1 end=([-\d.]+):([-\d.]+)', text)
         assert line, i
