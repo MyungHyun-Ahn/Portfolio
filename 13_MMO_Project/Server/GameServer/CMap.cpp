@@ -227,7 +227,7 @@ namespace GameServer
 		{
 			if (object.GetNetEntityId() == netEntityId)
 			{
-				return;
+				return true;
 			}
 
 			const auto objectId = static_cast<uint64>(object.GetNetEntityId());
@@ -236,6 +236,7 @@ namespace GameServer
 			{
 				leavingPlayerIds.push_back(static_cast<const CCharacter &>(object).GetPlayerId());
 			}
+			return true;
 		});
 		if (!leavingPlayerIds.empty())
 		{
@@ -247,7 +248,7 @@ namespace GameServer
 		{
 			if (object.GetNetEntityId() == netEntityId)
 			{
-				return;
+				return true;
 			}
 
 			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiSpawn(object.MakeSpawnData()));
@@ -255,6 +256,7 @@ namespace GameServer
 			{
 				enteringPlayerIds.push_back(static_cast<const CCharacter &>(object).GetPlayerId());
 			}
+			return true;
 		});
 		// 이동 중이므로 목적지가 함께 간다. 받는 쪽은 이어서 시뮬레이션한다.
 		if (!enteringPlayerIds.empty())
@@ -364,7 +366,8 @@ namespace GameServer
 		bool isAllSent = true;
 		m_sectorGrid.ForEachObjectInView(*cell, [this, playerId, &isAllSent](const CObject &object)
 		{
-			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiSpawn(object.MakeSpawnData()));
+			isAllSent = m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiSpawn(object.MakeSpawnData()));
+			return isAllSent;
 		});
 		return isAllSent;
 	}
@@ -500,6 +503,15 @@ namespace GameServer
 		const auto firstCell = m_sectorGrid.FindCell(first);
 		const auto secondCell = m_sectorGrid.FindCell(second);
 		return firstCell && secondCell && firstCell->m_x == secondCell->m_x && firstCell->m_y == secondCell->m_y;
+	}
+
+	void CMap::ForEachObjectInView(GameCoreLib::SCoord2D position, const ObjectVisitor &visit) const
+	{
+		const auto cell = m_sectorGrid.FindCell(position);
+		if (cell)
+		{
+			m_sectorGrid.ForEachObjectInView(*cell, visit);
+		}
 	}
 
 	bool CMap::SendToPlayer(PlayerId playerId, const ServerNetworkLib::SendPacketPtr &spPacket)

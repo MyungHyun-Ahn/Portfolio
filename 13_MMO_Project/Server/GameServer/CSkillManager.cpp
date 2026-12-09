@@ -113,8 +113,9 @@ namespace GameServer
 			return EResultCode::UnknownSkill;
 		}
 
-		// 논타겟팅은 이후 단계에서 연다. 그때까지의 임시 거절이라 사유를 나누지 않는다.
-		if (pSkill->GetTargeting() == GameData::SkillTargeting::NonTarget)
+		// 논타겟팅의 지속 범위와 투사체는 이후 단계에서 연다. 그때까지의 임시 거절이라 사유를 나누지 않는다.
+		if (pSkill->GetTargeting() == GameData::SkillTargeting::NonTarget &&
+			(pSkill->GetDurationMs() != 0 || pSkill->GetProjectileSpeedCmPerSec() != 0))
 		{
 			return EResultCode::Rejected;
 		}
@@ -137,22 +138,25 @@ namespace GameServer
 
 		const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
 
-		// AutoTarget은 조준점으로 범위의 방향을 정한다. 조준점이 시전자의 서버 좌표와 같으면 방향이 없어 거절한다.
+		// 범위 스킬(AutoTarget, NonTarget 즉발) 중 방향이 필요한 모양(부채꼴, 직사각형)은 조준점으로 방향을 정한다.
+		// 조준점이 시전자의 서버 좌표와 같으면 방향이 없어 거절한다. 원은 방향이 없어 같은 좌표여도 된다.
 		// 클라이언트가 본 자기 위치와 서버 좌표는 다를 수 있어 정상 클라이언트도 보낼 수 있으므로 끊지 않는다.
-		// 목록의 대상은 여기서 보지 않는다. 범위 밖의 대상은 발동할 때 그 대상만 뺀다.
-		if (pSkill->GetTargeting() == GameData::SkillTargeting::AutoTarget)
+		// 맞을 대상은 여기서 보지 않는다. 발동할 때 AutoTarget은 목록에서 범위 밖의 대상만 빼고, NonTarget은 범위 안을 찾는다.
+		if (pSkill->GetTargeting() != GameData::SkillTargeting::Target)
 		{
 			const GameCoreLib::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
 			if (!GameData::MakeSkillHitArea(*pSkill, m_owner.GetPosition(), aim).has_value())
 			{
 				return EResultCode::Rejected;
 			}
+
 			// 조준점에 놓는 범위(Point)는 조준점이 사거리 안이어야 한다. 시전자의 서버 좌표가 클라이언트가 본 위치와 다를 수 있어 허용 오차를 둔다.
 			if (pSkill->GetAreaAnchor() == GameData::SkillAreaAnchor::Point &&
 				!GameCoreLib::IsInCircle(m_owner.GetPosition(), static_cast<double>(pSkill->GetCastRangeCm()), aim, reachToleranceCm))
 			{
 				return EResultCode::SkillOutOfRange;
 			}
+
 			return EResultCode::Success;
 		}
 
@@ -189,6 +193,10 @@ namespace GameServer
 		if (skill.GetTargeting() == GameData::SkillTargeting::AutoTarget)
 		{
 			targets = findAutoTargets(skill, request, origin);
+		}
+		else if (skill.GetTargeting() == GameData::SkillTargeting::NonTarget)
+		{
+			targets = findAreaTargets(skill, request, origin);
 		}
 		else
 		{
@@ -269,6 +277,46 @@ namespace GameServer
 			{
 				targets.push_back(pTarget);
 			}
+		}
+		return targets;
+	}
+
+	std::vector<CMonster *> CSkillManager::findAreaTargets(const GameData::Server::Skill::SSkillRow &skill,
+		const Game::SReqSkill &request, GameCoreLib::SCoord2D origin) const
+	{
+		const auto &map = *m_owner.GetMap();
+
+		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
+		const GameCoreLib::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+		const GameCoreLib::SHitArea area = *GameData::MakeSkillHitArea(skill, origin, aim);
+
+		// 1. 시전자에게 보이는 몬스터 중 살아 있고 몸이 범위에 걸치는 것을 순회 순서대로 MaxTargetCount까지 모으고 순회를 멈춘다.
+		//    서버 좌표만으로 판정하므로 허용 오차는 더하지 않는다. 도는 동안에는 객체를 바꾸지 않고 ID만 모은다.
+		const size_t maxCount = skill.GetMaxTargetCount();
+		std::vector<NetEntityId> targetIds;
+		targetIds.reserve(maxCount);
+		map.ForEachObjectInView(m_owner.GetPosition(), [&area, maxCount, &targetIds](const CObject &object)
+		{
+			if (object.GetObjectType() != GameData::EObjectType::Monster)
+			{
+				return true;
+			}
+
+			const auto &monster = static_cast<const CMonster &>(object);
+			if (monster.IsDead() || !GameCoreLib::IsInHitArea(area, monster.GetPosition(), static_cast<double>(monster.GetHitRadiusCm())))
+			{
+				return true;
+			}
+			targetIds.push_back(monster.GetNetEntityId());
+			return targetIds.size() < maxCount;
+		});
+
+		// 2. 모은 ID를 대상으로 바꾼다. 같은 상태에서 고른 몬스터이므로 모두 찾는다.
+		std::vector<CMonster *> targets;
+		targets.reserve(targetIds.size());
+		for (const NetEntityId targetId : targetIds)
+		{
+			targets.push_back(findTarget(targetId));
 		}
 		return targets;
 	}

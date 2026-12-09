@@ -50,13 +50,13 @@ namespace GameServer
 		const CSector &GetSector(SSectorCell cell) const noexcept;
 
 		// 중심 섹터에서 조회 반경 안에 있는 섹터들을 돌며 등록된 객체마다 visit을 부른다. 맵 가장자리에서는 유효한 섹터 번호로 자른다.
-		// 중심 섹터의 객체도 포함한다. visit 안에서 이 격자에 객체를 등록하거나 제거하면 안 된다.
+		// 중심 섹터의 객체도 포함한다. visit이 false를 돌려주면 그 자리에서 멈춘다. visit 안에서 이 격자에 객체를 등록하거나 제거하면 안 된다.
 		// center는 이 격자의 FindCell()이 돌려준 유효한 섹터여야 한다. 격자 밖의 번호는 검사하지 않는다.
 		void ForEachObjectInView(SSectorCell center, const ObjectVisitor &visit) const;
 		// 같은 범위의 섹터들을 돌며 등록된 플레이어마다 visit을 부른다. 패킷을 받을 대상을 모을 때 쓴다. center의 조건은 위와 같다.
 		void ForEachPlayerInView(SSectorCell center, const PlayerVisitor &visit) const;
 		// 두 섹터의 범위 차이를 구한다.
-		// 인자 순서를 바꾸면 새로 보이게 된 섹터와 더 이상 보이지 않는 섹터를 구한다. 두 인자의 조건은 center와 같다.
+		// 인자 순서를 바꾸면 새로 보이게 된 섹터와 더 이상 보이지 않는 섹터를 구한다. 두 인자의 조건은 center와 같고 visit은 위와 같다.
 		void ForEachObjectInViewExcept(SSectorCell center, SSectorCell exceptCenter, const ObjectVisitor &visit) const;
 
 	private:

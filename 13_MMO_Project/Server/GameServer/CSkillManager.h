@@ -31,7 +31,7 @@ namespace GameServer
 		// 있는 스킬은 시전을 시작한다(NotiSkillCast). 시전은 OnUpdate가 끝나는 시각에 발동한다.
 		// - false면 호출부가 연결을 끊는다: 잘못된 요청(소유 객체가 입장 대기 중, AutoTarget 목록의 개수 초과나 중복)이거나
 		//   요청자에게 응답을 보내지 못했다.
-		// - 지금은 Target·AutoTarget 스킬만 처리한다. NonTarget은 거절한다.
+		// - 지금은 Target·AutoTarget과 NonTarget 즉발 스킬을 처리한다. 지속 범위와 투사체 NonTarget은 거절한다.
 		[[nodiscard]]
 		bool UseSkill(const Game::SReqSkill &request);
 		// 맵 프레임의 스킬 갱신 단계(이동과 섹터 반영 다음)에서 부른다. 끝나는 시각이 지난 시전을 발동한다.
@@ -61,6 +61,12 @@ namespace GameServer
 		// 범위는 origin(승인할 때 고정한 기준점)에 놓는다. checkSkill이 승인한 요청만 넘긴다(범위를 만들 수 있다).
 		[[nodiscard]]
 		std::vector<CMonster *> 	findAutoTargets(const GameData::Server::Skill::SSkillRow &skill,
+								const Game::SReqSkill &request, GameCoreLib::SCoord2D origin) const;
+		// NonTarget 즉발 스킬의 대상을 찾는다. 범위를 origin(승인할 때 고정한 기준점)에 놓고, 소유 객체에게 보이는 살아 있는 몬스터 중
+		// 몸이 범위에 걸치는 것을 순회 순서대로 MaxTargetCount까지 고른다. 상한을 넘으면 어느 대상이 맞는지는 정하지 않는다. 허용 오차는 쓰지 않는다.
+		// checkSkill이 승인한 요청만 넘긴다(범위를 만들 수 있다).
+		[[nodiscard]]
+		std::vector<CMonster *> 	findAreaTargets(const GameData::Server::Skill::SSkillRow &skill,
 								const Game::SReqSkill &request, GameCoreLib::SCoord2D origin) const;
 		// AutoTarget 목록이 MaxTargetCount 이하이고 같은 ID가 두 번 들어 있지 않다.
 		[[nodiscard]]

@@ -82,7 +82,11 @@ namespace
 	std::unordered_set<NetEntityId> ObjectsInView(const CSectorGrid &grid, SSectorCell center)
 	{
 		std::unordered_set<NetEntityId> result;
-		grid.ForEachObjectInView(center, [&result](const CObject &object) { result.insert(object.GetNetEntityId()); });
+		grid.ForEachObjectInView(center, [&result](const CObject &object)
+		{
+			result.insert(object.GetNetEntityId());
+			return true;
+		});
 		return result;
 	}
 
@@ -161,6 +165,14 @@ namespace
 		// (1, 1)의 범위는 (0..2, 0..2)라 셋 모두 보인다. 객체는 수신자 명단에 없다.
 		CHECK(ObjectsInView(grid, {1, 1}) == std::unordered_set<NetEntityId>{first, second, prop});
 		CHECK(PlayersInView(grid, {1, 1}) == PlayerIdUSet{static_cast<PlayerId>(1), static_cast<PlayerId>(2)});
+		// visit이 false를 돌려주면 남은 객체를 돌지 않는다. 섹터가 달라도 바로 멈춘다.
+		size_t visitCount = 0;
+		grid.ForEachObjectInView({1, 1}, [&visitCount](const CObject &)
+		{
+			++visitCount;
+			return false;
+		});
+		CHECK(visitCount == 1);
 		// 반대쪽 모서리 (3, 2)의 범위는 (2..3, 1..2)다.
 		CHECK(ObjectsInView(grid, {3, 2}) == std::unordered_set<NetEntityId>{second});
 		CHECK(PlayersInView(grid, {3, 2}) == PlayerIdUSet{static_cast<PlayerId>(2)});
@@ -259,7 +271,11 @@ namespace
 		{
 			CellVisitCounts counts;
 			grid.ForEachObjectInViewExcept(center, exceptCenter,
-				[&counts, &cellsByEntity](const CObject &object) { ++counts[cellsByEntity.at(object.GetNetEntityId())]; });
+				[&counts, &cellsByEntity](const CObject &object)
+				{
+					++counts[cellsByEntity.at(object.GetNetEntityId())];
+					return true;
+				});
 			return counts;
 		};
 		// 가로 한 칸: 새로 보이는 열과 더 이상 보이지 않는 열. 인자를 바꾸면 반대쪽이다.

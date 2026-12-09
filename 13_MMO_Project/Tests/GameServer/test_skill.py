@@ -69,6 +69,19 @@ SWEEP_FRONT = (200301, 150, 0, 0)
 SWEEP_SIDE = (200302, 150, 150, 0)
 SWEEP_BACK = (200303, -300, 0, 0)
 SWEEP_SPAWNERS = (SWEEP_FRONT, SWEEP_SIDE, SWEEP_BACK)
+# 즉발 논타겟 시험: 회전 베기(스킬 5) 시전자 중심 원 반지름 300, 최대 16, 배율 90 %, 재사용 대기 4초.
+SPIN = 5
+SPIN_DAMAGE = {HYENA: 9 - 2, ALPHA: 9 - 4}
+SPIN_COOLDOWN_SECONDS = 4
+HIT_RADIUS = {HYENA: 40, ALPHA: 60}
+# 시험용 NonTarget 즉발(실제 표에 없음). 피해 배율 100 %(하이에나 8, 우두머리 6), 재사용 대기 100 ms.
+# - 상한: 시전자 중심 원 반지름 300, 최대 5마리.
+# - 조준점 원: 조준점 중심 원 반지름 100, 사거리 200.
+AREA_DAMAGE = {HYENA: 10 - 2, ALPHA: 10 - 4}
+CAPPED = 95
+CAPPED_ROW = [CAPPED, 4000005, 'NonTarget', 0, 'Circle', 'Caster', 300, 0, 0, 0, 5, 100, 100, 0, 0, 0, 0, 0, 0, 0]
+AIMED = 96
+AIMED_ROW = [AIMED, 4000005, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 16, 100, 100, 0, 0, 0, 0, 0, 0, 0]
 # 시전 시험: 꿰뚫기(스킬 3) AutoTarget 직사각형 폭 150 × 길이 600, 배율 120 %, 시전 600 ms, 이동 잠금 600 ms.
 PIERCE = 3
 PIERCE_DAMAGE = {HYENA: 12 - 2, ALPHA: 12 - 4}
@@ -236,9 +249,9 @@ def run(executable, workspace, worker_count, data):
                 # 재사용 대기는 스킬을 쓴 캐릭터의 것이다. 다른 플레이어는 바로 쓸 수 있다.
                 expect_slash(second, second_entity, [first], near_hyena, NEAR[1:3], SLASH_DAMAGE[HYENA], 34)
 
-                # 표에 없는 스킬과 아직 처리하지 않는 스킬(NonTarget)은 거절한다. 재사용 대기보다 먼저 본다. 응답의 결과가 사유다.
+                # 표에 없는 스킬과 아직 처리하지 않는 스킬(NonTarget 지속 범위)은 거절한다. 재사용 대기보다 먼저 본다. 응답의 결과가 사유다.
                 expect_rejected(first, 99, near_hyena, UNKNOWN_SKILL)
-                expect_rejected(first, 5, near_hyena, REJECTED)
+                expect_rejected(first, 4, near_hyena, REJECTED)
 
                 # 닿는 거리는 대상의 몸 반지름을 포함한다. 하이에나는 440 cm에서 딱 닿고 441 cm에서 닿지 않는다.
                 time.sleep(SLASH_COOLDOWN_SECONDS)
@@ -434,9 +447,22 @@ def run_hidden_target(executable, workspace, data):
                 peer.sendall(skill_frame(2, SLASH, hyena[VISIBLE[0]], (0, 0), []))
                 assert read_packet(peer) == ('res_skill', SUCCESS, 2, SLASH, *SPAWN)
                 assert read_packet(peer) == ('noti_skill_hit', entity, 2, SLASH, [(hyena[VISIBLE[0]], SLASH_DAMAGE[HYENA], 42)])
-                # 로그는 따로 쓰이므로 종료 전에 두 줄이 다 나올 때까지 기다린다.
+                # 회전 베기(NonTarget)도 보이는 몬스터만 찾는다. 원(반지름 300) 안의 숨은 몬스터 4마리는 빠진다.
+                peer.sendall(skill_frame(3, SPIN, 0, (0, 0), []))
+                assert read_packet(peer) == ('res_skill', SUCCESS, 3, SPIN, *SPAWN)
+                visible_hp = {entity: MAX_HP[monster] for monster, entity, _, _ in spawned[VISIBLE[0]]}
+                visible_hp[hyena[VISIBLE[0]]] -= SLASH_DAMAGE[HYENA]
+                spin_hits = {(target, SPIN_DAMAGE[monster], visible_hp[target] - SPIN_DAMAGE[monster])
+                             for monster, target, _, _ in spawned[VISIBLE[0]]}
+                kind, attacker, hit_request_id, hit_skill_id, entries = read_packet(peer)
+                assert (kind, attacker, hit_request_id, hit_skill_id) == ('noti_skill_hit', entity, 3, SPIN)
+                assert sorted(entries) == sorted(spin_hits), entries
+                assert_silent(peer, 'a monster out of view is not a non-target target')
+                # 숨은 몬스터의 피해 통지는 그 섹터로 가므로 시전자가 받지 못한다. 맞은 수는 서버 로그로 확인한다(보이는 4마리).
+                # 로그는 따로 쓰이므로 종료 전에 세 줄이 다 나올 때까지 기다린다.
                 expected = (f'event=skill_used player_id={player_id} request_id=1 skill_id=1 target_id={hyena[HIDDEN[0]]} hit_count=0',
-                            f'event=skill_used player_id={player_id} request_id=2 skill_id=1 target_id={hyena[VISIBLE[0]]} hit_count=1')
+                            f'event=skill_used player_id={player_id} request_id=2 skill_id=1 target_id={hyena[VISIBLE[0]]} hit_count=1',
+                            f'event=skill_used player_id={player_id} request_id=3 skill_id={SPIN} target_id=0 hit_count=4')
                 deadline = time.monotonic() + 5
                 while not all(line in log_path.read_text(encoding='utf-8', errors='replace') for line in expected):
                     assert time.monotonic() < deadline, 'the skill logs did not appear'
@@ -452,7 +478,7 @@ def run_hidden_target(executable, workspace, data):
                 server.kill()
                 server.wait(timeout=5)
             server.stdin.close()
-    print(f'PASS: {executable.parent.parent.name}, view radius 0: a monster within reach but out of view is missed')
+    print(f'PASS: {executable.parent.parent.name}, view radius 0: a monster within reach but out of view is missed (Target, NonTarget)')
 
 
 def field_entry(port, server, log_path, spawners):
@@ -613,6 +639,123 @@ def run_auto_target(executable, workspace, data):
     print(f'PASS: {executable.parent.parent.name}, auto target: listed targets inside the area are hit, '
           'hits grouped by sector, empty list, rejection without a direction, oversized or duplicated list closes before other reasons, '
           'overlapping move locks keep the later end, aim range of a Point area')
+
+
+def area_targets(monsters, center, radius_cm):
+    """The alive monsters whose body touches a NonTarget circle. monsters: placement -> [(monster, entity, x, y)].
+
+    Returns entity -> (placement, monster).
+    """
+    inside = {}
+    for placement, group in monsters.items():
+        for monster, entity, x_cm, y_cm in group:
+            if (x_cm - center[0]) ** 2 + (y_cm - center[1]) ** 2 <= (radius_cm + HIT_RADIUS[monster]) ** 2:
+                inside[entity] = (placement, monster)
+    return inside
+
+
+def run_area(executable, workspace, data):
+    """Instant NonTarget skills: the server finds the alive monsters in the area up to MaxTargetCount,
+    hits grouped by sector; the aim range of a Point area; an empty area; a dead monster is not a target."""
+    workspace.mkdir()
+    shutil.copy2(executable, workspace / executable.name)
+    shutil.copytree(data, workspace / 'Data/Server')
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    write_config(executable, workspace, port, 1)
+    log_path = workspace / 'server.log'
+    with log_path.open('wb') as log:
+        server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            enter, spawned = field_entry(port, server, log_path, SWEEP_SPAWNERS)
+            observer, _ = enter(441, 0)
+            caster, caster_entity = enter(442, 1)
+            with observer, caster:
+                assert read_packet(observer) == ('character', caster_entity, *SPAWN)
+                alive = {placement: list(group) for placement, group in spawned.items()}
+                hp = {entity: MAX_HP[monster] for group in alive.values() for monster, entity, _, _ in group}
+
+                def expect_area(request_id, skill_id, aim, center, radius_cm, max_count, damage):
+                    """Use a NonTarget skill and check the hits. Which targets are hit beyond max_count and their order are not defined:
+                    the hits are max_count (or all) of the monsters in the area, one notification per sector (= placement)."""
+                    caster.sendall(skill_frame(request_id, skill_id, 0, aim, []))
+                    assert read_packet(caster) == ('res_skill', SUCCESS, request_id, skill_id, *SPAWN)
+                    inside = area_targets(alive, center, radius_cm)
+                    hits = []
+                    caster.settimeout(0.3)
+                    try:
+                        while True:
+                            hits.append(read_packet(caster))
+                    except TimeoutError:
+                        pass
+                    finally:
+                        caster.settimeout(5)
+                    hit_entities = [entity for hit in hits for entity, _, _ in hit[4]]
+                    assert len(hit_entities) == min(len(inside), max_count) == len(set(hit_entities)), (hits, inside)
+                    placements = []
+                    for kind, attacker, hit_request_id, hit_skill_id, entries in hits:
+                        assert (kind, attacker, hit_request_id, hit_skill_id) == ('noti_skill_hit', caster_entity, request_id, skill_id)
+                        placements.append({inside[entity][0] for entity, _, _ in entries})
+                        assert len(placements[-1]) == 1, 'one notification per sector'
+                        for entity, hit_damage, hit_hp in entries:
+                            monster = inside[entity][1]
+                            hp[entity] = max(0, hp[entity] - damage[monster])
+                            assert (hit_damage, hit_hp) == (damage[monster], hp[entity]), entries
+                    assert len(placements) == len({next(iter(group)) for group in placements}), 'one notification per sector'
+                    assert read_packet(observer) == ('noti_skill', caster_entity, skill_id, *SPAWN, *aim)
+                    assert [read_packet(observer) for _ in hits] == hits
+                    assert_silent(observer, 'only the monsters in the area are hit')
+                    return len(hit_entities)
+
+                # 회전 베기(실제 표의 스킬 5): 원은 방향이 없어 조준점이 시전자 좌표와 같아도 된다. 앞(150 cm), 옆(212 cm),
+                # 뒤(300 cm) 12마리가 모두 원에 걸치고 섹터 셋으로 나뉘어 온다.
+                assert expect_area(1, SPIN, SPAWN, SPAWN, 300, 16, SPIN_DAMAGE) == 12
+                # 상한: 범위 안 12마리 중 5마리만 맞는다. 어느 5마리인지는 정하지 않는다.
+                assert expect_area(2, CAPPED, SPAWN, SPAWN, 300, 5, AREA_DAMAGE) == 5
+
+                # 조준점 원(Point)은 조준점이 사거리 + 허용 오차(150) 안이어야 한다. 밖이면 SkillOutOfRange다.
+                caster.sendall(skill_frame(3, AIMED, 0, (351, 0), []))
+                assert read_packet(caster) == ('res_skill', SKILL_OUT_OF_RANGE, 3, AIMED, 0, 0)
+                # 몬스터가 없는 곳에 쓰면 발동만 알리고 피해 통지는 없다.
+                assert expect_area(4, AIMED, (0, -200), (0, -200), 100, 16, AREA_DAMAGE) == 0
+                # 범위는 조준점에 놓인다. 앞 무리 위에 놓으면 앞 무리가 맞는다.
+                time.sleep(0.2)
+                assert expect_area(5, AIMED, SWEEP_FRONT[1:3], SWEEP_FRONT[1:3], 100, 16, AREA_DAMAGE) >= 4
+
+                # 죽은 몬스터는 대상이 아니다. 앞의 하이에나 하나를 일격으로 죽인 뒤 다시 회전 베기를 쓰면 11마리만 맞는다.
+                monster, victim, x_cm, y_cm = next(entry for entry in alive[SWEEP_FRONT[0]] if entry[0] == HYENA)
+                caster.sendall(skill_frame(6, NUKE, victim, (0, 0), []))
+                assert read_packet(caster) == ('res_skill', SUCCESS, 6, NUKE, *SPAWN)
+                nuke_hit = ('noti_skill_hit', caster_entity, 6, NUKE, [(victim, NUKE_DAMAGE, 0)])
+                assert read_packet(caster) == nuke_hit
+                assert read_packet(caster) == ('despawn', victim)
+                assert read_packet(observer) == ('noti_skill', caster_entity, NUKE, *SPAWN, x_cm, y_cm)
+                assert read_packet(observer) == nuke_hit
+                assert read_packet(observer) == ('despawn', victim)
+                alive[SWEEP_FRONT[0]].remove((monster, victim, x_cm, y_cm))
+                time.sleep(SPIN_COOLDOWN_SECONDS)
+                assert expect_area(7, SPIN, SPAWN, SPAWN, 300, 16, SPIN_DAMAGE) == 11
+
+                # 지속 범위(불기둥, 4)와 투사체(화염구, 6)는 아직 처리하지 않는다.
+                for request_id, skill_id in ((8, 4), (9, 6)):
+                    caster.sendall(skill_frame(request_id, skill_id, 0, SWEEP_AIM, []))
+                    assert read_packet(caster) == ('res_skill', REJECTED, request_id, skill_id, 0, 0)
+            server.stdin.write(b'/exit\n')
+            server.stdin.flush()
+            assert server.wait(timeout=10) == 0
+        except Exception:
+            print(log_path.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
+            raise
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.wait(timeout=5)
+            server.stdin.close()
+    print(f'PASS: {executable.parent.parent.name}, non-target: alive monsters in the area up to the cap, '
+          'hits grouped by sector, no direction needed for a circle, aim range of a Point area, an empty area, '
+          'area at the aim point, a dead monster is not a target')
 
 
 def run_cast(executable, workspace, data):
@@ -795,6 +938,8 @@ if __name__ == '__main__':
         data = create_fixture(workspace / 'fixture', SPAWNERS, SECTOR_SIZE_CM, RESPAWN_SECONDS)
         narrow_data = create_fixture(workspace / 'narrow-fixture', (VISIBLE, HIDDEN), NARROW_SECTOR_SIZE_CM)
         sweep_data = create_fixture(workspace / 'sweep-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[BURST_ROW, HOLD_ROW])
+        area_data = create_fixture(workspace / 'area-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
+                                   skills=[CAPPED_ROW, AIMED_ROW, NUKE_ROW])
         cast_data = create_fixture(workspace / 'cast-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
                                    skills=[CHANT_ROW, NUKE_ROW, WALK_CAST_ROW], check_values={5: CAST_TOLERANCE_MS})
         for configuration in configurations:
@@ -804,4 +949,5 @@ if __name__ == '__main__':
                 run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)
             run_hidden_target(executable, workspace / f'{configuration}-hidden', narrow_data)
             run_auto_target(executable, workspace / f'{configuration}-auto', sweep_data)
+            run_area(executable, workspace / f'{configuration}-area', area_data)
             run_cast(executable, workspace / f'{configuration}-cast', cast_data)

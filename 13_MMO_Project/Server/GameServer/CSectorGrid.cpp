@@ -131,7 +131,10 @@ namespace GameServer
 			{
 				for (const auto &[netEntityId, spObject] : GetSector({x, y}).GetObjects())
 				{
-					visit(*spObject);
+					if (!visit(*spObject))
+					{
+						return;
+					}
 				}
 			}
 		}
@@ -178,7 +181,10 @@ namespace GameServer
 
 				for (const auto &[netEntityId, spObject] : GetSector({x, y}).GetObjects())
 				{
-					visit(*spObject);
+					if (!visit(*spObject))
+					{
+						return;
+					}
 				}
 			}
 		}

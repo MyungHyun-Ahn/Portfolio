@@ -73,6 +73,9 @@ namespace GameServer
 		// 두 좌표가 같은 섹터에 있는지 본다. 맵 밖의 좌표는 어느 섹터에도 없다. 같은 섹터에서 일어난 일을 패킷 하나로 묶어 보낼 때 쓴다.
 		[[nodiscard]]
 		bool 			IsSameSector(GameCoreLib::SCoord2D first, GameCoreLib::SCoord2D second) const noexcept;
+		// position에서 보이는 섹터(조회 범위)에 등록된 객체마다 visit을 부른다. position이 맵 밖이면 아무것도 부르지 않는다.
+		// visit 안에서 이 맵에 객체를 넣거나 빼면 안 된다(EnterObject, LeaveObject). 고른 객체는 돌고 난 뒤에 다룬다.
+		void 			ForEachObjectInView(GameCoreLib::SCoord2D position, const ObjectVisitor &visit) const;
 
 		// 맵이 송신의 단위다. 맵에 있는 객체와 그 매니저는 서버와 섹터를 모르고 아래 두 함수로 보낸다. 담당 워커에서만 호출한다.
 		// - 플레이어 한 명에게 보낸다. 연결이 없거나 송신 큐가 받지 않으면 false다.
