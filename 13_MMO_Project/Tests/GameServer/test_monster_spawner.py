@@ -37,8 +37,11 @@ COMPOSITION = [1, 1, 1, 2]
 MAX_HP = {1: 50, 2: 150}
 
 
-def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM):
-    """Copy the game data and replace the placements of the field map with the given spawners."""
+def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_seconds=None):
+    """Copy the game data and replace the placements of the field map with the given spawners.
+
+    respawn_seconds replaces the respawn time of every spawner kind to shorten tests that wait for a respawn.
+    """
     source = workspace / 'Csv'
     shutil.copytree(ROOT / 'GameData/Csv', source)
     map_csv = source / 'Map.csv'
@@ -49,6 +52,16 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM):
     field[map_fields.index('SectorSizeCm')] = str(sector_size_cm)
     with map_csv.open('w', encoding='utf-8', newline='') as file:
         csv.writer(file).writerows(map_rows)
+    if respawn_seconds is not None:
+        spawner_csv = source / 'Spawner.csv'
+        with spawner_csv.open(encoding='utf-8-sig', newline='') as file:
+            spawner_rows = list(csv.reader(file))
+        spawner_fields = next(row for row in spawner_rows if row[0] == '#Field')
+        for row in spawner_rows:
+            if row[0] == '':
+                row[spawner_fields.index('RespawnSeconds')] = str(respawn_seconds)
+        with spawner_csv.open('w', encoding='utf-8', newline='') as file:
+            csv.writer(file).writerows(spawner_rows)
     for name, rows_to_add in (('MapPlacement.csv', [['', placement_id, FIELD_MAP_ID, 'Spawner', x_cm, y_cm]
                                                     for placement_id, x_cm, y_cm, _ in spawners]),
                               ('MapSpawnerPlacement.csv', [['', placement_id, 1, radius_cm]

@@ -162,7 +162,13 @@ namespace GameServer
 			hit.m_hp = hp;
 			map.SendToPlayersInView(pTarget->GetPosition(), Game::MakePacketNotiSkillHit(casterId, requestId, skill.GetSkillId(), {hit}));
 
-			// 3. 체력이 0이 된 대상의 사망 처리는 여기에 넣는다. (사망과 리스폰 작업)
+			// 3. 체력이 0이 된 대상은 죽는다. 리스폰을 예약하고 맵에서 빼서 보는 플레이어에게 퇴장을 알린다.
+			//    같은 프레임의 뒤따르는 요청은 이 대상을 찾지 못한다. 뺀 뒤에는 대상이 소멸할 수 있으므로 더 쓰지 않는다.
+			if (hp == 0)
+			{
+				pTarget->OnDeath();
+				map.LeaveObject(pTarget->GetNetEntityId());
+			}
 		}
 	}
 }

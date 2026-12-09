@@ -1,4 +1,4 @@
-"""Exercise instant Target skills: range with the body radius, cooldown, damage, who receives which notification."""
+"""Exercise instant Target skills: range with the body radius, cooldown, damage, death and respawn, who receives which notification."""
 import contextlib
 from pathlib import Path
 import shutil
@@ -35,6 +35,8 @@ MAX_HP = {HYENA: 50, ALPHA: 150}
 SLASH = 1
 SLASH_DAMAGE = {HYENA: 10 - 2, ALPHA: 10 - 4}
 SLASH_COOLDOWN_SECONDS = 0.8
+# 시험 데이터의 리스폰 시간이다(실제 Spawner 표는 10초). 죽은 뒤의 확인(빗나감, 조용함)이 끝나기 전에 다시 나오지 않을 만큼 둔다.
+RESPAWN_SECONDS = 2
 # 닿는 거리 = 사거리 250 + 몸 반지름 + 판정 허용 오차 150. 하이에나(반지름 40)는 440, 우두머리(반지름 60)는 460이다.
 # 스포너의 반경이 0이라 구성 넷(하이에나 3 + 우두머리 1)이 모두 그 좌표에 선다.
 # - NEAR: 사거리 안
@@ -228,7 +230,8 @@ def run(executable, workspace, worker_count, data):
                     assert read_packet(peer) == ('character', third_entity, *SPAWN)
 
                 # 체력은 0 아래로 내려가지 않는다. 피해는 계산한 값 그대로 알리고 남은 체력만 0이 된다.
-                # 체력이 0인 몬스터는 대상이 아니다. 그 뒤의 요청은 승인되고 빗나간다. (맵에서 빼는 것은 사망 처리 작업에서 넣는다.)
+                # 체력이 0이 된 몬스터는 죽어서 맵에서 빠진다. 대상을 보던 플레이어는 모두 피해 통지 다음에 퇴장을 받는다.
+                # 그 뒤의 요청은 맵에 없는 대상과 같다. 승인되고 빗나간다.
                 time.sleep(SLASH_COOLDOWN_SECONDS)
                 hp = 34
                 for caster, caster_entity in ((third, third_entity), (first, first_entity), (second, second_entity)) * 2:
@@ -240,12 +243,22 @@ def run(executable, workspace, worker_count, data):
                     observers = [peer for peer in (first, second, third) if peer is not caster]
                     expect_slash(caster, caster_entity, observers, near_hyena, NEAR[1:3], SLASH_DAMAGE[HYENA], hp)
                 assert hp == 0
+                for peer in (first, second, third):
+                    assert read_packet(peer) == ('despawn', near_hyena)
+                died_at = time.monotonic()
                 sent = use(second, SLASH, near_hyena, (5, 6))
                 assert read_packet(second) == ('res_skill', SUCCESS, sent, SLASH, *SPAWN)
                 for observer in (first, third):
                     assert read_packet(observer) == ('noti_skill', second_entity, SLASH, *SPAWN, 5, 6)
                     assert_silent(observer, 'a dead monster is not hit again')
                 assert_silent(second, 'a dead monster is not hit again')
+
+                # 리스폰 시간 뒤에 스포너가 같은 종류를 새 객체(새 NetEntityId)로 최대 체력으로 다시 낸다. 보는 플레이어가 모두 받는다.
+                respawned = [read_packet(peer) for peer in (first, second, third)]
+                assert time.monotonic() - died_at >= RESPAWN_SECONDS - 0.1
+                respawned_entity = respawned[0][1]
+                assert respawned_entity != near_hyena
+                assert respawned == [('monster', respawned_entity, *NEAR[1:3], HYENA, MAX_HP[HYENA], MAX_HP[HYENA])] * 3, respawned
 
                 # 맵을 옮기면 캐릭터가 새 맵을 가리킨다. 마을에서 쓴 스킬의 발동은 마을의 관찰자가 받고 필드의 관찰자는 받지 않는다.
                 # 재사용 대기는 캐릭터와 함께 넘어간다.
@@ -333,7 +346,7 @@ def run(executable, workspace, worker_count, data):
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: '
           'slash damage and remaining hp, reach with the body radius, cooldown per character, rejection reasons, '
-          'miss on a missing target, '
+          'miss on a missing target, death removes the monster and the spawner brings back a new one, '
           'activation to the viewers of the caster except the caster, hit to the viewers of the target, hp for a late observer, '
           'skill and cooldown after a map move, move lock stops the caster and rejects moves until it ends')
 
@@ -401,7 +414,7 @@ if __name__ == '__main__':
     configurations = sys.argv[1:] or ['Debug', 'Release']
     with tempfile.TemporaryDirectory(prefix='game-server-skill-') as temp:
         workspace = Path(temp)
-        data = create_fixture(workspace / 'fixture', SPAWNERS, SECTOR_SIZE_CM)
+        data = create_fixture(workspace / 'fixture', SPAWNERS, SECTOR_SIZE_CM, RESPAWN_SECONDS)
         narrow_data = create_fixture(workspace / 'narrow-fixture', (VISIBLE, HIDDEN), NARROW_SECTOR_SIZE_CM)
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')

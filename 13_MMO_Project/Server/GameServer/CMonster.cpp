@@ -4,6 +4,7 @@
 #include "Server/GameDataAll.g.h"
 #include "CObject.h"
 #include "CMonster.h"
+#include "CSpawner.h"
 
 namespace GameServer
 {
@@ -46,6 +47,18 @@ namespace GameServer
 	bool CMonster::IsDead() const noexcept
 	{
 		return m_hp == 0;
+	}
+
+	void CMonster::OnDeath()
+	{
+		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+			L"event=monster_died monster_id=%u net_entity_id=%llu | 몬스터가 죽었습니다.", GetMonsterId(), static_cast<uint64>(GetNetEntityId()));
+
+		// 스포너가 낸 몬스터가 아니면 다시 나오지 않는다.
+		if (m_pSpawner != nullptr)
+		{
+			m_pSpawner->EnqueueRespawn(GetMonsterId(), std::chrono::steady_clock::now());
+		}
 	}
 
 	Game::SObjectDataUPtr CMonster::MakeSpawnData() const

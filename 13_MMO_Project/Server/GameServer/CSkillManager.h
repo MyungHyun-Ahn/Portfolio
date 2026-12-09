@@ -44,6 +44,7 @@ namespace GameServer
 		[[nodiscard]]
 		CMonster 				*findTarget(CMap &map, NetEntityId targetId) const;
 		// 판정을 통과한 대상들에게 피해를 주고 알린다. 피해 통지는 맞은 대상의 위치를 보는 플레이어가 받는다.
+		// 체력이 0이 된 대상은 죽이고 맵에서 뺀다.
 		void 					applyHits(CMap &map, const GameData::Server::Skill::SSkillRow &skill, uint32 requestId,
 								const std::vector<CMonster *> &targets);
 

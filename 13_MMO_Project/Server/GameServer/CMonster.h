@@ -13,7 +13,7 @@ namespace GameServer
 		// monsterId는 Monster 표에 있는 값이어야 한다.
 		// pSpawner는 이 몬스터를 낸 스포너다. 스포너가 낸 몬스터가 아니면(이후 스킬 소환 등) nullptr이다.
 		// 스포너는 맵이 소유하고 맵이 끝날 때까지 주소가 바뀌지 않는다. 몬스터는 같은 맵 안에서만 산다.
-		// 몬스터가 머무는 홈 영역은 자기 스포너의 중심과 반경이다. 죽으면 이 스포너에 리스폰을 예약한다(전투 작업).
+		// 몬스터가 머무는 홈 영역은 자기 스포너의 중심과 반경이다. 죽으면 이 스포너에 리스폰을 예약한다.
 		CMonster(uint32 monsterId, GameCoreLib::SCoord2D position, CSpawner *pSpawner) noexcept;
 		~CMonster() override;
 
@@ -32,6 +32,8 @@ namespace GameServer
 		// 체력이 0이다.
 		[[nodiscard]]
 		bool 		IsDead() const noexcept;
+		// 체력이 0이 되면 부른다. 스포너가 낸 몬스터면 리스폰을 예약한다. 맵에서 빼는 것(CMap::LeaveObject)은 부르는 쪽이 한다.
+		void 		OnDeath();
 
 		[[nodiscard]]
 		Game::SObjectDataUPtr MakeSpawnData() const override;
