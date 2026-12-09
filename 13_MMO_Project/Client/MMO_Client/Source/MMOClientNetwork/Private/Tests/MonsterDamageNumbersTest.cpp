@@ -80,9 +80,12 @@ bool FMonsterDamageNumbersTest::RunTest(const FString&)
 		TestTrue(TEXT("Horizontal position stays fixed"), FMath::IsNearlyEqual(X, Raised[0].Bounds.GetCenter().X));
 		TestTrue(TEXT("Number rises without another hit"), Raised[0].Bounds.Top < Initial[0].Bounds.Top);
 	}
+	// 한 번에 온 같은 대상의 여러 타는 간격(0.1초)을 두고 차례로 뜬다. 다른 대상은 따로 센다.
 	A->ApplyHit(22, 67);
 	A->ApplyHit(33, 34);
 	B->ApplyHit(44, 56);
+	TestEqual(TEXT("Next hit of a burst waits for the interval"), RowsOn(*A).Num(), 2);
+	Step(11);
 	auto Burst = RowsOn(*A);
 	if (TestEqual(TEXT("Three hits remain"), Burst.Num(), 3))
 	{
@@ -95,20 +98,21 @@ bool FMonsterDamageNumbersTest::RunTest(const FString&)
 	}
 	auto Other = RowsOn(*B);
 	if (TestEqual(TEXT("Separate target"), Other.Num(), 1)) TestEqual(TEXT("Other amount"), Other[0].Text, FString(TEXT("44")));
-	Step(109);
+	Step(98);
 	TestEqual(TEXT("Before first expiry"), RowsOn(*A).Num(), 3);
 	Step(2);
 	TestEqual(TEXT("Only first expires"), RowsOn(*A).Num(), 2);
 	A->ApplyHit(34, 0);
 	A->FinishDespawn();
-	Step(40);
+	// 늦게 뜬 33도 자기 수명이 지나면 사라진다.
+	Step(50);
 	TestEqual(TEXT("Other target expired"), RowsOn(*B).Num(), 0);
 	if (TestTrue(TEXT("Final hit survives despawn"), IsValid(A)))
 	{
 		const auto Last = RowsOn(*A);
 		if (TestEqual(TEXT("Burst expired independently"), Last.Num(), 1)) TestEqual(TEXT("Final amount"), Last[0].Text, FString(TEXT("34")));
 	}
-	Step(109);
+	Step(99);
 	if (TestTrue(TEXT("Killing hit lasts full interval"), IsValid(A)))
 	{
 		TestEqual(TEXT("Killing hit still visible"), RowsOn(*A).Num(), 1);
