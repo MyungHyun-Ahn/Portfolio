@@ -1,0 +1,12 @@
+{
+  "packageRoot": "/Game/VFX/AutoTarget/",
+  "class": "StaticMesh",
+  "space": "Caster-local cm; +X forward, +Z up; place origin at effect height. Unit component scale, yaw toward aim. No baked world or socket offset.",
+  "materials": "Assigned on import. Scalar Phase 0..1 on a per-component dynamic material instance in slot 0; default 0.5 shows peak pose. No global clock.",
+  "effects": {
+    "SM_Sweep": {"durationMs": 260, "shape": "120 degree forward crescent, outer radius 350 cm", "trigger": "instant activation"},
+    "SM_PierceCast": {"durationMs": 600, "shape": "local converging focus", "trigger": "cast start; remove on interrupt or release"},
+    "SM_Pierce": {"durationMs": 220, "shape": "forward 600 cm by 150 cm", "trigger": "release"}
+  },
+  "playback": "Set Phase = clamp(elapsed / duration, 0, 1) each visual update; remove component at 1. Disable collision, shadow casting and decals. No hit detection. Object name matches package basename."
+}

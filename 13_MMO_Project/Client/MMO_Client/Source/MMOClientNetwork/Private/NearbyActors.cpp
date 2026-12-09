@@ -1,5 +1,7 @@
 #include "NearbyActors.h"
+#include "SkillBarRecipe.h"
 #include "SlashAnimation.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "GameLoginSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
@@ -115,21 +117,31 @@ void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection, double
 
 void FNearbyActors::SkillCastStarted(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY)
 {
+	RemoveAutoTargetFx(Id, true);
 	GameLoginBridge::SSkillArea Area;
 	if (GameLoginBridge::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
+	{
 		Casts.Add(Id, FCastOutline{Skill, {AimX, AimY}, Area});
+		ShowAutoTargetFx(Id, Skill, true, {AimX, AimY}, Area);
+	}
 	else Casts.Remove(Id);
 }
 
 void FNearbyActors::SkillCastOriginChanged(uint64 Id, uint32 Skill, double X, double Y)
 {
 	const auto* Cast = Casts.Find(Id);
-	if (Cast && Cast->Skill == Skill) SkillCastStarted(Id, Skill, X, Y, Cast->Aim.X, Cast->Aim.Y);
+	CorrectAutoTargetFx(Id, Skill, {X, Y});
+	if (Cast && Cast->Skill == Skill)
+	{
+		GameLoginBridge::SSkillArea Area;
+		if (GameLoginBridge::GetSkillArea(Skill, X, Y, Cast->Aim.X, Cast->Aim.Y, Area)) Casts[Id].Area = Area;
+		else Casts.Remove(Id);
+	}
 }
 
 void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY)
 {
-	if (Skill == 1 && World.IsValid())
+	if (Skill == MMOSkillBar::Slash.SkillId && World.IsValid())
 	{
 		AActor* Caster = Actors.FindRef(Id).Get();
 		auto* GI = World->GetGameInstance();
@@ -141,7 +153,8 @@ void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, 
 		const FVector Direction = FVector(AimX - X, AimY - Y, 0).GetSafeNormal();
 		if (Caster)
 			if (auto* Animation = Caster->FindComponentByClass<USlashAnimation>()) Animation->Play(Direction);
-		if (auto* Lines = World->GetLineBatcher(UWorld::ELineBatcherType::WorldPersistent))
+		const bool bSelected = ShowSelectedFx(Id, Skill, {X, Y}, {AimX, AimY}, FVector::OneVector, FVector2D(AimX - X, AimY - Y).Size(), .14);
+		if (auto* Lines = bSelected ? nullptr : World->GetLineBatcher(UWorld::ELineBatcherType::WorldPersistent))
 		{
 			const FVector Side(-Direction.Y, Direction.X, 0);
 			const FVector Start(X, Y, 90);
@@ -157,14 +170,36 @@ void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, 
 		}
 	}
 	const auto* Cast = Casts.Find(Id);
-	if (Cast && Cast->Skill == Skill) Casts.Remove(Id);
+	if (Cast && Cast->Skill == Skill)
+	{
+		RemoveAutoTargetFx(Id, true);
+		Casts.Remove(Id);
+	}
 	GameLoginBridge::SSkillArea Area;
 	if (GameLoginBridge::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
+	{
 		Activations.Add(FActivationOutline{Id, Area, 0.25});
+		ShowAutoTargetFx(Id, Skill, false, {AimX, AimY}, Area);
+	}
 }
 
 void FNearbyActors::StepSkillFlashes(double Seconds)
 {
+	for (auto It = AutoTargetFx.CreateIterator(); It; ++It)
+	{
+		auto& Fx = It.Value();
+		Fx.SecondsLeft -= Seconds;
+		if (Fx.SecondsLeft <= 0 || !Fx.Actor.IsValid())
+		{
+			if (auto* Actor = Fx.Actor.Get()) Actor->Destroy();
+			It.RemoveCurrent();
+			continue;
+		}
+		if (auto* Material = Fx.Material.Get())
+		{
+			Material->SetScalarParameterValue(TEXT("Phase"), FMath::Clamp(1.0 - Fx.SecondsLeft / Fx.Duration, 0.0, 1.0));
+		}
+	}
 	for (auto& Flash : Activations) Flash.Remaining -= Seconds;
 	Activations.RemoveAll([](const auto& Flash) { return Flash.Remaining <= 0; });
 }
@@ -207,6 +242,7 @@ void FNearbyActors::DrawSkillAreas(ULineBatchComponent& Lines, double FloorZ) co
 void FNearbyActors::Despawn(uint64 Id)
 {
 	check(IsInGameThread());
+	RemoveAutoTargetFx(Id);
 	Casts.Remove(Id);
 	Activations.RemoveAll([Id](const auto& Flash) { return Flash.Caster == Id; });
 	TWeakObjectPtr<ANearbyCharacter> Actor;
@@ -232,6 +268,8 @@ void FNearbyActors::Clear()
 	UWorld* EntryWorld = World.Get();
 	if (EntryWorld && !EntryWorld->bIsTearingDown)
 	{
+		for (auto& Entry : AutoTargetFx)
+			if (auto* Actor = Entry.Value.Actor.Get()) Actor->Destroy();
 		for (auto& Entry : Actors)
 			if (auto* Actor = Entry.Value.Get()) Actor->Destroy();
 		for (auto& Item : DepartingMonsters)
@@ -239,6 +277,7 @@ void FNearbyActors::Clear()
 		for (auto& Entry : Monsters)
 			if (auto* Monster = Entry.Value.Get()) Monster->Destroy();
 	}
+	AutoTargetFx.Reset();
 	Casts.Reset();
 	Activations.Reset();
 	Actors.Reset();

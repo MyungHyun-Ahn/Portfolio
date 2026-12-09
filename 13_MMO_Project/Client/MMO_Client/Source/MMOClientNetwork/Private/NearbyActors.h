@@ -3,8 +3,14 @@
 #include "CoreMinimal.h"
 #include "GameLoginFacade.h"
 
+class AActor;
 class ANearbyCharacter;
 class ANearbyMonster;
+
+namespace AutoTargetVfx
+{
+	bool GetActivationScale(uint32 Skill, const GameLoginBridge::SSkillArea& Area, FVector& OutScale);
+}
 
 class FNearbyActors final : public GameLoginBridge::INearbyActors
 {
@@ -24,6 +30,21 @@ public:
 	void Clear() override;
 	void Move(uint64 Id, double X, double Y, bool bCorrection, double VX, double VY) override;
 private:
+	struct FAutoTargetFx
+	{
+		TWeakObjectPtr<AActor> Actor;
+		FVector2D Aim;
+		uint32 Skill;
+		bool bWindup;
+		double SecondsLeft;
+		double Duration;
+		TWeakObjectPtr<UMaterialInstanceDynamic> Material;
+	};
+	TMultiMap<uint64, FAutoTargetFx> AutoTargetFx;
+	bool ShowSelectedFx(uint64 Id, uint32 Skill, FVector2D Origin, FVector2D Aim, FVector Scale, double Reach, double Duration);
+	void ShowAutoTargetFx(uint64 Id, uint32 Skill, bool bWindup, FVector2D Aim, const GameLoginBridge::SSkillArea& Area);
+	void CorrectAutoTargetFx(uint64 Id, uint32 Skill, FVector2D Origin);
+	void RemoveAutoTargetFx(uint64 Id, bool bWindupOnly = false);
 	struct FCastOutline
 	{
 		uint32 Skill;
