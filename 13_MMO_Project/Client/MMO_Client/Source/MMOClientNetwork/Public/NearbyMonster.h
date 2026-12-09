@@ -20,6 +20,7 @@ public:
 	uint32 GetHp() const { return Hp; }
 	float GetHealthFraction() const { return MaxHp ? float(Hp) / MaxHp : 0.f; }
 	FText GetHealthLabel() const;
+	void SetHovered(bool bHovered);
 	void FinishDespawn();
 	void ApplyHit(uint32 Damage, uint32 NewHp);
 private:
@@ -52,6 +53,8 @@ private:
 	double DeathEndsAt = 0.;
 	UPROPERTY()
 	TObjectPtr<USkeletalMeshComponent> Body;
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMeshComponent> HoverDepth;
 	// 메시 에셋이 없을 때 대신 보이는 상자.
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> Placeholder;

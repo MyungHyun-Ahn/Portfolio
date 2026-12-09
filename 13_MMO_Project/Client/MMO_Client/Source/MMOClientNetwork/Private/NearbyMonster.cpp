@@ -9,6 +9,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
+#include "Materials/Material.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -38,11 +39,14 @@ ANearbyMonster::ANearbyMonster()
 	Body->SetupAttachment(GetRootComponent());
 	// 메시는 +Y를 보고 만들어져 있다. 주변 캐릭터와 같이 돌려 +X를 보게 한다.
 	Body->SetRelativeRotation(FRotator(0, -90, 0));
+	// 본인 카메라의 호버 외곽선은 스텐실 1만 읽는다.
+
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Placeholder = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Placeholder"));
 	Placeholder->SetupAttachment(GetRootComponent());
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	Placeholder->SetStaticMesh(Cube.Object);
+	Placeholder->SetCustomDepthStencilValue(1);
 	Placeholder->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Placeholder->SetVisibility(false);
 	NameLabel = CreateDefaultSubobject<UWidgetComponent>(TEXT("Name"));
@@ -51,6 +55,49 @@ ANearbyMonster::ANearbyMonster()
 	NameLabel->SetDrawAtDesiredSize(true);
 	NameLabel->SetPivot(FVector2D(.5f, 1.f));
 	NameLabel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void ANearbyMonster::SetHovered(bool bHovered)
+{
+	const bool bHasMesh = Body->GetSkeletalMeshAsset() != nullptr;
+	Placeholder->SetRenderCustomDepth(bHovered && !bHasMesh);
+	if (!bHovered || !bHasMesh)
+	{
+		if (HoverDepth)
+		{
+			HoverDepth->DestroyComponent();
+			HoverDepth = nullptr;
+		}
+		return;
+	}
+	if (HoverDepth)
+	{
+		return;
+	}
+
+	// 반투명 원본은 그대로 그리고, 호버 동안만 같은 포즈의 실루엣을 스텐실에 쓴다.
+	HoverDepth = NewObject<USkeletalMeshComponent>(this, NAME_None, RF_Transient);
+	HoverDepth->SetupAttachment(Body);
+	HoverDepth->PrimaryComponentTick.bCanEverTick = false;
+	HoverDepth->SetCanEverAffectNavigation(false);
+	HoverDepth->SetGenerateOverlapEvents(false);
+	HoverDepth->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HoverDepth->SetCastShadow(false);
+	HoverDepth->SetVisibleInRayTracing(false);
+	HoverDepth->SetRenderInMainPass(false);
+	HoverDepth->SetRenderInDepthPass(false);
+	HoverDepth->SetDisablePostProcessBlueprint(true);
+	HoverDepth->bDisableClothSimulation = true;
+	HoverDepth->SetSkeletalMeshAsset(Body->GetSkeletalMeshAsset());
+	HoverDepth->SetLeaderPoseComponent(Body);
+	UMaterial* DepthMaterial = UMaterial::GetDefaultMaterial(MD_Surface);
+	for (int32 Slot = 0; Slot < HoverDepth->GetNumMaterials(); ++Slot)
+	{
+		HoverDepth->SetMaterial(Slot, DepthMaterial);
+	}
+	HoverDepth->SetCustomDepthStencilValue(1);
+	HoverDepth->SetRenderCustomDepth(true);
+	HoverDepth->RegisterComponent();
 }
 
 FText ANearbyMonster::GetHealthLabel() const
@@ -148,6 +195,7 @@ void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
 	// 체력 0 뒤의 타도 오므로 사망 연출은 처음 0이 된 타에서 한 번만 시작한다.
 	if (Hp == 0 && DeathEndsAt <= 0.)
 	{
+		SetHovered(false);
 		Selection->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		DeathEndsAt = GetWorld()->GetTimeSeconds() + (DeathAnimation ? DeathAnimation->GetPlayLength() : .65f);
 		if (DeathAnimation) Body->PlayAnimation(DeathAnimation, false);

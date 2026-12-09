@@ -10,6 +10,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "MMOMovementSettings.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -36,6 +37,12 @@ AMMOSelfCharacter::AMMOSelfCharacter()
 	Arm->bDoCollisionTest = false;
 	auto* Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("EntryCamera"));
 	Camera->SetupAttachment(Arm, USpringArmComponent::SocketName);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Outline(
+		TEXT("/Game/Art/Outline/M_MonsterHoverOutline.M_MonsterHoverOutline"));
+	if (Outline.Succeeded())
+	{
+		Camera->PostProcessSettings.AddBlendable(Outline.Object, 1.0f);
+	}
 }
 
 void AMMOSelfCharacter::SetGameplayDebug(bool bEnabled)

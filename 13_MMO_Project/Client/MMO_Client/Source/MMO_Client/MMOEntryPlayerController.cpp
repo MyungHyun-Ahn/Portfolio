@@ -34,8 +34,8 @@ namespace
 void AMMOEntryPlayerController::BlockEntryInput()
 {
 	PlayInput = EPlayInput::Blocked;
-		SetHover(nullptr);
-		ReleaseDestination();
+	SetHover(nullptr);
+	ReleaseDestination();
 	bDebugKeyDown = false;
 	if (auto* Self = GetPawn<AMMOSelfCharacter>()) Self->SetGameplayDebug(false);
 	bRestoreMode = false;
@@ -136,8 +136,8 @@ void AMMOEntryPlayerController::UpdateMapMovePanel()
 void AMMOEntryPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
 	PlayInput = EPlayInput::Blocked;
-		SetHover(nullptr);
-		UpdateMapMovePanel();
+	SetHover(nullptr);
+	UpdateMapMovePanel();
 	UpdateCombatPanel();
 	Super::EndPlay(Reason);
 }
@@ -175,6 +175,11 @@ void AMMOEntryPlayerController::SetupInputComponent()
 void AMMOEntryPlayerController::PressDestination()
 {
 	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || !GetPawn<AMMOSelfCharacter>() || IsMoveInputIgnored()) return;
+	// 대상 표시는 누른 순간에만 바꾼다. 홀드 중에는 바닥 목적지만 다시 읽는다.
+	if (auto* Monster = Hovered.Get(); Monster && Monster->GetHp() > 0)
+	{
+		Selected = Monster;
+	}
 	bHoldingDestination = true;
 	NextSampleTime = GetWorld()->GetTimeSeconds() + HoldIntervalSeconds();
 	SampleDestination(false);
@@ -238,6 +243,17 @@ bool AMMOEntryPlayerController::TraceGround(FHitResult& Hit) const
 
 void AMMOEntryPlayerController::SetHover(ANearbyMonster* Monster)
 {
+	if (Hovered.Get() != Monster)
+	{
+		if (auto* Previous = Hovered.Get())
+		{
+			Previous->SetHovered(false);
+		}
+		if (Monster)
+		{
+			Monster->SetHovered(true);
+		}
+	}
 	Hovered = Monster;
 	CurrentMouseCursor = Monster ? EMouseCursor::Crosshairs : EMouseCursor::Default;
 }

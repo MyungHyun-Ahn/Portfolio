@@ -29,6 +29,8 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "ImageUtils.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Widgets/Input/SButton.h"
+#include "Framework/Application/SlateApplication.h"
 
 namespace
 {
@@ -47,6 +49,61 @@ FString ReadLabel(SWidget& Widget, FName Tag)
 {
 	auto* Label = static_cast<STextBlock*>(FindTagged(Widget, Tag));
 	return Label ? Label->GetText().ToString() : FString();
+}
+
+void ObserveSelection(APlayerController& PC, UGameViewportClient& View, int32 Step, const FString& Permit)
+{
+	const auto Window = View.GetWindow();
+	if (!Window)
+	{
+		return;
+	}
+	for (TActorIterator<ANearbyMonster> It(PC.GetWorld()); It; ++It)
+	{
+		const auto* Box = It->FindComponentByClass<UBoxComponent>();
+		if (!Box)
+		{
+			continue;
+		}
+		FBox2D Rect(ForceInit);
+		const FBox Bounds = Box->Bounds.GetBox();
+		for (int32 Corner = 0; Corner < 8; ++Corner)
+		{
+			const FVector Point(Corner & 1 ? Bounds.Max.X : Bounds.Min.X, Corner & 2 ? Bounds.Max.Y : Bounds.Min.Y,
+				Corner & 4 ? Bounds.Max.Z : Bounds.Min.Z);
+			FVector2D Pixel;
+			if (PC.ProjectWorldLocationToScreen(Point, Pixel))
+			{
+				Rect += Pixel;
+			}
+		}
+		TInlineComponentArray<UPrimitiveComponent*> Parts(*It);
+		int32 DepthCount = 0;
+		for (const auto* Part : Parts)
+		{
+			if (Part->bRenderCustomDepth)
+			{
+				++DepthCount;
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("event=selection_actor step=%d id=%llu hp=%u depth=%d rect=%.0f:%.0f:%.0f:%.0f"),
+			Step, It->GetEntityId(), It->GetHp(), DepthCount, Rect.Min.X, Rect.Min.Y, Rect.Max.X, Rect.Max.Y);
+	}
+	UE_LOG(LogTemp, Display, TEXT("event=selection_view step=%d sword=%d target=[%s]"), Step,
+		PC.CurrentMouseCursor == EMouseCursor::Crosshairs, *ReadLabel(*Window, TEXT("SlashTargetName")));
+	FScreenshotRequest::RequestScreenshot(Permit + FString::Printf(TEXT("-view-%02d.png"), Step), false, false);
+}
+
+void ClickSelectionOverlay(UGameViewportClient& View)
+{
+	auto& Slate = FSlateApplication::Get();
+	const auto Position = Slate.GetCursorPos();
+	const TSet<FKey> Pressed{EKeys::LeftMouseButton};
+	const TSet<FKey> Released;
+	const FPointerEvent Down(0, Position, Position, Pressed, EKeys::LeftMouseButton, 0.f, Slate.GetModifierKeys());
+	const FPointerEvent Up(0, Position, Position, Released, EKeys::LeftMouseButton, 0.f, Slate.GetModifierKeys());
+	Slate.ProcessMouseButtonDownEvent(View.GetWindow()->GetNativeWindow(), Down);
+	Slate.ProcessMouseButtonUpEvent(Up);
 }
 
 void CapturePanel(SWindow& Window, const FString& Path)
@@ -80,7 +137,7 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 	FString Permit;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("SlashPermit="), Permit)) return;
 	auto* GI = Initial->GetGameInstance();
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI, [GI, Permit, Pressed = false, Last = FString(), Step = 1, LastReady = -1, Captured = false, SpinShot = -1, SavedMaxDelta = 0.f, LastSpinReady = -1](float) mutable
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI, [GI, Permit, Pressed = false, Last = FString(), Step = 1, LastReady = -1, Captured = false, SpinShot = -1, SavedMaxDelta = 0.f, LastSpinReady = -1, Overlay = TSharedPtr<SButton>()](float) mutable
 	{
 		auto* World = GI->GetWorld();
 		auto* PC = World ? GI->GetFirstLocalPlayerController(World) : nullptr;
@@ -114,6 +171,39 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 				if (Cmd == TEXT("far") || Cmd == TEXT("near"))
 				{
 					if (!AimAtMonster(Cmd == TEXT("far") ? 88 : 99)) return true;
+				}
+				else if (Cmd == TEXT("observe"))
+				{
+					ObserveSelection(*PC, *View, Step, Permit);
+				}
+				else if (Cmd == TEXT("overlay"))
+				{
+					Overlay = SNew(SButton).OnClicked_Lambda([]()
+					{
+						UE_LOG(LogTemp, Display, TEXT("event=selection_ui_clicked"));
+						return FReply::Handled();
+					});
+					View->AddViewportWidgetContent(Overlay.ToSharedRef(), 100);
+				}
+				else if (Cmd == TEXT("ui_click") && Overlay && View->GetWindow())
+				{
+					ClickSelectionOverlay(*View);
+				}
+				else if (Cmd == TEXT("uncover") && Overlay)
+				{
+					View->RemoveViewportWidgetContent(Overlay.ToSharedRef());
+					Overlay.Reset();
+				}
+				else if (Cmd == TEXT("click"))
+				{
+					FHitResult Ground;
+					if (PC->GetHitResultUnderCursorForObjects(GroundObjects, false, Ground))
+					{
+						UE_LOG(LogTemp, Display, TEXT("event=selection_ground step=%d x=%d y=%d"), Step,
+							FMath::RoundToInt(Ground.ImpactPoint.X), FMath::RoundToInt(Ground.ImpactPoint.Y));
+					}
+					Key(EKeys::LeftMouseButton, IE_Pressed);
+					Key(EKeys::LeftMouseButton, IE_Released);
 				}
 				else if (Cmd == TEXT("ahead"))
 				{
