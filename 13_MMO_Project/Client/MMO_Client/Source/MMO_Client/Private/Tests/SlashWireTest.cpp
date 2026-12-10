@@ -51,7 +51,8 @@ FString ReadLabel(SWidget& Widget, FName Tag)
 	return Label ? Label->GetText().ToString() : FString();
 }
 
-void ObserveSelection(APlayerController& PC, UGameViewportClient& View, int32 Step, const FString& Permit)
+void ObserveSelection(APlayerController& PC, UGameViewportClient& View, int32 Step, const FString& Permit,
+	TWeakObjectPtr<USkeletalMeshComponent>& FirstNearProxy)
 {
 	const auto Window = View.GetWindow();
 	if (!Window)
@@ -85,6 +86,27 @@ void ObserveSelection(APlayerController& PC, UGameViewportClient& View, int32 St
 			{
 				++DepthCount;
 			}
+		}
+		if (It->GetEntityId() == 99)
+		{
+			int32 ProxyCount = 0;
+			bool bSame = false;
+			bool bVisible = false;
+			for (auto* Part : Parts)
+			{
+				auto* Proxy = Cast<USkeletalMeshComponent>(Part);
+				if (Proxy && Cast<USkeletalMeshComponent>(Proxy->GetAttachParent()))
+				{
+					++ProxyCount;
+					if (FirstNearProxy.IsExplicitlyNull())
+					{
+						FirstNearProxy = Proxy;
+					}
+					bSame = FirstNearProxy.Get() == Proxy;
+					bVisible = Proxy->IsVisible();
+				}
+			}
+			UE_LOG(LogTemp, Display, TEXT("event=near_proxy step=%d count=%d same=%d visible=%d"), Step, ProxyCount, bSame, bVisible);
 		}
 		UE_LOG(LogTemp, Display, TEXT("event=selection_actor step=%d id=%llu hp=%u depth=%d rect=%.0f:%.0f:%.0f:%.0f"),
 			Step, It->GetEntityId(), It->GetHp(), DepthCount, Rect.Min.X, Rect.Min.Y, Rect.Max.X, Rect.Max.Y);
@@ -125,7 +147,8 @@ FString Pose(AActor* Actor, const TCHAR* Role)
 	if (Asset == TEXT("MM_Attack_01"))
 	{
 		const FVector Hand = Mesh->GetSocketTransform(TEXT("hand_r"), RTS_Component).GetLocation();
-		UE_LOG(LogTemp, Display, TEXT("event=slash_hand role=%s time=%.3f hand=%.2f:%.2f:%.2f"), Role, Node->GetCurrentTime(), Hand.X, Hand.Y, Hand.Z);
+		UE_LOG(LogTemp, Display, TEXT("event=slash_hand role=%s time=%.3f hand=%.2f:%.2f:%.2f"),
+			Role, Node->GetCurrentTime(), Hand.X, Hand.Y, Hand.Z);
 	}
 	return Asset;
 }
@@ -137,7 +160,10 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 	FString Permit;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("SlashPermit="), Permit)) return;
 	auto* GI = Initial->GetGameInstance();
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI, [GI, Permit, Pressed = false, Last = FString(), Step = 1, LastReady = -1, Captured = false, SpinShot = -1, SavedMaxDelta = 0.f, LastSpinReady = -1, Overlay = TSharedPtr<SButton>()](float) mutable
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI,
+		[GI, Permit, Pressed = false, Last = FString(), Step = 1, LastReady = -1, Captured = false, SpinShot = -1,
+			SavedMaxDelta = 0.f, LastSpinReady = -1, Overlay = TSharedPtr<SButton>(),
+			FirstNearProxy = TWeakObjectPtr<USkeletalMeshComponent>()](float) mutable
 	{
 		auto* World = GI->GetWorld();
 		auto* PC = World ? GI->GetFirstLocalPlayerController(World) : nullptr;
@@ -174,7 +200,7 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 				}
 				else if (Cmd == TEXT("observe"))
 				{
-					ObserveSelection(*PC, *View, Step, Permit);
+					ObserveSelection(*PC, *View, Step, Permit, FirstNearProxy);
 				}
 				else if (Cmd == TEXT("overlay"))
 				{
@@ -226,6 +252,7 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 				else if (Cmd == TEXT("spin_done")) World->GetWorldSettings()->MaxUndilatedFrameTime = SavedMaxDelta;
 				else if (Cmd == TEXT("finish")) FPlatformMisc::RequestExit(false);
 				else if (Cmd == TEXT("corner")) PC->SetMouseLocation(8, 8);
+				else if (Cmd == TEXT("stop")) { Key(EKeys::SpaceBar, IE_Pressed); Key(EKeys::SpaceBar, IE_Released); }
 				else if (Cmd == TEXT("rmb")) { Key(EKeys::RightMouseButton, IE_Pressed); Key(EKeys::RightMouseButton, IE_Released); }
 				else if (Cmd == TEXT("q")) { Key(EKeys::Q, IE_Pressed); Key(EKeys::Q, IE_Released); }
 				else if (Cmd == TEXT("w") || Cmd == TEXT("e"))
@@ -270,7 +297,8 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 					{ Key(K, IE_Pressed); Key(K, IE_Released); }
 				if (Cmd == TEXT("rmb") && View->GetWindow())
 				{
-					UE_LOG(LogTemp, Display, TEXT("event=rmb_target step=%d label=[%s]"), Step, *ReadLabel(*View->GetWindow(), TEXT("SlashTargetName")));
+					UE_LOG(LogTemp, Display, TEXT("event=rmb_target step=%d label=[%s]"),
+						Step, *ReadLabel(*View->GetWindow(), TEXT("SlashTargetName")));
 				}
 				UE_LOG(LogTemp, Display, TEXT("event=slash_command step=%d cmd=%s"), Step, *Cmd);
 				++Step;
@@ -279,6 +307,8 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 		if (!Pressed && IFileManager::Get().FileExists(*Permit))
 		{
 			if (!AimAtMonster(55) || PC->CurrentMouseCursor != EMouseCursor::Crosshairs) return true;
+			Key(EKeys::LeftMouseButton, IE_Pressed);
+			Key(EKeys::LeftMouseButton, IE_Released);
 			for (auto Event : {IE_Pressed, IE_Repeat, IE_Released})
 				Key(EKeys::Q, Event);
 			UE_LOG(LogTemp, Display, TEXT("event=slash_input"));

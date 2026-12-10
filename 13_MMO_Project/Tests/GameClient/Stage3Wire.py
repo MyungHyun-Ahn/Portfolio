@@ -59,6 +59,9 @@ def exercise(conn, directory, red, ui):
         rows = re.findall(rf'event=selection_actor step={n} id=(\d+) hp=(\d+) depth=(\d+) rect=([-\d:]+)',
                           log.read_text(encoding='utf-8-sig', errors='replace'))
         assert {int(i): int(d) for i, _, d, _ in rows} == depths, (name, rows)
+        if name in ('outline-a', 'outline-b', 'clicked-a', 'dead'):
+            proxy = wait_log(log, rf'event=near_proxy step={n} count=(\d+) same=(\d) visible=(\d)')
+            assert tuple(map(int, proxy.groups())) == (1, 1, depths[99]), (name, proxy.group())
         image = directory / f'input-view-{n:02}.png'
         deadline = time.monotonic() + 10
         while not image.exists() or image.stat().st_size < 12 or image.read_bytes()[-8:-4] != b'IEND':
@@ -82,7 +85,6 @@ def exercise(conn, directory, red, ui):
     a = {99: 1, 88: 0}
     b = {99: 0, 88: 1}
     hyena = 'Hyena 80/150'
-    alpha = 'Alpha Hyena 145/150'
     # 첫 장면의 메시 스트리밍과 자동 노출이 끝난 뒤 기준 프레임을 잡는다.
     time.sleep(4)
     if ui:
@@ -118,21 +120,21 @@ def exercise(conn, directory, red, ui):
     observe('handoff', 1, hyena, b)
     key('q')
     skill = struct.unpack('<HIIQiiH', frame(conn))
-    assert skill == (16, 1, 1, 88, 100, 110, 0), skill
+    assert skill == (16, 1, 1, 99, 100, -110, 0), skill
     report['skill'] = skill
     send(conn, 'HBIIii', 17, 0, 1, 1, 0, 0)
-    observe('q', 1, alpha, b)
+    observe('q', 1, hyena, b)
     key('capture')
     (directory / 'input-ui.png').rename(directory / 'q-hp.png')
     key('ahead')
     click()
-    observe('ground', 0, alpha, neither)
+    observe('ground', 0, hyena, neither)
     time.sleep(2)
     key('far')
-    observe('before-remove', 1, alpha, b)
+    observe('before-remove', 1, hyena, b)
     send(conn, 'HQ', 8, 88)
     wait_log(log, 'event=nearby_monster_despawned id=88')
-    observe('removed', 0, '', {99: 0})
+    observe('removed', 0, hyena, {99: 0})
     key('near')
     time.sleep(.15)
     click()

@@ -172,6 +172,19 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 		{
 			return false;
 		}
+		// UE 입력과 같은 MMOMovementSettings 섹션을 읽되, 네트워크 모듈은 게임 모듈에 의존하지 않는다.
+		const TCHAR* MovementSection = TEXT("/Script/MMO_Client.MMOMovementSettings");
+		double MarginCm, HoldSeconds;
+		if (!GConfig->GetDouble(MovementSection, TEXT("ApproachMarginCm"), MarginCm, GGameIni) ||
+			!GConfig->GetDouble(MovementSection, TEXT("HoldIntervalSeconds"), HoldSeconds, GGameIni) ||
+			!Session->ConfigureApproach(MarginCm, HoldSeconds))
+		{
+			UE_LOG(LogTemp, Error, TEXT("event=invalid_approach_settings | Invalid approach margin or hold interval"));
+			GameLoginBridge::Destroy(Session);
+			Session = nullptr;
+			bStartFailed = true;
+			return false;
+		}
 		SessionServerId = ServerId;
 		FWorldDelegates::OnWorldCleanup.AddWeakLambda(this, [this](UWorld* World, bool, bool)
 		{
@@ -373,6 +386,25 @@ bool UGameLoginSubsystem::StartSelfMove(const UWorld* World, double X, double Y,
 bool UGameLoginSubsystem::RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim)
 {
 	return CanMove(World) && Session->RequestSkill(Nearby.Get(), SkillId, Target, FMath::RoundToInt32(Aim.X), FMath::RoundToInt32(Aim.Y));
+}
+
+bool UGameLoginSubsystem::RequestSkillOrApproach(const UWorld* World, uint32 SkillId, uint64 Target)
+{
+	return CanMove(World) && Session->RequestSkillOrApproach(Nearby.Get(), SkillId, Target);
+}
+
+void UGameLoginSubsystem::CancelApproach(const UWorld* World)
+{
+	if (CanMove(World))
+	{
+		Session->CancelApproach();
+	}
+}
+
+ANearbyMonster* UGameLoginSubsystem::FindApproachTarget(const UWorld* World) const
+{
+	unsigned long long Target{};
+	return CanMove(World) && Nearby && Session->FindApproachTarget(Target) ? Nearby->FindMonster(Target) : nullptr;
 }
 
 TOptional<float> UGameLoginSubsystem::SelfCastProgress(const UWorld* World) const

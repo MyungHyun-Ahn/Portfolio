@@ -59,45 +59,52 @@ ANearbyMonster::ANearbyMonster()
 
 void ANearbyMonster::SetHovered(bool bHovered)
 {
+	const bool bShow = bHovered && Hp > 0 && !bDeparting && !IsActorBeingDestroyed() && GetWorld() && !GetWorld()->bIsTearingDown;
 	const bool bHasMesh = Body->GetSkeletalMeshAsset() != nullptr;
-	Placeholder->SetRenderCustomDepth(bHovered && !bHasMesh);
-	if (!bHovered || !bHasMesh)
+	Placeholder->SetRenderCustomDepth(bShow && !bHasMesh);
+	if (!bShow || !bHasMesh)
 	{
 		if (HoverDepth)
 		{
-			HoverDepth->DestroyComponent();
-			HoverDepth = nullptr;
+			HoverDepth->SetRenderCustomDepth(false);
+			HoverDepth->SetVisibility(false);
 		}
 		return;
 	}
-	if (HoverDepth)
-	{
-		return;
-	}
 
-	// 반투명 원본은 그대로 그리고, 호버 동안만 같은 포즈의 실루엣을 스텐실에 쓴다.
-	HoverDepth = NewObject<USkeletalMeshComponent>(this, NAME_None, RF_Transient);
-	HoverDepth->SetupAttachment(Body);
-	HoverDepth->PrimaryComponentTick.bCanEverTick = false;
-	HoverDepth->SetCanEverAffectNavigation(false);
-	HoverDepth->SetGenerateOverlapEvents(false);
-	HoverDepth->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	HoverDepth->SetCastShadow(false);
-	HoverDepth->SetVisibleInRayTracing(false);
-	HoverDepth->SetRenderInMainPass(false);
-	HoverDepth->SetRenderInDepthPass(false);
-	HoverDepth->SetDisablePostProcessBlueprint(true);
-	HoverDepth->bDisableClothSimulation = true;
-	HoverDepth->SetSkeletalMeshAsset(Body->GetSkeletalMeshAsset());
-	HoverDepth->SetLeaderPoseComponent(Body);
-	UMaterial* DepthMaterial = UMaterial::GetDefaultMaterial(MD_Surface);
-	for (int32 Slot = 0; Slot < HoverDepth->GetNumMaterials(); ++Slot)
+	// 프록시는 이 액터가 소유한다. 호버 전환 때는 재등록하지 않고 표시만 바꾼다.
+	if (!HoverDepth)
 	{
-		HoverDepth->SetMaterial(Slot, DepthMaterial);
+		HoverDepth = NewObject<USkeletalMeshComponent>(this, NAME_None, RF_Transient);
+		HoverDepth->SetupAttachment(Body);
+		HoverDepth->PrimaryComponentTick.bCanEverTick = false;
+		HoverDepth->SetCanEverAffectNavigation(false);
+		HoverDepth->SetGenerateOverlapEvents(false);
+		HoverDepth->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		HoverDepth->SetCastShadow(false);
+		HoverDepth->SetVisibleInRayTracing(false);
+		HoverDepth->SetRenderInMainPass(false);
+		HoverDepth->SetRenderInDepthPass(false);
+		HoverDepth->SetDisablePostProcessBlueprint(true);
+		HoverDepth->bDisableClothSimulation = true;
+		HoverDepth->SetCustomDepthStencilValue(1);
 	}
-	HoverDepth->SetCustomDepthStencilValue(1);
+	if (HoverDepth->GetSkeletalMeshAsset() != Body->GetSkeletalMeshAsset())
+	{
+		HoverDepth->SetSkeletalMeshAsset(Body->GetSkeletalMeshAsset());
+		HoverDepth->SetLeaderPoseComponent(Body, true);
+		UMaterial* DepthMaterial = UMaterial::GetDefaultMaterial(MD_Surface);
+		for (int32 Slot = 0; Slot < HoverDepth->GetNumMaterials(); ++Slot)
+		{
+			HoverDepth->SetMaterial(Slot, DepthMaterial);
+		}
+	}
+	HoverDepth->SetVisibility(true);
 	HoverDepth->SetRenderCustomDepth(true);
-	HoverDepth->RegisterComponent();
+	if (!HoverDepth->IsRegistered())
+	{
+		HoverDepth->RegisterComponent();
+	}
 }
 
 FText ANearbyMonster::GetHealthLabel() const
@@ -120,7 +127,12 @@ void ANearbyMonster::SetAppearance(uint64 Id, USkeletalMesh* Mesh, float Scale, 
 	Body->SetRelativeRotation(FRotator(0, -90, 0));
 	Placeholder->SetRelativeRotation(FRotator::ZeroRotator);
 	Selection->SetCollisionEnabled(Hp ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	const bool bWasHovered = Placeholder->bRenderCustomDepth || (HoverDepth && HoverDepth->bRenderCustomDepth);
 	Body->SetSkeletalMeshAsset(Mesh);
+	if (bWasHovered)
+	{
+		SetHovered(true);
+	}
 	if (Mesh && Mesh->GetOutermost()->GetName() == TEXT("/Game/Fab/Hyena/Hyenas_A1"))
 	{
 		auto Clip = [](const TCHAR* Package) -> UAnimSequence*

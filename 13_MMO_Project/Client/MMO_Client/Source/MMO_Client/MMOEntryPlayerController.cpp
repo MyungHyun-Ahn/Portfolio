@@ -33,6 +33,10 @@ namespace
 
 void AMMOEntryPlayerController::BlockEntryInput()
 {
+	if (auto* Login = FindLogin(GetGameInstance()))
+	{
+		Login->CancelApproach(GetWorld());
+	}
 	PlayInput = EPlayInput::Blocked;
 	SetHover(nullptr);
 	ReleaseDestination();
@@ -284,11 +288,10 @@ void AMMOEntryPlayerController::PressSlash()
 {
 	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || IsMoveInputIgnored()) return;
 	auto* Login = FindLogin(GetGameInstance());
-	auto* Target = Hovered.Get();
+	auto* Target = Selected.Get();
 	if (Login && Target && Target->GetHp() > 0)
 	{
-		Selected = Target;
-		if (Login->RequestSkill(GetWorld(), MMOSkillBar::Slash.SkillId, Target->GetEntityId(), FVector2D::ZeroVector))
+		if (Login->RequestSkillOrApproach(GetWorld(), MMOSkillBar::Slash.SkillId, Target->GetEntityId()))
 		{
 			ReleaseDestination();
 		}
@@ -323,7 +326,9 @@ void AMMOEntryPlayerController::PressGroundSkill(uint32 SkillId)
 	}
 	auto* Login = FindLogin(GetGameInstance());
 	FHitResult Ground;
-	if (Login && TraceGround(Ground) && Login->RequestSkill(GetWorld(), SkillId, 0, FVector2D(Ground.ImpactPoint)))
+	if (!Login) return;
+	Login->CancelApproach(GetWorld());
+	if (TraceGround(Ground) && Login->RequestSkill(GetWorld(), SkillId, 0, FVector2D(Ground.ImpactPoint)))
 	{
 		ReleaseDestination();
 	}

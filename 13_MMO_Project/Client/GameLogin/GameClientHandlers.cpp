@@ -48,6 +48,7 @@ namespace Game
 		{
 			return false;
 		}
+		CancelApproach();
 		m_worldMove.OnMoveSubmitted(mapId);
 		return true;
 	}
@@ -159,7 +160,17 @@ namespace Game
 			pMap->GetMinXCm(), pMap->GetMinYCm(), pMap->GetMaxXCm(), pMap->GetMaxYCm());
 	}
 
+	GameCoreLib::SCoord2D GameClient::clampDestination(double x, double y) const noexcept
+	{
+		return {std::clamp(std::round(x), static_cast<double>(m_minXCm), static_cast<double>(m_maxXCm)),
+			std::clamp(std::round(y), static_cast<double>(m_minYCm), static_cast<double>(m_maxYCm))};
+	}
 	bool GameClient::StartSelfMove(double x, double y, bool isHeld) noexcept
+	{
+		CancelApproach();
+		return startSelfMove(x, y, isHeld);
+	}
+	bool GameClient::startSelfMove(double x, double y, bool isHeld) noexcept
 	{
 		if (m_skillState.IsMoveLocked() || (isHeld && m_pendingMoves != 0))
 		{
@@ -169,14 +180,14 @@ namespace Game
 		{
 			return false;
 		}
-		const int dx = static_cast<int>(std::clamp(std::round(x), static_cast<double>(m_minXCm), static_cast<double>(m_maxXCm)));
-		const int dy = static_cast<int>(std::clamp(std::round(y), static_cast<double>(m_minYCm), static_cast<double>(m_maxYCm)));
+		const auto destination = clampDestination(x, y);
 		const auto p = m_selfMovement->GetPosition();
-		if (!SendReqMoveStart(dx, dy, static_cast<int>(std::round(p.m_xCm)), static_cast<int>(std::round(p.m_yCm))))
+		if (!SendReqMoveStart(static_cast<int>(destination.m_xCm), static_cast<int>(destination.m_yCm),
+			static_cast<int>(std::round(p.m_xCm)), static_cast<int>(std::round(p.m_yCm))))
 		{
 			return false;
 		}
-		m_lastMoveDestination = GameCoreLib::SCoord2D{static_cast<double>(dx), static_cast<double>(dy)};
+		m_lastMoveDestination = destination;
 		m_selfMovement->SetDestination(*m_lastMoveDestination);
 		++m_pendingMoves;
 		return true;
@@ -184,6 +195,7 @@ namespace Game
 
 	bool GameClient::StopSelfMove() noexcept
 	{
+		CancelApproach();
 		if (!m_selfMovement || !IsConnected() || m_worldMove.IsMovePending())
 		{
 			return false;
@@ -208,6 +220,7 @@ namespace Game
 			--m_pendingMoves;
 			if (packet.m_result == GameData::EResultCode::Rejected && m_pendingMoves == 0 && m_selfMovement)
 			{
+				CancelApproach();
 				m_selfMovement->StopAt(m_selfMovement->GetPosition());
 				m_lastMoveDestination.reset();
 			}
@@ -330,14 +343,15 @@ namespace Game
 			}
 		}
 
-		bool IsTargetInRange(const SObservedObject& object, GameCoreLib::SCoord2D origin, double range) noexcept
+		bool IsTargetInRange(const SObservedObject& object, GameCoreLib::SCoord2D origin, double range, double marginCm = 0) noexcept
 		{
 			if (object.m_objectType != GameData::EObjectType::Monster || object.m_hp == 0)
 			{
 				return false;
 			}
 			const auto* pMonster = GameData::Client::Monster::CMonsterTable::Find(object.m_monsterId);
-			return pMonster && GameCoreLib::IsInCircle(origin, range, {object.m_xCm, object.m_yCm}, pMonster->GetHitRadiusCm());
+			return pMonster && GameCoreLib::IsInCircle(origin, (std::max)(0., range + pMonster->GetHitRadiusCm() - marginCm),
+				{object.m_xCm, object.m_yCm}, 0);
 		}
 	}
 
@@ -379,8 +393,92 @@ namespace Game
 		return true;
 	}
 
+	void GameClient::SetApproach(double marginCm, double holdIntervalSeconds) noexcept
+	{
+		m_approachMarginCm = marginCm;
+		m_approachHoldIntervalSeconds = holdIntervalSeconds;
+	}
+	void GameClient::CancelApproach() noexcept
+	{
+		m_approach.reset();
+	}
+	bool GameClient::FindApproachTarget(std::uint64_t& outTargetId) const noexcept
+	{
+		if (!m_approach || !IsConnected())
+		{
+			return false;
+		}
+		outTargetId = m_approach->m_targetId;
+		return true;
+	}
+	bool GameClient::RequestSkillOrApproach(std::uint32_t skillId, std::uint64_t targetId) noexcept
+	{
+		if (m_approach && m_approach->m_skillId == skillId && m_approach->m_targetId == targetId)
+		{
+			return IsConnected();
+		}
+		CancelApproach();
+		return updateApproach(skillId, targetId, true);
+	}
+	void GameClient::StepApproach() noexcept
+	{
+		// 이번 수신에서 대상이 죽거나 이동이 거절되었으면 자동 사용보다 먼저 반영한다.
+		if (m_approach)
+		{
+			updateApproach(m_approach->m_skillId, m_approach->m_targetId, false);
+		}
+	}
+	bool GameClient::updateApproach(std::uint32_t skillId, std::uint64_t targetId, bool isStarting) noexcept
+	{
+		const auto* pSkill = GameData::Client::Skill::CSkillTable::Find(skillId);
+		if (!IsConnected() || !m_selfMovement || m_worldMove.IsMovePending() ||
+			!pSkill || pSkill->GetTargeting() != GameData::SkillTargeting::Target || !m_skillState.CanUse(skillId))
+		{
+			CancelApproach();
+			return false;
+		}
+		const auto& objects = GetObservedObjects();
+		const auto it = objects.find(targetId);
+		if (it == objects.end() || it->second.m_objectType != GameData::EObjectType::Monster || !it->second.m_hp ||
+			!GameData::Client::Monster::CMonsterTable::Find(it->second.m_monsterId))
+		{
+			if (!isStarting)
+			{
+				StopSelfMove();
+			}
+			return false;
+		}
+		const auto& target = it->second;
+		if (IsTargetInRange(target, m_selfMovement->GetPosition(), pSkill->GetCastRangeCm(), m_approachMarginCm))
+		{
+			// 접근 중 정지 송신이 실패하면 서버에서 계속 이동할 수 있으므로 스킬 요청도 보내지 않는다.
+			return (isStarting || StopSelfMove()) && RequestSkill(skillId, targetId, 0, 0);
+		}
+		if (!isStarting)
+		{
+			if (m_approach->m_refreshRemainingSeconds > 0 || m_pendingMoves != 0)
+			{
+				return true;
+			}
+			const auto destination = clampDestination(target.m_xCm, target.m_yCm);
+			if (m_lastMoveDestination && m_lastMoveDestination->m_xCm == destination.m_xCm &&
+				m_lastMoveDestination->m_yCm == destination.m_yCm)
+			{
+				return true;
+			}
+		}
+		if (!startSelfMove(target.m_xCm, target.m_yCm, !isStarting))
+		{
+			CancelApproach();
+			return false;
+		}
+		m_approach = SApproach{skillId, targetId, m_approachHoldIntervalSeconds};
+		return true;
+	}
+
 	bool GameClient::RequestSkill(std::uint32_t skillId, std::uint64_t targetId, int aimXCm, int aimYCm) noexcept
 	{
+		CancelApproach();
 		if (m_worldMove.GetState() != CWorldMoveResponse::EState::Completed || m_worldMove.IsMovePending() ||
 			!m_selfMovement || !m_skillState.CanUse(skillId))
 		{
@@ -452,6 +550,10 @@ namespace Game
 	void GameClient::StepSkills(double deltaSeconds) noexcept
 	{
 		if (!(deltaSeconds > 0) || !std::isfinite(deltaSeconds)) return;
+		if (m_approach)
+		{
+			m_approach->m_refreshRemainingSeconds = (std::max)(0., m_approach->m_refreshRemainingSeconds - deltaSeconds);
+		}
 		if (const auto cast = m_skillState.Step(deltaSeconds)) onSelfSkill(cast->m_skillId, cast->m_origin, cast->m_aim);
 	}
 
@@ -536,6 +638,7 @@ namespace Game
 
 	void GameClient::resetWorldMovement() noexcept
 	{
+		CancelApproach();
 		m_selfMovement.reset();
 		m_pendingMoves = 0;
 		m_lastMoveDestination.reset();

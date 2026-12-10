@@ -38,7 +38,10 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 	FString ClickPermit;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("ClickPermit="), ClickPermit) || ClickPermit.IsEmpty()) return;
 	UE_LOG(LogTemp, Display, TEXT("event=click_permit path=%s"), *ClickPermit);
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI, [GI, ClickPermit, FirstHit = FVector::ZeroVector, MissStep = 0, FloorComponent = TWeakObjectPtr<UPrimitiveComponent>(), OriginalCollision = ECollisionEnabled::NoCollision, FocusStep = 0, Probe = 0, Stage = -1, Since = 0., Frames = 0](float) mutable
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI,
+		[GI, ClickPermit, FirstHit = FVector::ZeroVector, MissStep = 0, FloorComponent = TWeakObjectPtr<UPrimitiveComponent>(),
+			OriginalCollision = ECollisionEnabled::NoCollision, FocusStep = 0, Probe = 0, Stage = -1, Since = 0.,
+			Frames = 0](float) mutable
 	{
 		auto* World = GI->GetWorld();
 		auto* PC = World ? GI->GetFirstLocalPlayerController(World) : nullptr;
@@ -55,7 +58,8 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 			}
 			if (Self && FocusStep == 1)
 			{
-				UE_LOG(LogTemp, Display, TEXT("event=loading_focus possessed cursor=%d blocked=%d"), Entry->bShowMouseCursor, GI->GetGameViewportClient()->IgnoreInput());
+				UE_LOG(LogTemp, Display, TEXT("event=loading_focus possessed cursor=%d blocked=%d"),
+					Entry->bShowMouseCursor, GI->GetGameViewportClient()->IgnoreInput());
 				Entry->ViewportFocusChanged(true);
 				++FocusStep;
 				return true;
@@ -90,7 +94,9 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 			const auto* Map = Window ? FindWidget(*Window, TEXT("SMapMoveDebug")) : nullptr;
 			const bool bPlayMode = !VC->IgnoreInput() && !VC->HideCursorDuringCapture()
 				&& VC->GetMouseCaptureMode() == EMouseCaptureMode::CaptureDuringMouseDown;
-			UE_LOG(LogTemp, Display, TEXT("event=fixed_view phase=%s xy=%.3f:%.3f center=%.3f offset=%.3f:%.3f:%.3f angle=%.3f:%.3f:%.3f cursor=%d guide=%d combat=%d map=%d unlocked=%d play=%d"),
+			UE_LOG(LogTemp, Display,
+				TEXT("event=fixed_view phase=%s xy=%.3f:%.3f center=%.3f offset=%.3f:%.3f:%.3f ")
+				TEXT("angle=%.3f:%.3f:%.3f cursor=%d guide=%d combat=%d map=%d unlocked=%d play=%d"),
 				Phase, P.X, P.Y, bProjected ? FVector2D::Distance(Pixel, FVector2D(Size.X * .5, Size.Y * .5)) : -1.,
 				Offset.X, Offset.Y, Offset.Z, View.Yaw, View.Pitch, View.Roll, PC->bShowMouseCursor,
 				Window && FindWidget(*Window, TEXT("MMOCenterGuide")), Combat && Combat->GetVisibility().IsVisible(),
@@ -98,7 +104,8 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 		};
 		if (Stage == -1)
 		{
-			UE_LOG(LogTemp, Display, TEXT("event=click_wire ready controller=%s cursor=%d"), *PC->GetClass()->GetName(), PC->bShowMouseCursor);
+			UE_LOG(LogTemp, Display, TEXT("event=click_wire ready controller=%s cursor=%d"),
+				*PC->GetClass()->GetName(), PC->bShowMouseCursor);
 		}
 		else if (Stage == 0 && Probe < 11)
 		{
@@ -183,7 +190,8 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 			FHitResult Hit;
 			const TArray<TEnumAsByte<EObjectTypeQuery>> Ground{UEngineTypes::ConvertToObjectType(ECC_WorldStatic)};
 			if (!PC->GetHitResultUnderCursorForObjects(Ground, false, Hit) || FVector::Dist2D(P, Hit.ImpactPoint) < 500.) return true;
-			UE_LOG(LogTemp, Display, TEXT("event=click_wire press pawn=%u entity=%llu x=%.4f y=%.4f hitX=%.4f hitY=%.4f"), Self->GetUniqueID(), Self->GetNetEntityId(), P.X, P.Y, Hit.ImpactPoint.X, Hit.ImpactPoint.Y);
+			UE_LOG(LogTemp, Display, TEXT("event=click_wire press pawn=%u entity=%llu x=%.4f y=%.4f hitX=%.4f hitY=%.4f"),
+				Self->GetUniqueID(), Self->GetNetEntityId(), P.X, P.Y, Hit.ImpactPoint.X, Hit.ImpactPoint.Y);
 			FirstHit = Hit.ImpactPoint;
 			Key(EKeys::LeftMouseButton, IE_Pressed);
 		}
@@ -219,7 +227,8 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 			FHitResult Hit;
 			const TArray<TEnumAsByte<EObjectTypeQuery>> Ground{UEngineTypes::ConvertToObjectType(ECC_WorldStatic)};
 			if (!PC->GetHitResultUnderCursorForObjects(Ground, false, Hit)) return false;
-			UE_LOG(LogTemp, Display, TEXT("event=held_target x=%.3f y=%.3f hitX=%.3f hitY=%.3f"), P.X, P.Y, Hit.ImpactPoint.X, Hit.ImpactPoint.Y);
+			UE_LOG(LogTemp, Display, TEXT("event=held_target x=%.3f y=%.3f hitX=%.3f hitY=%.3f"),
+				P.X, P.Y, Hit.ImpactPoint.X, Hit.ImpactPoint.Y);
 			++Probe;
 			return true;
 		}
@@ -244,7 +253,8 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 		else if (Stage == 1 && Now - Since >= .45)
 		{
 			ObserveView(TEXT("release"));
-			UE_LOG(LogTemp, Display, TEXT("event=click_wire release pawn=%u x=%.4f y=%.4f held=%d mesh=%.4f"), Self->GetUniqueID(), P.X, P.Y, PC->IsInputKeyDown(EKeys::LeftMouseButton), Self->GetMesh()->GetComponentRotation().Yaw);
+			UE_LOG(LogTemp, Display, TEXT("event=click_wire release pawn=%u x=%.4f y=%.4f held=%d mesh=%.4f"),
+				Self->GetUniqueID(), P.X, P.Y, PC->IsInputKeyDown(EKeys::LeftMouseButton), Self->GetMesh()->GetComponentRotation().Yaw);
 			Key(EKeys::LeftMouseButton, IE_Released);
 		}
 		else if (Stage == 2 && Now - Since >= .35)
@@ -255,7 +265,8 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 		else if (Stage == 3) Key(EKeys::SpaceBar, IE_Released);
 		else if (Stage == 4 && Now - Since >= .25)
 		{
-			UE_LOG(LogTemp, Display, TEXT("event=click_wire settled pawn=%u x=%.4f y=%.4f mesh=%.4f"), Self->GetUniqueID(), P.X, P.Y, Self->GetMesh()->GetComponentRotation().Yaw);
+			UE_LOG(LogTemp, Display, TEXT("event=click_wire settled pawn=%u x=%.4f y=%.4f mesh=%.4f"),
+				Self->GetUniqueID(), P.X, P.Y, Self->GetMesh()->GetComponentRotation().Yaw);
 			if (++Frames == 4)
 			{
 				ObserveView(TEXT("settled"));

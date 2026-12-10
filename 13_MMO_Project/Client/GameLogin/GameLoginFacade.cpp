@@ -203,6 +203,7 @@ namespace GameLoginBridge
 							return fail();
 						}
 						m_upClient = std::make_unique<CAttempt>(m_network);
+						m_upClient->SetApproach(m_approachMarginCm, m_approachHoldIntervalSeconds);
 					}
 					m_upClient->m_loginId.assign(pId, length);
 				}
@@ -244,6 +245,7 @@ namespace GameLoginBridge
 				m_upClient->m_pNearby = pNearby;
 				m_upClient->StepSkills(deltaSeconds);
 				m_upClient->Tick();
+				m_upClient->StepApproach();
 				m_upClient->m_pNearby = nullptr;
 				if (m_upClient->m_hasFailed)
 				{
@@ -305,6 +307,43 @@ namespace GameLoginBridge
 					return false;
 				}
 				return m_upClient->ConfigureSelfMovement();
+			}
+			bool ConfigureApproach(double marginCm, double holdIntervalSeconds) noexcept override
+			{
+				if (!std::isfinite(marginCm) || marginCm < 0 || !std::isfinite(holdIntervalSeconds) || holdIntervalSeconds <= 0)
+				{
+					return false;
+				}
+				m_approachMarginCm = marginCm;
+				m_approachHoldIntervalSeconds = holdIntervalSeconds;
+				if (m_upClient)
+				{
+					m_upClient->SetApproach(m_approachMarginCm, m_approachHoldIntervalSeconds);
+				}
+				return true;
+			}
+			bool RequestSkillOrApproach(INearbyActors* nearby, unsigned int skill, unsigned long long target) noexcept override
+			{
+				if (!m_upClient)
+				{
+					return false;
+				}
+				auto* previous = m_upClient->m_pNearby;
+				m_upClient->m_pNearby = nearby;
+				const bool accepted = m_upClient->RequestSkillOrApproach(skill, target);
+				m_upClient->m_pNearby = previous;
+				return accepted;
+			}
+			void CancelApproach() noexcept override
+			{
+				if (m_upClient)
+				{
+					m_upClient->CancelApproach();
+				}
+			}
+			bool FindApproachTarget(unsigned long long& target) const noexcept override
+			{
+				return m_upClient && m_upClient->FindApproachTarget(target);
 			}
 			bool StartSelfMove(double x, double y, bool isHeld) noexcept override
 			{
@@ -434,6 +473,8 @@ namespace GameLoginBridge
 
 		private:
 			ClientNetworkLib::CClientManager m_network;
+			double m_approachMarginCm{};
+			double m_approachHoldIntervalSeconds{};
 			std::unique_ptr<CAttempt> m_upClient;
 			std::string m_ip;
 			unsigned short m_port;

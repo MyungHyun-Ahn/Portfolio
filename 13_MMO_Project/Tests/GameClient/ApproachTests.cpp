@@ -1,0 +1,203 @@
+#include "GameLoginFacade.h"
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <limits>
+#include <string_view>
+#include <thread>
+
+#define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); std::exit(1); } } while (false)
+
+namespace
+{
+	using namespace GameLoginBridge;
+	class CNearby final : public INearbyActors
+	{
+	public:
+		int m_casts{};
+		int m_activations{};
+		void Spawn(unsigned long long, int, int, const wchar_t*) override {}
+		void SpawnMonster(unsigned long long, int, int, unsigned int, unsigned int, unsigned int) override {}
+		void Despawn(unsigned long long) override {}
+		void Move(unsigned long long, double, double, bool, double, double) override {}
+		void SkillRejected(unsigned int, unsigned int) override {}
+		void SkillHit(unsigned long long, unsigned int, unsigned long long, unsigned int, unsigned int) override {}
+		void SkillCastStarted(unsigned long long, unsigned int, double, double, double, double) override { ++m_casts; }
+		void SkillCastOriginChanged(unsigned long long, unsigned int, double, double) override {}
+		void SkillActivated(unsigned long long, unsigned int, double, double, double, double) override { ++m_activations; }
+		void Clear() override {}
+	};
+
+	template<class T>
+	void Pump(ILogin& login, CNearby& nearby, T done)
+	{
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		while (!done())
+		{
+			CHECK(std::chrono::steady_clock::now() < deadline);
+			login.Tick(&nearby, 0);
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+	}
+}
+
+int main(void)
+{
+	using namespace GameLoginBridge;
+	const std::string_view scenario(std::getenv("TEST_CASE"));
+	CHECK(LoadGameData(std::filesystem::path(std::getenv("TEST_CLIENT_DATA")).c_str()));
+	auto* login = Create("127.0.0.1", static_cast<unsigned short>(std::atoi(std::getenv("TEST_PORT"))));
+	CHECK(login && !login->ConfigureApproach(std::numeric_limits<double>::quiet_NaN(), .5));
+	CHECK(!login->ConfigureApproach(0, std::numeric_limits<double>::infinity()));
+	CHECK(login->ConfigureApproach(30, .5));
+	CHECK(!login->ConfigureApproach(-1, .5) && !login->ConfigureApproach(0, 0));
+	CNearby nearby;
+	unsigned int map{}, hp{}, maxHp{};
+	unsigned long long instance{}, target{};
+	CHECK(login->Submit(L"407"));
+	Pump(*login, nearby, [&]() { return login->GetApprovedWorld(map, instance); });
+	CHECK(login->ConfigureMovement(map) && login->RequestCompletion());
+	Pump(*login, nearby, [&]() { return login->GetObservedHp(56, hp, maxHp); });
+	CHECK(!login->FindApproachTarget(target));
+	CHECK(!login->RequestSkillOrApproach(&nearby, 2, 55));
+	CHECK(!login->RequestSkillOrApproach(&nearby, 1, 99));
+	CHECK(login->RequestSkillOrApproach(&nearby, 1, 55));
+	if (scenario == "near")
+	{
+		CHECK(!login->FindApproachTarget(target));
+		login->Tick(&nearby, .4);
+		CHECK(!login->IsMoveLocked() && !login->RequestSkillOrApproach(&nearby, 1, 56));
+	}
+	else
+	{
+		CHECK(login->FindApproachTarget(target) && target == 55);
+		CHECK(login->RequestSkillOrApproach(&nearby, 1, 55));
+		if (scenario == "far")
+		{
+			login->StepMovement(&nearby, .1);
+		}
+		else if (scenario == "moving")
+		{
+			Pump(*login, nearby, [&]() { return login->GetObservedHp(57, hp, maxHp); });
+			login->StepMovement(&nearby, .25);
+			login->Tick(&nearby, .25);
+			CHECK(login->GetPendingMoveCount() == 0);
+			login->StepMovement(&nearby, .25);
+			login->Tick(&nearby, .25);
+			Pump(*login, nearby, [&]() { return login->GetPendingMoveCount() == 0; });
+			login->Tick(&nearby, 1);
+			login->StepMovement(&nearby, 1);
+		}
+		else if (scenario == "click")
+		{
+			CHECK(login->StartSelfMove(-100, 0, false));
+		}
+		else if (scenario == "held")
+		{
+			CHECK(!login->StartSelfMove(-100, 0, true));
+		}
+		else if (scenario == "space")
+		{
+			CHECK(login->StopSelfMove());
+		}
+		else if (scenario == "skill" || scenario == "invalid_skill")
+		{
+			CHECK(login->RequestSkill(&nearby, scenario == "skill" ? 5 : 0, 0, 0, 0) == (scenario == "skill"));
+		}
+		else if (scenario == "sessions")
+		{
+			const auto port = static_cast<unsigned short>(std::atoi(std::getenv("TEST_PORT")));
+			auto* second = Create("127.0.0.1", port);
+			CHECK(second && second->ConfigureApproach(0, .1) && second->Submit(L"408"));
+			CNearby secondNearby;
+			Pump(*second, secondNearby, [&]() { return second->GetApprovedWorld(map, instance); });
+			CHECK(second->ConfigureMovement(map) && second->RequestCompletion());
+			Pump(*second, secondNearby, [&]() { return second->GetObservedHp(56, hp, maxHp); });
+			CHECK(!second->FindApproachTarget(target));
+			CHECK(second->RequestSkillOrApproach(&secondNearby, 1, 56));
+			CHECK(!second->FindApproachTarget(target) && secondNearby.m_activations == 1);
+			second->CancelApproach();
+			CHECK(login->FindApproachTarget(target) && target == 55);
+			CHECK(second->RequestWorldMove(2));
+			Pump(*second, secondNearby, [&]() { return !second->IsWorldMovePending(); });
+			Destroy(second);
+			login->CancelApproach();
+		}
+		else if (scenario == "reconnect")
+		{
+			auto checkUpdatedApproach = [&]() {
+				CHECK(login->RequestSkillOrApproach(&nearby, 1, 56));
+				Pump(*login, nearby, [&]() { return login->GetObservedHp(57, hp, maxHp); });
+				login->Tick(&nearby, .05);
+				CHECK(login->GetPendingMoveCount() == 0);
+				login->Tick(&nearby, .05);
+				CHECK(login->GetPendingMoveCount() == 1);
+				Pump(*login, nearby, [&]() { return !login->FindApproachTarget(target); });
+			};
+			CHECK(login->ConfigureApproach(10, .1));
+			CHECK(!login->ConfigureApproach(30, 0));
+			checkUpdatedApproach();
+			Pump(*login, nearby, [&]() { return login->GetPhase() == EPhase::Failed; });
+			CHECK(!login->FindApproachTarget(target) && login->GetPendingMoveCount() == 0);
+			CHECK(!login->ConfigureApproach(-1, .5) && login->Submit(L"407"));
+			Pump(*login, nearby, [&]() { return login->GetApprovedWorld(map, instance); });
+			CHECK(login->ConfigureMovement(map) && login->RequestCompletion());
+			Pump(*login, nearby, [&]() { return login->GetObservedHp(56, hp, maxHp); });
+			CHECK(!login->FindApproachTarget(target) && login->GetPendingMoveCount() == 0);
+			checkUpdatedApproach();
+		}
+		else if (scenario == "blocked")
+		{
+			login->CancelApproach();
+		}
+		else if (scenario == "replace")
+		{
+			CHECK(login->RequestSkillOrApproach(&nearby, 1, 56));
+			Pump(*login, nearby, [&]() { return login->GetPendingMoveCount() == 1; });
+			CHECK(login->FindApproachTarget(target) && target == 56);
+			login->StepMovement(&nearby, 2);
+		}
+		else if (scenario == "casting")
+		{
+			CHECK(login->RequestSkill(&nearby, 3, 0, -500, 0));
+			CHECK(!login->RequestSkillOrApproach(&nearby, 1, 56));
+		}
+		else if (scenario == "map" || scenario == "entry_rejected")
+		{
+			CHECK(login->RequestWorldMove(2));
+			CHECK(!login->FindApproachTarget(target));
+			CHECK(!login->RequestSkillOrApproach(&nearby, 1, 56));
+			Pump(*login, nearby, [&]() { return !login->IsWorldMovePending(); });
+			if (scenario == "entry_rejected")
+			{
+				CHECK(login->ConfigureMovement(2) && login->RequestCompletion());
+				Pump(*login, nearby, [&]() { return login->IsEntryRejected(); });
+				CHECK(!login->RequestSkillOrApproach(&nearby, 1, 56));
+			}
+		}
+		else
+		{
+			Pump(*login, nearby, [&]() { return !login->FindApproachTarget(target); });
+			if (scenario == "disconnect")
+			{
+				CHECK(login->GetPhase() == EPhase::Failed);
+			}
+		}
+		login->Tick(&nearby, 0);
+		CHECK(!login->FindApproachTarget(target));
+	}
+	login->StepMovement(&nearby, 3);
+	login->Tick(&nearby, 3);
+	const int expected = scenario == "near" || scenario == "far" || scenario == "moving" || scenario == "replace" ||
+		scenario == "skill" ? 1 : scenario == "reconnect" ? 2 : 0;
+	CHECK(nearby.m_casts == expected + (scenario == "casting") && nearby.m_activations == expected + (scenario == "casting"));
+	if (scenario != "disconnect" && scenario != "entry_rejected")
+	{
+		// 마지막 요청의 응답까지 기다려 비동기 송신 전체를 피어가 검사하게 한다.
+		CHECK(login->RequestWorldMove(2));
+		Pump(*login, nearby, [&]() { return !login->IsWorldMovePending(); });
+	}
+	Destroy(login);
+	UnloadGameData();
+}
