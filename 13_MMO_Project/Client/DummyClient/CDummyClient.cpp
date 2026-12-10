@@ -7,11 +7,13 @@
 #include "SDummyEvent.h"
 #include "IDummyValidator.h"
 #include "SMoveBehaviorConfig.h"
+#include "SHuntBehaviorConfig.h"
 #include "SReconnectConfig.h"
 #include "SViewConfig.h"
 #include "SDummyClientConfig.h"
 #include "SMoveStats.h"
 #include "SViewStats.h"
+#include "SHuntStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyClient.h"
 
@@ -115,7 +117,7 @@ namespace Game
 		}
 		if (m_isLeaving)
 		{
-			if (GetPendingMoveCount() == 0)
+			if (GetPendingMoveCount() == 0 && m_pendingSkills == 0)
 			{
 				Close();
 				return;
@@ -166,7 +168,7 @@ namespace Game
 
 	bool CDummyClient::HasPendingWork() const noexcept
 	{
-		return IsEntering() || (IsReady() && GetPendingMoveCount() != 0);
+		return IsEntering() || (IsReady() && (GetPendingMoveCount() != 0 || m_pendingSkills != 0));
 	}
 
 	bool CDummyClient::IsReady() const noexcept
@@ -249,9 +251,43 @@ namespace Game
 		return true;
 	}
 
+	// 공용 RequestSkill이 요청을 보낸 직후 부른다. 응답은 요청마다 하나씩 온다.
+	void CDummyClient::onSelfSkillCast(std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept
+	{
+		++m_pendingSkills;
+	}
+
 	void CDummyClient::onSkillResponse(GameData::EResultCode result, std::uint32_t) noexcept
 	{
+		if (m_pendingSkills == 0)
+		{
+			Fail("skill_response_unexpected");
+			return;
+		}
+		--m_pendingSkills;
 		if (result != GameData::EResultCode::Success) ++m_stats.m_skillRejections[static_cast<size_t>(result)];
+		else ++m_stats.m_hunt.m_skillApproved;
+	}
+
+	// 내가 시전자인 타격만 센다. 몬스터는 리스폰 때 새 NetEntityId로 나오고 죽으면 바로 빠지므로,
+	// 체력 0 항목은 대상이 바뀔 때만 처치로 센다(남은 타수도 체력 0으로 온다).
+	void CDummyClient::onObservedSkillHit(std::uint64_t casterId, std::uint32_t, std::uint64_t targetId, std::uint32_t damage,
+		std::uint32_t hp) noexcept
+	{
+		std::uint64_t selfId = 0;
+		int x = 0;
+		int y = 0;
+		if (!GetWorldMove().GetSelfSpawn(selfId, x, y) || casterId != selfId)
+		{
+			return;
+		}
+		++m_stats.m_hunt.m_hits;
+		m_stats.m_hunt.m_damage += damage;
+		if (hp == 0 && targetId != m_lastKilledTargetId)
+		{
+			m_lastKilledTargetId = targetId;
+			++m_stats.m_hunt.m_kills;
+		}
 	}
 
 	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept
@@ -451,6 +487,16 @@ namespace Game
 		const SLeaveEvent leaveEvent{};
 		notifyValidators(leaveEvent);
 		notifyBehaviors(leaveEvent);
+		// 이동 요청(CMoveValidator)과 같이, 강제 종료면 버린 요청으로, 그 밖에는 미응답으로 센다.
+		if (m_isAbruptClose)
+		{
+			m_stats.m_hunt.m_abandoned += m_pendingSkills;
+		}
+		else
+		{
+			m_stats.m_hunt.m_unanswered += m_pendingSkills;
+		}
+		m_pendingSkills = 0;
 	}
 
 	void CDummyClient::setPhase(EDummyPhase phase, DWORD timeoutMilliseconds) noexcept

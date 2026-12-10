@@ -18,6 +18,7 @@ namespace Game
 		std::array<UINT64, kDummyPhaseNames.size()> m_stages{};
 		std::array<UINT64, static_cast<size_t>(GameData::EResultCode::End)> m_skillRejections{};
 		SMoveStats m_move;
+		SHuntStats m_hunt;
 		SViewStats m_view;
 		UINT64 m_firstReady = 0;			// 처음 Ready가 된 봇 수 (재입장 제외)
 		UINT64 m_gracefulDisconnects = 0;	// 재접속을 위해 정상 종료로 끊은 수
@@ -43,6 +44,7 @@ namespace Game
 			m_failureCount += stats.m_failureCount;
 			for (size_t i = 0; i < m_skillRejections.size(); ++i) m_skillRejections[i] += stats.m_skillRejections[i];
 			m_move.Merge(stats.m_move);
+			m_hunt.Merge(stats.m_hunt);
 			m_view.Merge(stats.m_view);
 			m_firstReady += stats.m_firstReady;
 			m_gracefulDisconnects += stats.m_gracefulDisconnects;

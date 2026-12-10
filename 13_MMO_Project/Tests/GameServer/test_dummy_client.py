@@ -4,6 +4,8 @@
    response. The dummy must report the expected failure reason and exit with code 1.
 2. Real server: a few bots move, reconnect and observe each other on GameServer for a few
    seconds. Counts differ per run, so only the outcome (no failures, everyone ready) is checked.
+3. Hunt: bots enter the field, walk to the monsters in view and use the configured skills, both on monsters at the
+   entry point and on monsters out of skill range.
 
 Usage: python test_dummy_client.py Debug|Release (build MMO_Server.sln and MMO_Dummy.sln first)
 """
@@ -20,7 +22,7 @@ import threading
 import time
 
 from net_frame import encode_frame, read_frame
-from test_monster_spawner import COMPOSITION, NEAR, create_fixture
+from test_monster_spawner import COMPOSITION, FAR, NEAR, create_fixture
 
 ROOT = Path(__file__).resolve().parents[2]
 SELF_ENTITY = 9000000055
@@ -125,9 +127,18 @@ class FakeServer:
 
 
 def set_key(config, key, value):
-    config, replaced = re.subn(rf'(?m)^(\s*- {key}\s*=\s*)[^;]*(;)', lambda m: f'{m[1]}{value}{m[2]}', config)
+    """key is KEY, or Section.KEY for keys that several sections share (e.g. Hunt.ENABLED)."""
+    section, _, name = key.rpartition('.')
+    start, end = 0, len(config)
+    if section:
+        header = re.search(rf'(?m)^{section}:', config)
+        assert header, key
+        start = header.end()
+        following = re.compile(r'(?m)^\w+:').search(config, start)
+        end = following.start() if following else len(config)
+    block, replaced = re.subn(rf'(?m)^(\s*- {name}\s*=\s*)[^;]*(;)', lambda m: f'{m[1]}{value}{m[2]}', config[start:end])
     assert replaced == 1, key
-    return config
+    return config[:start] + block + config[end:]
 
 
 def run_dummy(workspace, base_config, **settings):
@@ -161,7 +172,7 @@ def check_failure_paths(workspace, base_config):
         server = FakeServer(mode)
         exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=3000,
                                        IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
-                                       DISCONNECT_COUNT_PER_INTERVAL=0)
+                                       DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=0)
         server.thread.join(10)
         failures = [(failure['reason'], failure['detail']) for failure in summary['failures']]
         assert exit_code == 1 and (reason, detail) in failures, (mode, exit_code, failures)
@@ -171,7 +182,7 @@ def check_failure_paths(workspace, base_config):
     server = FakeServer('normal')
     exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=2000,
                                    IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
-                                   DISCONNECT_COUNT_PER_INTERVAL=0)
+                                   DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=0)
     server.thread.join(10)
     assert exit_code == 0 and summary['failure_count'] == 0, summary['failures']
     assert summary['view']['spawns'] == {'bot': 1, 'human': 1, 'monster': 0}, summary['view']['spawns']
@@ -197,23 +208,66 @@ def check_failure_paths(workspace, base_config):
     assert exit_code == 1 and 'field_move_rejected' in [failure['reason'] for failure in summary['failures']], summary['failures']
     print('PASS failure path field_move_rejected', flush=True)
 
+    # Hunt 설정 거절: 이동 행동과 같이 켜기, 마을에 머물기, 잘못된 목록, 표에 없는 스킬. 접속 전에 끝난다.
+    cases = (
+        ({'Move.ENABLED': 1}, 'config_hunt_invalid'),
+        ({'FIELD_MAP_ID': 0}, 'config_hunt_invalid'),
+        ({'SKILL_IDS': '1,,2'}, 'config_hunt_invalid'),
+        ({'SKILL_IDS': '1,2,1'}, 'config_hunt_invalid'),
+        ({'SKILL_IDS': '1,999'}, 'config_hunt_skill_unknown'),
+    )
+    for settings, reason in cases:
+        exit_code, summary = run_dummy(workspace, base_config, **{'Move.ENABLED': 0, 'Hunt.ENABLED': 1, **settings})
+        failures = [failure['reason'] for failure in summary['failures']]
+        assert exit_code == 2 and failures == [reason], (settings, exit_code, failures)
+    print('PASS hunt config rejections', flush=True)
 
-def check_real_server(configuration, workspace, base_config, field=False):
+    # 사냥 봇이 보낸 스킬에 응답이 없으면, 거절과 달리 실패로 남는다. 필드의 몬스터는 봇과 같은 자리에 있고,
+    # 가짜 서버는 ReqSkill에 답하지 않는다(모르는 요청은 무시한다).
+    server = FakeServer('skill_response_missing')
+    exit_code, summary = run_dummy(workspace, base_config, **{
+        'PORT': server.port, 'CLIENT_COUNT': 1, 'RUN_DURATION_MS': 2000, 'DRAIN_TIMEOUT_MS': 1000,
+        'DISCONNECT_COUNT_PER_INTERVAL': 0, 'FIELD_MAP_ID': FIELD_MAP_ID, 'Move.ENABLED': 0, 'Hunt.ENABLED': 1})
+    server.thread.join(10)
+    failures = [failure['reason'] for failure in summary['failures']]
+    assert exit_code == 1 and 'skill_response_missing' in failures, failures
+    assert summary['hunt']['skill_requested'] > 0 and summary['hunt']['unanswered'] == summary['hunt']['skill_requested'], summary['hunt']
+    print('PASS failure path skill_response_missing', flush=True)
+
+
+def check_real_server(configuration, workspace, base_config, field=False, hunt=None):
     executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
     port = free_port()
     config = executable.with_name('Config.conf').read_text(encoding='utf-16')
     config, replaced = re.subn(r'(?m)^(\s*- PORT = )\d+(;)', lambda m: f'{m[1]}{port}{m[2]}', config)
     assert replaced == 1
-    server_dir = workspace / ('server_field' if field else 'server')
+    name = f'server_hunt_{hunt}' if hunt else 'server_field' if field else 'server'
+    server_dir = workspace / name
     server_dir.mkdir()
     settings = {}
     if field:
         # 필드 입장 좌표에 반경 0인 스포너를 둔 데이터로 서버 사본을 띄운다. 봇은 필드에 들어서자마자 몬스터 넷을 본다.
-        data = create_fixture(workspace / 'field_fixture', (NEAR,))
+        # 먼 사냥(far)은 입장 좌표에서 850 cm(반경 100) 떨어진 스포너를 쓴다. 어느 스킬의 사거리보다 멀어 걸어가야 맞는다.
+        # 기본 섹터(300 cm)로는 시야 밖이므로 섹터를 1000 cm로 키워 입장 자리에서 보이게 한다.
+        if hunt == 'far':
+            data = create_fixture(workspace / f'{name}_fixture', (FAR,), sector_size_cm=1000)
+        else:
+            data = create_fixture(workspace / f'{name}_fixture', (NEAR,))
         shutil.copy2(executable, server_dir / executable.name)
         shutil.copytree(data, server_dir / 'Data/Server')
         executable = server_dir / executable.name
         settings['FIELD_MAP_ID'] = FIELD_MAP_ID
+    else:
+        settings['FIELD_MAP_ID'] = 0
+    if hunt:
+        # 사냥 봇은 재접속 없이 필드의 몬스터 넷(체력 합 300)을 잡는다. 이동은 사냥이 대상에게 걸어갈 때만 보낸다.
+        # 가까운 사냥(near)은 꿰뚫기(4타, 하이에나에게 타당 10)만 쓴다. 체력 50인 하이에나는 두 번째 시전의 첫 타에 죽으므로
+        # 남은 타가 체력 0으로 반드시 와서, 처치를 대상마다 한 번만 세는지 확인할 수 있다.
+        # 먼 사냥(far)은 배포 목록(1,2,3,5)을 그대로 쓴다.
+        # 꿰뚫기 쿨타임(5초) 간격으로만 쓰는 경우에도 Debug에서 첫 넷을 다 잡도록 실행 시간을 넉넉히 둔다(리스폰분도 잡는다).
+        settings.update({'Move.ENABLED': 0, 'Hunt.ENABLED': 1, 'DISCONNECT_COUNT_PER_INTERVAL': 0, 'RUN_DURATION_MS': 20000})
+        if hunt == 'near':
+            settings['SKILL_IDS'] = 3
     (server_dir / 'Config.conf').write_text(config, encoding='utf-16', newline='\r\n')
     log_path = server_dir / 'server.log'
     with log_path.open('wb') as log:
@@ -225,15 +279,18 @@ def check_real_server(configuration, workspace, base_config, field=False):
                 assert server.poll() is None and time.monotonic() < deadline, 'GameServer did not start'
                 time.sleep(0.05)
             client_count = 3
-            exit_code, summary = run_dummy(workspace, base_config, PORT=port, CLIENT_COUNT=client_count,
-                                           APP_WORKER_COUNT=2, RUN_DURATION_MS=8000, DISCONNECT_INTERVAL_MS=1000,
-                                           DISCONNECT_COUNT_PER_INTERVAL=1, DISCONNECT_MODE='Mixed', **settings)
+            exit_code, summary = run_dummy(workspace, base_config, **{
+                'PORT': port, 'CLIENT_COUNT': client_count, 'APP_WORKER_COUNT': 2, 'RUN_DURATION_MS': 8000,
+                'DISCONNECT_INTERVAL_MS': 1000, 'DISCONNECT_COUNT_PER_INTERVAL': 1, 'DISCONNECT_MODE': 'Mixed', **settings})
         finally:
             if server.poll() is None:
                 server.communicate(b'/exit\n', timeout=10)
     assert exit_code == 0 and summary['failure_count'] == 0, summary['failures']
     reconnect = summary['reconnect']
     assert reconnect['first_ready'] == client_count, reconnect
+    if hunt:
+        check_hunt(hunt, summary, log_path)
+        return
     assert reconnect['started'] > 0 and reconnect['ready'] == reconnect['started'], reconnect
     move = summary['move']
     assert move['requested'] > 0 and move['responded'] + move['abandoned'] == move['requested'], move
@@ -251,6 +308,20 @@ def check_real_server(configuration, workspace, base_config, field=False):
           f"moves={move['requested']} monster_spawns={view['spawns']['monster']}", flush=True)
 
 
+def check_hunt(hunt_case, summary, log_path):
+    hunt = summary['hunt']
+    move = summary['move']
+    log = log_path.read_text(encoding='utf-8', errors='replace')
+    # 처음 나온 몬스터 넷은 모두 잡히고, 리스폰한 몬스터도 잡을 수 있다. 처치는 서버 사망 로그 수와 같아야 한다.
+    deaths = log.count('event=monster_died')
+    assert hunt['targets'] > 0 and move['requested'] > 0 and move['responded'] == move['requested'], (hunt, move)
+    assert hunt['skill_requested'] > 0 and hunt['skill_approved'] > 0 and hunt['hits'] > 0 and hunt['damage'] > 0, hunt
+    assert hunt['kills'] == deaths >= len(COMPOSITION), (hunt, deaths)
+    assert hunt['unanswered'] == 0 and hunt['abandoned'] == 0, hunt
+    print(f"PASS real server hunt {hunt_case} targets={hunt['targets']} skills={hunt['skill_approved']}/{hunt['skill_requested']} "
+          f"hits={hunt['hits']} kills={hunt['kills']} rejections={summary['skill_rejections']}", flush=True)
+
+
 def main():
     configuration = sys.argv[1]
     assert configuration in ('Debug', 'Release')
@@ -259,13 +330,16 @@ def main():
         workspace = Path(temp)
         shutil.copy2(build / 'DummyClient.exe', workspace)
         shutil.copytree(build / 'Data', workspace / 'Data')
-        base_config = (build / 'DummyClientConfig.conf').read_text(encoding='utf-16', newline='')
+        # 빌드 폴더의 설정은 사람이 직접 돌리려고 고칠 수 있으므로 원본 설정을 기준으로 쓴다.
+        base_config = (ROOT / 'Client/DummyClient/DummyClientConfig.conf').read_text(encoding='utf-16', newline='')
         try:
             check_failure_paths(workspace, base_config)
             check_real_server(configuration, workspace, base_config)
             check_real_server(configuration, workspace, base_config, field=True)
+            check_real_server(configuration, workspace, base_config, field=True, hunt='near')
+            check_real_server(configuration, workspace, base_config, field=True, hunt='far')
         except Exception:
-            for name in ('server', 'server_field'):
+            for name in ('server', 'server_field', 'server_hunt_near', 'server_hunt_far'):
                 log = workspace / name / 'server.log'
                 if log.is_file():
                     print(log.read_text(encoding='utf-8', errors='replace')[-4000:], file=sys.stderr)

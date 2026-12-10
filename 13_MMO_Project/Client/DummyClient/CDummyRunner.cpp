@@ -10,14 +10,17 @@
 #include "SDummyEvent.h"
 #include "IDummyValidator.h"
 #include "SMoveBehaviorConfig.h"
+#include "SHuntBehaviorConfig.h"
 #include "SReconnectConfig.h"
 #include "SViewConfig.h"
 #include "SDummyClientConfig.h"
 #include "SMoveStats.h"
+#include "SHuntStats.h"
 #include "SViewStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyClient.h"
 #include "CMoveBehavior.h"
+#include "CHuntBehavior.h"
 #include "CMoveValidator.h"
 #include "CViewValidator.h"
 #include "CDummyRunner.h"
@@ -56,6 +59,14 @@ namespace Game
 		if (m_config.m_move.m_isEnabled)
 		{
 			client.AddBehavior(std::make_unique<CMoveBehavior>(m_config.m_move, stats.m_move));
+		}
+		// 사냥도 대상에게 걸어가므로 이동 응답 검증을 같이 붙인다. 설정에서 둘은 함께 켤 수 없다.
+		if (m_config.m_hunt.m_isEnabled)
+		{
+			client.AddBehavior(std::make_unique<CHuntBehavior>(m_config.m_hunt, stats.m_hunt));
+		}
+		if (m_config.m_move.m_isEnabled || m_config.m_hunt.m_isEnabled)
+		{
 			client.AddValidator(std::make_unique<CMoveValidator>(stats.m_move));
 		}
 		if (m_config.m_view.m_isEnabled)
@@ -440,6 +451,14 @@ namespace Game
 			<< ", \"idle_max_ms\": " << m_config.m_move.m_idleMaxMilliseconds
 			<< ", \"self_speed_percent\": " << m_config.m_move.m_selfSpeedPercent
 			<< ", \"area_radius_cm\": " << m_config.m_move.m_areaRadiusCm << "}"
+			<< ", \"field_map_id\": " << m_config.m_fieldMapId
+			<< ", \"hunt\": {\"enabled\": " << (m_config.m_hunt.m_isEnabled ? "true" : "false")
+			<< ", \"target_search_interval_ms\": " << m_config.m_hunt.m_targetSearchIntervalMilliseconds << ", \"skill_ids\": [";
+		for (size_t index = 0; index < m_config.m_hunt.m_skillIds.size(); ++index)
+		{
+			file << (index == 0 ? "" : ", ") << m_config.m_hunt.m_skillIds[index];
+		}
+		file << "]}"
 			<< ", \"reconnect\": {\"disconnect_interval_ms\": " << m_config.m_reconnect.m_disconnectIntervalMilliseconds
 			<< ", \"disconnect_count_per_interval\": " << m_config.m_reconnect.m_disconnectCountPerInterval
 			<< ", \"disconnect_mode\": \"" << kDisconnectModeNames[static_cast<size_t>(m_config.m_reconnect.m_disconnectMode)] << '"'
@@ -513,6 +532,11 @@ namespace Game
 			<< ", \"started\": " << m_stats.m_reconnectStarted << ", \"ready\": " << m_stats.m_reconnectReady
 			<< ", \"failures\": " << m_stats.m_reconnectFailures << "}";
 		saveViewSummary(file);
+		const auto &hunt = m_stats.m_hunt;
+		file << ",\n  \"hunt\": {\"targets\": " << hunt.m_targets << ", \"skill_requested\": " << hunt.m_skillRequested
+			<< ", \"skill_approved\": " << hunt.m_skillApproved << ", \"unanswered\": " << hunt.m_unanswered
+			<< ", \"abandoned\": " << hunt.m_abandoned << ", \"hits\": " << hunt.m_hits << ", \"damage\": " << hunt.m_damage
+			<< ", \"kills\": " << hunt.m_kills << "}";
 		const auto count = [this](GameData::EResultCode result) { return m_stats.m_skillRejections[static_cast<size_t>(result)]; };
 		file << ",\n  \"skill_rejections\": {"
 			<< "\"Rejected\": " << count(GameData::EResultCode::Rejected)
@@ -587,6 +611,14 @@ namespace Game
 				m_stats.Fail("game_data_load_failed");
 				exitCode = 2;
 			}
+			else if (std::any_of(m_config.m_hunt.m_skillIds.begin(), m_config.m_hunt.m_skillIds.end(), [](std::uint32_t skillId)
+				{
+					return GameData::Client::Skill::CSkillTable::Find(skillId) == nullptr;
+				}))
+			{
+				m_stats.Fail("config_hunt_skill_unknown");
+				exitCode = 2;
+			}
 		}
 		if (exitCode == 0)
 		{
@@ -600,6 +632,11 @@ namespace Game
 			if (m_stats.m_move.m_unanswered != 0)
 			{
 				m_stats.Fail("move_response_missing");
+			}
+			// 스킬 거절은 실패가 아니지만, 응답이 없는 요청은 실패다.
+			if (m_stats.m_hunt.m_unanswered != 0)
+			{
+				m_stats.Fail("skill_response_missing");
 			}
 			exitCode = m_stats.m_failureCount == 0 ? 0 : 1;
 		}

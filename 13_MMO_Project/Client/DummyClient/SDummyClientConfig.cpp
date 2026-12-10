@@ -1,7 +1,9 @@
 #include "pch.h"
+#include <algorithm>
 #include "GameLoginId.h"
 #include "SClientNetworkSettings.h"
 #include "SMoveBehaviorConfig.h"
+#include "SHuntBehaviorConfig.h"
 #include "SReconnectConfig.h"
 #include "SViewConfig.h"
 #include "SDummyClientConfig.h"
@@ -12,6 +14,7 @@ namespace Game
 	{
 		constexpr auto kSection = L"DummyClient";
 		constexpr auto kMoveSection = L"Move";
+		constexpr auto kHuntSection = L"Hunt";
 		constexpr auto kViewSection = L"View";
 		constexpr auto kReconnectSection = L"Reconnect";
 
@@ -34,6 +37,34 @@ namespace Game
 			return true;
 		}
 
+		// 쉼표로 나눈 ID 목록(예: 1,2,3,5). 빈 칸, 숫자가 아닌 값, 0, 중복이 있으면 실패한다.
+		bool ParseIdList(const std::wstring &text, std::vector<std::uint32_t> &outIds)
+		{
+			std::vector<std::uint32_t> ids;
+			size_t start = 0;
+			while (true)
+			{
+				const size_t end = text.find(L',', start);
+				const std::wstring token = text.substr(start, end - start);
+				if (token.empty() || token.find_first_not_of(L"0123456789") != std::wstring::npos)
+				{
+					return false;
+				}
+				const unsigned long long id = std::wcstoull(token.c_str(), nullptr, 10);
+				if (id == 0 || id > MAXDWORD || std::find(ids.begin(), ids.end(), static_cast<std::uint32_t>(id)) != ids.end())
+				{
+					return false;
+				}
+				ids.push_back(static_cast<std::uint32_t>(id));
+				if (end == std::wstring::npos)
+				{
+					break;
+				}
+				start = end + 1;
+			}
+			outIds = std::move(ids);
+			return true;
+		}
 		// 기존 로더에 넘기기 전에 파일 존재와 UTF-16LE BOM만 확인한다.
 		bool IsUtf16ConfigFile(const std::filesystem::path &path)
 		{
@@ -154,6 +185,22 @@ namespace Game
 			return "config_move_invalid";
 		}
 		move.m_isEnabled = isMoveEnabled != 0;
+
+		// Hunt 구역: 켜면 스킬 목록이 있어야 하고, 이동 행동과 함께 쓸 수 없으며(이동 요청이 엉킨다), 몬스터가 있는 맵으로 옮겨야 한다.
+		// 목록의 ID가 스킬 표에 있는지는 게임 데이터를 읽은 뒤 확인한다.
+		auto &hunt = config.m_hunt;
+		DWORD isHuntEnabled = hunt.m_isEnabled ? 1 : 0;
+		if (!LoadNumber(loader, L"ENABLED", 0, 1, isHuntEnabled, false, kHuntSection)
+			|| !LoadNumber(loader, L"TARGET_SEARCH_INTERVAL_MS", 1, MAXDWORD, hunt.m_targetSearchIntervalMilliseconds, false, kHuntSection)
+			|| (loader.Load(kHuntSection, L"SKILL_IDS", &text) && !ParseIdList(text, hunt.m_skillIds)))
+		{
+			return "config_hunt_invalid";
+		}
+		hunt.m_isEnabled = isHuntEnabled != 0;
+		if (hunt.m_isEnabled && (hunt.m_skillIds.empty() || move.m_isEnabled || config.m_fieldMapId == 0))
+		{
+			return "config_hunt_invalid";
+		}
 
 		// View 구역
 		auto &view = config.m_view;

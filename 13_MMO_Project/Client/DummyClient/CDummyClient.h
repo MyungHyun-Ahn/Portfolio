@@ -77,7 +77,10 @@ namespace Game
 		bool onConnect() noexcept override;
 		void onRecvRejected() noexcept override;
 		void onGameDisconnected(bool wasConnected, DWORD error) noexcept override;
+		void onSelfSkillCast(std::uint32_t skillId, GameCoreLib::SCoord2D origin, GameCoreLib::SCoord2D aim) noexcept override;
 		void onSkillResponse(GameData::EResultCode result, std::uint32_t skill) noexcept override;
+		void onObservedSkillHit(std::uint64_t casterId, std::uint32_t skillId, std::uint64_t targetId, std::uint32_t damage,
+			std::uint32_t hp) noexcept override;
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
 		void onMoveStopResponse(GameData::EResultCode result) noexcept override;
 		void onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept override;
@@ -117,6 +120,8 @@ namespace Game
 		const TClock::duration 							m_moveTick;
 		TClock::time_point 								m_lastStepTime{};
 		TClock::time_point m_lastSkillStepTime{};
+		size_t 											m_pendingSkills = 0;			// 응답을 기다리는 스킬 요청
+		std::uint64_t 									m_lastKilledTargetId = 0;		// 타수만큼 오는 체력 0 항목을 처치 하나로 센다
 		TClock::duration 								m_unsteppedTime{};
 		std::vector<std::unique_ptr<IDummyBehavior>> 	m_behaviors;
 		std::vector<std::unique_ptr<IDummyValidator>> 	m_validators;

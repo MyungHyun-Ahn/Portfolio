@@ -57,6 +57,7 @@
     <ClCompile Include="CDummyClient.cpp" />
     <ClCompile Include="CDummyRunner.cpp" />
     <ClCompile Include="CMoveBehavior.cpp" />
+    <ClCompile Include="CHuntBehavior.cpp" />
     <ClCompile Include="CMoveValidator.cpp" />
     <ClCompile Include="CViewValidator.cpp" />
   </ItemGroup>
@@ -74,6 +75,9 @@
     <ClInclude Include="SMoveStats.h" />
     <ClInclude Include="SReconnectConfig.h" />
     <ClInclude Include="CMoveBehavior.h" />
+    <ClInclude Include="CHuntBehavior.h" />
+    <ClInclude Include="SHuntBehaviorConfig.h" />
+    <ClInclude Include="SHuntStats.h" />
     <ClInclude Include="CMoveValidator.h" />
     <ClInclude Include="CViewValidator.h" />
     <ClInclude Include="SViewConfig.h" />

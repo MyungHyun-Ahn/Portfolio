@@ -57,7 +57,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `TICK_INTERVAL_MS` | `1` | 앱 워커가 한 바퀴 돌고 쉬는 시간 |
 | `MOVE_TICK_MS` | `50` | 본인·주변 이동을 진행하고 보이는 인원 표본을 뜨는 간격. 직선 등속 이동이라 서버 `CONTENTS_FPS`와 같을 필요는 없다. |
 | `RUN_DURATION_MS` | `60000` | 프로세스 시작부터 새 접속·요청을 멈추고 정리를 시작할 때까지의 시간 |
-| `FIELD_MAP_ID` | `0` | 0이 아니면 첫 입장(마을)을 마친 뒤 이 맵으로 한 번 옮긴다(필드는 `2`). 마을에서는 행동을 시작하지 않고 바로 옮기며, 재접속할 때마다 다시 마을을 거쳐 옮긴다. 0이면 마을에 머문다. |
+| `FIELD_MAP_ID` | `0` | 0이 아니면 첫 입장(마을)을 마친 뒤 이 맵으로 한 번 옮긴다(필드는 `2`). 마을에서는 행동을 시작하지 않고 바로 옮기며, 재접속할 때마다 다시 마을을 거쳐 옮긴다. 0이면 마을에 머문다. 배포 설정은 `2`다. |
 
 ### `Move:` 이동 행동
 
@@ -71,6 +71,20 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `IDLE_MIN_MS`, `IDLE_MAX_MS` | `500`, `2000` | 도착 후 다음 클릭까지 쉬는 시간 |
 | `AREA_RADIUS_CM` | `0` | 0보다 크면 입장 위치 중심 반경(cm) 안에서만 목적지를 고른다(면적 균등). 최소·최대 거리 대신 쓰며, 봇을 한곳에 모아 두는 밀집 시험용이다. |
 | `SELF_SPEED_PERCENT` | `100` | 자기 이동 속도 비율(10~1000). 100이 아니면 서버와 일부러 어긋나게 걸어 보정(`NotiMoveSync`) 경로를 시험한다. 주변 객체 이동 속도도 같이 바뀐다. |
+
+### `Hunt:` 사냥 행동
+
+| 키 | 기본값 | 의미 |
+| --- | --- | --- |
+| `ENABLED` | `0` | 1이면 사냥한다. `Move:`와 함께 켤 수 없고(이동 요청이 엉킨다) `FIELD_MAP_ID`가 0이 아니어야 한다. |
+| `TARGET_SEARCH_INTERVAL_MS` | `1000` | 대상이 없을 때(죽었거나 시야에 몬스터가 없을 때) 다시 찾는 간격 |
+| `SKILL_IDS` | 없음 | 쓸 스킬 ID(쉼표 구분, 예: `1,2,3,5`). 켜면 필수다. 빈 칸·숫자 아닌 값·0·중복은 설정 오류, 스킬 표에 없는 ID는 `config_hunt_skill_unknown`이다. 스킬이 늘면 여기에만 더한다. |
+
+1. 대상 찾기: 대상이 없으면 시야 안의 살아 있는 몬스터 하나를 무작위로 골라 그 좌표로 걸어간다(`RequestMove`). 대상은 죽어야 바꾼다. 죽은 몬스터는 서버가 바로 맵에서 빼므로 시야에서 사라진 것도 죽은 것으로 본다. 시야에 몬스터가 없거나 이동을 보내지 못하면(앞 스킬의 이동 잠금) `TARGET_SEARCH_INTERVAL_MS` 뒤에 다시 찾는다.
+2. 스킬 사용: 대상 자리에 도착한 뒤부터, `SKILL_IDS`에서 가장 짧은 쿨타임(지금 목록이면 베기 800 ms) 간격으로 시도한다. 시도마다 무작위 위치부터 차례로 공용 `RequestSkill`을 불러 처음 보내진 스킬 하나를 쓴다. 대상 지정 스킬은 대상 ID를, 나머지는 대상 좌표를 조준점으로 넘긴다. 쿨타임·시전 중·사거리 밖·예측 대상 없음이면 공용 코드가 보내지 않는다.
+3. 박자 분산: 봇들이 같은 박자로 쓰지 않도록 도착 뒤 첫 시도를 0~간격 사이의 무작위 시각으로 미룬다.
+
+스킬 거절은 `skill_rejections`에 사유별로 세고 실패로 보지 않는다. 지연이 흔들리면 쿨타임·시전 중 검사에서 정상 요청도 거절될 수 있다. 응답이 없는 요청은 이동과 같이 정상 재접속·실행 끝 정리에서 기다리고, 끝내 오지 않으면 `skill_response_missing` 실패다. 이동 응답은 `CMoveValidator`가 이동 행동과 같이 검증한다.
 
 ### `View:` 시야 검증
 
@@ -105,10 +119,12 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 
 | 항목 | 내용 |
 | --- | --- |
-| `settings` | 실행에 쓴 설정 전체(`move`, `view`, `reconnect` 포함) |
+| `settings` | 실행에 쓴 설정 전체(`move`, `field_map_id`, `hunt`, `view`, `reconnect` 포함) |
 | `stages` | 단계별 누적 진입 수. 재접속하면 다시 센다. |
 | `move` | 이동 요청·방향 전환·정지(`stopped`)·도착·응답·거절, 대기 요청 없는 응답(`unexpected_responses`), 미응답(`unanswered`), 강제 종료로 버린 요청(`abandoned`), Sync 수신·적용·이동 1000건당 비율, 응답 시간(ms) 분포, 보정 거리(cm) 분포 |
 | `view` | 시야 통지 수신 수(`spawns`, `despawns`, `move_starts`, `move_stops`, 각각 봇·사람·몬스터), 고정 스텝마다 뜬 보이는 객체 수 표본의 평균·최대(`visible_mean`, `visible_max`), 일관성 오류 종류별 수(`inconsistencies`), 같은 닉네임이 서로 다른 객체로 동시에 보이게 된 횟수(`duplicate_nickname_visible`, 자기 닉네임의 이전 캐릭터 포함, 실패로 보지 않음), 관찰자 화면 오차(`observer_drift_cm`: 건수, 한도 초과 수, 평균·p50·p95·p99·최대, 구간 분포. 백분위는 구간 상한) |
+| `hunt` | 대상을 골라 걸어가기 시작한 수(`targets`), 보낸 스킬 요청(`skill_requested`), 승인(`skill_approved`), Ready에서 벗어날 때 응답이 없던 요청(`unanswered`)과 강제 종료로 버린 요청(`abandoned`), 내가 시전자인 타격 항목(`hits`, 타수마다 하나)과 피해 합(`damage`), 내 타격으로 체력이 0이 된 몬스터(`kills`) |
+| `skill_rejections` | 스킬 거절 사유별 수(`Rejected`, `UnknownSkill`, `SkillCooldown`, `SkillOutOfRange`) |
 | `reconnect` | 처음 `Ready`가 된 봇 수(`first_ready`), 정상·강제로 끊은 수, 재접속 시작 수, 다시 `Ready`가 된 수, 재접속 중 실패 수 |
 | `failure_count`, `failures` | 실패 건수와 샘플(사유, 봇 로그인 ID, 단계, 오류 코드, 사유별 추가 값 `detail`) |
 | `app_workers` | 워커별 스레드 ID, 봇 수, 처음 `Ready`가 된 수, 종료 이벤트 수 |
@@ -127,6 +143,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `move_start_rejected` | 이동 요청 거절. 시나리오의 클릭은 모두 유효하므로 서버 오류로 본다. |
 | `move_response_unexpected` | 대기 중인 요청이 없는데 이동 응답이 옴 |
 | `move_response_missing` | 정리 뒤에도 응답을 받지 못한 이동 요청이 남음 |
+| `skill_response_missing`, `skill_response_unexpected` | 정리 뒤에도 응답을 받지 못한 스킬 요청이 남음, 대기 중인 요청이 없는데 스킬 응답이 옴 |
 | `view_duplicate_spawn`, `view_unknown_despawn`, `view_unknown_move` | 시야 통지가 보이는 목록과 모순(이미 보이는 객체의 입장, 안 보이는 객체의 퇴장·이동). 서버 시야 처리 오류로 보며 `detail`에 객체 ID를 남긴다. |
 | `observer_drift_exceeded` | 관찰자 화면 오차가 `OBSERVER_DRIFT_LIMIT_CM`을 넘음. `error`에 거리(cm, 올림), `detail`에 대상 객체 ID |
 | `graceful_disconnect_timeout` | 정상 종료 재접속에서 미응답이 `DRAIN_TIMEOUT_MS` 안에 비지 않음 |
@@ -145,10 +162,11 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `IDummyValidator` | 기능별 검증기 인터페이스. 서버 응답·통지를 관찰해 집계하고 실패를 판정한다. 여러 개를 등록하면 모두 검증한다. 콜백은 `OnEvent(client, event)` 하나이고, 검증기는 `event.m_type`으로 나눠 필요한 이벤트만 처리한다. |
 | `SDummyEvent.h` | 행동·검증기 공용 이벤트 종류(`EDummyEvent`)와 이벤트별 구조체. 구조체가 종류를 직접 정하므로 종류와 내용이 어긋나지 않고, `event.As<SObservedSpawnEvent>()`처럼 꺼낸다. |
 | `CMoveBehavior` | 이동 행동. 무작위 클릭 이동, 방향 전환, 도착 후 대기 |
+| `CHuntBehavior` | 사냥 행동. 시야 안 무작위 몬스터에게 걸어간 뒤 가장 짧은 쿨타임 간격으로 `SKILL_IDS`의 스킬을 무작위 위치부터 차례로 시도 |
 | `CViewValidator` | 시야 검증. 시야 통지 수신 수(봇·사람), 보이는 객체 수 표본, 일관성 오류 실패, 같은 닉네임 동시 표시 횟수, 관찰자 화면 오차 |
 | `CMoveValidator` | 이동 검증. 요청·응답 짝짓기, 응답 시간, 거절·짝 없는 응답·미응답·버린 요청, 보정 집계 |
-| `SDummyClientConfig`, `SMoveBehaviorConfig`, `SViewConfig`, `SReconnectConfig` | 설정 구역별 값 |
-| `SDummyRunStats`, `SMoveStats`, `SViewStats` | 워커별 집계와 합산 |
+| `SDummyClientConfig`, `SMoveBehaviorConfig`, `SHuntBehaviorConfig`, `SViewConfig`, `SReconnectConfig` | 설정 구역별 값 |
+| `SDummyRunStats`, `SMoveStats`, `SHuntStats`, `SViewStats` | 워커별 집계와 합산. 사냥의 승인·타격·처치는 `CDummyClient`의 공용 훅(`onSkillResponse`, `onObservedSkillHit`)에서 센다. |
 | `DummyClientTypes.h` | 시계 별칭, 봇 단계(`EDummyPhase`), ASCII 변환 |
 
 ### 스레드 규칙
