@@ -63,4 +63,8 @@ namespace GameCoreLib
 
 	[[nodiscard]]
 	bool IsInHitArea(const SHitArea &area, SCoord2D target, double targetRadiusCm) noexcept;
+
+	// 범위를 감싸는 사각형(축에 나란한)의 최소·최대 좌표다. 범위가 닿을 수 있는 섹터를 고를 때 쓴다.
+	// 부채꼴은 반지름의 원을 감싸는 사각형으로 넓게 잡는다. 대상의 몸 반지름은 넣지 않으므로 부르는 쪽이 넓힌다.
+	void GetHitAreaBounds(const SHitArea &area, SCoord2D &outMin, SCoord2D &outMax) noexcept;
 }

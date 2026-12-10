@@ -48,6 +48,8 @@
     <ClCompile Include="CMonster.cpp" />
     <ClInclude Include="CSpawner.h" />
     <ClCompile Include="CSpawner.cpp" />
+    <ClInclude Include="CTriggerComponent.h" />
+    <ClCompile Include="CTriggerComponent.cpp" />
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketDispatch.g.cpp">
       <Filter>Common\Packet\Game\Generated\Server</Filter>
     </ClCompile>

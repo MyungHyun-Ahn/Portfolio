@@ -514,6 +514,11 @@ namespace GameServer
 		}
 	}
 
+	void CMap::ForEachObjectInBounds(GameCoreLib::SCoord2D min, GameCoreLib::SCoord2D max, const ObjectVisitor &visit) const
+	{
+		m_sectorGrid.ForEachObjectInBounds(min, max, visit);
+	}
+
 	bool CMap::SendToPlayer(PlayerId playerId, const ServerNetworkLib::SendPacketPtr &spPacket)
 	{
 		return m_server.SendPacketToPlayer(playerId, spPacket);

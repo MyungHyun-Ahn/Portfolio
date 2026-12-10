@@ -5,10 +5,28 @@ namespace GameData::Server::Monster
 	class CMonsterTable final : public CMonsterTableBase
 	{
 	public:
+		// 가장 큰 몸 반지름이다. 트리거가 모양을 감싸는 사각형을 이만큼 넓혀, 중심은 밖이지만 몸이 걸치는 몬스터를 놓치지 않는다.
+		// 묶음이 없으면 0이다.
+		[[nodiscard]]
+		static std::uint32_t GetMaxHitRadiusCm() noexcept
+		{
+			const auto* pTable = static_cast<const CMonsterTable*>(GetCurrentTable());
+			if (pTable == nullptr)
+			{
+				return 0;
+			}
+			return pTable->m_maxHitRadiusCm;
+		}
+
 		// 모든 테이블을 읽은 뒤 필요한 파생 데이터를 준비한다.
 		[[nodiscard]]
 		bool Init() override
 		{
+			m_maxHitRadiusCm = 0;
+			for (const auto& entry : GetRows())
+			{
+				m_maxHitRadiusCm = (std::max)(m_maxHitRadiusCm, entry.second.GetHitRadiusCm());
+			}
 			return true;
 		}
 
@@ -26,5 +44,8 @@ namespace GameData::Server::Monster
 			}
 			return true;
 		}
+
+	private:
+		std::uint32_t m_maxHitRadiusCm{};
 	};
 }

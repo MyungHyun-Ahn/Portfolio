@@ -299,6 +299,66 @@ namespace
 		CHECK(IsEmpty(grid, 5, 5));
 		return 0;
 	}
+
+	std::unordered_set<NetEntityId> ObjectsInBounds(const CSectorGrid &grid, GameCoreLib::SCoord2D min, GameCoreLib::SCoord2D max)
+	{
+		std::unordered_set<NetEntityId> result;
+		grid.ForEachObjectInBounds(min, max, [&result](const CObject &object)
+		{
+			result.insert(object.GetNetEntityId());
+			return true;
+		});
+		return result;
+	}
+
+	int CheckBoundsQuery()
+	{
+		using namespace GameData::Server::World;
+		// 4열 3행 격자, 한 변 10 cm. 열 경계 x = -10, 0, 10, 행 경계 y = 0, 10.
+		const auto layout = SMapSectorLayout::FromRow(
+			SMapRow{.m_minXCm = -20, .m_minYCm = -10, .m_maxXCm = 20, .m_maxYCm = 15, .m_sectorSizeCm = 10});
+		CSectorGrid grid(layout, 1);
+		const auto spCorner = std::make_shared<CTestProp>();
+		const auto spLeft = std::make_shared<CTestProp>();
+		const auto spRight = std::make_shared<CTestProp>();
+		const auto spFar = std::make_shared<CTestProp>();
+		const auto spBottomRight = std::make_shared<CTestProp>();
+		CHECK(grid.EnterObject(spCorner, {-15, -5}));		// (0, 0)
+		CHECK(grid.EnterObject(spLeft, {-5, 5}));			// (1, 1)
+		CHECK(grid.EnterObject(spRight, {5, 5}));			// (2, 1)
+		CHECK(grid.EnterObject(spFar, {15, 12}));			// (3, 2)
+		CHECK(grid.EnterObject(spBottomRight, {15, -5}));	// (3, 0)
+		const auto id = [](const std::shared_ptr<CTestProp> &spProp) { return spProp->GetNetEntityId(); };
+
+		// 열 경계 x = 0과 행 경계 y = 0에 걸친 작은 사각형은 네 칸 (1~2, 0~1)을 돈다.
+		CHECK(ObjectsInBounds(grid, {-1, -1}, {1, 1}) == std::unordered_set<NetEntityId>{id(spLeft), id(spRight)});
+		// 한 칸 안의 사각형은 그 칸만 돈다.
+		CHECK(ObjectsInBounds(grid, {11, 11}, {12, 12}) == std::unordered_set<NetEntityId>{id(spFar)});
+		// 맵 밖으로 나간 부분은 자른다. 아래로 나간 사각형은 x 3열, y 0행만 돈다.
+		CHECK(ObjectsInBounds(grid, {15, -100}, {500, -5}) == std::unordered_set<NetEntityId>{id(spBottomRight)});
+		// 맵 전체를 덮으면 모두 돈다.
+		CHECK(ObjectsInBounds(grid, {-1000, -1000}, {1000, 1000}).size() == 5);
+		// 맵과 겹치지 않으면 아무것도 돌지 않는다. 맵 경계에 딱 닿으면 겹친다.
+		CHECK(ObjectsInBounds(grid, {100, 100}, {200, 200}).empty());
+		CHECK(ObjectsInBounds(grid, {-50, -50}, {-20.5, 50}).empty());
+		CHECK(ObjectsInBounds(grid, {-50, -10}, {-20, -10}) == std::unordered_set<NetEntityId>{id(spCorner)});
+
+		// visit이 false를 돌려주면 멈춘다.
+		int visited = 0;
+		grid.ForEachObjectInBounds({-1000, -1000}, {1000, 1000}, [&visited](const CObject &)
+		{
+			++visited;
+			return false;
+		});
+		CHECK(visited == 1);
+
+		for (const auto &spProp : {spCorner, spLeft, spRight, spFar, spBottomRight})
+		{
+			CHECK(grid.LeaveObject(spProp->GetNetEntityId()));
+		}
+		CHECK(IsEmpty(grid, 4, 3));
+		return 0;
+	}
 }
 
 int main(void)
@@ -324,9 +384,10 @@ int main(void)
 	constexpr auto high = (std::numeric_limits<int32>::max)();
 	const SMapRow wide{.m_minXCm = low, .m_minYCm = low, .m_maxXCm = high, .m_maxYCm = high, .m_sectorSizeCm = (std::numeric_limits<uint32>::max)()};
 	CHECK(IsCell(CSectorGrid(SMapSectorLayout::FromRow(wide), 4).FindCell({high, high}), 0, 0));
-	if (CheckMembership() != 0 || CheckSectorMove() != 0)
+	if (CheckMembership() != 0 || CheckSectorMove() != 0 || CheckBoundsQuery() != 0)
 	{
 		return 1;
 	}
-	std::puts("PASS: sector grid geometry, membership, viewer counts, view queries, sector moves, view differences");
+	std::puts("PASS: sector grid geometry, membership, viewer counts, view queries, sector moves, view differences, "
+		"bounds queries");
 }

@@ -138,4 +138,30 @@ namespace GameCoreLib
 		const double reach = area.m_shape == EHitAreaShape::Capsule ? area.m_radiusCm + targetRadiusCm : targetRadiusCm;
 		return alongGap * alongGap + sideGap * sideGap <= reach * reach;
 	}
+
+	void GetHitAreaBounds(const SHitArea &area, SCoord2D &outMin, SCoord2D &outMax) noexcept
+	{
+		// 원과 부채꼴은 기준점에서 반지름까지다.
+		if (area.m_shape == EHitAreaShape::Circle || area.m_shape == EHitAreaShape::Cone)
+		{
+			outMin = {area.m_origin.m_xCm - area.m_radiusCm, area.m_origin.m_yCm - area.m_radiusCm};
+			outMax = {area.m_origin.m_xCm + area.m_radiusCm, area.m_origin.m_yCm + area.m_radiusCm};
+			return;
+		}
+
+		// 직사각형과 캡슐은 중심선(시작점 → 끝점)을 감싼 뒤 옆으로 닿는 거리만큼 넓힌다.
+		// 캡슐은 모든 방향으로 굵기만큼이다. 직사각형은 중심선에 수직으로 폭의 절반만큼 뻗으므로
+		// x축으로 |방향의 y 성분| × 폭의 절반, y축으로 |방향의 x 성분| × 폭의 절반이다.
+		const SCoord2D end{area.m_origin.m_xCm + area.m_direction.m_xCm * area.m_lengthCm,
+			area.m_origin.m_yCm + area.m_direction.m_yCm * area.m_lengthCm};
+		double marginX = area.m_radiusCm;
+		double marginY = area.m_radiusCm;
+		if (area.m_shape == EHitAreaShape::Rectangle)
+		{
+			marginX = std::abs(area.m_direction.m_yCm) * area.m_halfWidthCm;
+			marginY = std::abs(area.m_direction.m_xCm) * area.m_halfWidthCm;
+		}
+		outMin = {(std::min)(area.m_origin.m_xCm, end.m_xCm) - marginX, (std::min)(area.m_origin.m_yCm, end.m_yCm) - marginY};
+		outMax = {(std::max)(area.m_origin.m_xCm, end.m_xCm) + marginX, (std::max)(area.m_origin.m_yCm, end.m_yCm) + marginY};
+	}
 }

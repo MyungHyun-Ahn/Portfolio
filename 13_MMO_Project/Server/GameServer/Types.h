@@ -54,6 +54,8 @@ namespace GameServer
 	class CSectorGrid;
 	class CSkillManager;
 	class CSpawner;
+	class CTriggerComponent;
+	class ITriggerHandler;
 	class CPlayerContents;
 	class CPlayerSessionRegistry;
 	class CSequentialPlayerIdGenerator;
@@ -116,6 +118,8 @@ namespace GameServer
 	using EntityCellUMap = std::unordered_map<NetEntityId, SSectorCell>;
 	using PlayerUMap = std::unordered_map<PlayerId, CCharacterPtr>;
 	using PlayerIdUSet = std::unordered_set<PlayerId>;
+	// - 객체 ID 목록. 트리거의 겹침 목록처럼 순서가 의미 있을 때 쓴다.
+	using NetEntityIdVec = std::vector<NetEntityId>;
 	// - 같은 패킷을 받을 플레이어 목록.
 	using PlayerIdVec = std::vector<PlayerId>;
 	// - 플레이어 목록에서 찾아낸 세션 ID 목록. 네트워크 경계 안에서만 쓴다.

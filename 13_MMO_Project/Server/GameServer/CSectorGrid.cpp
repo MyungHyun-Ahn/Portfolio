@@ -140,6 +140,34 @@ namespace GameServer
 		}
 	}
 
+	void CSectorGrid::ForEachObjectInBounds(GameCoreLib::SCoord2D min, GameCoreLib::SCoord2D max, const ObjectVisitor &visit) const
+	{
+		if (max.m_xCm < m_layout.m_minX || m_layout.m_maxX < min.m_xCm || max.m_yCm < m_layout.m_minY || m_layout.m_maxY < min.m_yCm)
+		{
+			return;
+		}
+
+		// 맵 안으로 자른 좌표만 섹터 번호로 바꿀 수 있다.
+		const uint32 minX = getSectorX((std::max)(min.m_xCm, static_cast<double>(m_layout.m_minX)));
+		const uint32 maxX = getSectorX((std::min)(max.m_xCm, static_cast<double>(m_layout.m_maxX)));
+		const uint32 minY = getSectorY((std::max)(min.m_yCm, static_cast<double>(m_layout.m_minY)));
+		const uint32 maxY = getSectorY((std::min)(max.m_yCm, static_cast<double>(m_layout.m_maxY)));
+
+		for (uint32 y = minY; y <= maxY; ++y)
+		{
+			for (uint32 x = minX; x <= maxX; ++x)
+			{
+				for (const auto &[netEntityId, spObject] : GetSector({x, y}).GetObjects())
+				{
+					if (!visit(*spObject))
+					{
+						return;
+					}
+				}
+			}
+		}
+	}
+
 	void CSectorGrid::ForEachPlayerInView(SSectorCell center, const PlayerVisitor &visit) const
 	{
 		uint32 viewMinY = getViewMin(center.m_y);

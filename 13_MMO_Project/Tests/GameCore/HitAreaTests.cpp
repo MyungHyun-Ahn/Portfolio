@@ -239,6 +239,40 @@ namespace
 	}
 }
 
+namespace
+{
+	[[nodiscard]]
+	bool IsBounds(const GameCoreLib::SHitArea &area, SCoord2D min, SCoord2D max)
+	{
+		SCoord2D outMin;
+		SCoord2D outMax;
+		GameCoreLib::GetHitAreaBounds(area, outMin, outMax);
+		constexpr double kEpsilon = 1e-9;
+		return std::abs(outMin.m_xCm - min.m_xCm) < kEpsilon && std::abs(outMin.m_yCm - min.m_yCm) < kEpsilon &&
+			std::abs(outMax.m_xCm - max.m_xCm) < kEpsilon && std::abs(outMax.m_yCm - max.m_yCm) < kEpsilon;
+	}
+
+	void CheckBounds()
+	{
+		Expect(true, IsBounds(GameCoreLib::MakeCircleArea({100.0, -50.0}, 250.0), {-150.0, -300.0}, {350.0, 200.0}), "circle bounds");
+		// 부채꼴은 방향과 각도와 무관하게 반지름의 원을 감싼다.
+		Expect(true, IsBounds(GameCoreLib::MakeConeArea(kOrigin, kNorth, 350.0, 120.0), {-350.0, -350.0}, {350.0, 350.0}),
+			"cone bounds");
+		// 동쪽 직사각형: 길이는 x로, 폭의 절반은 y로 뻗는다.
+		Expect(true, IsBounds(GameCoreLib::MakeRectangleArea({10.0, 20.0}, kEast, 150.0, 600.0), {10.0, -55.0}, {610.0, 95.0}),
+			"east rectangle bounds");
+		// 대각선 직사각형(방향 (0.6, 0.8), 길이 500, 폭 100): 끝점 (300, 400), 옆으로 x 40, y 30.
+		Expect(true, IsBounds(GameCoreLib::MakeRectangleArea(kOrigin, {0.6, 0.8}, 100.0, 500.0), {-40.0, -30.0}, {340.0, 430.0}),
+			"diagonal rectangle bounds");
+		// 서쪽으로 가는 캡슐: 끝점이 시작점보다 작아도 최소·최대를 고른다. 굵기는 모든 방향으로 더한다.
+		Expect(true, IsBounds(GameCoreLib::MakeCapsuleArea({0.0, 0.0}, {-60.0, 0.0}, 60.0), {-120.0, -60.0}, {60.0, 60.0}),
+			"capsule bounds");
+		// 길이 0인 캡슐은 원이다.
+		Expect(true, IsBounds(GameCoreLib::MakeCapsuleArea({5.0, 5.0}, {5.0, 5.0}, 60.0), {-55.0, -55.0}, {65.0, 65.0}),
+			"zero length capsule bounds");
+	}
+}
+
 int main(void)
 {
 	CheckDirection();
@@ -247,6 +281,7 @@ int main(void)
 	CheckRectangle();
 	CheckCapsule();
 	CheckSkillRow();
+	CheckBounds();
 	if (g_failures == 0)
 	{
 		std::printf("PASS: hit area\n");

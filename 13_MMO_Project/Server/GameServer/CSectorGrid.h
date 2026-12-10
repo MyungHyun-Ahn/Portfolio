@@ -53,6 +53,9 @@ namespace GameServer
 		// 중심 섹터의 객체도 포함한다. visit이 false를 돌려주면 그 자리에서 멈춘다. visit 안에서 이 격자에 객체를 등록하거나 제거하면 안 된다.
 		// center는 이 격자의 FindCell()이 돌려준 유효한 섹터여야 한다. 격자 밖의 번호는 검사하지 않는다.
 		void ForEachObjectInView(SSectorCell center, const ObjectVisitor &visit) const;
+		// min~max 사각형(양 끝 포함)이 닿는 섹터들을 돌며 등록된 객체마다 visit을 부른다. 맵 밖으로 나간 부분은 자른다.
+		// 사각형이 맵과 겹치지 않으면 아무것도 부르지 않는다. visit의 조건은 위와 같다.
+		void ForEachObjectInBounds(GameCoreLib::SCoord2D min, GameCoreLib::SCoord2D max, const ObjectVisitor &visit) const;
 		// 같은 범위의 섹터들을 돌며 등록된 플레이어마다 visit을 부른다. 패킷을 받을 대상을 모을 때 쓴다. center의 조건은 위와 같다.
 		void ForEachPlayerInView(SSectorCell center, const PlayerVisitor &visit) const;
 		// 두 섹터의 범위 차이를 구한다.

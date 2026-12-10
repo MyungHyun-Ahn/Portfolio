@@ -86,6 +86,8 @@
     <ClCompile Include="CMonster.cpp" />
     <ClInclude Include="CSpawner.h" />
     <ClCompile Include="CSpawner.cpp" />
+    <ClInclude Include="CTriggerComponent.h" />
+    <ClCompile Include="CTriggerComponent.cpp" />
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketDispatch.g.cpp" />
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketSend.g.cpp" />
     <None Include="Config.conf" />
