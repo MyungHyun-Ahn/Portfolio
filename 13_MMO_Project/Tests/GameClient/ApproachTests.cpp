@@ -73,9 +73,12 @@ int main(void)
 	{
 		CHECK(login->FindApproachTarget(target) && target == 55);
 		CHECK(login->RequestSkillOrApproach(&nearby, 1, 55));
-		if (scenario == "far")
+		if (scenario == "far" || scenario == "far_rejected")
 		{
+			// 예측 위치로는 사거리 안이지만 접근 이동의 응답 전이므로 정지·스킬을 보내지 않는다. 피어는 응답을 늦게 보낸다.
 			login->StepMovement(&nearby, .1);
+			CHECK(login->FindApproachTarget(target) && nearby.m_casts == 0);
+			Pump(*login, nearby, [&]() { return !login->FindApproachTarget(target); });
 		}
 		else if (scenario == "moving")
 		{
@@ -154,7 +157,7 @@ int main(void)
 		else if (scenario == "replace")
 		{
 			CHECK(login->RequestSkillOrApproach(&nearby, 1, 56));
-			Pump(*login, nearby, [&]() { return login->GetPendingMoveCount() == 1; });
+			Pump(*login, nearby, [&]() { return login->GetPendingMoveCount() == 0; });
 			CHECK(login->FindApproachTarget(target) && target == 56);
 			login->StepMovement(&nearby, 2);
 		}

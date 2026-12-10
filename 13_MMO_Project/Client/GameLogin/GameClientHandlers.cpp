@@ -448,6 +448,12 @@ namespace Game
 			}
 			return false;
 		}
+		// 접근 이동의 응답을 받기 전에는 예측 위치로 사거리를 판정하지 않는다. 승인 전에 스킬을 보내면 이동이 거절돼도 되돌릴 수 없다.
+		// 거절되면 HandleResMoveStart가 접근을 취소한다.
+		if (!isStarting && m_pendingMoves != 0)
+		{
+			return true;
+		}
 		const auto& target = it->second;
 		if (IsTargetInRange(target, m_selfMovement->GetPosition(), pSkill->GetCastRangeCm(), m_approachMarginCm))
 		{
@@ -456,7 +462,7 @@ namespace Game
 		}
 		if (!isStarting)
 		{
-			if (m_approach->m_refreshRemainingSeconds > 0 || m_pendingMoves != 0)
+			if (m_approach->m_refreshRemainingSeconds > 0)
 			{
 				return true;
 			}

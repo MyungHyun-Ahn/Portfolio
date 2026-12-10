@@ -14,6 +14,17 @@ def expect_closed(peer):
         pass
 
 
+def expect_silent(peer, seconds):
+    peer.settimeout(seconds)
+    try:
+        data = peer.recv(1)
+    except socket.timeout:
+        data = None
+    finally:
+        peer.settimeout(7)
+    assert data is None, 'frame before the move response'
+
+
 def run(exe, case):
     ids = []
     with socket.socket() as listener:
@@ -56,7 +67,7 @@ def run(exe, case):
                     send(c, 'HBIQ', 4, 0, 1, 111)
                     expect('H', 5)
                     send(c, 'HBQii', 6, 0, 23, 0, 0)
-                    x = 260 if case == 'near' else 261 if case == 'far' else 700
+                    x = 260 if case == 'near' else 261 if case in ('far', 'far_rejected') else 700
                     monster(55, x)
                     monster(56, 281 if case == 'reconnect' else 900)
                     if case == 'near':
@@ -64,8 +75,15 @@ def run(exe, case):
                     else:
                         expect('Hiiii', 9, x, 0, 0, 0)
                         if case == 'far':
+                            # 클라이언트가 예측 위치로 사거리에 든 뒤에 승인한다. 승인 뒤에야 정지와 베기가 온다.
+                            expect_silent(c, 0.5)
+                            send(c, 'HB', 10, 0)
                             expect('Hii', 12, 45, 0)
                             slash(55, x)
+                        elif case == 'far_rejected':
+                            # 이동을 거절하면 접근이 취소되고 정지·베기는 오지 않는다.
+                            expect_silent(c, 0.5)
+                            send(c, 'HB', 10, 1)
                         elif case == 'moving':
                             send(c, 'HB', 10, 0)
                             send(c, 'HQiiii', 11, 55, 700, 0, 850, 0)
@@ -76,7 +94,9 @@ def run(exe, case):
                             slash(55, 850)
                         elif case == 'replace':
                             expect('Hiiii', 9, 900, 0, 0, 0)
+                            # 첫 접근(55)의 이동은 거절하고 바뀐 접근(56)의 이동은 승인한다. 응답은 요청 순서대로 온다.
                             send(c, 'HB', 10, 1)
+                            send(c, 'HB', 10, 0)
                             expect('Hii', 12, 900, 0)
                             slash(56, 900)
                         elif case == 'skill':
@@ -150,7 +170,7 @@ def run(exe, case):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('assertions required')
-    for scenario in ('near', 'far', 'moving', 'click', 'space', 'skill', 'invalid_skill', 'replace',
+    for scenario in ('near', 'far', 'far_rejected', 'moving', 'click', 'space', 'skill', 'invalid_skill', 'replace',
                      'held', 'casting', 'blocked', 'rejected', 'death', 'despawn', 'map', 'entry_rejected', 'sessions', 'disconnect', 'reconnect'):
         run(sys.argv[1], scenario)
 
