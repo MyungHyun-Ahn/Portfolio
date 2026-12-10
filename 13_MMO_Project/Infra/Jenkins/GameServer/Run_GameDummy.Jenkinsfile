@@ -6,7 +6,7 @@ def notifySlack(String status, String color) {
 // 두 더미 노드에서 같은 명령으로 동시에 실행한다. CLIENT_COUNT는 전체 인원이고 반씩 나눈다(홀수면 첫 노드가 하나 더).
 // 계정은 ACCOUNT_BASE부터 첫 노드, 이어서 둘째 노드 순으로 겹치지 않게 나눈다. 실행 파일은 Copy_GameDummy가 복사해 둔 폴더에서 가져온다.
 def dummyNodes = ['windows-build-server-01', 'windows-dummy-server-01']
-def configured = params.containsKey('IP') && params.containsKey('DISCONNECT_MODE') && params.containsKey('RELEASE')
+def configured = params.containsKey('IP') && params.containsKey('DISCONNECT_MODE') && params.containsKey('RELEASE') && params.containsKey('BEHAVIOR')
 properties([disableConcurrentBuilds(), parameters([
     string(name: 'RELEASE', defaultValue: '', description: '실행할 더미 폴더 이름(C:/MMO/GameDummy/<YYMMDD-HHMMSS>-GameDummy). 비우면 가장 최근 것. Copy_GameDummy가 두 노드에 만든다.', trim: true),
     string(name: 'IP', defaultValue: '100.100.119.76', description: '서버 잡과 같은 리슨 IPv4(game-server의 Tailscale IPv4).', trim: true),
@@ -20,7 +20,8 @@ properties([disableConcurrentBuilds(), parameters([
     string(name: 'OBSERVER_DRIFT_CHECK', defaultValue: '1', description: '관찰자 화면 오차 검사 (1=켜짐, 0=꺼짐). 밀집 부하 시험에서는 0.', trim: true),
     string(name: 'AREA_RADIUS_CM', defaultValue: '0', description: '0보다 크면 입장 위치 중심 반경(cm) 안에서만 이동해 봇을 한곳에 모은다. 밀집 시험용.', trim: true),
     string(name: 'DISCONNECT_COUNT_PER_INTERVAL', defaultValue: '0', description: '노드마다 1초마다 끊고 재접속시킬 봇 수 (0이면 재접속 없음, 두 노드 합은 2배).', trim: true),
-    choice(name: 'DISCONNECT_MODE', choices: ['Graceful', 'Abrupt', 'Mixed'], description: '재접속 시 끊는 방식.')
+    choice(name: 'DISCONNECT_MODE', choices: ['Graceful', 'Abrupt', 'Mixed'], description: '재접속 시 끊는 방식.'),
+    choice(name: 'BEHAVIOR', choices: ['Move', 'Hunt'], description: 'Move: 무작위 클릭 이동. Hunt: 필드(FIELD_MAP_ID)의 시야 안 몬스터에게 걸어가 SKILL_IDS 스킬로 사냥. 하나만 켠다.')
 ])])
 if (!configured) {
     echo 'Parameters registered. No executable was started.'
@@ -100,6 +101,16 @@ function Set-ConfigValue([string]$text, [string]$name, [string]$value) {
     if ([regex]::Matches($text, $pattern).Count -ne 1) { throw "Expected exactly one $name config entry." }
     return [regex]::Replace($text, $pattern, ('${1}' + $value))
 }
+# ENABLED처럼 여러 구역에 있는 키는 그 구역(다음 구역 이름 줄 전까지) 안에서만 바꾼다.
+function Set-SectionValue([string]$text, [string]$section, [string]$name, [string]$value) {
+    $header = [regex]::Match($text, '(?m)^' + $section + ':')
+    if (-not $header.Success) { throw "Expected a $section section in the config." }
+    $start = $header.Index + $header.Length
+    $next = [regex]::Match($text.Substring($start), '(?m)^\\w+:')
+    $end = $text.Length
+    if ($next.Success) { $end = $start + $next.Index }
+    return $text.Substring(0, $start) + (Set-ConfigValue $text.Substring($start, $end - $start) $name $value) + $text.Substring($end)
+}
 $values = [ordered]@{
     IP = (Read-SpecificIPv4 IP)
     PORT = (Read-Number PORT 1 65535)
@@ -115,6 +126,7 @@ $values.AREA_RADIUS_CM = Read-Number AREA_RADIUS_CM 0 ([uint32]::MaxValue)
 $values.DISCONNECT_COUNT_PER_INTERVAL = Read-Number DISCONNECT_COUNT_PER_INTERVAL 0 ([uint32]::MaxValue)
 if ($env:DISCONNECT_MODE -cnotin @('Graceful', 'Abrupt', 'Mixed')) { throw 'DISCONNECT_MODE must be Graceful, Abrupt or Mixed.' }
 $values.DISCONNECT_MODE = $env:DISCONNECT_MODE
+if ($env:BEHAVIOR -cnotin @('Move', 'Hunt')) { throw 'BEHAVIOR must be Move or Hunt.' }
 $serverIp = $values.IP
 $port = $values.PORT
 # 서버는 다른 노드(game-server)에서 돈다. 접속을 한 번 시도해 리슨 중인지 확인한다. 서버에는 곧바로 끊긴 접속 하나로 남는다.
@@ -138,6 +150,10 @@ Copy-Item -LiteralPath (Join-Path $source 'Data') -Destination $run -Recurse
 $configPath = Join-Path $run 'DummyClientConfig.conf'
 $config = [IO.File]::ReadAllText($configPath, [Text.Encoding]::Unicode)
 foreach ($name in $values.Keys) { $config = Set-ConfigValue $config $name $values[$name] }
+# 행동은 둘 중 하나만 켠다(더미 설정이 둘 다 켜면 거절한다). 사냥은 배포 설정의 FIELD_MAP_ID(필드)와 SKILL_IDS를 쓴다.
+$isHunt = $env:BEHAVIOR -ceq 'Hunt'
+$config = Set-SectionValue $config 'Move' 'ENABLED' ([int](-not $isHunt))
+$config = Set-SectionValue $config 'Hunt' 'ENABLED' ([int]$isHunt)
 [IO.File]::WriteAllText($configPath, $config, [Text.Encoding]::Unicode)
 Push-Location -LiteralPath $run
 try {
