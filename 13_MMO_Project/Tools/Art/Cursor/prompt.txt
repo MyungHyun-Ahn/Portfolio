@@ -1,0 +1,4 @@
+Codex image_generation request:
+Generate a single transparent square PNG inventory-style silver short sword cursor pointing diagonally to the top-left with a sharp tip, simple bright blade, dark outline, gold crossguard and burgundy grip, high contrast at 32px; no glow, lettering, other objects, shadow or backdrop.
+
+SwordSource.png is the generated original. For Sword.png, clear alpha values <= 64 and resize to 32x32 with Lanczos. The tip is at the top left.

@@ -55,6 +55,10 @@ namespace GameLoginBridge
 		virtual bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept = 0;
 		virtual bool IsEntryRejected() const noexcept = 0;
 		virtual bool ConfigureMovement(unsigned int mapId) noexcept = 0;
+		virtual bool ConfigureApproach(double marginCm, double holdIntervalSeconds) noexcept = 0;
+		virtual bool RequestSkillOrApproach(INearbyActors* nearby, unsigned int skill, unsigned long long target) noexcept = 0;
+		virtual void CancelApproach() noexcept = 0;
+		virtual bool FindApproachTarget(unsigned long long& target) const noexcept = 0;
 		virtual bool StartSelfMove(double x, double y, bool isHeld) noexcept = 0;
 		virtual bool RequestSkill(INearbyActors* nearby, unsigned int skill, unsigned long long target, int aimX, int aimY) noexcept = 0;
 		virtual bool FindSkillTarget(unsigned int skill, double x, double y, unsigned long long& target) const noexcept = 0;

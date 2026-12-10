@@ -4,7 +4,7 @@
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Animation/AnimationAsset.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Camera/CameraComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
@@ -29,6 +29,8 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "ImageUtils.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Widgets/Input/SButton.h"
+#include "Framework/Application/SlateApplication.h"
 
 namespace
 {
@@ -47,6 +49,83 @@ FString ReadLabel(SWidget& Widget, FName Tag)
 {
 	auto* Label = static_cast<STextBlock*>(FindTagged(Widget, Tag));
 	return Label ? Label->GetText().ToString() : FString();
+}
+
+void ObserveSelection(APlayerController& PC, UGameViewportClient& View, int32 Step, const FString& Permit,
+	TWeakObjectPtr<USkeletalMeshComponent>& FirstNearProxy)
+{
+	const auto Window = View.GetWindow();
+	if (!Window)
+	{
+		return;
+	}
+	for (TActorIterator<ANearbyMonster> It(PC.GetWorld()); It; ++It)
+	{
+		const auto* Box = It->FindComponentByClass<UBoxComponent>();
+		if (!Box)
+		{
+			continue;
+		}
+		FBox2D Rect(ForceInit);
+		const FBox Bounds = Box->Bounds.GetBox();
+		for (int32 Corner = 0; Corner < 8; ++Corner)
+		{
+			const FVector Point(Corner & 1 ? Bounds.Max.X : Bounds.Min.X, Corner & 2 ? Bounds.Max.Y : Bounds.Min.Y,
+				Corner & 4 ? Bounds.Max.Z : Bounds.Min.Z);
+			FVector2D Pixel;
+			if (PC.ProjectWorldLocationToScreen(Point, Pixel))
+			{
+				Rect += Pixel;
+			}
+		}
+		TInlineComponentArray<UPrimitiveComponent*> Parts(*It);
+		int32 DepthCount = 0;
+		for (const auto* Part : Parts)
+		{
+			if (Part->bRenderCustomDepth)
+			{
+				++DepthCount;
+			}
+		}
+		if (It->GetEntityId() == 99)
+		{
+			int32 ProxyCount = 0;
+			bool bSame = false;
+			bool bVisible = false;
+			for (auto* Part : Parts)
+			{
+				auto* Proxy = Cast<USkeletalMeshComponent>(Part);
+				if (Proxy && Cast<USkeletalMeshComponent>(Proxy->GetAttachParent()))
+				{
+					++ProxyCount;
+					if (FirstNearProxy.IsExplicitlyNull())
+					{
+						FirstNearProxy = Proxy;
+					}
+					bSame = FirstNearProxy.Get() == Proxy;
+					bVisible = Proxy->IsVisible();
+				}
+			}
+			UE_LOG(LogTemp, Display, TEXT("event=near_proxy step=%d count=%d same=%d visible=%d"), Step, ProxyCount, bSame, bVisible);
+		}
+		UE_LOG(LogTemp, Display, TEXT("event=selection_actor step=%d id=%llu hp=%u depth=%d rect=%.0f:%.0f:%.0f:%.0f"),
+			Step, It->GetEntityId(), It->GetHp(), DepthCount, Rect.Min.X, Rect.Min.Y, Rect.Max.X, Rect.Max.Y);
+	}
+	UE_LOG(LogTemp, Display, TEXT("event=selection_view step=%d sword=%d target=[%s]"), Step,
+		PC.CurrentMouseCursor == EMouseCursor::Crosshairs, *ReadLabel(*Window, TEXT("SlashTargetName")));
+	FScreenshotRequest::RequestScreenshot(Permit + FString::Printf(TEXT("-view-%02d.png"), Step), false, false);
+}
+
+void ClickSelectionOverlay(UGameViewportClient& View)
+{
+	auto& Slate = FSlateApplication::Get();
+	const auto Position = Slate.GetCursorPos();
+	const TSet<FKey> Pressed{EKeys::LeftMouseButton};
+	const TSet<FKey> Released;
+	const FPointerEvent Down(0, Position, Position, Pressed, EKeys::LeftMouseButton, 0.f, Slate.GetModifierKeys());
+	const FPointerEvent Up(0, Position, Position, Released, EKeys::LeftMouseButton, 0.f, Slate.GetModifierKeys());
+	Slate.ProcessMouseButtonDownEvent(View.GetWindow()->GetNativeWindow(), Down);
+	Slate.ProcessMouseButtonUpEvent(Up);
 }
 
 void CapturePanel(SWindow& Window, const FString& Path)
@@ -68,7 +147,8 @@ FString Pose(AActor* Actor, const TCHAR* Role)
 	if (Asset == TEXT("MM_Attack_01"))
 	{
 		const FVector Hand = Mesh->GetSocketTransform(TEXT("hand_r"), RTS_Component).GetLocation();
-		UE_LOG(LogTemp, Display, TEXT("event=slash_hand role=%s time=%.3f hand=%.2f:%.2f:%.2f"), Role, Node->GetCurrentTime(), Hand.X, Hand.Y, Hand.Z);
+		UE_LOG(LogTemp, Display, TEXT("event=slash_hand role=%s time=%.3f hand=%.2f:%.2f:%.2f"),
+			Role, Node->GetCurrentTime(), Hand.X, Hand.Y, Hand.Z);
 	}
 	return Asset;
 }
@@ -80,7 +160,10 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 	FString Permit;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("SlashPermit="), Permit)) return;
 	auto* GI = Initial->GetGameInstance();
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI, [GI, Permit, Pressed = false, Last = FString(), Step = 0, LastReady = -1, Captured = false, SpinShot = -1, SavedMaxDelta = 0.f, LastSpinReady = -1](float) mutable
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI,
+		[GI, Permit, Pressed = false, Last = FString(), Step = 1, LastReady = -1, Captured = false, SpinShot = -1,
+			SavedMaxDelta = 0.f, LastSpinReady = -1, Overlay = TSharedPtr<SButton>(),
+			FirstNearProxy = TWeakObjectPtr<USkeletalMeshComponent>()](float) mutable
 	{
 		auto* World = GI->GetWorld();
 		auto* PC = World ? GI->GetFirstLocalPlayerController(World) : nullptr;
@@ -91,35 +174,68 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 		{
 			PC->InputKey(FInputKeyEventArgs(View->Viewport, INPUTDEVICEID_NONE, K, E, FPlatformTime::Cycles64()));
 		};
-		if (!Step)
+		auto AimAtMonster = [&](uint64 Id)
 		{
-			FVector Eye;
-			FRotator Rotation;
-			PC->GetPlayerViewPoint(Eye, Rotation);
-			const FVector Ray = Rotation.Vector();
-			if (Ray.Z < -.01)
+			for (TActorIterator<ANearbyMonster> It(World); It; ++It)
 			{
-				const FVector Point = Eye + Ray * ((20. - Eye.Z) / Ray.Z);
-				UE_LOG(LogTemp, Display, TEXT("event=slash_ray x=%d y=%d"), FMath::RoundToInt(Point.X), FMath::RoundToInt(Point.Y));
-				Step = 1;
+				if (It->GetEntityId() != Id) continue;
+				FVector2D Pixel;
+				const auto* Box = It->FindComponentByClass<UBoxComponent>();
+				if (!Box || !PC->ProjectWorldLocationToScreen(Box->Bounds.Origin, Pixel)) return false;
+				PC->SetMouseLocation(FMath::RoundToInt(Pixel.X), FMath::RoundToInt(Pixel.Y));
+				return true;
 			}
-		}
+			return false;
+		};
+		const TArray<TEnumAsByte<EObjectTypeQuery>> GroundObjects{UEngineTypes::ConvertToObjectType(ECC_WorldStatic)};
 		if (Step > 0)
 		{
 			FString Cmd;
 			const FString File = Permit + FString::FromInt(Step);
 			if (IFileManager::Get().FileExists(*File) && FFileHelper::LoadFileToString(Cmd, *File))
 			{
-				if (Cmd == TEXT("cursor")) { Key(EKeys::LeftControl, IE_Pressed); Key(EKeys::LeftControl, IE_Released); }
-				else if (Cmd == TEXT("far") || Cmd == TEXT("near"))
+				if (Cmd == TEXT("far") || Cmd == TEXT("near"))
 				{
-					for (TActorIterator<ANearbyMonster> It(World); It; ++It)
-						if (It->GetEntityId() == (Cmd == TEXT("far") ? 88 : 99))
-						{
-							FVector2D Pixel;
-							if (PC->ProjectWorldLocationToScreen(It->FindComponentByClass<UBoxComponent>()->Bounds.Origin, Pixel))
-								PC->SetMouseLocation(FMath::RoundToInt(Pixel.X), FMath::RoundToInt(Pixel.Y));
-						}
+					if (!AimAtMonster(Cmd == TEXT("far") ? 88 : 99)) return true;
+				}
+				else if (Cmd == TEXT("observe"))
+				{
+					ObserveSelection(*PC, *View, Step, Permit, FirstNearProxy);
+				}
+				else if (Cmd == TEXT("overlay"))
+				{
+					Overlay = SNew(SButton).OnClicked_Lambda([]()
+					{
+						UE_LOG(LogTemp, Display, TEXT("event=selection_ui_clicked"));
+						return FReply::Handled();
+					});
+					View->AddViewportWidgetContent(Overlay.ToSharedRef(), 100);
+				}
+				else if (Cmd == TEXT("ui_click") && Overlay && View->GetWindow())
+				{
+					ClickSelectionOverlay(*View);
+				}
+				else if (Cmd == TEXT("uncover") && Overlay)
+				{
+					View->RemoveViewportWidgetContent(Overlay.ToSharedRef());
+					Overlay.Reset();
+				}
+				else if (Cmd == TEXT("click"))
+				{
+					FHitResult Ground;
+					if (PC->GetHitResultUnderCursorForObjects(GroundObjects, false, Ground))
+					{
+						UE_LOG(LogTemp, Display, TEXT("event=selection_ground step=%d x=%d y=%d"), Step,
+							FMath::RoundToInt(Ground.ImpactPoint.X), FMath::RoundToInt(Ground.ImpactPoint.Y));
+					}
+					Key(EKeys::LeftMouseButton, IE_Pressed);
+					Key(EKeys::LeftMouseButton, IE_Released);
+				}
+				else if (Cmd == TEXT("ahead"))
+				{
+					int32 W, H;
+					PC->GetViewportSize(W, H);
+					PC->SetMouseLocation(W / 2, H / 4);
 				}
 				else if (Cmd == TEXT("capture") && View->GetWindow())
 				{
@@ -136,26 +252,13 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 				else if (Cmd == TEXT("spin_done")) World->GetWorldSettings()->MaxUndilatedFrameTime = SavedMaxDelta;
 				else if (Cmd == TEXT("finish")) FPlatformMisc::RequestExit(false);
 				else if (Cmd == TEXT("corner")) PC->SetMouseLocation(8, 8);
+				else if (Cmd == TEXT("stop")) { Key(EKeys::SpaceBar, IE_Pressed); Key(EKeys::SpaceBar, IE_Released); }
 				else if (Cmd == TEXT("rmb")) { Key(EKeys::RightMouseButton, IE_Pressed); Key(EKeys::RightMouseButton, IE_Released); }
 				else if (Cmd == TEXT("q")) { Key(EKeys::Q, IE_Pressed); Key(EKeys::Q, IE_Released); }
 				else if (Cmd == TEXT("w") || Cmd == TEXT("e"))
 				{
 					FHitResult Ground;
-					bool bHit;
-					if (Cmd == TEXT("w"))
-					{
-						const TArray<TEnumAsByte<EObjectTypeQuery>> Objects{UEngineTypes::ConvertToObjectType(ECC_WorldStatic)};
-						bHit = PC->GetHitResultUnderCursorForObjects(Objects, false, Ground);
-					}
-					else
-					{
-						FVector Eye;
-						FRotator ViewRotation;
-						PC->GetPlayerViewPoint(Eye, ViewRotation);
-						bHit = World->LineTraceSingleByObjectType(Ground, Eye, Eye + ViewRotation.Vector() * HALF_WORLD_MAX,
-							FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(NAME_None, false, Self));
-					}
-					if (bHit)
+					if (PC->GetHitResultUnderCursorForObjects(GroundObjects, false, Ground))
 					{
 						UE_LOG(LogTemp, Display, TEXT("event=skill_ground step=%d x=%d y=%d"), Step,
 							FMath::RoundToInt(Ground.ImpactPoint.X), FMath::RoundToInt(Ground.ImpactPoint.Y));
@@ -168,14 +271,9 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 				}
 				else if (Cmd == TEXT("sky"))
 				{
-					auto* Camera = Self->FindComponentByClass<UCameraComponent>();
-					if (!Camera)
-					{
-						UE_LOG(LogTemp, Error, TEXT("event=slash_command_failed step=%d cmd=sky reason=missing_camera | 카메라가 없습니다."), Step);
-						FPlatformMisc::RequestExitWithStatus(false, 1);
-						return false;
-					}
-					Camera->SetWorldRotation(FRotator(90, 0, 0));
+					FHitResult Floor;
+					if (!PC->GetHitResultUnderCursorForObjects(GroundObjects, false, Floor) || !Floor.GetComponent()) return false;
+					Floor.GetComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				}
 				else if (Cmd == TEXT("hold")) Key(EKeys::LeftMouseButton, IE_Pressed);
 				else if (Cmd == TEXT("release")) Key(EKeys::LeftMouseButton, IE_Released);
@@ -183,12 +281,8 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 				{
 					if (Cmd == TEXT("sky_a"))
 					{
-						FVector Eye;
-						FRotator ViewRotation;
-						PC->GetPlayerViewPoint(Eye, ViewRotation);
 						FHitResult Ground;
-						const bool bHit = World->LineTraceSingleByObjectType(Ground, Eye, Eye + ViewRotation.Vector() * HALF_WORLD_MAX,
-							FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(NAME_None, false, Self));
+						const bool bHit = PC->GetHitResultUnderCursorForObjects(GroundObjects, false, Ground);
 						UE_LOG(LogTemp, Display, TEXT("event=spin_ground step=%d hit=%d"), Step, bHit);
 					}
 					if (Cmd != TEXT("repeat"))
@@ -201,12 +295,20 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 				else if (Cmd == TEXT("disabled"))
 					for (auto K : {EKeys::R,EKeys::S,EKeys::D,EKeys::F})
 					{ Key(K, IE_Pressed); Key(K, IE_Released); }
+				if (Cmd == TEXT("rmb") && View->GetWindow())
+				{
+					UE_LOG(LogTemp, Display, TEXT("event=rmb_target step=%d label=[%s]"),
+						Step, *ReadLabel(*View->GetWindow(), TEXT("SlashTargetName")));
+				}
 				UE_LOG(LogTemp, Display, TEXT("event=slash_command step=%d cmd=%s"), Step, *Cmd);
 				++Step;
 			}
 		}
 		if (!Pressed && IFileManager::Get().FileExists(*Permit))
 		{
+			if (!AimAtMonster(55) || PC->CurrentMouseCursor != EMouseCursor::Crosshairs) return true;
+			Key(EKeys::LeftMouseButton, IE_Pressed);
+			Key(EKeys::LeftMouseButton, IE_Released);
 			for (auto Event : {IE_Pressed, IE_Repeat, IE_Released})
 				Key(EKeys::Q, Event);
 			UE_LOG(LogTemp, Display, TEXT("event=slash_input"));

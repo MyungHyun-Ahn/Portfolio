@@ -9,6 +9,9 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "MMOMovementSettings.h"
 #include "UObject/ConstructorHelpers.h"
 
 AMMOSelfCharacter::AMMOSelfCharacter()
@@ -25,15 +28,21 @@ AMMOSelfCharacter::AMMOSelfCharacter()
 	AutoPossessAI = EAutoPossessAI::Disabled;
 	bUseControllerRotationYaw = false;
 
-	CameraPivot = CreateDefaultSubobject<USceneComponent>(TEXT("CameraPivot"));
-	CameraPivot->SetupAttachment(GetRootComponent());
-	const FRotator DefaultView(-21, 0, 0);
-	CameraPivot->SetRelativeRotation(DefaultView);
+	const auto* Settings = GetDefault<UMMOMovementSettings>();
+	USpringArmComponent* Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
+	Arm->SetupAttachment(GetRootComponent());
+	Arm->SetUsingAbsoluteRotation(true);
+	Arm->SetRelativeRotation(FRotator(Settings->CameraPitch, Settings->CameraYaw, 0));
+	Arm->TargetArmLength = Settings->CameraDistanceCm;
+	Arm->bDoCollisionTest = false;
 	auto* Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("EntryCamera"));
-	Camera->SetupAttachment(CameraPivot);
-	// Pull back along the optical axis: leave room below the feet without shifting the center pick.
-	constexpr double PullbackCm = 350.0;
-	Camera->SetRelativeLocation(DefaultView.UnrotateVector(FVector(-420, 0, 420)) - FVector::ForwardVector * PullbackCm);
+	Camera->SetupAttachment(Arm, USpringArmComponent::SocketName);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Outline(
+		TEXT("/Game/Art/Outline/M_MonsterHoverOutline.M_MonsterHoverOutline"));
+	if (Outline.Succeeded())
+	{
+		Camera->PostProcessSettings.AddBlendable(Outline.Object, 1.0f);
+	}
 }
 
 void AMMOSelfCharacter::SetGameplayDebug(bool bEnabled)
@@ -56,14 +65,6 @@ void AMMOSelfCharacter::UpdateGameplayDebug(const TOptional<FVector2D>& Destinat
 	Start.Z += 2.0 - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	if (auto* Login = GetGameInstance()->GetSubsystem<UGameLoginSubsystem>()) Login->DrawSkillAreas(GetWorld(), *DebugLines, Start.Z);
 	if (Destination.IsSet()) DebugLines->DrawLine(Start, FVector(Destination.GetValue(), Start.Z), FLinearColor::Green, SDPG_World, 2.f, -1.f);
-}
-
-void AMMOSelfCharacter::ApplyLook(double X, double Y)
-{
-	FRotator Orbit = CameraPivot->GetRelativeRotation();
-	Orbit.Yaw += X * YawSensitivity;
-	Orbit.Pitch = FMath::Clamp(Orbit.Pitch + Y * PitchSensitivity, double(MinPitch), double(MaxPitch));
-	CameraPivot->SetRelativeRotation(Orbit);
 }
 
 void AMMOSelfCharacter::UpdateLocomotion(double VX, double VY)

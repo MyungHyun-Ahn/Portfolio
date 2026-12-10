@@ -1,4 +1,12 @@
 public:
+	void SetApproach(double marginCm, double holdIntervalSeconds) noexcept;
+	void StepApproach() noexcept;
+	[[nodiscard]]
+	bool RequestSkillOrApproach(std::uint32_t skillId, std::uint64_t targetId) noexcept;
+	void CancelApproach() noexcept;
+	[[nodiscard]]
+	bool FindApproachTarget(std::uint64_t& outTargetId) const noexcept;
+
 	// 경과 시간(초)만큼 진행한다. 서버 틱과 같을 필요가 없다(CClientMovement 참고).
 	void StepNearbyMovement(double deltaSeconds) noexcept
 	{
@@ -121,10 +129,22 @@ protected:
 private:
 	void onDisconnect(bool wasConnected, DWORD error) noexcept override final;
 	void resetWorldMovement() noexcept;
+	GameCoreLib::SCoord2D clampDestination(double x, double y) const noexcept;
+	bool startSelfMove(double x, double y, bool isHeld) noexcept;
+	bool updateApproach(std::uint32_t skillId, std::uint64_t targetId, bool isStarting) noexcept;
 	[[nodiscard]]
 	std::optional<GameCoreLib::SCoord2D> findObservedPosition(std::uint64_t id) const noexcept;
 
 private:
+	struct SApproach
+	{
+		std::uint32_t m_skillId;
+		std::uint64_t m_targetId;
+		double m_refreshRemainingSeconds;
+	};
+	std::optional<SApproach> m_approach;
+	double m_approachMarginCm{};
+	double m_approachHoldIntervalSeconds{};
 	std::optional<CClientMovement> m_selfMovement;
 	std::optional<GameCoreLib::SCoord2D> m_lastMoveDestination;
 	std::size_t m_pendingMoves{};

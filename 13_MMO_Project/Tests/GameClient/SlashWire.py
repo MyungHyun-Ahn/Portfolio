@@ -29,7 +29,7 @@ def run():
         args.remove('-nullrhi')
         args.remove('-forcelogflush')
         strict_fx = os.environ.get('REQUIRE_WHIRLWIND_FX') == '1'
-        args[args.index('-seconds=8')] = '-seconds=150' if strict_fx else '-seconds=40'
+        args[args.index('-seconds=8')] = '-seconds=150'
         args += ['-logflushinterval=0.1']
         args += ['-ddc=(InstalledEnginePak,Local)', f'-LocalDataCachePath={out / "DDC"}', '-NoZenAutoLaunch']
         args += ['-windowed', '-ForceRes', '-ResX=1280', '-ResY=720', '-RenderOffScreen', '-d3d11', '-AllowSoftwareRendering', '-MMOLanguage=en', f'-SlashPermit={permit.as_posix()}']
@@ -50,6 +50,9 @@ def run():
                 wait_log(log, 'event=nearby_monster_spawned id=55')
                 permit.touch()
                 wait_log(log, 'event=slash_input')
+                first_move = struct.unpack('<Hiiii', frame(c))
+                assert first_move[0] == 9, first_move
+                send(c, 'HB', 10, 0)
                 request = struct.unpack('<HIIQiiH', frame(c))
                 assert request == (16, 1, 1, 55, 120, 0, 0), request
                 print('ReqSkill', request, flush=True)
@@ -79,8 +82,6 @@ def run():
                     travel = max(math.dist(positions[0], hand) for hand in positions)
                     assert travel > 5, (role, travel)
                     print(role, 'attack hand excursion cm', travel, flush=True)
-                ray = wait_log(log, r'event=slash_ray x=(-?\d+) y=(-?\d+)')
-                x, y = map(int, ray.groups())
                 step = 0
 
                 def key(cmd):
@@ -93,42 +94,42 @@ def run():
                     wait_log(log, f'event=slash_command step={step} cmd={cmd}')
                     time.sleep(.06)
 
-                send(c, 'HBQiiBiiIII', 7, 2, 77, x, y, 0, 0, 0, 1, 90, 100)
-                wait_log(log, 'event=nearby_monster_spawned id=77')
-                key('rmb')
-                wait_log(log, r'target=\[Hyena +90/100\]')
-                key('q')
-                assert x*x + y*y > 290**2, (x, y)
                 send(c, 'HBQiiBiiIII', 7, 2, 99, 180, -80, 0, 0, 0, 1, 80, 100)
                 send(c, 'HBQiiBiiIII', 7, 2, 88, 500, 50, 0, 0, 0, 2, 150, 150)
                 wait_log(log, 'event=nearby_monster_spawned id=88')
-                key('cursor')
+                key('near')
+                key('corner')
+                key('q')
+                assert not select.select([c], [], [], .2)[0], 'empty cursor selected a nearby monster'
                 key('near')
                 key('rmb')
-                wait_log(log, r'target=\[Hyena +80/100\]')
+                wait_log(log, rf'event=rmb_target step={step} label=\[\]')
+                key('q')
+                assert not select.select([c], [], [], .2)[0], 'hover without selection sent Q'
+                key('click')
+                hit = wait_log(log, rf'event=selection_ground step={step} x=(-?\d+) y=(-?\d+)')
+                move = struct.unpack('<Hiiii', frame(c))
+                assert move[:3] == (9, *map(int, hit.groups())), move
+                send(c, 'HB', 10, 0)
+                key('corner')
                 key('q')
                 assert struct.unpack('<HIIQiiH', frame(c)) == (16, 2, 1, 99, 180, -80, 0)
+                wait_log(log, r'target=\[Hyena +80/100\]')
+                send(c, 'HBIIii', 17, 0, 2, 1, 0, 0)
                 key('far')
                 key('rmb')
-                wait_log(log, r'target=\[Alpha Hyena +150/150\]')
-                time.sleep(.85)
-                key('q')
-                key('disabled')
-                key('corner')
-                key('rmb')
-                wait_log(log, r'(?s)cmd=corner.*?cmd=rmb.*?event=slash_view[^\n]*target=\[\]')
-                key('far')
-                key('rmb')
+                wait_log(log, rf'event=rmb_target step={step} label=\[Hyena +80/100\]')
+                assert not select.select([c], [], [], .2)[0], 'RMB sent a frame'
                 send(c, 'HQ', 8, 88)
-                wait_log(log, r'event=nearby_monster_despawned id=88')
-                wait_log(log, r'(?s)event=nearby_monster_despawned id=88.*?event=slash_view[^\n]*target=\[\]')
+                wait_log(log, 'event=nearby_monster_despawned id=88')
+                key('rmb')
+                wait_log(log, rf'event=rmb_target step={step} label=\[Hyena +80/100\]')
+                send(c, 'HQii', 15, 23, 0, 0)
+                time.sleep(.4)
 
-                # 99는 커서로 가리키기만 하고 선택하지 않는다. W는 후보 목록에만 99를 보낸다.
-                send(c, 'HQ', 8, 77)
-                wait_log(log, 'event=nearby_monster_despawned id=77')
                 key('near')
                 key('disabled')
-                assert not select.select([c], [], [], .2)[0], 'inactive key or out-of-range Q sent a frame'
+                assert not select.select([c], [], [], .2)[0], 'inactive skill key sent a frame'
 
                 def expect_area(cmd, sequence, skill, candidates):
                     key(cmd)
@@ -144,9 +145,9 @@ def run():
                 cursor_aim = expect_area('w', 3, 2, (99,))
                 send(c, 'HQ', 8, 99)
                 wait_log(log, 'event=nearby_monster_despawned id=99')
-                key('cursor')  # 시점 모드로 돌아간 뒤 몬스터가 하나도 없이 E를 쓴다.
-                look_aim = expect_area('e', 4, 3, ())
-                assert look_aim != cursor_aim and (0, 0) not in (look_aim, cursor_aim), (look_aim, cursor_aim)
+                key('ahead')
+                ahead_aim = expect_area('e', 4, 3, ())
+                assert ahead_aim != cursor_aim and (0, 0) not in (ahead_aim, cursor_aim), (ahead_aim, cursor_aim)
                 active_step = step + 1  # The driver advances its step after dispatching the key.
                 wait_log(log, rf'(?s)event=cast_view step={active_step} shown=1.*?event=cast_view step={active_step} shown=0')
                 samples = re.findall(r'event=cast_view step=(\d+) shown=(\d) passive=(\d) fill=([.\d]+) gridY=([.\d]+) gap=([- .\d]+) center=([- .\d]+)',
@@ -212,11 +213,11 @@ def run():
                 if strict_fx:
                     wait_log(log, rf'event=spin_fx x={ax} y={ay} ')
                     wait_log(log, r'event=spin_fx x=-90 y=120 ')
-                    key('finish')
+                key('finish')
                 assert p.wait(timeout=48) == 0
                 for name in ('input-cooldown.png', 'input-ui.png'):
                     assert (directory / name).stat().st_size > 0, name
-                print('PASS look/cursor selection, fallback and selected Q, cursor W and look E, moving A, HP, poses and slot cooldown', flush=True)
+                print('PASS cursor selection, Q, cursor W and E, moving A, HP, poses and slot cooldown', flush=True)
         finally:
             if p.poll() is None:
                 p.kill()

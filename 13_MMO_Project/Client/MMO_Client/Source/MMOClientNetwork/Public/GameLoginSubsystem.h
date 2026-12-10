@@ -43,8 +43,10 @@ public:
 	void FailWorldEntry();
 	bool GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const;
 	bool StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample);
-	class ANearbyMonster* FindSlashTarget(const UWorld* World, FVector2D Aim) const;
 	bool RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim);
+	bool RequestSkillOrApproach(const UWorld* World, uint32 SkillId, uint64 Target);
+	void CancelApproach(const UWorld* World);
+	class ANearbyMonster* FindApproachTarget(const UWorld* World) const;
 	TOptional<float> SelfCastProgress(const UWorld* World) const;
 	float SkillReadyFraction(const UWorld* World, uint32 SkillId) const;
 	void StopSelfMove(const UWorld* World);

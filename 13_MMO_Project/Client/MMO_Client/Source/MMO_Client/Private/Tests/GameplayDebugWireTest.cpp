@@ -50,7 +50,7 @@ FAutoConsoleCommandWithWorld DebugWire(TEXT("MMO.Test.GameplayDebug"), TEXT("Obs
                 Stage, Line.Color == FLinearColor::Green, FVector::Dist2D(Line.Start, Pos) < .01, Line.Start.Z - Floor,
                 Line.End.Z == Line.Start.Z, Line.End.X, Line.End.Y);
         }
-        UE_LOG(LogTemp, Display, TEXT("event=debug_probe stage=%d lines=%d"), Stage, Green);
+        UE_LOG(LogTemp, Display, TEXT("event=debug_probe stage=%d lines=%d cursor=%d"), Stage, Green, PC->bShowMouseCursor);
         UE_LOG(LogTemp, Display, TEXT("event=debug_edges stage=%d red=%d total=%d"), Stage, Red, Count);
         switch (Stage++)
         {
