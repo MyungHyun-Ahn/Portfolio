@@ -132,8 +132,9 @@ namespace GameServer
 
 	void CCharacter::OnLeaveMap() noexcept
 	{
-		// 캐스팅 중인 스킬이 있다면 취소한다.
+		// 캐스팅 중인 스킬이 있다면 취소한다. 놓은 스킬 객체(지속 범위)는 시전자가 없으면 피해를 계산할 수 없으므로 뺀다.
 		m_skillManager.CancelCast();
+		m_skillManager.RemoveSkillObjects();
 	}
 
 	bool CCharacter::sendMoveSyncIfNeeded(int32 clientXCm, int32 clientYCm) const

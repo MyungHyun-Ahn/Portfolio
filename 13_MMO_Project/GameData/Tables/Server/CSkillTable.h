@@ -7,10 +7,31 @@ namespace GameData::Server::Skill
 	class CSkillTable final : public CSkillTableBase
 	{
 	public:
+		// 지속 스킬 중 가장 짧은 피해 간격이다. 서버 시작 때 맵 프레임 간격과 비교한다. 지속 스킬이나 묶음이 없으면 0이다.
+		[[nodiscard]]
+		static std::uint32_t GetMinTickIntervalMs() noexcept
+		{
+			const auto* pTable = static_cast<const CSkillTable*>(GetCurrentTable());
+			if (pTable == nullptr)
+			{
+				return 0;
+			}
+			return pTable->m_minTickIntervalMs;
+		}
+
 		// 모든 테이블을 읽은 뒤 필요한 파생 데이터를 준비한다.
 		[[nodiscard]]
 		bool Init() override
 		{
+			m_minTickIntervalMs = 0;
+			for (const auto& entry : GetRows())
+			{
+				const std::uint32_t tickIntervalMs = entry.second.GetTickIntervalMs();
+				if (tickIntervalMs != 0 && (m_minTickIntervalMs == 0 || tickIntervalMs < m_minTickIntervalMs))
+				{
+					m_minTickIntervalMs = tickIntervalMs;
+				}
+			}
 			return true;
 		}
 
@@ -30,5 +51,8 @@ namespace GameData::Server::Skill
 			}
 			return true;
 		}
+
+	private:
+		std::uint32_t m_minTickIntervalMs{};
 	};
 }

@@ -101,6 +101,17 @@ int main(void)
 		g_pLogger->Stop();
 		return 1;
 	}
+	// 지속 범위는 맵 프레임마다 틱을 하나만 처리한다. 틱 간격이 프레임 간격의 2배 이상이어야 늦어진 프레임의 틱을 다음 프레임에 따라잡는다.
+	const int64 minTickIntervalMs = static_cast<int64>(GameData::Server::Skill::CSkillTable::GetMinTickIntervalMs());
+	const int64 frameIntervalMs = static_cast<int64>(config.m_contents.m_frameInterval.count());
+	if (minTickIntervalMs != 0 && minTickIntervalMs < 2 * frameIntervalMs)
+	{
+		g_pLogger->WriteLogConsole(ELogLevel::Error,
+			L"event=skill_tick_interval_too_short min_tick_interval_ms=%lld frame_interval_ms=%lld | 지속 스킬의 피해 간격이 맵 프레임 간격의 2배보다 짧습니다.",
+			minTickIntervalMs, frameIntervalMs);
+		g_pLogger->Stop();
+		return 1;
+	}
 	auto upServer = std::make_unique<GameServer::CGameServer>(config);
 	if (!upServer->StartContents())
 	{

@@ -4,6 +4,7 @@ Range with the body radius, cooldown, damage, death and respawn, the area check,
 """
 import contextlib
 from pathlib import Path
+import re
 import shutil
 import socket
 import struct
@@ -14,11 +15,12 @@ import time
 
 from net_frame import read_frame
 from test_login import ROOT, completion_frame, connect, read_login, send_login, world_move_frame
-from test_monster_spawner import create_fixture, wait_spawn_logs, write_config
+from test_monster_spawner import check_start_rejected, create_fixture, wait_spawn_logs, write_config
 from test_movement import assert_closed, move_start_frame, move_stop_frame, skill_frame, wait_arrival
 
 CHARACTER = 1
 MONSTER = 2
+AREA_EFFECT = 3
 TOWN_MAP_ID = 1
 FIELD_MAP_ID = 2
 # EResultCode
@@ -112,6 +114,20 @@ BURST_ROW = [BURST, 4000002, 'AutoTarget', 200, 'Circle', 'Point', 100, 0, 0, 0,
 # 이동 잠금 겹침 시험용: 시전자 중심 원(방향 필요 없음), 이동 잠금 1000 ms. 베기(300 ms)와 끝나는 시각이 멀어 타이밍 여유가 크다.
 HOLD = 91
 HOLD_ROW = [HOLD, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1, 1000, 0, 1000, 0, 0, 0, 0, 0]
+# 지속 범위 시험용(실제 표에 없음): 조준점 원 반지름 100, 사거리 200, 틱마다 최대 2마리, 배율 100 %, 시전 0,
+# 지속 1000 ms, 틱 200 ms. 첫 틱은 놓은 프레임이고 끝나는 시각에는 틱 없이 사라지므로 5번이다.
+POOL = 89
+POOL_ROW = [POOL, 4000004, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 2, 100, 1, 100, 0, 0, 1000, 200, 0, 0, 0]
+POOL_TICKS = 5
+POOL_TICK_SECONDS = 0.2
+POOL_DURATION_SECONDS = 1.0
+POOL_MAX_TARGETS = 2
+# 범위 밖 제외 시험용(실제 표에 없음): 장판과 같은 원이고 최대 16마리, 지속과 틱이 100 ms라 놓은 프레임의 한 틱만 난다.
+WIDE = 88
+WIDE_ROW = [WIDE, 4000004, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 16, 100, 1, 100, 0, 0, 100, 100, 0, 0, 0]
+# 불기둥(실제 표의 스킬 4): 조준점 원 반지름 250, 사거리 800, 최대 16, 배율 30 %(3 - 방어력이 1 아래라 피해 1), 시전 1000 ms.
+PILLAR = 4
+PILLAR_CAST_SECONDS = 1.0
 
 
 def read_packet(peer):
@@ -127,6 +143,9 @@ def read_packet(peer):
         if object_type == MONSTER:
             assert size == 40
             return ('monster', net_entity_id, x_cm, y_cm, *struct.unpack_from('<III', body, 28))
+        if object_type == AREA_EFFECT:
+            assert size == 48
+            return ('area_effect', net_entity_id, x_cm, y_cm, *struct.unpack_from('<QIii', body, 28))
         assert object_type == CHARACTER
         return ('character', net_entity_id, x_cm, y_cm)
     if opcode == 8:
@@ -254,9 +273,9 @@ def run(executable, workspace, worker_count, data):
                 # 재사용 대기는 스킬을 쓴 캐릭터의 것이다. 다른 플레이어는 바로 쓸 수 있다.
                 expect_slash(second, second_entity, [first], near_hyena, NEAR[1:3], SLASH_DAMAGE[HYENA], 34)
 
-                # 표에 없는 스킬과 아직 처리하지 않는 스킬(NonTarget 지속 범위)은 거절한다. 재사용 대기보다 먼저 본다. 응답의 결과가 사유다.
+                # 표에 없는 스킬과 아직 처리하지 않는 스킬(NonTarget 투사체)은 거절한다. 재사용 대기보다 먼저 본다. 응답의 결과가 사유다.
                 expect_rejected(first, 99, near_hyena, UNKNOWN_SKILL)
-                expect_rejected(first, 4, near_hyena, REJECTED)
+                expect_rejected(first, 6, near_hyena, REJECTED)
 
                 # 닿는 거리는 대상의 몸 반지름을 포함한다. 하이에나는 440 cm에서 딱 닿고 441 cm에서 닿지 않는다.
                 time.sleep(SLASH_COOLDOWN_SECONDS)
@@ -491,11 +510,12 @@ def field_entry(port, server, log_path, spawners):
     and the spawned monsters by placement.
 
     The first entry waits for the spawner logs. Later entries join the same instance. dead_count monsters were killed before.
+    area_effect_count area effects lie in the view of the entry point.
     """
     spawned = {}
     instance = [0]
 
-    def enter(login_id, character_count, dead_count=0):
+    def enter(login_id, character_count, dead_count=0, area_effect_count=0):
         peer = connect(port, server)
         peer.settimeout(5)
         send_login(peer, str(login_id))
@@ -508,8 +528,9 @@ def field_entry(port, server, log_path, spawners):
             spawned.update({spawner[0]: wait_spawn_logs(server, log_path, spawner[0], 4) for spawner in spawners})
         peer.sendall(completion_frame())
         monster_count = 4 * len(spawners) - dead_count
-        listed = [read_packet(peer) for _ in range(monster_count + character_count)]
+        listed = [read_packet(peer) for _ in range(monster_count + character_count + area_effect_count)]
         assert sum(packet[0] == 'monster' for packet in listed) == monster_count, listed
+        assert sum(packet[0] == 'area_effect' for packet in listed) == area_effect_count, listed
         kind, result, entity, x_cm, y_cm = read_packet(peer)
         assert (kind, result, x_cm, y_cm) == ('completion', 0, *SPAWN)
         return peer, entity
@@ -759,10 +780,9 @@ def run_area(executable, workspace, data):
                 time.sleep(SPIN_COOLDOWN_SECONDS)
                 assert expect_area(7, SPIN, SPAWN, SPAWN, 300, 16, SPIN_DAMAGE, SPIN_ATTACK_COUNT) == 10
 
-                # 지속 범위(불기둥, 4)와 투사체(화염구, 6)는 아직 처리하지 않는다.
-                for request_id, skill_id in ((8, 4), (9, 6)):
-                    caster.sendall(skill_frame(request_id, skill_id, 0, SWEEP_AIM, []))
-                    assert read_packet(caster) == ('res_skill', REJECTED, request_id, skill_id, 0, 0)
+                # 투사체(화염구, 6)는 아직 처리하지 않는다.
+                caster.sendall(skill_frame(9, 6, 0, SWEEP_AIM, []))
+                assert read_packet(caster) == ('res_skill', REJECTED, 9, 6, 0, 0)
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0
@@ -955,6 +975,181 @@ def run_cast(executable, workspace, data):
           'spawn before activation at a sector border')
 
 
+def run_area_effect(executable, workspace, data):
+    """Lasting NonTarget skills (area effects): the spawn to every viewer including the caster, ticks from the frame it is placed,
+    the cap per tick, no hit outside, the despawn at the end without a tick, a late observer, removal when the caster leaves."""
+    workspace.mkdir()
+    shutil.copy2(executable, workspace / executable.name)
+    shutil.copytree(data, workspace / 'Data/Server')
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    write_config(executable, workspace, port, 1)
+    log_path = workspace / 'server.log'
+    with log_path.open('wb') as log:
+        server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            enter, spawned = field_entry(port, server, log_path, SWEEP_SPAWNERS)
+            observer, _ = enter(451, 0)
+            caster, caster_entity = enter(452, 1)
+            with observer, caster:
+                assert read_packet(observer) == ('character', caster_entity, *SPAWN)
+                front = {entity: monster for monster, entity, _, _ in spawned[SWEEP_FRONT[0]]}
+                side = {entity: monster for monster, entity, _, _ in spawned[SWEEP_SIDE[0]]}
+                hp = {entity: MAX_HP[monster] for entity, monster in {**front, **side}.items()}
+
+                def place(peer_caster, peer_caster_entity, request_id, skill_id, aim, watchers):
+                    """Use the skill and return the area effect entity and when the caster read its spawn.
+                    The caster gets the spawn too; watchers get the activation first."""
+                    peer_caster.sendall(skill_frame(request_id, skill_id, 0, aim, []))
+                    assert read_packet(peer_caster) == ('res_skill', SUCCESS, request_id, skill_id, *SPAWN)
+                    for peer in watchers:
+                        assert read_packet(peer) == ('noti_skill', peer_caster_entity, skill_id, *SPAWN, *aim)
+                    entity = None
+                    spawned_at = None
+                    for peer in (peer_caster, *watchers):
+                        packet = read_packet(peer)
+                        if peer is peer_caster:
+                            spawned_at = time.monotonic()
+                        assert packet[0] == 'area_effect' and packet[2:] == (*aim, peer_caster_entity, skill_id, *aim), packet
+                        entity = packet[1]
+                    return entity, spawned_at
+
+                def read_skipping(peer, count, skipped):
+                    """The next count packets of the peer that are not hit notifications or in skipped."""
+                    packets = []
+                    while len(packets) < count:
+                        packet = read_packet(peer)
+                        if packet[0] != 'noti_skill_hit' and packet not in skipped:
+                            packets.append(packet)
+                    return packets
+
+                # 시험용 장판을 앞 무리(4마리) 위에 놓는다. 시전자와 관찰자 모두 장판의 스폰을 받는다(시전자도 객체를 받는다).
+                # 놓은 프레임부터 200 ms마다 5번 피해가 나고, 틱마다 최대 2마리다. 앞 무리가 상한을 채우므로 옆 무리는 맞지 않는다.
+                # (범위 밖 제외는 아래의 상한이 넉넉한 장판으로 따로 본다.)
+                # 지속 1000 ms가 지나면 틱 없이 사라진다. 시각은 먼저 읽는 시전자의 소켓에서 각 패킷을 읽은 직후에 잰다.
+                front_aim = SWEEP_FRONT[1:3]
+                effect, spawned_at = place(caster, caster_entity, 1, POOL, front_aim, (observer,))
+                timed = []
+                while not timed or timed[-1][1] != ('despawn', effect):
+                    packet = read_packet(caster)
+                    timed.append((time.monotonic(), packet))
+                hit_times = [at for at, packet in timed if packet[0] == 'noti_skill_hit']
+                hits = [packet for _, packet in timed if packet[0] == 'noti_skill_hit']
+                assert len(timed) == POOL_TICKS + 1 and len(hits) == POOL_TICKS, timed
+                # 첫 틱은 스폰과 같은 프레임이라 스폰을 읽는 동안 이미 와 있다. 시각은 둘째 틱부터 잰다.
+                # 틱 간격은 200 ms다. 서버 프레임(50 ms)과 수신 지연을 감안해 넉넉히 본다.
+                span = hit_times[-1] - hit_times[1]
+                assert abs(span - POOL_TICK_SECONDS * (POOL_TICKS - 2)) < 0.15, span
+                # 수명은 스폰을 읽은 시각부터 퇴장을 읽은 시각까지다.
+                lasted = timed[-1][0] - spawned_at
+                assert abs(lasted - POOL_DURATION_SECONDS) < 0.2, lasted
+                for kind, attacker, request_id, skill_id, entries in hits:
+                    assert (attacker, request_id, skill_id) == (caster_entity, 1, POOL)
+                    assert len(entries) == POOL_MAX_TARGETS and all(entity in front for entity, _, _ in entries), entries
+                    for entity, damage, entry_hp in entries:
+                        hp[entity] -= AREA_DAMAGE[front[entity]]
+                        assert (damage, entry_hp) == (AREA_DAMAGE[front[entity]], hp[entity]), entries
+                assert [read_packet(observer) for _ in timed] == [packet for _, packet in timed]
+                assert_silent(caster, 'nothing after the area effect ends')
+                assert_silent(observer, 'nothing after the area effect ends')
+
+                # 범위 밖 제외: 상한이 넉넉한 장판을 앞 무리 위에 놓는다. 옆 무리(150 cm 떨어짐)는 몸이 큰 우두머리(반지름 60)만
+                # 원(반지름 100)에 걸치고 하이에나(반지름 40)는 완전히 밖이다. 앞 무리 넷과 옆 우두머리만 맞는다.
+                # 두 무리는 다른 섹터라 피해 통지가 섹터마다 하나씩 오고, 한 틱 뒤 사라진다.
+                effect, _ = place(caster, caster_entity, 3, WIDE, front_aim, (observer,))
+                packets = []
+                while not packets or packets[-1] != ('despawn', effect):
+                    packets.append(read_packet(caster))
+                hits = [packet for packet in packets if packet[0] == 'noti_skill_hit']
+                assert len(packets) == 3 and len(hits) == 2, packets
+                entries = []
+                for kind, attacker, request_id, skill_id, sector_entries in hits:
+                    assert (attacker, request_id, skill_id) == (caster_entity, 3, WIDE)
+                    entries += sector_entries
+                side_alpha = [entity for entity, monster in side.items() if monster == ALPHA]
+                assert sorted(entity for entity, _, _ in entries) == sorted([*front, *side_alpha]), entries
+                for entity, damage, entry_hp in entries:
+                    monster = {**front, **side}[entity]
+                    hp[entity] -= AREA_DAMAGE[monster]
+                    assert (damage, entry_hp) == (AREA_DAMAGE[monster], hp[entity]), entries
+                assert [read_packet(observer) for _ in packets] == packets
+                assert_silent(caster, 'nothing after the area effect ends')
+                assert_silent(observer, 'nothing after the area effect ends')
+
+                # 늦게 온 관찰자는 입장할 때 장판을 받는다. 시전자가 연결을 끊으면 장판이 바로 사라지고 피해가 더 나지 않는다.
+                # 빼는 순서: 장판의 퇴장, 시전자의 퇴장. 앞 무리의 하이에나는 거의 죽었으므로 옆 무리 위에 놓는다.
+                side_aim = SWEEP_SIDE[1:3]
+                placed_at = time.monotonic()
+                effect, _ = place(caster, caster_entity, 2, POOL, side_aim, (observer,))
+                late, late_entity = enter(453, 2, area_effect_count=1)
+                with late:
+                    caster.close()
+                    for peer in (observer, late):
+                        assert read_skipping(peer, 2, [('character', late_entity, *SPAWN)]) == \
+                            [('despawn', effect), ('despawn', caster_entity)]
+                    assert time.monotonic() - placed_at < POOL_DURATION_SECONDS - 0.2, 'removed before it would end by itself'
+                    for peer in (observer, late):
+                        assert_silent(peer, 'an area effect ends when its caster leaves')
+
+                    # 불기둥(실제 표의 스킬 4): 시전 1000 ms 뒤 발동하고 그 프레임에 장판과 첫 틱이 온다(시전 → 발동 → 스폰 → 피해).
+                    # 반지름 250이라 앞 무리(0 cm)와 옆 무리(150 cm)가 맞는다. 피해는 1이다(배율 30 %, 공격력 10에 방어력을 빼면 1 아래).
+                    # 시전자가 맵을 옮기면 장판이 사라진다.
+                    pillar, pillar_entity = enter(454, 2)
+                    with pillar:
+                        for peer in (observer, late):
+                            assert read_packet(peer) == ('character', pillar_entity, *SPAWN)
+                        cast_at = time.monotonic()
+                        pillar.sendall(skill_frame(1, PILLAR, 0, front_aim, []))
+                        assert read_packet(pillar) == ('res_skill', SUCCESS, 1, PILLAR, *SPAWN)
+                        assert read_packet(observer) == ('noti_skill_cast', pillar_entity, PILLAR, *SPAWN, *front_aim)
+                        assert read_packet(observer) == ('noti_skill', pillar_entity, PILLAR, *SPAWN, *front_aim)
+                        assert time.monotonic() - cast_at >= PILLAR_CAST_SECONDS - 0.05, 'the area effect waits for the cast time'
+                        packet = read_packet(observer)
+                        assert packet[0] == 'area_effect' and packet[2:] == (*front_aim, pillar_entity, PILLAR, *front_aim), packet
+                        effect = packet[1]
+                        # 두 무리는 다른 섹터라 피해 통지가 섹터마다 하나씩 온다.
+                        entries = []
+                        for _ in range(2):
+                            kind, attacker, request_id, skill_id, sector_entries = read_packet(observer)
+                            assert (kind, attacker, request_id, skill_id) == ('noti_skill_hit', pillar_entity, 1, PILLAR)
+                            entries += sector_entries
+                        assert sorted(entity for entity, _, _ in entries) == sorted([*front, *side]), entries
+                        assert all(damage == 1 for _, damage, _ in entries), entries
+                        pillar.sendall(world_move_frame(TOWN_MAP_ID))
+                        assert read_skipping(observer, 2, []) == [('despawn', effect), ('despawn', pillar_entity)]
+                        assert_silent(observer, 'an area effect ends when its caster moves to another map')
+            server.stdin.write(b'/exit\n')
+            server.stdin.flush()
+            assert server.wait(timeout=10) == 0
+        except Exception:
+            print(log_path.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
+            raise
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.wait(timeout=5)
+            server.stdin.close()
+    print(f'PASS: {executable.parent.parent.name}, area effect: spawn to every viewer including the caster, ticks from the frame '
+          'it is placed, cap per tick, no hit outside, despawn at the end without a tick, late observer, removal when the caster '
+          'disconnects or moves to another map, cast then activation then spawn then first tick')
+
+
+def check_tick_interval_rejected(executable, workspace, data):
+    """The server refuses to start when the shortest area effect tick (WIDE, 100 ms) is shorter than two map frames.
+    At 19 FPS a frame is 52 ms. 20 FPS (50 ms, exactly two frames) starts in run_area_effect."""
+    config = executable.with_name('Config.conf').read_text(encoding='utf-16')
+    config, count = re.subn(r'(?m)^(\s*- CONTENTS_FPS = )\w+(;)', r'\g<1>19\g<2>', config)
+    assert count == 1
+    low_fps = workspace / 'low-fps'
+    low_fps.mkdir(parents=True)
+    (low_fps / executable.name).write_bytes(executable.read_bytes())
+    (low_fps / 'Config.conf').write_text(config, encoding='utf-16', newline='\r\n')
+    check_start_rejected(low_fps / executable.name, workspace / 'run', data,
+                         'event=skill_tick_interval_too_short min_tick_interval_ms=100 frame_interval_ms=52')
+    print(f'PASS: {executable.parent.parent.name}, area effect tick shorter than two map frames rejects the start')
+
 if __name__ == '__main__':
     configurations = sys.argv[1:] or ['Debug', 'Release']
     with tempfile.TemporaryDirectory(prefix='game-server-skill-') as temp:
@@ -966,6 +1161,7 @@ if __name__ == '__main__':
                                    skills=[CAPPED_ROW, AIMED_ROW, NUKE_ROW, MULTI_ROW])
         cast_data = create_fixture(workspace / 'cast-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
                                    skills=[CHANT_ROW, NUKE_ROW, WALK_CAST_ROW], check_values={5: CAST_TOLERANCE_MS})
+        effect_data = create_fixture(workspace / 'effect-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[POOL_ROW, WIDE_ROW])
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')
             executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
@@ -975,3 +1171,5 @@ if __name__ == '__main__':
             run_auto_target(executable, workspace / f'{configuration}-auto', sweep_data)
             run_area(executable, workspace / f'{configuration}-area', area_data)
             run_cast(executable, workspace / f'{configuration}-cast', cast_data)
+            run_area_effect(executable, workspace / f'{configuration}-effect', effect_data)
+            check_tick_interval_rejected(executable, workspace / f'{configuration}-tick', effect_data)

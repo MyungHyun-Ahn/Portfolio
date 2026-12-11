@@ -44,6 +44,7 @@ namespace GameServer
 	using TimePoint = std::chrono::steady_clock::time_point;
 
 	// 전방 선언
+	class CAreaEffect;
 	class CCharacter;
 	class CGameServer;
 	class CMap;
@@ -61,6 +62,10 @@ namespace GameServer
 	class CSequentialPlayerIdGenerator;
 	class CWorldHubContents;
 	struct SSectorCell;
+
+	using CAreaEffectPtr = std::shared_ptr<CAreaEffect>;
+	using CAreaEffectUPtr = std::unique_ptr<CAreaEffect>;
+	using CAreaEffectWPtr = std::weak_ptr<CAreaEffect>;
 
 	using CCharacterPtr = std::shared_ptr<CCharacter>;
 	using CCharacterUPtr = std::unique_ptr<CCharacter>;

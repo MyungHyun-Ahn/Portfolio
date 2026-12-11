@@ -31,14 +31,17 @@ namespace GameServer
 		// 있는 스킬은 시전을 시작한다(NotiSkillCast). 시전은 OnUpdate가 끝나는 시각에 발동한다.
 		// - false면 호출부가 연결을 끊는다: 잘못된 요청(소유 객체가 입장 대기 중, AutoTarget 목록의 개수 초과나 중복)이거나
 		//   요청자에게 응답을 보내지 못했다.
-		// - 지금은 Target·AutoTarget과 NonTarget 즉발 스킬을 처리한다. 지속 범위와 투사체 NonTarget은 거절한다.
+		// - 지금은 Target·AutoTarget과 NonTarget 즉발·지속 범위 스킬을 처리한다. 투사체 NonTarget은 거절한다.
 		[[nodiscard]]
 		bool UseSkill(const Game::SReqSkill &request);
-		// 맵 프레임의 스킬 갱신 단계(이동과 섹터 반영 다음)에서 부른다. 끝나는 시각이 지난 시전을 발동한다.
+		// 맵 프레임의 스킬 갱신 단계(이동과 섹터 반영 다음)에서 부른다. 끝나는 시각이 지난 시전을 발동하고, 지속 범위를 갱신한다.
 		void OnUpdate();
 		// 진행 중인 시전을 지운다. 발동하지 않고 재사용 대기는 돌려주지 않는다. 시전 중이 아니면 아무 일도 없다.
 		// 시전을 끊는 경로는 이 함수 하나다. (지금은 맵을 떠날 때. 이후 기절 같은 효과)
 		void CancelCast() noexcept;
+		// 이 매니저가 만든 스킬 객체(지금은 지속 범위)를 모두 맵에서 빼고(NotiDespawn) 버린다.
+		// 피해 계산에 시전자가 필요하므로 시전자가 맵을 떠날 때 부른다. 소유 객체가 아직 맵에 있을 때 부른다.
+		void RemoveSkillObjects();
 
 	private:
 		// 요청을 검사한다. 쓸 수 있으면 Success, 아니면 거절 사유다. 아무것도 바꾸지 않는다.
@@ -72,6 +75,13 @@ namespace GameServer
 		[[nodiscard]]
 		static bool 				isValidTargetIds(const GameData::Server::Skill::SSkillRow &skill,
 								const std::vector<uint64> &targetIds) noexcept;
+		// 지속 범위를 고정한 범위의 기준점에 놓는다(NotiSpawn, 시전자도 받는다). 피해는 놓은 뒤 updateAreaEffects의 틱이 준다.
+		// 기준점이 맵 밖이면(맵 가장자리에서 조준점에 놓는 범위) 놓지 않는다. 빈 곳에 쓴 것과 같다.
+		void 					enterAreaEffect(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
+								GameCoreLib::SCoord2D origin);
+		// 지속 범위마다 끝났으면 맵에서 빼고, 아니면 겹침을 갱신한 뒤 틱 시각이 지났으면 피해를 준다.
+		// 장판마다 겹침 갱신과 틱을 이어서 한다. 앞 장판이 죽인 몬스터는 뒤 장판의 겹침에서 빠진다.
+		void 					updateAreaEffects();
 		// 판정을 통과한 대상들에게 타수만큼 피해를 주고 알린다. 피해 통지는 맞은 대상의 위치를 보는 플레이어가 받고, 같은 섹터의 대상끼리 묶는다.
 		// 체력이 0이 된 대상은 통지를 모두 보낸 뒤 죽이고 맵에서 뺀다.
 		void 					applyHits(const GameData::Server::Skill::SSkillRow &skill, uint32 requestId,
@@ -95,5 +105,7 @@ namespace GameServer
 		std::unordered_map<uint32, TimePoint> 	m_readyAtBySkill;
 		// 진행 중인 시전이다. 없으면 시전 중이 아니다.
 		std::optional<SCast> 					m_cast;
+		// 이 매니저가 만들어 맵에 놓은 지속 범위다. 맵(섹터)과 함께 갖는다. 끝나거나 시전자가 맵을 떠나면 뺀다.
+		std::vector<CAreaEffectPtr> 			m_areaEffects;
 	};
 }
