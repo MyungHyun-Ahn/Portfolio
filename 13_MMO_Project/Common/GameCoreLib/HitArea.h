@@ -4,7 +4,8 @@ namespace GameCoreLib
 {
 	// 스킬의 판정 범위다. 서버의 검증과 클라이언트의 예측이 같은 코드를 써야 경계에서 어긋나지 않는다.
 	// 범위는 시전할 때 한 번 만들고(Make...Area), 대상마다 IsInHitArea로 판정한다. 제곱근과 삼각함수는 만들 때만 쓴다.
-	// 대상은 중심과 반지름을 가진 원이고, 원이 범위에 조금이라도 걸치면 맞는다. 딱 닿는 경우도 맞는다.
+	// 대상은 중심과 반지름을 가진 원이고, 원이 범위에 조금이라도 걸치면 맞는다.
+	// 경계에 정확히 닿은 경우는 계산 오차로 맞거나 빗나갈 수 있다(축에 나란한 경우는 맞고, 대각선은 빗나갈 수 있다).
 	// 허용 오차는 인자로 받지 않는다. 부르는 쪽이 대상 반지름에 더해서 넘긴다.
 
 	// 판정 구조체를 만드는 것과 판정을 나눈 이유
@@ -64,7 +65,19 @@ namespace GameCoreLib
 	[[nodiscard]]
 	bool IsInHitArea(const SHitArea &area, SCoord2D target, double targetRadiusCm) noexcept;
 
+	// 캡슐(투사체가 한 프레임에 지나간 구간)의 시작점에서 대상의 몸이 처음 닿는 지점까지의 거리다.
+	// 같은 프레임에 들어온 대상을 먼저 닿은 순으로 고를 때 쓴다. 대상이 캡슐에 걸친 경우(IsInHitArea가 true)만 넘긴다.
+	// 시작점에서 이미 닿아 있으면 0 이하다. 길이 0인 캡슐(원)은 방향이 없어 모든 대상이 -(투사체 반지름 + 대상 반지름)이다.
+	[[nodiscard]]
+	double 		GetCapsuleContactDistance(const SHitArea &capsule, SCoord2D target, double targetRadiusCm) noexcept;
+
 	// 범위를 감싸는 사각형(축에 나란한)의 최소·최대 좌표다. 범위가 닿을 수 있는 섹터를 고를 때 쓴다.
 	// 부채꼴은 반지름의 원을 감싸는 사각형으로 넓게 잡는다. 대상의 몸 반지름은 넣지 않으므로 부르는 쪽이 넓힌다.
-	void GetHitAreaBounds(const SHitArea &area, SCoord2D &outMin, SCoord2D &outMax) noexcept;
+	void 		GetHitAreaBounds(const SHitArea &area, SCoord2D &outMin, SCoord2D &outMax) noexcept;
+
+	// start에서 direction(길이 1)으로 lengthCm만큼 간 점이다. min~max 사각형(맵 경계)을 넘으면 그 직선이 경계와 만나는 점에서 자른다.
+	// x, y를 따로 자르면 방향이 틀어지므로 직선 위에서 자른다. 투사체의 목적지를 정할 때 쓴다. start는 사각형 안이어야 한다.
+	// 결과는 항상 사각형 안이다(경계 교점의 계산 오차는 범위 안으로 넣는다).
+	[[nodiscard]]
+	SCoord2D 	ClipRayToBounds(SCoord2D start, SCoord2D direction, double lengthCm, SCoord2D min, SCoord2D max) noexcept;
 }

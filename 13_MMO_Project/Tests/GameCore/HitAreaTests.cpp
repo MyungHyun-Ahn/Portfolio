@@ -271,6 +271,55 @@ namespace
 		Expect(true, IsBounds(GameCoreLib::MakeCapsuleArea({5.0, 5.0}, {5.0, 5.0}, 60.0), {-55.0, -55.0}, {65.0, 65.0}),
 			"zero length capsule bounds");
 	}
+
+	[[nodiscard]]
+	bool IsNear(SCoord2D actual, SCoord2D expected)
+	{
+		constexpr double kEpsilon = 1e-9;
+		return std::abs(actual.m_xCm - expected.m_xCm) < kEpsilon && std::abs(actual.m_yCm - expected.m_yCm) < kEpsilon;
+	}
+
+	void CheckClipRay()
+	{
+		// 맵 경계 -1000 ~ 1000.
+		const SCoord2D min{-1000.0, -1000.0};
+		const SCoord2D max{1000.0, 1000.0};
+		// 경계 안에서 끝나면 그대로 간다.
+		Expect(true, IsNear(GameCoreLib::ClipRayToBounds(kOrigin, kEast, 500.0, min, max), {500.0, 0.0}), "ray inside bounds");
+		// 동쪽으로 1500이면 x 경계에서 자른다.
+		Expect(true, IsNear(GameCoreLib::ClipRayToBounds(kOrigin, kEast, 1500.0, min, max), {1000.0, 0.0}), "ray clipped east");
+		// 대각선 (0.6, 0.8)로 1500: y 경계(1000)가 먼저라 길이 1250, (750, 1000)에서 자른다. x, y를 따로 자르면 (900, 1000)이 된다.
+		Expect(true, IsNear(GameCoreLib::ClipRayToBounds(kOrigin, {0.6, 0.8}, 1500.0, min, max), {750.0, 1000.0}),
+			"diagonal ray keeps its direction");
+		// 서남쪽 (-0.8, -0.6)으로 (500, 0)에서 2000: x 경계(-1000)까지 1875, y 경계(-1000)까지 1666.67이라 y에서 자른다.
+		Expect(true, IsNear(GameCoreLib::ClipRayToBounds({500.0, 0.0}, {-0.8, -0.6}, 2000.0, min, max),
+			{500.0 - 0.8 * (1000.0 / 0.6), -1000.0}), "ray clipped on the nearer negative edge");
+		// 경계 위에서 바깥으로 쏘면 그 자리다.
+		Expect(true, IsNear(GameCoreLib::ClipRayToBounds({1000.0, 0.0}, kEast, 1500.0, min, max), {1000.0, 0.0}),
+			"ray from the edge going out stays");
+		// 경계 교점의 계산 오차: 이 시작점·방향은 x 교점이 5000.000000000001로 나온다. 섹터 격자가 맵 밖으로 보지 않도록
+		// 결과는 경계 안이어야 한다. 시작점과 방향은 오차가 나는 값을 그대로 고정한 것이다.
+		const SCoord2D mapMin{-5000.0, -5000.0};
+		const SCoord2D mapMax{5000.0, 5000.0};
+		const auto edge = GameCoreLib::ClipRayToBounds({-3536.0086018023458, 59.48586551536209},
+			{0.9723762881484395, 0.23341883867130975}, 10000.0, mapMin, mapMax);
+		Expect(true, edge.m_xCm <= mapMax.m_xCm && std::abs(edge.m_xCm - mapMax.m_xCm) < 1e-9, "edge point rounding stays inside");
+	}
+
+	void CheckContactDistance()
+	{
+		// 동쪽으로 (0, 0)에서 (300, 0)까지, 투사체 반지름 30.
+		const auto capsule = GameCoreLib::MakeCapsuleArea(kOrigin, {300.0, 0.0}, 30.0);
+		// 경로 위의 하이에나(170, 0), 반지름 40: 중심 사이가 70이 되는 x 100에서 닿는다.
+		const double hyena = GameCoreLib::GetCapsuleContactDistance(capsule, {170.0, 0.0}, 40.0);
+		Expect(true, std::abs(hyena - 100.0) < 1e-9, "contact on the path");
+		// 옆의 우두머리(150, 75), 반지름 60: 중심 거리는 하이에나보다 가깝지만(167.7 < 170) 몸은 x 100.25에서야 닿는다.
+		const double alpha = GameCoreLib::GetCapsuleContactDistance(capsule, {150.0, 75.0}, 60.0);
+		Expect(true, std::abs(alpha - (150.0 - std::sqrt(90.0 * 90.0 - 75.0 * 75.0))) < 1e-9, "contact beside the path");
+		Expect(true, hyena < alpha, "first contact is not the nearest center");
+		// 시작점에서 이미 닿아 있으면 0 이하다.
+		Expect(true, GameCoreLib::GetCapsuleContactDistance(capsule, {20.0, 0.0}, 40.0) <= 0.0, "already touching at the start");
+	}
 }
 
 int main(void)
@@ -282,6 +331,8 @@ int main(void)
 	CheckCapsule();
 	CheckSkillRow();
 	CheckBounds();
+	CheckClipRay();
+	CheckContactDistance();
 	if (g_failures == 0)
 	{
 		std::printf("PASS: hit area\n");

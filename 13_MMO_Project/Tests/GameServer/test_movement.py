@@ -211,8 +211,8 @@ def run(executable, workspace, worker_count, data):
                 for peer in (first, second):
                     assert_silent(peer, 'arrival sends nothing and the requester gets no correction')
 
-                # 이 스킬(NonTarget 투사체)은 아직 처리하지 않는다. 요청은 거절 응답만 받고 연결은 유지되며 다른 플레이어에게는 아무것도 가지 않는다.
-                # 처리하는 스킬은 test_skill.py가 본다.
+                # 조준점이 시전자 자리라 방향이 없는 투사체(화염구) 요청은 거절한다. 요청은 거절 응답만 받고 연결은 유지되며
+                # 다른 플레이어에게는 아무것도 가지 않는다. 처리하는 스킬은 test_skill.py가 본다.
                 first.sendall(skill_frame(41, 6, 0, (400, -250), []))
                 # 응답은 요청의 번호를 그대로 돌려준다. 거절이라 기준점은 0이다.
                 assert read_packet(first) == ('res_skill', REJECTED, 41, 6, 0, 0)

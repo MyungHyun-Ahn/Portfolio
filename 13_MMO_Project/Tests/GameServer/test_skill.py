@@ -16,11 +16,12 @@ import time
 from net_frame import read_frame
 from test_login import ROOT, completion_frame, connect, read_login, send_login, world_move_frame
 from test_monster_spawner import check_start_rejected, create_fixture, wait_spawn_logs, write_config
-from test_movement import assert_closed, move_start_frame, move_stop_frame, skill_frame, wait_arrival
+from test_movement import arrivals, assert_closed, move_start_frame, move_stop_frame, skill_frame, wait_arrival
 
 CHARACTER = 1
 MONSTER = 2
 AREA_EFFECT = 3
+PROJECTILE = 4
 TOWN_MAP_ID = 1
 FIELD_MAP_ID = 2
 # EResultCode
@@ -128,6 +129,34 @@ WIDE_ROW = [WIDE, 4000004, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 16
 # 불기둥(실제 표의 스킬 4): 조준점 원 반지름 250, 사거리 800, 최대 16, 배율 30 %(3 - 방어력이 1 아래라 피해 1), 시전 1000 ms.
 PILLAR = 4
 PILLAR_CAST_SECONDS = 1.0
+# 투사체 시험용(실제 표에 없음). 모두 시전자 위치에서 조준점 방향으로 날아간다. 날아가기 회차는 몬스터가 없는 쪽으로 쏜다.
+# - 화살: 속도 1500, 사거리 900. 0.6초 날아간다.
+# - 창: 속도 18000(20 FPS에 프레임당 900 cm), 사거리 10000. 맵 경계(±5000)에서 잘린다.
+# - 느린 화살: 속도 100, 사거리 900. 9초 날아가므로 날아가는 도중에 시전자를 내보낸다.
+ARROW = 87
+ARROW_ROW = [ARROW, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 0, 0, 1500, 30, 900]
+ARROW_SECONDS = 0.6
+LANCE = 86
+LANCE_ROW = [LANCE, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 0, 0, 18000, 30, 10000]
+SLOW = 85
+SLOW_ROW = [SLOW, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 0, 0, 100, 30, 900]
+# 화염구(실제 표의 스킬 6): 시전 400 ms, 속도 1200, 사거리 1500.
+FIREBALL = 6
+# 투사체 맞히기 시험용(실제 표에 없음). 반지름 30, 배율 100 %(하이에나 8, 우두머리 6).
+# - 관통 5: 속도 1500(프레임당 75 cm), 사거리 900, 5마리까지 맞힌다.
+# - 저격: 속도 20000(프레임당 1000 cm), 사거리 2000, 1마리. 한 프레임에 앞뒤 무리를 모두 지나친다.
+PIERCE5 = 84
+PIERCE5_ROW = [PIERCE5, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 5, 100, 1, 100, 0, 0, 0, 0, 1500, 30, 900]
+SNIPE = 83
+SNIPE_ROW = [SNIPE, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 0, 0, 20000, 30, 2000]
+# 맞히기 시험의 배치(섹터 300 cm, 입장 좌표에서 모두 보인다). 서쪽은 먼 무리(-400)가 가까운 무리(-100)보다 앞 섹터라
+# 섹터 순회에서 먼저 나온다. 동쪽 옆 무리(150, 150)는 경로(y 0)에서 150 cm 떨어져 투사체 반지름 + 몸 반지름(최대 90)보다 멀다.
+HIT_WEST_FAR = (200501, -400, 0, 0)
+HIT_WEST_NEAR = (200502, -100, 0, 0)
+HIT_EAST_NEAR = (200503, 150, 0, 0)
+HIT_EAST_SIDE = (200504, 150, 150, 0)
+HIT_EAST_FAR = (200505, 350, 0, 0)
+HIT_SPAWNERS = (HIT_WEST_FAR, HIT_WEST_NEAR, HIT_EAST_NEAR, HIT_EAST_SIDE, HIT_EAST_FAR)
 
 
 def read_packet(peer):
@@ -146,6 +175,11 @@ def read_packet(peer):
         if object_type == AREA_EFFECT:
             assert size == 48
             return ('area_effect', net_entity_id, x_cm, y_cm, *struct.unpack_from('<QIii', body, 28))
+        if object_type == PROJECTILE:
+            # 공통 필드의 이동 상태(이동 중인지, 목적지)까지 읽는다. 투사체의 진행은 이것으로 전달된다.
+            assert size == 40
+            moving = struct.unpack_from('<Bii', body, 19)
+            return ('projectile', net_entity_id, x_cm, y_cm, *moving, *struct.unpack_from('<QI', body, 28))
         assert object_type == CHARACTER
         return ('character', net_entity_id, x_cm, y_cm)
     if opcode == 8:
@@ -779,10 +813,6 @@ def run_area(executable, workspace, data):
                 alive[SWEEP_FRONT[0]].remove((monster, victim, x_cm, y_cm))
                 time.sleep(SPIN_COOLDOWN_SECONDS)
                 assert expect_area(7, SPIN, SPAWN, SPAWN, 300, 16, SPIN_DAMAGE, SPIN_ATTACK_COUNT) == 10
-
-                # 투사체(화염구, 6)는 아직 처리하지 않는다.
-                caster.sendall(skill_frame(9, 6, 0, SWEEP_AIM, []))
-                assert read_packet(caster) == ('res_skill', REJECTED, 9, 6, 0, 0)
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0
@@ -1150,6 +1180,235 @@ def check_tick_interval_rejected(executable, workspace, data):
                          'event=skill_tick_interval_too_short min_tick_interval_ms=100 frame_interval_ms=52')
     print(f'PASS: {executable.parent.parent.name}, area effect tick shorter than two map frames rejects the start')
 
+
+def run_projectile(executable, workspace, data):
+    """Projectiles without hits: the spawn with the moving state, the sector move notifications while flying, the despawn at
+    the end of the range and at the map edge, no direction, cast then activation then spawn, removal when the caster leaves."""
+    workspace.mkdir()
+    shutil.copy2(executable, workspace / executable.name)
+    shutil.copytree(data, workspace / 'Data/Server')
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    write_config(executable, workspace, port, 1)
+    log_path = workspace / 'server.log'
+    with log_path.open('wb') as log:
+        server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            enter, _ = field_entry(port, server, log_path, SWEEP_SPAWNERS)
+            caster, caster_entity = enter(461, 0)
+            far, far_entity = enter(462, 1)
+            edge, edge_entity = enter(465, 2)
+            with caster, far, edge:
+                # 섹터 300 cm, 시야 반경 1. 시전자(0, 0)는 y -500 ~ 400을, 멀리 선 관찰자(0, 900)는 y 400 ~ 1300을 본다.
+                # 맵 끝 관찰자(0, 4950)는 마지막 섹터 33줄이라 y 4600 ~ 5000(32~33줄)만 본다. 450 cm/s로 11초 걸으므로
+                # 멀리 선 관찰자와 함께 보내고 둘 다 도착하면 그동안 받은 통지를 비운다.
+                assert read_packet(caster) == ('character', far_entity, *SPAWN)
+                assert read_packet(caster) == ('character', edge_entity, *SPAWN)
+                assert read_packet(far) == ('character', edge_entity, *SPAWN)
+                far_position = (0, 900)
+                far.sendall(move_start_frame(far_position, SPAWN))
+                assert read_packet(far) == ('res_move_start', SUCCESS)
+                edge_position = (0, 4950)
+                edge.sendall(move_start_frame(edge_position, SPAWN))
+                while (packet := read_packet(edge)) != ('res_move_start', SUCCESS):
+                    assert packet[0].startswith('noti_move'), packet
+                wait_arrival(server, log_path, far_entity, far_position)
+                deadline = time.monotonic() + 15
+                while arrivals(log_path, edge_entity, edge_position) == 0:
+                    assert time.monotonic() < deadline, 'no arrival at the map edge'
+                    time.sleep(0.05)
+                drain(caster)
+                drain(far)
+                drain(edge)
+
+                # 화살을 북쪽으로 쏜다. 시전자는 스폰을 받고(이동 상태와 목적지 (0, 900)), 화살이 y 400을 넘어 시야를 벗어나면 퇴장을 받는다.
+                # 그때 관찰자는 날아가는 도중의 화살을 스폰으로 받고, 사거리 끝(0.6초)에서 퇴장을 받는다.
+                north = (0, 500)
+                caster.sendall(skill_frame(1, ARROW, 0, north, []))
+                assert read_packet(caster) == ('res_skill', SUCCESS, 1, ARROW, *SPAWN)
+                packet = read_packet(caster)
+                spawned_at = time.monotonic()
+                assert packet[0] == 'projectile' and packet[2:] == (*SPAWN, 1, *far_position, caster_entity, ARROW), packet
+                arrow = packet[1]
+                assert read_packet(caster) == ('despawn', arrow)
+                packet = read_packet(far)
+                assert packet[0:3] == ('projectile', arrow, 0) and 400 <= packet[3] < 700, packet
+                assert packet[4:] == (1, *far_position, caster_entity, ARROW), packet
+                assert read_packet(far) == ('despawn', arrow)
+                lasted = time.monotonic() - spawned_at
+                assert abs(lasted - ARROW_SECONDS) < 0.15, lasted
+                assert_silent(caster, 'nothing after the arrow leaves the view')
+                assert_silent(far, 'nothing after the arrow ends')
+
+                # 맵 경계: 방향 (-0.6, 0.8)로 10000을 날아가면 y 5000에서 잘린다. 목적지는 같은 방향의 (-3750, 5000)이다.
+                caster.sendall(skill_frame(2, LANCE, 0, (-300, 400), []))
+                assert read_packet(caster) == ('res_skill', SUCCESS, 2, LANCE, *SPAWN)
+                packet = read_packet(caster)
+                assert packet[0] == 'projectile' and packet[2:] == (*SPAWN, 1, -3750, 5000, caster_entity, LANCE), packet
+                assert read_packet(caster) == ('despawn', packet[1])
+                drain(far)
+
+                # 맵 경계의 퇴장은 마지막 섹터를 보는 관찰자로 본다(시전자는 첫 스텝에 시야 이탈로 퇴장을 받으므로 구분되지 않는다).
+                # 창을 북쪽으로 쏘면 프레임당 900 cm라 y 4500(31줄) 다음 스텝이 남은 500 cm를 가서 경계 y 5000(33줄)에 닿는다.
+                # 맵 끝 관찰자는 그 마지막 스텝의 섹터 이동으로만 스폰을 받고, 이어서 퇴장을 받는다.
+                # 목적지가 경계를 조금이라도 넘어 맵 밖으로 보이면 마지막 섹터 이동이 빠져 둘 다 받지 못한다
+                # (목적지를 1e-9 cm 밖으로 밀면 이 확인이 실패하는 것을 봤다).
+                caster.sendall(skill_frame(4, LANCE, 0, (0, 400), []))
+                assert read_packet(caster) == ('res_skill', SUCCESS, 4, LANCE, *SPAWN)
+                packet = read_packet(caster)
+                assert packet[0] == 'projectile' and packet[2:] == (*SPAWN, 1, 0, 5000, caster_entity, LANCE), packet
+                lance = packet[1]
+                assert read_packet(caster) == ('despawn', lance)
+                packet = read_packet(edge)
+                assert packet[0:4] == ('projectile', lance, 0, 5000) and packet[-2:] == (caster_entity, LANCE), packet
+                assert read_packet(edge) == ('despawn', lance)
+                assert_silent(edge, 'nothing after the lance ends at the edge')
+                drain(far)
+
+                # 조준점이 시전자 자리면 방향이 없어 거절한다. 아무도 받지 않는다.
+                caster.sendall(skill_frame(3, ARROW, 0, SPAWN, []))
+                assert read_packet(caster) == ('res_skill', REJECTED, 3, ARROW, 0, 0)
+                assert_silent(caster, 'a rejected projectile notifies nobody')
+
+                # 화염구(시전 400 ms): 관찰자는 시전 → 발동 → 스폰 순서로 받고, 시전자는 응답 뒤 스폰을 받는다.
+                watcher, watcher_entity = enter(463, 1)
+                with watcher:
+                    assert read_packet(caster) == ('character', watcher_entity, *SPAWN)
+                    caster.sendall(skill_frame(4, FIREBALL, 0, north, []))
+                    assert read_packet(caster) == ('res_skill', SUCCESS, 4, FIREBALL, *SPAWN)
+                    assert read_packet(watcher) == ('noti_skill_cast', caster_entity, FIREBALL, *SPAWN, *north)
+                    assert read_packet(watcher) == ('noti_skill', caster_entity, FIREBALL, *SPAWN, *north)
+                    for peer in (watcher, caster):
+                        packet = read_packet(peer)
+                        assert packet[0] == 'projectile' and packet[2:] == (*SPAWN, 1, 0, 1500, caster_entity, FIREBALL), packet
+                    # 화염구가 y 400을 넘으면 두 사람의 시야를 벗어난다. 멀리 선 관찰자는 지나가는 화염구를 받고 버린다.
+                    for peer in (watcher, caster):
+                        assert read_packet(peer) == ('despawn', packet[1])
+                    drain(far)
+
+                    # 시전자가 끊기면 날아가는 투사체가 사라진다. 빼는 순서: 투사체의 퇴장, 시전자의 퇴장.
+                    caster.sendall(skill_frame(5, SLOW, 0, north, []))
+                    assert read_packet(caster) == ('res_skill', SUCCESS, 5, SLOW, *SPAWN)
+                    assert read_packet(watcher) == ('noti_skill', caster_entity, SLOW, *SPAWN, *north)
+                    packet = read_packet(watcher)
+                    assert packet[0] == 'projectile' and packet[5:] == (*far_position, caster_entity, SLOW), packet
+                    caster.close()
+                    assert read_packet(watcher) == ('despawn', packet[1])
+                    assert read_packet(watcher) == ('despawn', caster_entity)
+                    assert_silent(watcher, 'a projectile ends when its caster leaves')
+
+                    # 시전자가 맵을 옮겨도 사라진다.
+                    mover, mover_entity = enter(464, 1)
+                    with mover:
+                        assert read_packet(watcher) == ('character', mover_entity, *SPAWN)
+                        mover.sendall(skill_frame(1, SLOW, 0, north, []))
+                        assert read_packet(mover) == ('res_skill', SUCCESS, 1, SLOW, *SPAWN)
+                        assert read_packet(watcher) == ('noti_skill', mover_entity, SLOW, *SPAWN, *north)
+                        packet = read_packet(watcher)
+                        assert packet[0] == 'projectile' and packet[7] == mover_entity, packet
+                        mover.sendall(world_move_frame(TOWN_MAP_ID))
+                        assert read_packet(watcher) == ('despawn', packet[1])
+                        assert read_packet(watcher) == ('despawn', mover_entity)
+                        assert_silent(watcher, 'a projectile ends when its caster moves to another map')
+            server.stdin.write(b'/exit\n')
+            server.stdin.flush()
+            assert server.wait(timeout=10) == 0
+        except Exception:
+            print(log_path.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
+            raise
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.wait(timeout=5)
+            server.stdin.close()
+    print(f'PASS: {executable.parent.parent.name}, projectile: spawn with the moving state, sector move notifications while '
+          'flying, despawn at the end of the range, destination clipped at the map edge, no direction rejected, '
+          'cast then activation then spawn, removal when the caster disconnects or moves to another map')
+
+
+def run_projectile_hits(executable, workspace, data):
+    """Projectile hits: only monsters on the path, the nearest first even when the sector order differs, no skipping at a
+    fast speed, the pierce count, the despawn right after the last hit."""
+    workspace.mkdir()
+    shutil.copy2(executable, workspace / executable.name)
+    shutil.copytree(data, workspace / 'Data/Server')
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    write_config(executable, workspace, port, 1)
+    log_path = workspace / 'server.log'
+    with log_path.open('wb') as log:
+        server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            enter, spawned = field_entry(port, server, log_path, HIT_SPAWNERS)
+            caster, caster_entity = enter(471, 0)
+            with caster:
+                group = {spawner[0]: {entity: monster for monster, entity, _, _ in spawned[spawner[0]]} for spawner in HIT_SPAWNERS}
+                monsters = {entity: monster for members in group.values() for entity, monster in members.items()}
+                hp = {entity: MAX_HP[monster] for entity, monster in monsters.items()}
+
+                def fire(request_id, skill_id, aim):
+                    """Fire and return the packets about it until the caster is silent, and the hit entries in arrival order.
+                    The projectile despawns once for the caster: when it ends, or earlier when it leaves the view of the caster."""
+                    caster.sendall(skill_frame(request_id, skill_id, 0, aim, []))
+                    assert read_packet(caster) == ('res_skill', SUCCESS, request_id, skill_id, *SPAWN)
+                    packet = read_packet(caster)
+                    assert packet[0] == 'projectile' and packet[2:5] == (*SPAWN, 1), packet
+                    projectile = packet[1]
+                    packets = []
+                    caster.settimeout(0.5)
+                    try:
+                        while True:
+                            packets.append(read_packet(caster))
+                    except TimeoutError:
+                        pass
+                    finally:
+                        caster.settimeout(5)
+                    assert packets.count(('despawn', projectile)) == 1, packets
+                    entries = []
+                    for packet in packets:
+                        if packet == ('despawn', projectile):
+                            continue
+                        kind, attacker, hit_request_id, hit_skill_id, hits = packet
+                        assert (kind, attacker, hit_request_id, hit_skill_id) == ('noti_skill_hit', caster_entity, request_id, skill_id), packet
+                        for entity, damage, entry_hp in hits:
+                            hp[entity] -= AREA_DAMAGE[monsters[entity]]
+                            assert (damage, entry_hp) == (AREA_DAMAGE[monsters[entity]], hp[entity]), hits
+                        entries += [entity for entity, _, _ in hits]
+                    return packets, entries
+
+                # 저격(1마리)을 서쪽으로 쏜다. 첫 프레임에 1000 cm를 나가 가까운 무리(-100)와 먼 무리(-400)를 함께 지나친다.
+                # 섹터 순회에서는 먼 무리가 먼저지만 시작점에서 가까운 무리의 한 마리만 맞고 그 자리에서 사라진다.
+                # 지금 위치만 보면 -1000에 있어 둘 다 놓친다. 맞고 끝나는 프레임에는 섹터를 옮기지 않으므로,
+                # 시전자의 시야 밖(-1000)으로 나가는 프레임이어도 시전자는 피해 통지 다음에 퇴장을 받는다.
+                packets, entries = fire(1, SNIPE, (-500, 0))
+                assert packets[-1][0] == 'despawn', packets
+                assert len(entries) == 1 and entries[0] in group[HIT_WEST_NEAR[0]], entries
+
+                # 관통 5를 동쪽으로 쏜다. 경로 위의 가까운 무리(150) 넷을 먼저, 먼 무리(350)에서 한 마리를 맞힌 뒤 사거리 끝(900) 전에 사라진다.
+                # 시전자의 시야 안에서 끝나므로 퇴장은 마지막 피해 바로 뒤에 온다. 옆 무리(150, 150)와 서쪽 무리는 맞지 않는다.
+                packets, entries = fire(2, PIERCE5, (500, 0))
+                assert packets[-1][0] == 'despawn', packets
+                assert len(entries) == 5 and len(set(entries)) == 5, entries
+                assert set(entries[:4]) == set(group[HIT_EAST_NEAR[0]]), entries
+                assert entries[4] in group[HIT_EAST_FAR[0]], entries
+            server.stdin.write(b'/exit\n')
+            server.stdin.flush()
+            assert server.wait(timeout=10) == 0
+        except Exception:
+            print(log_path.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
+            raise
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.wait(timeout=5)
+            server.stdin.close()
+    print(f'PASS: {executable.parent.parent.name}, projectile hits: only monsters on the path, the nearest first against the '
+          'sector order, no skipping at a fast speed, pierce count, despawn right after the last hit')
+
 if __name__ == '__main__':
     configurations = sys.argv[1:] or ['Debug', 'Release']
     with tempfile.TemporaryDirectory(prefix='game-server-skill-') as temp:
@@ -1162,6 +1421,10 @@ if __name__ == '__main__':
         cast_data = create_fixture(workspace / 'cast-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
                                    skills=[CHANT_ROW, NUKE_ROW, WALK_CAST_ROW], check_values={5: CAST_TOLERANCE_MS})
         effect_data = create_fixture(workspace / 'effect-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[POOL_ROW, WIDE_ROW])
+        projectile_data = create_fixture(workspace / 'projectile-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
+                                         skills=[ARROW_ROW, LANCE_ROW, SLOW_ROW])
+        projectile_hit_data = create_fixture(workspace / 'projectile-hit-fixture', HIT_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
+                                             skills=[PIERCE5_ROW, SNIPE_ROW])
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')
             executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
@@ -1173,3 +1436,5 @@ if __name__ == '__main__':
             run_cast(executable, workspace / f'{configuration}-cast', cast_data)
             run_area_effect(executable, workspace / f'{configuration}-effect', effect_data)
             check_tick_interval_rejected(executable, workspace / f'{configuration}-tick', effect_data)
+            run_projectile(executable, workspace / f'{configuration}-projectile', projectile_data)
+            run_projectile_hits(executable, workspace / f'{configuration}-projectile-hit', projectile_hit_data)

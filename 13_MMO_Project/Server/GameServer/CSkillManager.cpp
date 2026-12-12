@@ -9,6 +9,7 @@
 #include "CObject.h"
 #include "CTriggerComponent.h"
 #include "CAreaEffect.h"
+#include "CProjectile.h"
 #include "CSkillManager.h"
 #include "CCharacter.h"
 #include "CMonster.h"
@@ -90,7 +91,7 @@ namespace GameServer
 		return true;
 	}
 
-	void CSkillManager::OnUpdate()
+	void CSkillManager::OnUpdate(double tickSeconds)
 	{
 		// 캐스팅 시간이 다 되었다면, 스킬을 발동한다.
 		if (m_cast.has_value() && m_cast->m_endsAt <= std::chrono::steady_clock::now())
@@ -100,6 +101,8 @@ namespace GameServer
 
 		// 발동 뒤에 갱신하므로 방금 놓은 지속 범위도 이 프레임에 첫 틱이 난다.
 		updateAreaEffects();
+		// 발동 뒤에 갱신하므로 방금 쏜 투사체도 이 프레임에 한 스텝 나간다. 플레이어가 이동 요청을 받은 프레임에 한 스텝 걷는 것과 같다.
+		updateProjectiles(tickSeconds);
 	}
 
 	void CSkillManager::CancelCast() noexcept
@@ -114,8 +117,13 @@ namespace GameServer
 		{
 			m_owner.GetMap()->LeaveObject(spAreaEffect->GetNetEntityId());
 		}
+		for (const auto &spProjectile : m_projectiles)
+		{
+			m_owner.GetMap()->LeaveObject(spProjectile->GetNetEntityId());
+		}
 
 		m_areaEffects.clear();
+		m_projectiles.clear();
 	}
 
 	GameData::EResultCode CSkillManager::checkSkill(const Game::SReqSkill &request, TimePoint now,
@@ -127,12 +135,6 @@ namespace GameServer
 		if (pSkill == nullptr)
 		{
 			return EResultCode::UnknownSkill;
-		}
-
-		// 논타겟팅의 투사체는 이후 단계에서 연다. 그때까지의 임시 거절이라 사유를 나누지 않는다.
-		if (pSkill->GetTargeting() == GameData::SkillTargeting::NonTarget && pSkill->GetProjectileSpeedCmPerSec() != 0)
-		{
-			return EResultCode::Rejected;
 		}
 
 		// 시전 중에는 다른 스킬을 쓸 수 없다. 클라이언트는 요청을 보낸 때부터, 서버는 승인한 때부터 시전을 재므로
@@ -160,6 +162,13 @@ namespace GameServer
 		if (pSkill->GetTargeting() != GameData::SkillTargeting::Target)
 		{
 			const GameCoreLib::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+
+			// 투사체는 모양이 없다. 시전자 → 조준점 방향으로 날아가므로 방향만 있으면 된다. 조준점의 거리는 쓰지 않는다.
+			if (pSkill->GetProjectileSpeedCmPerSec() != 0)
+			{
+				return GameCoreLib::FindDirection(m_owner.GetPosition(), aim).has_value() ? EResultCode::Success : EResultCode::Rejected;
+			}
+
 			if (!GameData::MakeSkillHitArea(*pSkill, m_owner.GetPosition(), aim).has_value())
 			{
 				return EResultCode::Rejected;
@@ -203,7 +212,7 @@ namespace GameServer
 		// 맞을 대상을 지금 상태로 다시 찾는다. 시전하는 동안 죽거나 사라진 대상은 빗나간다.
 		// - Target: 대상이 보이고 살아 있으며 기준점에서 사거리 안이면 맞는다.
 		// - AutoTarget: 요청 목록에서 기준점에 놓은 범위 안의 대상만 맞는다.
-		// - NonTarget 즉발: 범위 안의 대상을 찾는다. 지속 범위는 여기서 찾지 않고 아래에서 장판을 놓는다.
+		// - NonTarget 즉발: 범위 안의 대상을 찾는다. 지속 범위와 투사체는 여기서 찾지 않고 아래에서 객체를 만든다.
 		std::vector<CMonster *> targets;
 		CMonster *pTarget = nullptr;
 		if (skill.GetTargeting() == GameData::SkillTargeting::AutoTarget)
@@ -212,7 +221,7 @@ namespace GameServer
 		}
 		else if (skill.GetTargeting() == GameData::SkillTargeting::NonTarget)
 		{
-			if (skill.GetDurationMs() == 0)
+			if (skill.GetDurationMs() == 0 && skill.GetProjectileSpeedCmPerSec() == 0)
 			{
 				targets = findAreaTargets(skill, request, origin);
 			}
@@ -252,6 +261,13 @@ namespace GameServer
 		if (skill.GetDurationMs() > 0)
 		{
 			enterAreaEffect(skill, request, origin);
+			return;
+		}
+
+		// 투사체는 기준점에서 쏜다. 피해는 날아가며 맞은 대상에게 준다.
+		if (skill.GetProjectileSpeedCmPerSec() > 0)
+		{
+			enterProjectile(skill, request, origin);
 			return;
 		}
 
@@ -324,6 +340,111 @@ namespace GameServer
 			}
 			++index;
 		}
+	}
+
+	void CSkillManager::enterProjectile(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
+		GameCoreLib::SCoord2D origin)
+	{
+		auto &map = *m_owner.GetMap();
+
+		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 방향이 있는 것을 확인했다.
+		const GameCoreLib::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+		const GameCoreLib::SCoord2D direction = *GameCoreLib::FindDirection(origin, aim);
+		const GameCoreLib::SCoord2D destination =
+			map.ClipRayToBounds(origin, direction, static_cast<double>(skill.GetProjectileRangeCm()));
+		auto spProjectile = std::make_shared<CProjectile>(skill, origin, m_owner.GetNetEntityId(), request.m_requestId);
+
+		// 맵에 넣기 전에 목적지를 줘서 스폰 통지에 이동 상태가 함께 간다. 받는 쪽은 주변 캐릭터처럼 시뮬레이션한다.
+		spProjectile->StartMove(destination);
+		if (!map.EnterObject(spProjectile, std::nullopt))
+		{
+			return;
+		}
+		m_projectiles.push_back(std::move(spProjectile));
+	}
+
+	void CSkillManager::updateProjectiles(double tickSeconds)
+	{
+		// 쏜 것이 있으면 소유 객체가 맵에 있다. 입장 대기 중인 플레이어는 목록이 비어 있어 맵을 찾지 않는다.
+		if (m_projectiles.empty())
+		{
+			return;
+		}
+
+		auto &map = *m_owner.GetMap();
+		for (size_t index = 0; index < m_projectiles.size();)
+		{
+			CProjectile &projectile = *m_projectiles[index];
+
+			// 1. 한 스텝 움직인다. 섹터는 맞히기 뒤에 옮긴다.
+			const GameCoreLib::SCoord2D oldPosition = projectile.GetPosition();
+			projectile.OnUpdate(tickSeconds);
+
+			// 2. 이번 스텝에 지나간 구간(캡슐)으로 겹침을 갱신하고, 새로 들어온 대상을 맞힌다.
+			//    지금 위치의 원으로 보면 한 프레임에 몸보다 멀리 나가는 빠른 투사체가 대상을 건너뛴다.
+			//    트리거는 몬스터만 찾으므로 투사체가 아직 이전 섹터에 등록돼 있어도 된다.
+			const auto &skill = projectile.GetSkill();
+			const GameCoreLib::SHitArea segment = GameCoreLib::MakeCapsuleArea(oldPosition, projectile.GetPosition(),
+				static_cast<double>(skill.GetProjectileRadiusCm()));
+			projectile.GetTrigger().SetArea(segment);
+			projectile.GetTrigger().Update(map);
+			hitEnteredTargets(projectile, segment);
+
+			// 3. 관통 수를 다 썼으면 섹터를 옮기지 않고 뺀다. 퇴장은 등록된 이전 섹터를 보는 플레이어가 피해 통지 뒤에 받는다.
+			//    먼저 옮기면 맞은 자리를 지나친 섹터만 보는 플레이어가 스폰과 퇴장을 한꺼번에 받는다.
+			//    아니면 섹터가 바뀌었을 때 옮기고, 목적지(사거리 끝이나 맵 경계)에 닿았으면 뺀다. 목적지가 맵 안이라 움직인 좌표도 맵 안이고,
+			//    섹터를 먼저 옮겼으므로 목적지를 보는 플레이어가 퇴장을 받는다.
+			const bool isExhausted = projectile.GetRemainingHitCount() == 0;
+			if (!isExhausted)
+			{
+				map.UpdateObjectSector(projectile, oldPosition);
+			}
+
+			if (isExhausted || !projectile.GetDestination().has_value())
+			{
+				map.LeaveObject(projectile.GetNetEntityId());
+				m_projectiles.erase(m_projectiles.begin() + static_cast<std::ptrdiff_t>(index));
+				continue;
+			}
+			++index;
+		}
+	}
+
+	void CSkillManager::hitEnteredTargets(CProjectile &projectile, const GameCoreLib::SHitArea &segment)
+	{
+		const NetEntityIdVec enteredIds = projectile.TakeEnteredIds();
+		if (enteredIds.empty())
+		{
+			return;
+		}
+
+		// 방금 갱신한 겹침은 이 프레임의 살아 있는 몬스터라 모두 찾는다.
+		const auto &map = *m_owner.GetMap();
+		std::vector<CMonster *> targets;
+		targets.reserve(enteredIds.size());
+		for (const NetEntityId targetId : enteredIds)
+		{
+			targets.push_back(static_cast<CMonster *>(map.FindObject(targetId)));
+		}
+
+		// 트리거는 섹터 순회 순서로 알린다. 투사체는 몸에 먼저 닿는 대상부터 맞아야 하므로 구간 시작점에서 처음 닿는 지점까지의
+		// 거리로 고른다. 중심 거리로 고르면 몸이 큰 옆의 대상이 경로 위에서 먼저 닿은 대상보다 앞설 수 있다.
+		// 관통 수가 남은 수보다 많이 들어왔으면 먼저 닿은 쪽만 맞힌다.
+		std::sort(targets.begin(), targets.end(), [&segment](const CMonster *pLeft, const CMonster *pRight)
+			{
+				const double leftCm = GameCoreLib::GetCapsuleContactDistance(segment, pLeft->GetPosition(),
+					static_cast<double>(pLeft->GetHitRadiusCm()));
+				const double rightCm = GameCoreLib::GetCapsuleContactDistance(segment, pRight->GetPosition(),
+					static_cast<double>(pRight->GetHitRadiusCm()));
+				return leftCm < rightCm;
+			});
+		if (targets.size() > projectile.GetRemainingHitCount())
+		{
+			targets.resize(projectile.GetRemainingHitCount());
+		}
+
+		projectile.ConsumeHits(static_cast<uint32>(targets.size()));
+		applyHits(projectile.GetSkill(), projectile.GetRequestId(), targets);
 	}
 
 	CMonster *CSkillManager::findTarget(NetEntityId targetId) const

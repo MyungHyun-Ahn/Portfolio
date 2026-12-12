@@ -139,6 +139,18 @@ namespace GameCoreLib
 		return alongGap * alongGap + sideGap * sideGap <= reach * reach;
 	}
 
+	double GetCapsuleContactDistance(const SHitArea &capsule, SCoord2D target, double targetRadiusCm) noexcept
+	{
+		// 대상의 중심을 구간 기준 좌표(방향으로 along, 옆으로 side)로 옮긴다. 투사체의 중심이 구간을 따라 나아갈 때
+		// 두 중심 사이가 reach(투사체 반지름 + 대상 반지름)가 되는 첫 지점이 처음 닿는 곳이다.
+		const SCoord2D offset{target.m_xCm - capsule.m_origin.m_xCm, target.m_yCm - capsule.m_origin.m_yCm};
+		const double along = dot(offset, capsule.m_direction);
+		const double side = capsule.m_direction.m_xCm * offset.m_yCm - capsule.m_direction.m_yCm * offset.m_xCm;
+		const double reach = capsule.m_radiusCm + targetRadiusCm;
+		// 걸친 대상이면 |side| ≤ reach다. 계산 오차로 음수가 되지 않게 0에서 자른다.
+		return along - std::sqrt((std::max)(reach * reach - side * side, 0.0));
+	}
+
 	void GetHitAreaBounds(const SHitArea &area, SCoord2D &outMin, SCoord2D &outMax) noexcept
 	{
 		// 원과 부채꼴은 기준점에서 반지름까지다.
@@ -163,5 +175,31 @@ namespace GameCoreLib
 		}
 		outMin = {(std::min)(area.m_origin.m_xCm, end.m_xCm) - marginX, (std::min)(area.m_origin.m_yCm, end.m_yCm) - marginY};
 		outMax = {(std::max)(area.m_origin.m_xCm, end.m_xCm) + marginX, (std::max)(area.m_origin.m_yCm, end.m_yCm) + marginY};
+	}
+
+	SCoord2D ClipRayToBounds(SCoord2D start, SCoord2D direction, double lengthCm, SCoord2D min, SCoord2D max) noexcept
+	{
+		// 축마다 진행하는 쪽의 경계까지 가는 길이를 구해 가장 짧은 것을 쓴다. 그 축으로 움직이지 않으면 경계에 닿지 않는다.
+		double reachCm = lengthCm;
+		if (direction.m_xCm > 0.0)
+		{
+			reachCm = (std::min)(reachCm, (max.m_xCm - start.m_xCm) / direction.m_xCm);
+		}
+		else if (direction.m_xCm < 0.0)
+		{
+			reachCm = (std::min)(reachCm, (min.m_xCm - start.m_xCm) / direction.m_xCm);
+		}
+		if (direction.m_yCm > 0.0)
+		{
+			reachCm = (std::min)(reachCm, (max.m_yCm - start.m_yCm) / direction.m_yCm);
+		}
+		else if (direction.m_yCm < 0.0)
+		{
+			reachCm = (std::min)(reachCm, (min.m_yCm - start.m_yCm) / direction.m_yCm);
+		}
+		// 경계에서 자른 점은 계산 오차로 경계를 아주 조금(1e-12 cm 수준) 넘을 수 있다. 넘으면 섹터 격자가 맵 밖으로 보므로
+		// 마지막에 범위 안으로 넣는다. 오차만 정리하므로 방향은 사실상 그대로다.
+		return {std::clamp(start.m_xCm + direction.m_xCm * reachCm, min.m_xCm, max.m_xCm),
+			std::clamp(start.m_yCm + direction.m_yCm * reachCm, min.m_yCm, max.m_yCm)};
 	}
 }

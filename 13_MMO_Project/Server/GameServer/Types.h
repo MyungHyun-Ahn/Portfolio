@@ -51,6 +51,7 @@ namespace GameServer
 	class CMapManager;
 	class CMonster;
 	class CObject;
+	class CProjectile;
 	class CSector;
 	class CSectorGrid;
 	class CSkillManager;
@@ -66,6 +67,10 @@ namespace GameServer
 	using CAreaEffectPtr = std::shared_ptr<CAreaEffect>;
 	using CAreaEffectUPtr = std::unique_ptr<CAreaEffect>;
 	using CAreaEffectWPtr = std::weak_ptr<CAreaEffect>;
+
+	using CProjectilePtr = std::shared_ptr<CProjectile>;
+	using CProjectileUPtr = std::unique_ptr<CProjectile>;
+	using CProjectileWPtr = std::weak_ptr<CProjectile>;
 
 	using CCharacterPtr = std::shared_ptr<CCharacter>;
 	using CCharacterUPtr = std::unique_ptr<CCharacter>;

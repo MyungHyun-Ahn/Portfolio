@@ -61,6 +61,8 @@ namespace GameServer
 		// 두 섹터의 범위 차이를 구한다.
 		// 인자 순서를 바꾸면 새로 보이게 된 섹터와 더 이상 보이지 않는 섹터를 구한다. 두 인자의 조건은 center와 같고 visit은 위와 같다.
 		void ForEachObjectInViewExcept(SSectorCell center, SSectorCell exceptCenter, const ObjectVisitor &visit) const;
+		// 같은 범위 차이의 섹터들을 돌며 등록된 플레이어마다 visit을 부른다. 객체의 섹터 이동 통지를 받을 대상을 모을 때 쓴다.
+		void ForEachPlayerInViewExcept(SSectorCell center, SSectorCell exceptCenter, const PlayerVisitor &visit) const;
 
 	private:
 		// 좌표로 섹터의 인덱스를 찾는 함수
@@ -106,6 +108,9 @@ namespace GameServer
 
 		[[nodiscard]]
 		CSector &getSector(SSectorCell cell) noexcept;
+		// center의 조회 범위에서 exceptCenter의 조회 범위를 뺀 섹터마다 visit을 부른다. visit이 false를 돌려주면 그 자리에서 멈춘다.
+		void forEachSectorInViewExcept(SSectorCell center, SSectorCell exceptCenter,
+			const std::function<bool(const CSector &)> &visit) const;
 		// 중심 섹터에서 조회 반경 안에 있는 섹터들의 조회자 수를 올리거나 내린다. 맵 가장자리에서는 유효한 섹터 번호로 자른다.
 		void updateViewerCounts(SSectorCell center, bool isEntering) noexcept;
 

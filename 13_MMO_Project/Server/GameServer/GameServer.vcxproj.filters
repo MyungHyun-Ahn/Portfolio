@@ -52,6 +52,8 @@
     <ClCompile Include="CTriggerComponent.cpp" />
     <ClInclude Include="CAreaEffect.h" />
     <ClCompile Include="CAreaEffect.cpp" />
+    <ClInclude Include="CProjectile.h" />
+    <ClCompile Include="CProjectile.cpp" />
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketDispatch.g.cpp">
       <Filter>Common\Packet\Game\Generated\Server</Filter>
     </ClCompile>

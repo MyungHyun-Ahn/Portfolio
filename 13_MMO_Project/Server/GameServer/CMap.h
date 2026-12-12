@@ -56,6 +56,10 @@ namespace GameServer
 		// - 객체는 건드리지 않고 ID만 쓴다. 다른 맵으로 넘긴 뒤에도 부를 수 있다.
 		//   그래서 객체가 가리키는 맵을 지우는 일(CObject::SetMap)은 부르는 쪽이 객체를 아직 갖고 있을 때 한다.
 		void LeaveObject(NetEntityId netEntityId);
+		// 플레이어가 아닌 객체(투사체, 이후 몬스터)를 움직인 뒤 부른다. 담당 워커에서만 호출한다.
+		// 섹터가 바뀌었으면 섹터를 옮기고, 새로 보게 된 플레이어에게 NotiSpawn, 더 이상 보지 못하는 플레이어에게 NotiDespawn을 보낸다.
+		// oldPosition은 움직이기 전 좌표다. 두 좌표 모두 맵 안이어야 한다(목적지를 맵 안으로 정한 이동).
+		void UpdateObjectSector(const CObject &object, GameCoreLib::SCoord2D oldPosition);
 		// ID로 이 맵에 등록된 객체를 찾는다. 없으면 nullptr이다. 반환한 포인터는 부른 자리에서만 쓰고 보관하지 않는다.
 		[[nodiscard]]
 		CObject 		*FindObject(NetEntityId netEntityId) const;
@@ -67,6 +71,10 @@ namespace GameServer
 		// 좌표를 이 맵의 경계 안으로 자른다.
 		[[nodiscard]]
 		GameCoreLib::SCoord2D ClampToBounds(GameCoreLib::SCoord2D position) const noexcept;
+		// start에서 direction(길이 1)으로 lengthCm만큼 간 점이다. 맵 경계를 넘으면 그 직선이 경계와 만나는 점에서 자른다.
+		// start는 맵 안이어야 한다. 투사체의 목적지를 정할 때 쓴다.
+		[[nodiscard]]
+		GameCoreLib::SCoord2D ClipRayToBounds(GameCoreLib::SCoord2D start, GameCoreLib::SCoord2D direction, double lengthCm) const noexcept;
 		// viewer 위치에서 target 위치가 보이는지(target의 섹터가 viewer 섹터의 조회 범위 안인지) 본다. 맵 밖의 좌표는 보이지 않는다.
 		[[nodiscard]]
 		bool 			IsInView(GameCoreLib::SCoord2D viewer, GameCoreLib::SCoord2D target) const noexcept;
@@ -100,8 +108,9 @@ namespace GameServer
 
 		// 이동 중인 플레이어를 한 스텝씩 움직인다. 섹터가 바뀌면 섹터를 옮기고, 도착하면 로그만 남긴다.
 		void updatePlayers(double tickSeconds);
-		// 플레이어마다 스킬을 갱신한다(끝나는 시각이 지난 시전의 발동). 이동과 섹터 반영이 모두 끝난 뒤에 부른다.
-		void updateSkills();
+		// 플레이어마다 스킬을 갱신한다(끝나는 시각이 지난 시전의 발동, 스킬 객체). 이동과 섹터 반영이 모두 끝난 뒤에 부른다.
+		// tickSeconds는 투사체가 한 스텝 움직일 시간이다(플레이어 이동과 같은 프레임 간격).
+		void updateSkills(double tickSeconds);
 		// 이 맵의 배치 행에서 스포너를 만든다. 생성자에서 한 번 부른다. 구성 전체가 지금 나올 차례로 큐에 들어간다.
 		void loadSpawners();
 		// 스포너를 한 번씩 갱신한다. 나올 시각이 지난 몬스터를 스포너가 이 맵에 넣는다.
@@ -118,6 +127,10 @@ namespace GameServer
 		// excludedPlayerId를 주면 그 플레이어는 넣지 않는다. 주지 않으면 범위의 모든 플레이어를 넣는다.
 		[[nodiscard]]
 		PlayerIdVec collectPlayersInView(SSectorCell cell, std::optional<PlayerId> excludedPlayerId = std::nullopt) const;
+		// cell의 조회 범위에서 exceptCell의 조회 범위를 뺀 섹터의 플레이어를 모아 반환한다.
+		// 인자 순서를 바꾸면 섹터를 옮긴 객체를 새로 보게 된 플레이어와 더 이상 못 보게 된 플레이어를 구한다.
+		[[nodiscard]]
+		PlayerIdVec collectPlayersInViewExcept(SSectorCell cell, SSectorCell exceptCell) const;
 		// 섹터에서 제거한 객체가 사라졌음을 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiDespawn).
 		void notifyDespawn(NetEntityId netEntityId, SSectorCell cell);
 

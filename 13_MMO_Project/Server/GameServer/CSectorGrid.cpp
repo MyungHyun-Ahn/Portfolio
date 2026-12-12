@@ -189,6 +189,34 @@ namespace GameServer
 
 	void CSectorGrid::ForEachObjectInViewExcept(SSectorCell center, SSectorCell exceptCenter, const ObjectVisitor &visit) const
 	{
+		forEachSectorInViewExcept(center, exceptCenter, [&visit](const CSector &sector)
+		{
+			for (const auto &[netEntityId, spObject] : sector.GetObjects())
+			{
+				if (!visit(*spObject))
+				{
+					return false;
+				}
+			}
+			return true;
+		});
+	}
+
+	void CSectorGrid::ForEachPlayerInViewExcept(SSectorCell center, SSectorCell exceptCenter, const PlayerVisitor &visit) const
+	{
+		forEachSectorInViewExcept(center, exceptCenter, [&visit](const CSector &sector)
+		{
+			for (const auto playerId : sector.GetPlayerIds())
+			{
+				visit(playerId);
+			}
+			return true;
+		});
+	}
+
+	void CSectorGrid::forEachSectorInViewExcept(SSectorCell center, SSectorCell exceptCenter,
+		const std::function<bool(const CSector &)> &visit) const
+	{
 		uint32 viewMinY = getViewMin(center.m_y);
 		uint32 viewMaxY = getViewMax(center.m_y, m_layout.m_rows);
 		uint32 viewMinX = getViewMin(center.m_x);
@@ -207,12 +235,9 @@ namespace GameServer
 					continue;
 				}
 
-				for (const auto &[netEntityId, spObject] : GetSector({x, y}).GetObjects())
+				if (!visit(GetSector({x, y})))
 				{
-					if (!visit(*spObject))
-					{
-						return;
-					}
+					return;
 				}
 			}
 		}

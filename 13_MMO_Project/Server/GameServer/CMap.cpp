@@ -150,9 +150,8 @@ namespace GameServer
 		// 4. 활성 섹터의 몬스터 AI와 이동. (미구현)
 
 		// 5. 스킬 갱신: 끝나는 시각이 지난 시전을 발동한다. 이동과 섹터 반영이 모두 끝난 좌표와 시야로 판정하고 알리므로,
-		//    같은 프레임에 시야에 들어온 플레이어도 시전자의 스폰을 발동보다 먼저 받는다. 시전자가 놓은 지속 범위도 여기서 갱신한다.
-		//    (투사체의 갱신은 미구현)
-		updateSkills();
+		//    같은 프레임에 시야에 들어온 플레이어도 시전자의 스폰을 발동보다 먼저 받는다. 시전자가 놓은 지속 범위와 투사체도 여기서 갱신한다.
+		updateSkills(std::chrono::duration<double>(frameInterval).count());
 
 		// 6. 몬스터 생성: 리스폰 시각이 된 몬스터를 스포너가 낸다. 소멸(사망)은 피해를 준 자리(스킬 발동)에서 바로 맵에서 뺀다.
 		updateSpawners();
@@ -200,14 +199,14 @@ namespace GameServer
 		}
 	}
 
-	void CMap::updateSkills()
+	void CMap::updateSkills(double tickSeconds)
 	{
 		for (const auto &[playerId, spCharacter] : m_players)
 		{
 			// 입장 대기 중인 플레이어는 스킬을 쓸 수 없으므로 시전 중이 아니다.
 			if (spCharacter)
 			{
-				spCharacter->GetSkillManager().OnUpdate();
+				spCharacter->GetSkillManager().OnUpdate(tickSeconds);
 			}
 		}
 	}
@@ -406,6 +405,16 @@ namespace GameServer
 		return playerIds;
 	}
 
+	PlayerIdVec CMap::collectPlayersInViewExcept(SSectorCell cell, SSectorCell exceptCell) const
+	{
+		PlayerIdVec playerIds;
+		m_sectorGrid.ForEachPlayerInViewExcept(cell, exceptCell, [&playerIds](PlayerId playerId)
+		{
+			playerIds.push_back(playerId);
+		});
+		return playerIds;
+	}
+
 	void CMap::loadSpawners()
 	{
 		// 이 맵의 배치 행에서 스포너를 만든다. 참조하는 행이 모두 있는 것은 테이블 검증이 확인했다.
@@ -477,6 +486,33 @@ namespace GameServer
 		}
 	}
 
+	void CMap::UpdateObjectSector(const CObject &object, GameCoreLib::SCoord2D oldPosition)
+	{
+		const auto oldCell = m_sectorGrid.FindCell(oldPosition);
+		const auto newCell = m_sectorGrid.FindCell(object.GetPosition());
+		if (!oldCell || !newCell || (oldCell->m_x == newCell->m_x && oldCell->m_y == newCell->m_y))
+		{
+			return;
+		}
+
+		const auto netEntityId = object.GetNetEntityId();
+		m_sectorGrid.MoveObject(netEntityId, *newCell);
+
+		// 받는 쪽은 플레이어뿐이다. 옛 범위에만 있는 플레이어는 퇴장을, 새 범위에만 있는 플레이어는 스폰을 받는다.
+		// 이동 중이면 스폰에 목적지가 함께 가므로 받는 쪽은 이어서 시뮬레이션한다.
+		const auto leavingPlayerIds = collectPlayersInViewExcept(*oldCell, *newCell);
+		if (!leavingPlayerIds.empty())
+		{
+			m_server.SendPacketToPlayers(leavingPlayerIds, Game::MakePacketNotiDespawn(static_cast<uint64>(netEntityId)));
+		}
+
+		const auto enteringPlayerIds = collectPlayersInViewExcept(*newCell, *oldCell);
+		if (!enteringPlayerIds.empty())
+		{
+			m_server.SendPacketToPlayers(enteringPlayerIds, Game::MakePacketNotiSpawn(object.MakeSpawnData()));
+		}
+	}
+
 	CObject *CMap::FindObject(NetEntityId netEntityId) const
 	{
 		return m_sectorGrid.FindObject(netEntityId);
@@ -486,6 +522,13 @@ namespace GameServer
 	{
 		return {std::clamp(position.m_xCm, static_cast<double>(m_mapData.GetMinXCm()), static_cast<double>(m_mapData.GetMaxXCm())),
 			std::clamp(position.m_yCm, static_cast<double>(m_mapData.GetMinYCm()), static_cast<double>(m_mapData.GetMaxYCm()))};
+	}
+
+	GameCoreLib::SCoord2D CMap::ClipRayToBounds(GameCoreLib::SCoord2D start, GameCoreLib::SCoord2D direction, double lengthCm) const noexcept
+	{
+		const GameCoreLib::SCoord2D min{static_cast<double>(m_mapData.GetMinXCm()), static_cast<double>(m_mapData.GetMinYCm())};
+		const GameCoreLib::SCoord2D max{static_cast<double>(m_mapData.GetMaxXCm()), static_cast<double>(m_mapData.GetMaxYCm())};
+		return GameCoreLib::ClipRayToBounds(start, direction, lengthCm, min, max);
 	}
 
 	CCharacter *CMap::FindCharacter(PlayerId playerId) const
