@@ -595,7 +595,7 @@ namespace Game
 			m_selfMovement->StopAt(origin);
 			m_lastMoveDestination.reset();
 		}
-		onSelfSkillCast(skillId, origin, aim);
+		onSelfSkillCast(requestId, skillId, origin, aim);
 		if (skill->GetCastTimeMs() == 0) onSelfSkill(skillId, origin, aim);
 		return true;
 	}
@@ -627,10 +627,10 @@ namespace Game
 		case R::UnknownSkill:
 		case R::SkillCooldown:
 		case R::SkillOutOfRange:
-			onSkillResponse(packet.m_result, packet.m_skillId);
+			onSkillResponse(packet.m_result, packet.m_requestId, packet.m_skillId);
 			break;
 		default:
-			onSkillResponse(R::Rejected, packet.m_skillId);
+			onSkillResponse(R::Rejected, packet.m_requestId, packet.m_skillId);
 			break;
 		}
 		return true;

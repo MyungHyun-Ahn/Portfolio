@@ -78,13 +78,13 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | --- | --- | --- |
 | `ENABLED` | `0` | 1이면 사냥한다. `Move:`와 함께 켤 수 없고(이동 요청이 엉킨다) `FIELD_MAP_ID`가 0이 아니어야 한다. |
 | `TARGET_SEARCH_INTERVAL_MS` | `1000` | 대상이 없을 때(죽었거나 시야에 몬스터가 없을 때) 다시 찾는 간격 |
-| `SKILL_IDS` | 없음 | 쓸 스킬 ID(쉼표 구분, 예: `1,2,3,5`). 켜면 필수다. 빈 칸·숫자 아닌 값·0·중복은 설정 오류, 스킬 표에 없는 ID는 `config_hunt_skill_unknown`이다. 스킬이 늘면 여기에만 더한다. |
+| `SKILL_IDS` | 없음 | 쓸 스킬 ID(쉼표 구분, 예: `1,2,3,4,5,6`). 켜면 필수다. 빈 칸·숫자 아닌 값·0·중복은 설정 오류, 스킬 표에 없는 ID는 `config_hunt_skill_unknown`이다. 스킬이 늘면 여기에만 더한다. |
 
 1. 대상 찾기: 대상이 없으면 시야 안의 살아 있는 몬스터 하나를 무작위로 골라 그 좌표로 걸어간다(`RequestMove`). 대상은 죽어야 바꾼다. 죽은 몬스터는 서버가 바로 맵에서 빼므로 시야에서 사라진 것도 죽은 것으로 본다. 시야에 몬스터가 없거나 이동을 보내지 못하면(앞 스킬의 이동 잠금) `TARGET_SEARCH_INTERVAL_MS` 뒤에 다시 찾는다.
 2. 스킬 사용: 대상 자리에 도착한 뒤부터, `SKILL_IDS`에서 가장 짧은 쿨타임(지금 목록이면 베기 800 ms) 간격으로 시도한다. 시도마다 무작위 위치부터 차례로 공용 `RequestSkill`을 불러 처음 보내진 스킬 하나를 쓴다. 대상 지정 스킬은 대상 ID를, 나머지는 대상 좌표를 조준점으로 넘긴다. 쿨타임·시전 중·사거리 밖·예측 대상 없음이면 공용 코드가 보내지 않는다.
 3. 박자 분산: 봇들이 같은 박자로 쓰지 않도록 도착 뒤 첫 시도를 0~간격 사이의 무작위 시각으로 미룬다.
 
-스킬 거절은 `skill_rejections`에 사유별로 세고 실패로 보지 않는다. 지연이 흔들리면 쿨타임·시전 중 검사에서 정상 요청도 거절될 수 있다. 응답이 없는 요청은 이동과 같이 정상 재접속·실행 끝 정리에서 기다리고, 끝내 오지 않으면 `skill_response_missing` 실패다. 이동 응답은 `CMoveValidator`가 이동 행동과 같이 검증한다.
+스킬 거절은 `skill_rejections`에 사유별로 세고 실패로 보지 않는다. 지연이 흔들리면 쿨타임·시전 중 검사에서 정상 요청도 거절될 수 있다. 응답이 없는 요청은 이동과 같이 정상 재접속·실행 끝 정리에서 기다리고, 끝내 오지 않으면 `skill_response_missing` 실패다. 스킬 요청·응답·타격은 `CSkillValidator`가, 이동 응답은 `CMoveValidator`가 이동 행동과 같이 검증한다.
 
 ### `View:` 시야 검증
 
@@ -123,7 +123,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `stages` | 단계별 누적 진입 수. 재접속하면 다시 센다. |
 | `move` | 이동 요청·방향 전환·정지(`stopped`)·도착·응답·거절, 대기 요청 없는 응답(`unexpected_responses`), 미응답(`unanswered`), 강제 종료로 버린 요청(`abandoned`), Sync 수신·적용·이동 1000건당 비율, 응답 시간(ms) 분포, 보정 거리(cm) 분포 |
 | `view` | 시야 통지 수신 수(`spawns`, `despawns`, `move_starts`, `move_stops`, 각각 봇·사람·몬스터), 고정 스텝마다 뜬 보이는 객체 수 표본의 평균·최대(`visible_mean`, `visible_max`), 일관성 오류 종류별 수(`inconsistencies`), 같은 닉네임이 서로 다른 객체로 동시에 보이게 된 횟수(`duplicate_nickname_visible`, 자기 닉네임의 이전 캐릭터 포함, 실패로 보지 않음), 관찰자 화면 오차(`observer_drift_cm`: 건수, 한도 초과 수, 평균·p50·p95·p99·최대, 구간 분포. 백분위는 구간 상한) |
-| `hunt` | 대상을 골라 걸어가기 시작한 수(`targets`), 보낸 스킬 요청(`skill_requested`), 승인(`skill_approved`), Ready에서 벗어날 때 응답이 없던 요청(`unanswered`)과 강제 종료로 버린 요청(`abandoned`), 내가 시전자인 타격 항목(`hits`, 타수마다 하나)과 피해 합(`damage`), 내 타격으로 체력이 0이 된 몬스터(`kills`) |
+| `hunt` | 대상을 골라 걸어가기 시작한 수(`targets`), 보낸 스킬 요청(`skill_requested`), 승인(`skill_approved`), Ready에서 벗어날 때 응답이 없던 요청(`unanswered`)과 강제 종료로 버린 요청(`abandoned`), 내가 시전자인 타격 항목(`hits`, 타수마다 하나)과 피해 합(`damage`), 내 타격으로 체력이 0이 된 몬스터(`kills`), 대기 중인 요청이 없는데 온 응답(`unexpected`), 짝지은 응답의 평균·최대 시간(`response_time_us`, 앱 워커 Tick 간격만큼 늦게 잡힐 수 있음), 스킬 ID별 요청·승인·거절·타격·피해(`skills`, 설정 목록 순서로 쓰고 쓰지 못한 스킬도 0으로 남김). 타격은 받은 통지 기준이라 지속 범위·투사체의 타격도 들어가지만, 대상 자리가 내 시야 밖이면 빠진다 |
 | `skill_rejections` | 스킬 거절 사유별 수(`Rejected`, `UnknownSkill`, `SkillCooldown`, `SkillOutOfRange`) |
 | `reconnect` | 처음 `Ready`가 된 봇 수(`first_ready`), 정상·강제로 끊은 수, 재접속 시작 수, 다시 `Ready`가 된 수, 재접속 중 실패 수 |
 | `failure_count`, `failures` | 실패 건수와 샘플(사유, 봇 로그인 ID, 단계, 오류 코드, 사유별 추가 값 `detail`) |
@@ -144,6 +144,9 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `move_response_unexpected` | 대기 중인 요청이 없는데 이동 응답이 옴 |
 | `move_response_missing` | 정리 뒤에도 응답을 받지 못한 이동 요청이 남음 |
 | `skill_response_missing`, `skill_response_unexpected` | 정리 뒤에도 응답을 받지 못한 스킬 요청이 남음, 대기 중인 요청이 없는데 스킬 응답이 옴 |
+| `skill_response_request_mismatch` | 응답의 요청 번호가 보낸 순서의 요청과 다름(중복·누락 응답). `error`는 응답의 번호, `detail`은 보낸 번호 |
+| `skill_response_mismatch` | 응답의 스킬 ID가 보낸 순서의 스킬과 다름. `error`는 응답의 스킬, `detail`은 보낸 스킬 |
+| `skill_hit_unapproved` | 이 봇이 승인받은 적 없는 스킬로 내가 시전자인 타격이 옴. `error`는 스킬, `detail`은 대상 ID |
 | `view_duplicate_spawn`, `view_unknown_despawn`, `view_unknown_move` | 시야 통지가 보이는 목록과 모순(이미 보이는 객체의 입장, 안 보이는 객체의 퇴장·이동). 서버 시야 처리 오류로 보며 `detail`에 객체 ID를 남긴다. |
 | `observer_drift_exceeded` | 관찰자 화면 오차가 `OBSERVER_DRIFT_LIMIT_CM`을 넘음. `error`에 거리(cm, 올림), `detail`에 대상 객체 ID |
 | `graceful_disconnect_timeout` | 정상 종료 재접속에서 미응답이 `DRAIN_TIMEOUT_MS` 안에 비지 않음 |
@@ -165,8 +168,9 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `CHuntBehavior` | 사냥 행동. 시야 안 무작위 몬스터에게 걸어간 뒤 가장 짧은 쿨타임 간격으로 `SKILL_IDS`의 스킬을 무작위 위치부터 차례로 시도 |
 | `CViewValidator` | 시야 검증. 시야 통지 수신 수(봇·사람), 보이는 객체 수 표본, 일관성 오류 실패, 같은 닉네임 동시 표시 횟수, 관찰자 화면 오차 |
 | `CMoveValidator` | 이동 검증. 요청·응답 짝짓기, 응답 시간, 거절·짝 없는 응답·미응답·버린 요청, 보정 집계 |
+| `CSkillValidator` | 스킬 검증(항상 붙음. 사냥이 아니어도 요청하지 않은 응답을 잡는다). 요청·응답을 요청 번호와 스킬 ID까지 맞춰 짝짓기, 응답 시간, 사유별·스킬별 거절, 짝 없는 응답·미응답·버린 요청, 승인받지 않은 스킬의 타격, 내 타격·피해·처치 집계 |
 | `SDummyClientConfig`, `SMoveBehaviorConfig`, `SHuntBehaviorConfig`, `SViewConfig`, `SReconnectConfig` | 설정 구역별 값 |
-| `SDummyRunStats`, `SMoveStats`, `SHuntStats`, `SViewStats` | 워커별 집계와 합산. 사냥의 승인·타격·처치는 `CDummyClient`의 공용 훅(`onSkillResponse`, `onObservedSkillHit`)에서 센다. |
+| `SDummyRunStats`, `SMoveStats`, `SHuntStats`, `SViewStats` | 워커별 집계와 합산. `SHuntStats`는 사냥 행동(대상 수)과 `CSkillValidator`(나머지)가 함께 쓴다. |
 | `DummyClientTypes.h` | 시계 별칭, 봇 단계(`EDummyPhase`), ASCII 변환 |
 
 ### 스레드 규칙

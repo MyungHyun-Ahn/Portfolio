@@ -37,10 +37,10 @@ namespace
 		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{};
 		Point origin{}, aim{};
 		void onObservedSpawn(uint64_t id, const Game::SObservedObject&) noexcept override { CHECK(id != 711); }
-		void onSelfSkillCast(uint32_t, Point o, Point a) noexcept override { ++starts; origin=o; aim=a; }
+		void onSelfSkillCast(uint32_t, uint32_t, Point o, Point a) noexcept override { ++starts; origin=o; aim=a; }
 		void onSelfSkill(uint32_t, Point o, Point a) noexcept override { CHECK(starts == fires+1); ++fires; origin=o; aim=a; }
 		void onSelfSkillCastOrigin(uint32_t id, Point o) noexcept override { CHECK(((id==7 && o.m_xCm==12) || (id==6 && o.m_xCm==32)) && o.m_yCm==14); ++origins; }
-		void onSkillResponse(GameData::EResultCode result, uint32_t id) noexcept override {
+		void onSkillResponse(GameData::EResultCode result, uint32_t, uint32_t id) noexcept override {
 			using R = GameData::EResultCode;
 			constexpr R expected[]{R::UnknownSkill, R::SkillCooldown, R::SkillOutOfRange, R::Rejected, R::Rejected,
 				R::Success, R::SkillOutOfRange, R::Success, R::Success, R::Success};

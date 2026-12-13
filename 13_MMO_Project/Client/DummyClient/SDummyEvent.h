@@ -19,7 +19,10 @@ namespace Game
 		ObservedDespawn,		// 공용 훅: 시야 퇴장
 		ObservedClear,			// 공용 훅: 보이는 목록 비움 (단절·재입장)
 		ObservedCorrection,		// 공용 훅: 보이는 객체의 이동 시작·정지 적용
-		ObservedInconsistency	// 공용 훅: 보이는 목록과 모순되는 시야 통지
+		ObservedInconsistency,	// 공용 훅: 보이는 목록과 모순되는 시야 통지
+		SkillRequested,			// 공용 훅: 공용 RequestSkill이 스킬 요청을 보낸 직후
+		SkillResponse,			// 공용 훅: 스킬 응답
+		SkillHit				// 공용 훅: 보이는 대상의 스킬 타격 (시전자 무관)
 	};
 
 	// 모든 이벤트 구조체의 기반. 종류는 구조체를 만들 때 정해지므로 종류와 내용이 어긋나지 않는다.
@@ -122,5 +125,28 @@ namespace Game
 	{
 		EObservedInconsistency m_kind;
 		std::uint64_t m_id;
+	};
+
+	struct SSkillRequestedEvent final : SDummyEventOf<EDummyEvent::SkillRequested>
+	{
+		std::uint32_t m_requestId;
+		std::uint32_t m_skillId;
+		TClock::time_point m_sentTime;
+	};
+
+	struct SSkillResponseEvent final : SDummyEventOf<EDummyEvent::SkillResponse>
+	{
+		GameData::EResultCode m_result;
+		std::uint32_t m_requestId;
+		std::uint32_t m_skillId;
+	};
+
+	struct SSkillHitEvent final : SDummyEventOf<EDummyEvent::SkillHit>
+	{
+		std::uint64_t m_casterId;
+		std::uint32_t m_skillId;
+		std::uint64_t m_targetId;
+		std::uint32_t m_damage;
+		std::uint32_t m_hp;
 	};
 }

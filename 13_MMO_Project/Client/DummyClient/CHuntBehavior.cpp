@@ -142,9 +142,9 @@ namespace Game
 		}
 		for (size_t index = 0; index < count; ++index)
 		{
+			// 보낸 요청은 CSkillValidator가 센다.
 			if (client.RequestSkill(m_config.m_skillIds[(start + index) % count], m_targetId, aimXCm, aimYCm))
 			{
-				++m_stats.m_skillRequested;
 				return;
 			}
 		}

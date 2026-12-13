@@ -99,6 +99,14 @@ class FakeServer:
                         self.answer_move(peer)
                     elif opcode == 12:
                         send(peer, 'HB', 13, 0)
+                    elif opcode == 16 and self.mode == 'skill_response_mismatch':
+                        # ResSkill(SkillCooldown)을 보낸 것과 다른 스킬 ID로 돌려준다.
+                        request_id, skill_id = struct.unpack_from('<II', body, 2)
+                        send(peer, 'HBIIii', 17, 5, request_id, skill_id % 6 + 1, 0, 0)
+                    elif opcode == 16 and self.mode == 'skill_response_request_mismatch':
+                        # 스킬은 같고 요청 번호만 다른 응답이다(이전 응답의 중복 + 이번 응답 누락과 같다).
+                        request_id, skill_id = struct.unpack_from('<II', body, 2)
+                        send(peer, 'HBIIii', 17, 5, request_id + 1, skill_id, 0, 0)
         except (EOFError, OSError):
             pass
         finally:
@@ -111,6 +119,9 @@ class FakeServer:
             send(peer, 'HQ', 8, UNKNOWN_ENTITY)
         elif self.mode == 'view_unknown_move':
             send(peer, 'HQiiii', 11, UNKNOWN_ENTITY, 0, 0, 5, 5)
+        elif self.mode == 'skill_response_unexpected':
+            # 사냥을 끈 봇이 보내지 않은 스킬 응답이다.
+            send(peer, 'HBIIii', 17, 0, 1, 1, 0, 0)
         elif self.mode == 'unexpected_disconnect':
             time.sleep(0.5)
             peer.shutdown(socket.SHUT_RDWR)
@@ -167,6 +178,7 @@ def check_failure_paths(workspace, base_config):
         ('view_unknown_despawn', 'view_unknown_despawn', UNKNOWN_ENTITY),
         ('view_unknown_move', 'view_unknown_move', UNKNOWN_ENTITY),
         ('unexpected_disconnect', 'unexpected_disconnect', 0),
+        ('skill_response_unexpected', 'skill_response_unexpected', 0),
     )
     for mode, reason, detail in cases:
         server = FakeServer(mode)
@@ -234,6 +246,17 @@ def check_failure_paths(workspace, base_config):
     assert summary['hunt']['skill_requested'] > 0 and summary['hunt']['unanswered'] == summary['hunt']['skill_requested'], summary['hunt']
     print('PASS failure path skill_response_missing', flush=True)
 
+    # 응답의 요청 번호나 스킬이 보낸 요청과 다르면 실패다. 거절 응답이라도 짝이 틀린 것은 서버 결함으로 본다.
+    for mode in ('skill_response_mismatch', 'skill_response_request_mismatch'):
+        server = FakeServer(mode)
+        exit_code, summary = run_dummy(workspace, base_config, **{
+            'PORT': server.port, 'CLIENT_COUNT': 1, 'RUN_DURATION_MS': 2000, 'DRAIN_TIMEOUT_MS': 1000,
+            'DISCONNECT_COUNT_PER_INTERVAL': 0, 'FIELD_MAP_ID': FIELD_MAP_ID, 'Move.ENABLED': 0, 'Hunt.ENABLED': 1})
+        server.thread.join(10)
+        failures = [failure['reason'] for failure in summary['failures']]
+        assert exit_code == 1 and mode in failures, (mode, failures)
+        print(f'PASS failure path {mode}', flush=True)
+
 
 def check_real_server(configuration, workspace, base_config, field=False, hunt=None):
     executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
@@ -263,11 +286,12 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
         # 사냥 봇은 재접속 없이 필드의 몬스터 넷(체력 합 300)을 잡는다. 이동은 사냥이 대상에게 걸어갈 때만 보낸다.
         # 가까운 사냥(near)은 꿰뚫기(4타, 하이에나에게 타당 10)만 쓴다. 체력 50인 하이에나는 두 번째 시전의 첫 타에 죽으므로
         # 남은 타가 체력 0으로 반드시 와서, 처치를 대상마다 한 번만 세는지 확인할 수 있다.
-        # 먼 사냥(far)은 배포 목록(1,2,3,5)을 그대로 쓴다.
+        # 먼 사냥(far)은 배포 목록(1,2,3,4,5,6)을 그대로 쓰는 부하 성격이다. 무작위로 고르므로 스킬별 사용은 요구하지 않는다.
+        # 스킬 하나의 기능은 가까운 자리에서 그 스킬만 쓰는 실행으로 따로 본다: 지속 범위(area, 불기둥 4), 투사체(projectile, 화염구 6).
         # 꿰뚫기 쿨타임(5초) 간격으로만 쓰는 경우에도 Debug에서 첫 넷을 다 잡도록 실행 시간을 넉넉히 둔다(리스폰분도 잡는다).
         settings.update({'Move.ENABLED': 0, 'Hunt.ENABLED': 1, 'DISCONNECT_COUNT_PER_INTERVAL': 0, 'RUN_DURATION_MS': 20000})
-        if hunt == 'near':
-            settings['SKILL_IDS'] = 3
+        if hunt in SINGLE_SKILL_HUNTS:
+            settings['SKILL_IDS'] = SINGLE_SKILL_HUNTS[hunt]
     (server_dir / 'Config.conf').write_text(config, encoding='utf-16', newline='\r\n')
     log_path = server_dir / 'server.log'
     with log_path.open('wb') as log:
@@ -308,6 +332,10 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
           f"moves={move['requested']} monster_spawns={view['spawns']['monster']}", flush=True)
 
 
+# 한 스킬만 쓰는 가까운 사냥: 사냥 이름 → 스킬 ID. 꿰뚫기(near)는 처치 중복 계산, 나머지는 스킬 종류별 기능을 본다.
+SINGLE_SKILL_HUNTS = {'near': 3, 'area': 4, 'projectile': 6}
+
+
 def check_hunt(hunt_case, summary, log_path):
     hunt = summary['hunt']
     move = summary['move']
@@ -316,10 +344,20 @@ def check_hunt(hunt_case, summary, log_path):
     deaths = log.count('event=monster_died')
     assert hunt['targets'] > 0 and move['requested'] > 0 and move['responded'] == move['requested'], (hunt, move)
     assert hunt['skill_requested'] > 0 and hunt['skill_approved'] > 0 and hunt['hits'] > 0 and hunt['damage'] > 0, hunt
-    assert hunt['kills'] == deaths >= len(COMPOSITION), (hunt, deaths)
-    assert hunt['unanswered'] == 0 and hunt['abandoned'] == 0, hunt
+    # 불기둥(틱당 피해가 작다)과 화염구만으로는 실행 시간 안에 다 잡는다고 보장할 수 없어, 처치 수는 사망 로그와 같은지만 본다.
+    assert hunt['kills'] == deaths, (hunt, deaths)
+    if hunt_case in ('near', 'far'):
+        assert deaths >= len(COMPOSITION), (hunt, deaths)
+    assert hunt['unanswered'] == 0 and hunt['abandoned'] == 0 and hunt['unexpected'] == 0, hunt
+    assert 0 < hunt['response_time_us']['avg'] <= hunt['response_time_us']['max'], hunt
+    # 한 스킬만 쓰는 실행은 그 스킬이 승인받고 맞았는지 본다. 지속 범위는 틱마다, 투사체는 명중마다 타격이 온다.
+    skills = hunt['skills']
+    if hunt_case in SINGLE_SKILL_HUNTS:
+        skill = skills[str(SINGLE_SKILL_HUNTS[hunt_case])]
+        assert skill['approved'] > 0 and skill['hits'] > 0 and skill['damage'] > 0, skills
     print(f"PASS real server hunt {hunt_case} targets={hunt['targets']} skills={hunt['skill_approved']}/{hunt['skill_requested']} "
-          f"hits={hunt['hits']} kills={hunt['kills']} rejections={summary['skill_rejections']}", flush=True)
+          f"hits={hunt['hits']} kills={hunt['kills']} rejections={summary['skill_rejections']} "
+          f"per_skill={ {k: (s['approved'], s['hits']) for k, s in skills.items()} }", flush=True)
 
 
 def main():
@@ -336,10 +374,10 @@ def main():
             check_failure_paths(workspace, base_config)
             check_real_server(configuration, workspace, base_config)
             check_real_server(configuration, workspace, base_config, field=True)
-            check_real_server(configuration, workspace, base_config, field=True, hunt='near')
-            check_real_server(configuration, workspace, base_config, field=True, hunt='far')
+            for hunt in (*SINGLE_SKILL_HUNTS, 'far'):
+                check_real_server(configuration, workspace, base_config, field=True, hunt=hunt)
         except Exception:
-            for name in ('server', 'server_field', 'server_hunt_near', 'server_hunt_far'):
+            for name in ('server', 'server_field', *(f'server_hunt_{hunt}' for hunt in (*SINGLE_SKILL_HUNTS, 'far'))):
                 log = workspace / name / 'server.log'
                 if log.is_file():
                     print(log.read_text(encoding='utf-8', errors='replace')[-4000:], file=sys.stderr)

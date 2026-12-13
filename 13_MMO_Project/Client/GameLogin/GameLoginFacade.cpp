@@ -56,7 +56,7 @@ namespace GameLoginBridge
 
 		private:
 			using Coord = GameCoreLib::SCoord2D;
-			void onSkillResponse(GameData::EResultCode result, std::uint32_t skill) noexcept override
+			void onSkillResponse(GameData::EResultCode result, std::uint32_t, std::uint32_t skill) noexcept override
 			{
 				using R = GameData::EResultCode;
 				if (!m_pNearby || result == R::Success) return;
@@ -74,7 +74,7 @@ namespace GameLoginBridge
 			{
 				if (m_pNearby) m_pNearby->SkillHit(caster, skill, target, damage, hp);
 			}
-			void onSelfSkillCast(std::uint32_t skill, Coord origin, Coord aim) noexcept override
+			void onSelfSkillCast(std::uint32_t, std::uint32_t skill, Coord origin, Coord aim) noexcept override
 			{
 				std::uint64_t id;
 				int x, y;

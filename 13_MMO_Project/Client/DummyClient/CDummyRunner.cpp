@@ -22,6 +22,7 @@
 #include "CMoveBehavior.h"
 #include "CHuntBehavior.h"
 #include "CMoveValidator.h"
+#include "CSkillValidator.h"
 #include "CViewValidator.h"
 #include "CDummyRunner.h"
 
@@ -69,6 +70,8 @@ namespace Game
 		{
 			client.AddValidator(std::make_unique<CMoveValidator>(stats.m_move));
 		}
+		// 스킬을 쓰지 않는 봇도 요청하지 않은 스킬 응답은 실패로 잡도록 항상 붙인다.
+		client.AddValidator(std::make_unique<CSkillValidator>(stats.m_hunt));
 		if (m_config.m_view.m_isEnabled)
 		{
 			client.AddValidator(std::make_unique<CViewValidator>(m_config.m_view, m_config.m_botPrefix, stats.m_view));
@@ -157,7 +160,8 @@ namespace Game
 		std::vector<std::thread> workers;
 		try
 		{
-			work.resize(appWorkerCount);
+			// 집계의 스킬별 맵은 이동이 noexcept가 아니라 resize를 쓸 수 없다. 처음부터 크기를 정해 만든다.
+			work = std::vector<SAppWork>(appWorkerCount);
 			workers.reserve(appWorkerCount);
 			m_appWorkers.resize(appWorkerCount);
 			for (size_t index = 0; index < m_config.m_clientCount; ++index)
@@ -533,11 +537,34 @@ namespace Game
 			<< ", \"failures\": " << m_stats.m_reconnectFailures << "}";
 		saveViewSummary(file);
 		const auto &hunt = m_stats.m_hunt;
-		file << ",\n  \"hunt\": {\"targets\": " << hunt.m_targets << ", \"skill_requested\": " << hunt.m_skillRequested
-			<< ", \"skill_approved\": " << hunt.m_skillApproved << ", \"unanswered\": " << hunt.m_unanswered
-			<< ", \"abandoned\": " << hunt.m_abandoned << ", \"hits\": " << hunt.m_hits << ", \"damage\": " << hunt.m_damage
-			<< ", \"kills\": " << hunt.m_kills << "}";
-		const auto count = [this](GameData::EResultCode result) { return m_stats.m_skillRejections[static_cast<size_t>(result)]; };
+		SHuntSkillStats total;
+		for (const auto &[skillId, skill] : hunt.m_skills)
+		{
+			total.m_requested += skill.m_requested;
+			total.m_approved += skill.m_approved;
+			total.m_rejected += skill.m_rejected;
+			total.m_hits += skill.m_hits;
+			total.m_damage += skill.m_damage;
+		}
+		const UINT64 responded = total.m_approved + total.m_rejected;
+		file << ",\n  \"hunt\": {\"targets\": " << hunt.m_targets << ", \"skill_requested\": " << total.m_requested
+			<< ", \"skill_approved\": " << total.m_approved << ", \"unanswered\": " << hunt.m_unanswered
+			<< ", \"abandoned\": " << hunt.m_abandoned << ", \"hits\": " << total.m_hits << ", \"damage\": " << total.m_damage
+			<< ", \"kills\": " << hunt.m_kills << ", \"unexpected\": " << hunt.m_unexpectedResponses
+			<< ", \"response_time_us\": {\"avg\": " << (responded == 0 ? 0 : hunt.m_responseTimeSumMicroseconds / responded)
+			<< ", \"max\": " << hunt.m_responseTimeMaxMicroseconds << "}, \"skills\": {";
+		// 설정 목록 순서로 쓴다. 한 번도 쓰지 못한 스킬도 0으로 남긴다.
+		for (size_t index = 0; index < m_config.m_hunt.m_skillIds.size(); ++index)
+		{
+			const std::uint32_t skillId = m_config.m_hunt.m_skillIds[index];
+			const auto found = hunt.m_skills.find(skillId);
+			const SHuntSkillStats skill = found != hunt.m_skills.end() ? found->second : SHuntSkillStats{};
+			file << (index == 0 ? "" : ", ") << "\"" << skillId << "\": {\"requested\": " << skill.m_requested
+				<< ", \"approved\": " << skill.m_approved << ", \"rejected\": " << skill.m_rejected
+				<< ", \"hits\": " << skill.m_hits << ", \"damage\": " << skill.m_damage << "}";
+		}
+		file << "}}";
+		const auto count = [this](GameData::EResultCode result) { return m_stats.m_hunt.m_rejections[static_cast<size_t>(result)]; };
 		file << ",\n  \"skill_rejections\": {"
 			<< "\"Rejected\": " << count(GameData::EResultCode::Rejected)
 			<< ", \"UnknownSkill\": " << count(GameData::EResultCode::UnknownSkill)

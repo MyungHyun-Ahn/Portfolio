@@ -252,42 +252,26 @@ namespace Game
 	}
 
 	// 공용 RequestSkill이 요청을 보낸 직후 부른다. 응답은 요청마다 하나씩 온다.
-	void CDummyClient::onSelfSkillCast(std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept
+	// 대기 수는 정상 종료가 응답을 기다리는 데만 쓴다. 짝짓기와 판정은 CSkillValidator가 한다.
+	void CDummyClient::onSelfSkillCast(std::uint32_t requestId, std::uint32_t skillId, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept
 	{
 		++m_pendingSkills;
+		notifyValidators(SSkillRequestedEvent{{}, requestId, skillId, TClock::now()});
 	}
 
-	void CDummyClient::onSkillResponse(GameData::EResultCode result, std::uint32_t) noexcept
+	void CDummyClient::onSkillResponse(GameData::EResultCode result, std::uint32_t requestId, std::uint32_t skill) noexcept
 	{
-		if (m_pendingSkills == 0)
+		if (m_pendingSkills != 0)
 		{
-			Fail("skill_response_unexpected");
-			return;
+			--m_pendingSkills;
 		}
-		--m_pendingSkills;
-		if (result != GameData::EResultCode::Success) ++m_stats.m_skillRejections[static_cast<size_t>(result)];
-		else ++m_stats.m_hunt.m_skillApproved;
+		notifyValidators(SSkillResponseEvent{{}, result, requestId, skill});
 	}
 
-	// 내가 시전자인 타격만 센다. 몬스터는 리스폰 때 새 NetEntityId로 나오고 죽으면 바로 빠지므로,
-	// 체력 0 항목은 대상이 바뀔 때만 처치로 센다(남은 타수도 체력 0으로 온다).
-	void CDummyClient::onObservedSkillHit(std::uint64_t casterId, std::uint32_t, std::uint64_t targetId, std::uint32_t damage,
+	void CDummyClient::onObservedSkillHit(std::uint64_t casterId, std::uint32_t skillId, std::uint64_t targetId, std::uint32_t damage,
 		std::uint32_t hp) noexcept
 	{
-		std::uint64_t selfId = 0;
-		int x = 0;
-		int y = 0;
-		if (!GetWorldMove().GetSelfSpawn(selfId, x, y) || casterId != selfId)
-		{
-			return;
-		}
-		++m_stats.m_hunt.m_hits;
-		m_stats.m_hunt.m_damage += damage;
-		if (hp == 0 && targetId != m_lastKilledTargetId)
-		{
-			m_lastKilledTargetId = targetId;
-			++m_stats.m_hunt.m_kills;
-		}
+		notifyValidators(SSkillHitEvent{{}, casterId, skillId, targetId, damage, hp});
 	}
 
 	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept
@@ -487,15 +471,7 @@ namespace Game
 		const SLeaveEvent leaveEvent{};
 		notifyValidators(leaveEvent);
 		notifyBehaviors(leaveEvent);
-		// 이동 요청(CMoveValidator)과 같이, 강제 종료면 버린 요청으로, 그 밖에는 미응답으로 센다.
-		if (m_isAbruptClose)
-		{
-			m_stats.m_hunt.m_abandoned += m_pendingSkills;
-		}
-		else
-		{
-			m_stats.m_hunt.m_unanswered += m_pendingSkills;
-		}
+		// 남은 스킬 요청의 미응답·버림은 CSkillValidator가 센다.
 		m_pendingSkills = 0;
 	}
 

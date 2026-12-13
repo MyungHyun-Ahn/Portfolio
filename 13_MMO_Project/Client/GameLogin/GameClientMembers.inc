@@ -74,10 +74,11 @@ public:
 
 protected:
 	CSkillState m_skillState;
-	virtual void onSelfSkillCast(std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
+	// 요청 번호(requestId)는 ReqSkill에 실은 값이고 ResSkill이 그대로 돌려준다. 요청과 응답을 1:1로 맞출 때 쓴다.
+	virtual void onSelfSkillCast(std::uint32_t /*requestId*/, std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
 	virtual void onSelfSkill(std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
 	virtual void onSelfSkillCastOrigin(std::uint32_t, GameCoreLib::SCoord2D) noexcept {}
-	virtual void onSkillResponse(GameData::EResultCode, std::uint32_t) noexcept {}
+	virtual void onSkillResponse(GameData::EResultCode, std::uint32_t /*requestId*/, std::uint32_t) noexcept {}
 	virtual void onObservedSkillCast(std::uint64_t, std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
 	virtual void onObservedSkill(std::uint64_t, std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
 	virtual void onObservedSkillHit(std::uint64_t, std::uint32_t, std::uint64_t, std::uint32_t, std::uint32_t) noexcept {}

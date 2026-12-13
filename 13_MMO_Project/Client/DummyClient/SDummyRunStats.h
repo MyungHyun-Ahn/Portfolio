@@ -16,7 +16,6 @@ namespace Game
 	struct SDummyRunStats
 	{
 		std::array<UINT64, kDummyPhaseNames.size()> m_stages{};
-		std::array<UINT64, static_cast<size_t>(GameData::EResultCode::End)> m_skillRejections{};
 		SMoveStats m_move;
 		SHuntStats m_hunt;
 		SViewStats m_view;
@@ -42,7 +41,6 @@ namespace Game
 				m_failures[static_cast<size_t>(m_failureCount) + index] = stats.m_failures[index];
 			}
 			m_failureCount += stats.m_failureCount;
-			for (size_t i = 0; i < m_skillRejections.size(); ++i) m_skillRejections[i] += stats.m_skillRejections[i];
 			m_move.Merge(stats.m_move);
 			m_hunt.Merge(stats.m_hunt);
 			m_view.Merge(stats.m_view);
