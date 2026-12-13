@@ -172,6 +172,8 @@ void AMMOEntryPlayerController::SetupInputComponent()
 	InputComponent->BindKey(FKey(FName(MMOSkillBar::Slash.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressSlash);
 	InputComponent->BindKey(FKey(FName(MMOSkillBar::Sweep.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressSweep);
 	InputComponent->BindKey(FKey(FName(MMOSkillBar::Pierce.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressPierce);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Pillar.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressPillar);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Fireball.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressFireball);
 	InputComponent->BindKey(FKey(FName(MMOSkillBar::Whirlwind.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressWhirlwind);
 	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AMMOEntryPlayerController::PressStop);
 }
@@ -262,16 +264,21 @@ void AMMOEntryPlayerController::SetHover(ANearbyMonster* Monster)
 	CurrentMouseCursor = Monster ? EMouseCursor::Crosshairs : EMouseCursor::Default;
 }
 
-void AMMOEntryPlayerController::UpdateHover()
+bool AMMOEntryPlayerController::IsCursorOverViewport() const
 {
 	auto* View = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
-	if (PlayInput == EPlayInput::Play && bViewportFocused && GetPawn<AMMOSelfCharacter>() && View && FSlateApplication::IsInitialized())
+	if (!View || !FSlateApplication::IsInitialized()) return false;
+	auto& Slate = FSlateApplication::Get();
+	const auto Path = Slate.LocateWindowUnderMouse(Slate.GetCursorPos(), Slate.GetInteractiveTopLevelWindows());
+	return Path.IsValid() && Path.GetLastWidget() == View->GetGameViewportWidget();
+}
+
+void AMMOEntryPlayerController::UpdateHover()
+{
+	if (PlayInput == EPlayInput::Play && bViewportFocused && GetPawn<AMMOSelfCharacter>() && IsCursorOverViewport())
 	{
-		auto& Slate = FSlateApplication::Get();
-		const auto Path = Slate.LocateWindowUnderMouse(Slate.GetCursorPos(), Slate.GetInteractiveTopLevelWindows());
 		FHitResult Hit;
-		if (Path.IsValid() && Path.GetLastWidget() == View->GetGameViewportWidget() &&
-			GetHitResultUnderCursorByChannel(UEngineTypes::ConvertToTraceType(ECC_GameTraceChannel1), false, Hit))
+		if (GetHitResultUnderCursorByChannel(UEngineTypes::ConvertToTraceType(ECC_GameTraceChannel1), false, Hit))
 		{
 			auto* Monster = Cast<ANearbyMonster>(Hit.GetActor());
 			if (IsValid(Monster) && Monster->GetHp() > 0)
@@ -306,6 +313,14 @@ void AMMOEntryPlayerController::PressPierce()
 {
 	PressGroundSkill(MMOSkillBar::Pierce.SkillId);
 }
+void AMMOEntryPlayerController::PressPillar()
+{
+	PressGroundSkill(MMOSkillBar::Pillar.SkillId);
+}
+void AMMOEntryPlayerController::PressFireball()
+{
+	PressGroundSkill(MMOSkillBar::Fireball.SkillId);
+}
 void AMMOEntryPlayerController::PressWhirlwind()
 {
 	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || IsMoveInputIgnored())
@@ -327,6 +342,7 @@ void AMMOEntryPlayerController::PressGroundSkill(uint32 SkillId)
 	auto* Login = FindLogin(GetGameInstance());
 	FHitResult Ground;
 	if (!Login) return;
+	if ((SkillId == MMOSkillBar::Fireball.SkillId || SkillId == MMOSkillBar::Pillar.SkillId) && !IsCursorOverViewport()) return;
 	Login->CancelApproach(GetWorld());
 	if (TraceGround(Ground) && Login->RequestSkill(GetWorld(), SkillId, 0, FVector2D(Ground.ImpactPoint)))
 	{

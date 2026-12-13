@@ -14,7 +14,7 @@ from WorldEntryWire import ROOT, command, frame, send, wait_log
 
 
 def run():
-    out = ROOT / 'Build/Tests/SlashWire'
+    out = Path(os.environ.get('SLASH_WIRE_OUT', ROOT / 'Build/Tests/SlashWire'))
     out.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(dir=out))
     log = directory / 'UE.log'
@@ -31,7 +31,7 @@ def run():
         strict_fx = os.environ.get('REQUIRE_WHIRLWIND_FX') == '1'
         args[args.index('-seconds=8')] = '-seconds=150'
         args += ['-logflushinterval=0.1']
-        args += ['-ddc=(InstalledEnginePak,Local)', f'-LocalDataCachePath={out / "DDC"}', '-NoZenAutoLaunch']
+        args += ['-ddc=(InstalledEnginePak,Local)', f'-LocalDataCachePath={ROOT / "Build/Tests/SlashWire/DDC"}', '-NoZenAutoLaunch']
         args += ['-windowed', '-ForceRes', '-ResX=1280', '-ResY=720', '-RenderOffScreen', '-d3d11', '-AllowSoftwareRendering', '-MMOLanguage=en', f'-SlashPermit={permit.as_posix()}']
         if strict_fx:
             args.append('-ObserveWhirlwind')
@@ -131,7 +131,7 @@ def run():
                 key('disabled')
                 assert not select.select([c], [], [], .2)[0], 'inactive skill key sent a frame'
 
-                def expect_area(cmd, sequence, skill, candidates):
+                def expect_area(cmd, sequence, skill, candidates, origin=(0, 0)):
                     key(cmd)
                     match = wait_log(log, rf'event=skill_ground step={step} x=(-?\d+) y=(-?\d+)')
                     aim = tuple(map(int, match.groups()))
@@ -139,7 +139,7 @@ def run():
                     expected = struct.pack('<HIIQiiH' + 'Q' * len(candidates),
                                            16, sequence, skill, 0, *aim, len(candidates), *candidates)
                     assert actual == expected, (cmd, expected.hex(), actual.hex())
-                    send(c, 'HBIIii', 17, 0, sequence, skill, 0, 0)
+                    send(c, 'HBIIii', 17, 0, sequence, skill, *origin)
                     return aim
 
                 cursor_aim = expect_area('w', 3, 2, (99,))
@@ -198,26 +198,112 @@ def run():
                 wait_log(log, rf'(?s)event=spin_icon step={spin_step} quarter=0.*?event=spin_icon step=\d+ quarter=4')
                 key('repeat')  # ready, but not a press edge
                 assert not select.select([c], [], [], .2)[0], 'repeat-only A sent a packet'
+                # S uses the cursor even with a selected monster. Separate cast and spawn by a peer barrier.
+                key('ahead')
+                key('overlay')
+                key('s')
+                assert not select.select([c], [], [], .2)[0], 'UI sent S'
+                key('uncover')
+                expect_area('s', 6, 6, (), (final_x, final_y))
+                fire_step = step + 1
+                wait_log(log, rf'event=cast_view step={fire_step} shown=1')
+                wait_log(log, rf'event=fireball_icon step={fire_step} quarter=0')
+                wait_log(log, rf'(?s)event=cast_view step={fire_step} shown=1.*?event=cast_view step={fire_step} shown=0')
+                key('s')
+                assert not select.select([c], [], [], .1)[0], 'cooldown sent S'
+
+                def count_projectiles(count):
+                    key('projectiles')
+                    wait_log(log, rf'event=projectile_count step={step} count={count}')
+
+                send(c, 'HQIiiii', 18, 57, 6, -200, 120, 550, 120)
+                send(c, 'HQIiiii', 19, 57, 6, -200, 120, 550, 120)
+                count_projectiles(0)
+                # A later observer may see this same object without seeing the caster.
+                send(c, 'HBQiiBiiQI', 7, 4, 701, -200, 120, 1, 1300, 120, 57, 6)
+                # 첫 에셋 로딩 프레임은 이동 전일 수 있어 실제 중간 좌표를 기다린다.
+                wait_log(log, 'event=actor_fire_spawn role=S id=701')
+                deadline = time.monotonic() + 3
+                while True:
+                    count_projectiles(1)
+                    sample = wait_log(log, rf'event=projectile_view step={step} x=([-\d.]+) y=120.0 radius=60.0')
+                    if float(sample.group(1)) != -200 or time.monotonic() >= deadline:
+                        break
+                assert -200 < float(sample.group(1)) < 1300, sample.group(0)
+                # Existing projectile stays on its own trajectory across another cast and activation by its caster.
+                send(c, 'HQIiiii', 18, 57, 6, 200, -40, -360, -40)
+                send(c, 'HQIiiii', 19, 57, 6, 200, -40, -360, -40)
+                time.sleep(1.4)
+                count_projectiles(1)
+                wait_log(log, rf'event=projectile_view step={step} x=1300.0 y=120.0 radius=60.0')
+                send(c, 'HQ', 8, 701)
+                time.sleep(.1)
+                count_projectiles(0)
+                wait_log(log, r'(?s)event=fireball_icon step=\d+ quarter=0.*?event=fireball_icon step=\d+ quarter=4')
+                def areas(centers, hp):
+                    key('areas')
+                    wait_log(log, rf'event=area_count step={step} count={len(centers)}\b')
+                    wait_log(log, rf'event=area_hp step={step} hp={hp}\b')
+                    for x, y in centers:
+                        wait_log(log, rf'event=area_view step={step} x={x} y={y} radius=250 visible=1')
+
+                key('pillar_far')
+                key('r')
+                ground = wait_log(log, rf'event=skill_ground step={step} x=(-?\d+) y=(-?\d+)')
+                assert math.dist(tuple(map(int, ground.groups())), (final_x, final_y)) > 800, ground.groups()
+                assert not select.select([c], [], [], .2)[0], 'out-of-range R sent a frame'
+                key('pillar_aim')
+                aim = expect_area('r', 7, 4, (), (final_x, final_y))
+                assert math.dist(aim, (final_x + 215, final_y - 310)) < 6, (aim, final_x, final_y)
+                pillar_step = step + 1
+                wait_log(log, rf'event=cast_view step={pillar_step} shown=1')
+                wait_log(log, rf'event=pillar_icon step={pillar_step} quarter=0')
+                send(c, 'HQIiiii', 18, 57, 4, -130, 120, *aim)
+                send(c, 'HQIiiii', 19, 57, 4, -130, 120, *aim)
+                areas([], 100)
+                key('r')
+                assert not select.select([c], [], [], .2)[0], 'cooldown sent R'
+                # Both entities belong to the same observer-side caster. Only entity IDs distinguish them.
+                send(c, 'HBQiiBiiQIii', 7, 3, 710, *aim, 0, 0, 0, 57, 4, *aim)
+                second = (final_x - 200, final_y + 95)
+                send(c, 'HBQiiBiiQIii', 7, 3, 711, *second, 0, 0, 0, 57, 4, *second)
+                send(c, 'HQ', 8, 57)
+                time.sleep(5.5)
+                areas([aim, second], 100)
+                key('pillar_photo')
+                send(c, 'HQIIHQII', 20, 57, 122, 4, 1, 101, 30, 70)
+                send(c, 'HQ', 8, 710)
+                time.sleep(.15)
+                areas([second], 70)
+                wait_log(log, r'(?s)event=pillar_icon step=\d+ quarter=0.*?event=pillar_icon step=\d+ quarter=4')
+                key('watch_area')
                 key('sky')
+                key('s')
+                assert not select.select([c], [], [], .2)[0], 'sky sent S'
                 key('sky_a')
                 wait_log(log, rf'event=spin_ground step={step} hit=0')
-                assert struct.unpack('<HIIQiiH', frame(c)) == (16, 6, 5, 0, final_x, final_y, 0)
+                assert struct.unpack('<HIIQiiH', frame(c)) == (16, 8, 5, 0, final_x, final_y, 0)
                 wait_log(log, rf'event=spin_icon step={step + 1} quarter=0')
                 text = log.read_text(encoding='utf-8-sig', errors='replace')
                 gauges = re.findall(r'event=cast_view step=(\d+) shown=(\d)', text)
                 assert {int(s) for s, _ in gauges if int(s) >= spin_step} >= {spin_step, step + 1}
-                assert not any(int(s) >= spin_step and shown == '1' for s, shown in gauges)
+                assert not any(int(s) >= spin_step and int(s) not in (fire_step, pillar_step, pillar_step + 1, pillar_step + 2) and shown == '1' for s, shown in gauges)
                 key('capture')
                 if select.select([c], [], [], .2)[0]:
                     raise AssertionError('unexpected additional frame')
                 if strict_fx:
                     wait_log(log, rf'event=spin_fx x={ax} y={ay} ')
                     wait_log(log, r'event=spin_fx x=-90 y=120 ')
-                key('finish')
+                send(c, 'HBQiiBiiQI', 7, 4, 702, 90, -70, 0, 0, 0, 900, 6)
+                time.sleep(.1)
+                count_projectiles(1)
+                key('watch_teardown')
+                c.shutdown(socket.SHUT_WR)
+                wait_log(log, 'event=projectile_teardown area_alive=0')
                 assert p.wait(timeout=48) == 0
-                for name in ('input-cooldown.png', 'input-ui.png'):
+                for name in ('input-cooldown.png', 'input-ui.png', 'input-pillar.png'):
                     assert (directory / name).stat().st_size > 0, name
-                print('PASS cursor selection, Q, cursor W and E, moving A, HP, poses and slot cooldown', flush=True)
+                print('PASS cursor selection, Q, cursor W and E, moving A, HP, S cast/cooldown and authoritative projectile movement; R range, cast/cooldown, two persistent ground actors, HP, despawn and teardown', flush=True)
         finally:
             if p.poll() is None:
                 p.kill()

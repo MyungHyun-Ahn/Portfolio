@@ -102,7 +102,36 @@ namespace Game
 	{
 		const bool isVisible = packet.m_upObject && GetObservedObjects().contains(packet.m_upObject->m_netEntityId);
 		const SObservedObject* pApplied = nullptr;
-		if (!m_observedObjects.Apply(packet, m_worldMove, pApplied))
+		double speed = 0;
+		const auto* object = packet.m_upObject.get();
+		if (object && m_worldMove.AcceptsNearby())
+		{
+			if (object->m_objectType == GameData::EObjectType::Character || object->m_objectType == GameData::EObjectType::Monster)
+			{
+				speed = m_moveSpeedCmPerSecond;
+			}
+			else if (object->m_objectType == GameData::EObjectType::AreaEffect)
+			{
+				const auto& area = static_cast<const SAreaEffectObjectData&>(*object);
+				const auto* skill = GameData::Client::Skill::CSkillTable::Find(area.m_skillId);
+				if (!area.m_casterId || area.m_isMoving || !skill ||
+					skill->GetTargeting() != GameData::SkillTargeting::NonTarget || skill->GetDurationMs() == 0)
+				{
+					return false;
+				}
+			}
+			else if (object->m_objectType == GameData::EObjectType::Projectile)
+			{
+				const auto& projectile = static_cast<const SProjectileObjectData&>(*object);
+				const auto* skill = GameData::Client::Skill::CSkillTable::Find(projectile.m_skillId);
+				if (!projectile.m_casterId || !skill || !skill->GetProjectileSpeedCmPerSec())
+				{
+					return false;
+				}
+				speed = skill->GetProjectileSpeedCmPerSec();
+			}
+		}
+		if (!m_observedObjects.Apply(packet, m_worldMove, speed, pApplied))
 		{
 			return false;
 		}
@@ -523,13 +552,31 @@ namespace Game
 		}
 		case GameData::SkillTargeting::NonTarget:
 		{
-			if (skill->GetProjectileSpeedCmPerSec() != 0 || skill->GetDurationMs() != 0 ||
-				skill->GetAreaAnchor() != GameData::SkillAreaAnchor::Caster ||
-				skill->GetAreaShape() != GameData::SkillAreaShape::Circle || !GameData::MakeSkillHitArea(*skill, origin, origin))
+			if (skill->GetProjectileSpeedCmPerSec() != 0)
 			{
-				return false;
+				if (aimXCm == std::round(origin.m_xCm) && aimYCm == std::round(origin.m_yCm))
+				{
+					return false;
+				}
 			}
-			aim = origin;
+			else
+			{
+				if (!GameData::MakeSkillHitArea(*skill, origin, aim))
+				{
+					return false;
+				}
+				if (skill->GetAreaAnchor() == GameData::SkillAreaAnchor::Point)
+				{
+					if (!GameCoreLib::IsInCircle(origin, skill->GetCastRangeCm(), aim, 0))
+					{
+						return false;
+					}
+				}
+				else if (skill->GetAreaShape() == GameData::SkillAreaShape::Circle)
+				{
+					aim = origin;
+				}
+			}
 			targetId = 0;
 			break;
 		}

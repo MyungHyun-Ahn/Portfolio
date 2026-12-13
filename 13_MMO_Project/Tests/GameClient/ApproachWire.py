@@ -1,5 +1,8 @@
 """Inspect every client frame through connection close, including its payload."""
 import os
+from pathlib import Path
+import tempfile
+from SkillClientWire import fixture_data
 import socket
 import struct
 import subprocess
@@ -25,13 +28,15 @@ def expect_silent(peer, seconds):
     assert data is None, 'frame before the move response'
 
 
-def run(exe, case):
+def run(exe, case, data=None):
     ids = []
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         listener.listen()
         listener.settimeout(7)
         env = dict(os.environ, TEST_PORT=str(listener.getsockname()[1]), TEST_CASE=case)
+        if data:
+            env['TEST_CLIENT_DATA'] = str(data)
         with subprocess.Popen([exe], env=env) as process:
             try:
                 with listener.accept()[0] as c:
@@ -68,9 +73,14 @@ def run(exe, case):
                     expect('H', 5)
                     send(c, 'HBQii', 6, 0, 23, 0, 0)
                     x = 260 if case == 'near' else 261 if case in ('far', 'far_rejected') else 700
+                    if case == 'areas':
+                        for skill, aim in ((8, (-120, 45)), (9, (-120, -955)), (10, (880, 45))):
+                            send(c, 'HBQiiBiiQIii', 7, 3, 700 + skill, -120, 45, 0, 0, 0, 77, skill, *aim)
                     monster(55, x)
                     monster(56, 281 if case == 'reconnect' else 900)
-                    if case == 'near':
+                    if case == 'areas':
+                        expect('HIIQiiH', 16, 1, 10, 0, 1500, -200, 0)
+                    elif case == 'near':
                         slash(55, x)
                     else:
                         expect('Hiiii', 9, x, 0, 0, 0)
@@ -170,6 +180,10 @@ def run(exe, case):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('assertions required')
+    with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).parent) as temp:
+        data = Path(temp) / 'Client'
+        fixture_data(data)
+        run(sys.argv[1], 'areas', data)
     for scenario in ('near', 'far', 'far_rejected', 'moving', 'click', 'space', 'skill', 'invalid_skill', 'replace',
                      'held', 'casting', 'blocked', 'rejected', 'death', 'despawn', 'map', 'entry_rejected', 'sessions', 'disconnect', 'reconnect'):
         run(sys.argv[1], scenario)

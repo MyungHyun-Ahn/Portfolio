@@ -7,6 +7,7 @@ namespace Game
 		GameData::EObjectType m_objectType;
 		double m_xCm;
 		double m_yCm;
+		double m_moveSpeedCmPerSecond{};
 		// 아래는 종류별 값이다. 자기 종류가 아닌 값은 비어 있다.
 		// - Character: 닉네임
 		std::wstring m_nickname;
@@ -49,7 +50,7 @@ namespace Game
 		}
 
 		// true + nullptr: 유효한 통지지만 현재 단계에서는 표시하지 않는다.
-		bool Apply(const SNotiSpawn& packet, const CWorldMoveResponse& world, const SObservedObject*& outApplied) noexcept
+		bool Apply(const SNotiSpawn& packet, const CWorldMoveResponse& world, double speedCmPerSecond, const SObservedObject*& outApplied) noexcept
 		{
 			outApplied = nullptr;
 			const auto& object = packet.m_upObject;
@@ -71,7 +72,7 @@ namespace Game
 			// 공통 필드(ID, 좌표, 이동 상태)는 종류와 무관하게 같은 경로로 넣고, 종류별 값만 따로 채운다.
 			try
 			{
-				SObservedObject observed{ object->m_objectType, static_cast<double>(object->m_xCm), static_cast<double>(object->m_yCm) };
+				SObservedObject observed{ object->m_objectType, static_cast<double>(object->m_xCm), static_cast<double>(object->m_yCm), speedCmPerSecond };
 				if (objectType == GameData::EObjectType::Character)
 				{
 					observed.m_nickname = static_cast<const SCharacterObjectData&>(*object).m_nickname;
@@ -181,9 +182,9 @@ namespace Game
 			m_moving.erase(it->first);
 		}
 		template<typename TOnMoved>
-		void Step(double speedCmPerSecond, double deltaSeconds, TOnMoved&& onMoved) noexcept
+		void Step(double deltaSeconds, TOnMoved&& onMoved) noexcept
 		{
-			if (speedCmPerSecond <= 0 || deltaSeconds <= 0)
+			if (!(deltaSeconds > 0))
 			{
 				return;
 			}
@@ -191,7 +192,7 @@ namespace Game
 			{
 				auto& object = m_objects.at(it->first);
 				auto& movement = it->second;
-				const auto next = movement.Update({object.m_xCm, object.m_yCm}, speedCmPerSecond, deltaSeconds);
+				const auto next = movement.Update({object.m_xCm, object.m_yCm}, object.m_moveSpeedCmPerSecond, deltaSeconds);
 				if (next)
 				{
 					object.m_xCm = next->m_xCm;

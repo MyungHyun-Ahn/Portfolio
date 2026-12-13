@@ -28,11 +28,16 @@ def fixture_data(path):
     assert whirlwind[0] == 5 and whirlwind[14] == 0
     # 표 검증을 통과하는 지속 원형 스킬: 지속 시간과 피해 간격을 함께 설정한다.
     whirlwind[0], whirlwind[14], whirlwind[15] = 8, 1000, 500
-    struct.pack_into('<I', data, count_at, count + 2)
-    skill.write_bytes(data + struct.pack('<19I', *row) + struct.pack('<19I', *whirlwind))
+    cone = whirlwind.copy()
+    cone[0], cone[4], cone[6], cone[7] = 9, 2, 350, 120
+    rectangle = whirlwind.copy()
+    rectangle[0], rectangle[4], rectangle[6], rectangle[8], rectangle[9] = 10, 3, 0, 150, 600
+    extra = (row, whirlwind, cone, rectangle)
+    struct.pack_into('<I', data, count_at, count + len(extra))
+    skill.write_bytes(data + b''.join(struct.pack('<19I', *skill_row) for skill_row in extra))
 
 
-def exchange(c):
+def exchange(c, bad_area=None):
     def expect(fmt, *args):
         actual = frame(c)
         expected = struct.pack('<' + fmt, *args)
@@ -47,6 +52,18 @@ def exchange(c):
     send(c, 'HBIQ', 4, 0, 7, 111)
     expect('H', 5)
     send(c, 'HBQii', 6, 0, 23, 0, 0)
+    if bad_area:
+        expect('HIIQiiH', 16, 1, 4, 0, 200, -100, 0)
+        if bad_area == 'zero_projectile':
+            send(c, 'HBQiiBiiQI', 7, 4, 711, 200, -100, 0, 0, 0, 0, 6)
+        else:
+            skill, caster, moving = bad_area
+            send(c, 'HBQiiBiiQIii', 7, 3, 710, 200, -100, moving, 0, 0, caster, skill, 200, -100)
+        try:
+            assert c.recv(1) == b''
+        except ConnectionResetError:
+            pass
+        return
     for target, x in ((55, 290), (56, 291)):
         send(c, 'HBQiiBiiIII', 7, 2, target, x, 0, 0, 0, 0, 1, 100, 100)
     send(c, 'HBQiiBiiIH', 7, 1, 57, 0, 0, 0, 0, 0, 1, ord('a'))
@@ -72,15 +89,21 @@ def exchange(c):
                                (86, 0, 391, 100), (87, 0, 90, 0), (88, 0, 100, 100)):
         send(c, 'HBQiiBiiIII', 7, 2, entity, 22+dx, 14+dy, 0, 0, 0, 1, hp, 100)
     send(c, 'HQ', 8, 88)
-    send(c, 'HBQiiBiiQIii', 7, 3, 89, 22, 74, 0, 0, 0, 23, 4, 22, 114)
-    send(c, 'HBQiiBiiQI', 7, 4, 90, 22, 74, 0, 0, 0, 23, 6)
+    send(c, 'HBQiiBiiQIii', 7, 3, 89, 22, 74, 0, 0, 0, 23, 4, 22, 74)
+    send(c, 'HBQiiBiiQI', 7, 4, 90, 22, 74, 1, 622, 74, 23, 6)
     expect('HIIQiiH6Q', 16, 3, 2, 0, 22, 700, 6, 80, 84, 81, 82, 83, 85)
     expect('HIIQiiH3Q', 16, 4, 3, 0, 22, 700, 3, 80, 81, 82)
     expect('HIIQiiH', 16, 5, 2, 0, 22, -700, 0)
     expect('Hiiii', 9, 90, 14, 22, 14)
     expect('HIIQiiH', 16, 6, 5, 0, 22, 14, 0)
     send(c, 'HBIIii', 17, 0, 6, 5, -80, -40)
+    expect('HIIQiiH', 16, 7, 6, 0, -400, 210, 0)
+    send(c, 'HBIIii', 17, 0, 7, 6, 32, 14)
+    expect('HIIQiiH', 16, 8, 4, 0, 832, 14, 0)
     expect('HIQ', 3, 9, 0)
+    send(c, 'HQIIHQII', 20, 23, 7, 6, 1, 80, 25, 75)
+    send(c, 'HQ', 8, 90)
+    send(c, 'HBQiiBiiQI', 7, 4, 91, -120, 40, 1, 480, 40, 57, 6)
     send(c, 'HQ', 8, 55)
     send(c, 'HBIQ', 4, 1, 0, 0)
     # 마지막 응답 이후 추가 데이터는 오류다. 연결 종료는 FIN 또는 RST로 관찰될 수 있다.
@@ -101,13 +124,16 @@ if __name__ == '__main__':
         listener.listen(1)
         listener.settimeout(8)
         env = dict(os.environ, TEST_PORT=str(listener.getsockname()[1]), TEST_CLIENT_DATA=str(data))
-        with subprocess.Popen([sys.argv[1]], env=env) as proc:
-            try:
-                with listener.accept()[0] as conn:
-                    conn.settimeout(8)
-                    exchange(conn)
-                assert proc.wait(timeout=8) == 0
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
-    print('PASS: native Target, AutoTarget and whirlwind skill frames, hooks, movement, stale approvals, visibility and death/despawn')
+        for bad_area in (None, (999, 23, 0), (5, 23, 0), (4, 0, 0), (4, 23, 1), 'zero_projectile'):
+            if bad_area:
+                env['TEST_BAD_AREA'] = '1'
+            with subprocess.Popen([sys.argv[1]], env=env) as proc:
+                try:
+                    with listener.accept()[0] as conn:
+                        conn.settimeout(8)
+                        exchange(conn, bad_area)
+                    assert proc.wait(timeout=8) == 0
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+    print('PASS: native Target, AutoTarget whirlwind and fireball skill frames, hooks, movement, stale approvals, visibility and death/despawn; pillar range/IDs, HP and malformed AreaEffect rejection')

@@ -15,10 +15,12 @@ namespace MMOSkillBar
 	inline constexpr FSlot Slash{TEXT("Q"), 1, TEXT("Q_single_slash")};
 	inline constexpr FSlot Sweep{TEXT("W"), 2, TEXT("W_wide_sweep")};
 	inline constexpr FSlot Pierce{TEXT("E"), 3, TEXT("E_piercing_thrust")};
+	inline constexpr FSlot Pillar{TEXT("R"), 4, TEXT("R_fire_pillar")};
 	inline constexpr FSlot Whirlwind{TEXT("A"), 5, TEXT("A_spinning_slash")};
+	inline constexpr FSlot Fireball{TEXT("S"), 6, TEXT("S_fireball")};
 	inline constexpr FSlot Slots[] = {
-		Slash, Sweep, Pierce, {TEXT("R"), 0, TEXT("R_fire_pillar")},
-		Whirlwind, {TEXT("S"), 0, TEXT("S_fireball")},
+		Slash, Sweep, Pierce, Pillar,
+		Whirlwind, Fireball,
 		{TEXT("D"), 0, nullptr}, {TEXT("F"), 0, nullptr}
 	};
 }

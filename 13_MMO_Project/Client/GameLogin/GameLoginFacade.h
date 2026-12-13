@@ -33,6 +33,8 @@ namespace GameLoginBridge
 		// 주변 몬스터가 보이기 시작했다. 이름과 메시는 monsterId로 클라이언트 Monster 테이블에서 찾는다.
 		// 사라질 때는 캐릭터와 같이 Despawn(id)가 온다.
 		virtual void SpawnMonster(unsigned long long id, int x, int y, unsigned int monsterId, unsigned int hp, unsigned int maxHp) = 0;
+		virtual void SpawnAreaEffect(unsigned long long id, unsigned int skillId, const SSkillArea& area) = 0;
+		virtual void SpawnProjectile(unsigned long long id, int x, int y, unsigned long long caster, unsigned int skill) = 0;
 		virtual void SkillRejected(unsigned int skill, unsigned int messageId) = 0;
 		virtual void SkillHit(unsigned long long caster, unsigned int skill, unsigned long long target, unsigned int damage, unsigned int hp) = 0;
 		virtual void Despawn(unsigned long long id) = 0;

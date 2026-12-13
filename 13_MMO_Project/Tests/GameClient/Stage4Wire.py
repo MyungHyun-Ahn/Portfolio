@@ -92,8 +92,12 @@ def run(label):
                 key('q')
                 move = struct.unpack('<Hiiii', receive())
                 assert move[:3] == (9, 600, 120), move
+                key('overlay')
+                key('r')
+                key('s')
+                key('uncover')
+                quiet(.05)
                 send(conn, 'HB', 10, 0)
-                key('q')
                 stop = struct.unpack('<Hii', receive())
                 assert stop[0] == 12, stop
                 send(conn, 'HB', 13, 0)
