@@ -21,6 +21,8 @@ namespace
 	const TCHAR* const SlashPath = TEXT("/Game/Fab/CombatQWE/NS_Q_Slash.NS_Q_Slash");
 	const TCHAR* const LightningPath = TEXT("/Game/Fab/CombatQWE/NS_E_Lightning.NS_E_Lightning");
 	const TCHAR* const PierceName = TEXT("NS_E_Pierce");
+	// 새 합본은 이 이름으로 만들어 검사와 컴파일을 모두 통과한 뒤에만 기존 NS_E_Pierce와 바꾼다.
+	const TCHAR* const PierceBuildName = TEXT("NS_E_Pierce_Build");
 	const TCHAR* const PierceMeshPath = TEXT("/Game/VFX/AutoTarget/SM_Pierce.SM_Pierce");
 	const TCHAR* const PierceMaterialPath = TEXT("/Game/VFX/AutoTarget/M_AutoTargetFlux_Particle.M_AutoTargetFlux_Particle");
 
@@ -42,13 +44,20 @@ namespace
 		return System.GetExposedParameters().IndexOf(FNiagaraVariable(Type, Name)) != INDEX_NONE;
 	}
 
-	// 접근할 수 없는(protected) 구조체 UPROPERTY를 이름으로 찾는다.
+	// 접근할 수 없는(protected) 구조체 UPROPERTY를 이름으로 찾는다. 엔진 버전이 바뀌어 없으면 nullptr이다.
 	template<typename T>
 	T* FindMember(UObject& Object, const TCHAR* Name)
 	{
 		const FStructProperty* Property = FindFProperty<FStructProperty>(Object.GetClass(), Name);
-		check(Property && Property->GetElementSize() == sizeof(T));
-		return Property->ContainerPtrToValuePtr<T>(&Object);
+		return Property && Property->GetElementSize() == sizeof(T) ? Property->ContainerPtrToValuePtr<T>(&Object) : nullptr;
+	}
+
+	// 폴더의 같은 이름 시스템을 지운다. 없으면 아무것도 하지 않는다.
+	bool DeleteSystem(const TCHAR* Name)
+	{
+		const FString Path = FString::Printf(TEXT("%s/%s.%s"), FabFolder, Name, Name);
+		UObject* Existing = FPackageName::DoesPackageExist(FString(FabFolder) / Name) ? LoadObject<UNiagaraSystem>(nullptr, *Path) : nullptr;
+		return !Existing || ObjectTools::ForceDeleteObjects({Existing}, false) == 1;
 	}
 }
 
@@ -74,16 +83,14 @@ int32 UMMOSkillFxAssetsCommandlet::Main(const FString&)
 	Slash->GetExposedParameters().SetParameterValue(.29f, FNiagaraVariable(FNiagaraTypeDefinition::GetFloatDef(), TEXT("User.Lifetime")));
 	Slash->GetExposedParameters().SetParameterValue(FLinearColor(1.f, .38f, .055f, 1.f), FNiagaraVariable(FNiagaraTypeDefinition::GetColorDef(), TEXT("User.Color")));
 
-	// E: 번개 복제본에 메시 이미터를 더한다.
+	// E: 번개 복제본에 메시 이미터를 더한다. 이전 실행이 남긴 작업본은 먼저 지운다.
 	const FString PiercePath = FString::Printf(TEXT("%s/%s.%s"), FabFolder, PierceName, PierceName);
-	if (UObject* Existing = FPackageName::DoesPackageExist(FString(FabFolder) / PierceName) ? LoadObject<UNiagaraSystem>(nullptr, *PiercePath) : nullptr)
+	if (!DeleteSystem(PierceBuildName))
 	{
-		if (ObjectTools::ForceDeleteObjects({Existing}, false) != 1)
-		{
-			return Fail(TEXT("previous_pierce_not_deleted"));
-		}
+		return Fail(TEXT("previous_build_not_deleted"));
 	}
-	auto* Pierce = Cast<UNiagaraSystem>(FAssetToolsModule::GetModule().Get().DuplicateAsset(PierceName, FabFolder, Lightning));
+	IAssetTools& AssetTools = FAssetToolsModule::GetModule().Get();
+	auto* Pierce = Cast<UNiagaraSystem>(AssetTools.DuplicateAsset(PierceBuildName, FabFolder, Lightning));
 	if (!Pierce)
 	{
 		return Fail(TEXT("pierce_duplicate_failed"));
@@ -112,6 +119,11 @@ int32 UMMOSkillFxAssetsCommandlet::Main(const FString&)
 
 	// 액터의 재생 속도만큼 시뮬레이션 시간이 느리다. 한 번만 하나를 낸다.
 	auto* State = FindMember<FNiagaraEmitterStateData>(*Emitter, TEXT("EmitterState"));
+	auto* Bounds = FindMember<FBox>(*Emitter, TEXT("FixedBounds"));
+	if (!State || !Bounds)
+	{
+		return Fail(TEXT("engine_member_missing"));
+	}
 	State->LoopBehavior = ENiagaraLoopBehavior::Once;
 	State->LoopDuration.InitConstant(PierceSeconds * EffectPlaybackRate);
 	if (Emitter->GetNumSpawnInfos() != 1)
@@ -135,7 +147,7 @@ int32 UMMOSkillFxAssetsCommandlet::Main(const FString&)
 	Dynamic->Parameter0.XChannelDistribution.InitCurve({0.f, 1.f});
 
 	// SM_Pierce는 앞으로 0~600cm, 옆으로 ±75cm, 높이 61~120cm다. 상쇄한 지역 좌표로 경계를 잡는다.
-	*FindMember<FBox>(*Emitter, TEXT("FixedBounds")) = FBox(FVector(-10., -60., -20.), FVector(610., 60., 35.));
+	*Bounds = FBox(FVector(-10., -60., -20.), FVector(610., 60., 35.));
 
 	TArray<UNiagaraRendererProperties*> Renderers;
 	Emitter->ForEachRenderer([&Renderers](UNiagaraRendererProperties* Renderer) { Renderers.Add(Renderer); });
@@ -165,7 +177,18 @@ int32 UMMOSkillFxAssetsCommandlet::Main(const FString&)
 	{
 		UE_LOG(LogTemp, Display, TEXT("event=skill_fx_module module=%s enabled=%d"), *Module->GetClass()->GetName(), Module->IsModuleEnabled());
 	}
-	if (!UEditorLoadingAndSavingUtils::SavePackages({Slash->GetPackage(), Pierce->GetPackage()}, false))
+	// 여기까지 통과해야 기존 합본을 바꾼다. 지운 뒤 이름 바꾸기가 실패하면 기존 합본 없이 작업본만 남는다.
+	if (!DeleteSystem(PierceName))
+	{
+		return Fail(TEXT("previous_pierce_not_deleted"));
+	}
+	if (!AssetTools.RenameAssets({FAssetRenameData(Pierce, FabFolder, PierceName)}))
+	{
+		return Fail(TEXT("pierce_rename_failed"));
+	}
+	// 합본을 먼저 저장하고, 성공했을 때만 Q 기본값을 저장한다.
+	if (!UEditorLoadingAndSavingUtils::SavePackages({Pierce->GetPackage()}, false) ||
+		!UEditorLoadingAndSavingUtils::SavePackages({Slash->GetPackage()}, false))
 	{
 		return Fail(TEXT("save_failed"));
 	}

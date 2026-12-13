@@ -54,8 +54,9 @@ private:
 	bool ShowSkillEffect(uint64 Id, uint32 Skill, bool bWindup, double X, double Y, double AimX, double AimY);
 	bool ShowEffect(uint64 Id, uint32 Skill, uint32 EffectId, bool bWindup, FVector2D Origin, FVector2D Aim,
 		const GameLoginBridge::SSkillArea* Area, double DefaultSeconds);
-	// 지속 범위·투사체 객체에 객체 이펙트(Niagara)를 붙인다. 투사체 꼬리는 진행 반대편을 향한다. 붙였으면 true다.
-	bool AttachObjectEffect(class AStaticMeshActor& Owner, uint32 EffectId, bool bTrail);
+	// 지속 범위·투사체 객체에 객체 이펙트(Niagara)를 붙인다. 지속 범위는 판정 범위를 넘겨 크기를 맞춘다.
+	// 투사체 꼬리는 진행 반대편을 향한다. 붙였으면 true다.
+	bool AttachObjectEffect(class AStaticMeshActor& Owner, uint32 EffectId, bool bTrail, const GameLoginBridge::SSkillArea* Area);
 	void CorrectSkillFx(uint64 Id, uint32 Skill, FVector2D Origin);
 	void RemoveSkillFx(uint64 Id, bool bWindupOnly = false);
 	struct FCastOutline

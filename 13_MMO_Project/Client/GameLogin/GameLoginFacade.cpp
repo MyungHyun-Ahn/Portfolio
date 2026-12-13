@@ -474,6 +474,12 @@ namespace GameLoginBridge
 					m_upClient->Disconnect();
 				}
 				m_network.Stop();
+				// Stop은 세션이 모두 정리될 때까지 기다리므로 종료 이벤트가 메일박스에 있다.
+				// 그 이벤트를 꺼내야 메일박스가 지워진다. 화면 훅은 빌려 둔 것이 없어 불리지 않는다.
+				while (m_upClient && m_upClient->IsActive())
+				{
+					m_upClient->Tick();
+				}
 				m_upClient.reset();
 			}
 			bool fail() noexcept

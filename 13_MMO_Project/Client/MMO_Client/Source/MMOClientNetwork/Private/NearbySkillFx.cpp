@@ -201,7 +201,7 @@ bool FNearbyActors::ShowEffect(uint64 Id, uint32 Skill, uint32 EffectId, bool bW
 	return true;
 }
 
-bool FNearbyActors::AttachObjectEffect(AStaticMeshActor& Owner, uint32 EffectId, bool bTrail)
+bool FNearbyActors::AttachObjectEffect(AStaticMeshActor& Owner, uint32 EffectId, bool bTrail, const GameLoginBridge::SSkillArea* Area)
 {
 	GameLoginBridge::SEffect Effect;
 	if (EffectId == 0 || !GameLoginBridge::GetEffect(EffectId, Effect))
@@ -218,12 +218,13 @@ bool FNearbyActors::AttachObjectEffect(AStaticMeshActor& Owner, uint32 EffectId,
 	Flame->SetAutoActivate(false);
 	Flame->SetAutoDestroy(false);
 	Flame->SetupAttachment(Owner.GetRootComponent());
-	// 객체 메시의 크기와 이펙트 아트의 배율은 별개라 크기는 절대값으로 둔다.
+	// 객체 메시의 크기와 이펙트 아트의 배율은 별개라 크기는 절대값으로 두고, 판정 범위가 있으면 그 크기에 맞춘다.
+	// 상대 위치에는 객체 메시의 크기가 곱해지므로 높이(cm)는 그만큼 나눈다.
 	// 투사체 꼬리는 구체 메시(반지름 50) 안쪽에서 진행 반대편을 향한다.
 	Flame->SetAbsolute(false, false, true);
-	Flame->SetRelativeLocation(FVector(bTrail ? -32. : 0., 0., Effect.offsetZCm));
+	Flame->SetRelativeLocation(FVector(bTrail ? -32. : 0., 0., Effect.offsetZCm / Owner.GetActorScale3D().Z));
 	Flame->SetRelativeRotation(FRotator(0., bTrail ? 180. : 0., 0.));
-	Flame->SetRelativeScale3D(FVector(Effect.scaleX, Effect.scaleY, Effect.scaleZ));
+	Flame->SetRelativeScale3D(SkillFx::GetEffectScale(Effect, Area));
 	Flame->SetAsset(System);
 	if (!FMath::IsNearlyEqual(Effect.playbackRate, 1.f))
 	{
@@ -240,15 +241,27 @@ void FNearbyActors::CorrectSkillFx(uint64 Id, uint32 Skill, FVector2D Origin)
 	for (auto It = SkillFxActors.CreateKeyIterator(Id); It; ++It)
 	{
 		const auto& Fx = It.Value();
-		if (!Fx.bWindup || Fx.Skill != Skill) continue;
-		if (Origin.Equals(Fx.Aim))
+		if (!Fx.bWindup || Fx.Skill != Skill)
 		{
-			if (auto* Actor = Fx.Actor.Get()) Actor->Destroy();
+			continue;
+		}
+		// ShowEffect와 같은 규칙으로 놓는다. 판정 범위가 있으면 그 기준점이고, 원은 방향이 없다.
+		GameLoginBridge::SSkillArea Area;
+		const bool bArea = GameLoginBridge::GetSkillArea(Skill, Origin.X, Origin.Y, Fx.Aim.X, Fx.Aim.Y, Area);
+		const bool bDirectionless = bArea && Area.shape == GameLoginBridge::EAreaShape::Circle;
+		const FVector2D Anchor = bArea ? FVector2D(Area.x, Area.y) : Origin;
+		if (!bDirectionless && Anchor.Equals(Fx.Aim))
+		{
+			if (auto* Actor = Fx.Actor.Get())
+			{
+				Actor->Destroy();
+			}
 			It.RemoveCurrent();
 		}
 		else if (auto* Actor = Fx.Actor.Get())
 		{
-			Actor->SetActorLocationAndRotation(FVector(Origin, Actor->GetActorLocation().Z), FxYaw(Origin, Fx.Aim));
+			Actor->SetActorLocationAndRotation(FVector(Anchor, Actor->GetActorLocation().Z),
+				bDirectionless ? FRotator::ZeroRotator : FxYaw(Anchor, Fx.Aim));
 		}
 		return;
 	}

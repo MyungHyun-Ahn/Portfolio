@@ -521,6 +521,8 @@ namespace Game
 		if (m_isReconnecting)
 		{
 			++m_stats.m_reconnectFailures;
+			// 이어서 오는 종료 이벤트가 같은 재접속 실패를 다시 세지 않게 한다.
+			m_isReconnecting = false;
 		}
 		// 실패로 닫는 연결은 다시 접속하지 않는다.
 		m_isWaitingToReconnect = false;

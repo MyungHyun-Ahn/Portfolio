@@ -35,6 +35,8 @@ public:
 private:
 	TWeakObjectPtr<class AMMOSelfCharacter> Self;
 	bool bSpawnAttempted = false;
+	// 바닥이나 메시가 아직 없어 스폰을 미룬 것을 이미 알렸는가. 다음 Tick에 다시 시도한다.
+	bool bSpawnUnavailableReported = false;
 };
 
 

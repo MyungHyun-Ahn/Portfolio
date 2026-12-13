@@ -147,7 +147,7 @@ void FNearbyActors::SpawnAreaEffect(uint64 Id, uint32 SkillId, const GameLoginBr
 		Footprint->Tags.Add(TEXT("SkillAreaEffect"));
 		AreaEffects.Add(Id, Footprint);
 		Actor = Footprint;
-		const bool bEffect = AttachObjectEffect(*Footprint, ObjectEffectId, false);
+		const bool bEffect = AttachObjectEffect(*Footprint, ObjectEffectId, false, &Area);
 		UE_LOG(LogTemp, Log, TEXT("event=actor_fire_spawn role=R id=%llu ground=%d effect=%d | 서버 장판 표시를 생성했습니다."),
 			Id, Surface != nullptr, bEffect);
 	}
@@ -192,7 +192,7 @@ void FNearbyActors::SpawnProjectile(uint64 Id, int32 X, int32 Y, uint64, uint32 
 		bool bCore = false;
 		if (GameLoginBridge::GetSkillEffects(Skill, CastEffectId, ActivateEffectId, ObjectEffectId, CoreMaterial))
 		{
-			bTrail = AttachObjectEffect(*Actor, ObjectEffectId, true);
+			bTrail = AttachObjectEffect(*Actor, ObjectEffectId, true, nullptr);
 			if (auto* Core = CoreMaterial ? Cast<UMaterialInterface>(LoadSkillAsset(CoreMaterial)) : nullptr)
 			{
 				Actor->GetStaticMeshComponent()->SetMaterial(0, Core);

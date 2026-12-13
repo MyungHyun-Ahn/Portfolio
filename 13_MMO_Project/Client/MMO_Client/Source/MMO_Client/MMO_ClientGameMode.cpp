@@ -83,7 +83,13 @@ void AMMOEntryGameMode::Tick(float DeltaSeconds)
 	if (!World->LineTraceSingleByChannel(Floor, FVector(X, Y, 10000), FVector(X, Y, -10000), ECC_WorldStatic) ||
 		!GetDefault<AMMOSelfCharacter>()->GetMesh()->GetSkeletalMeshAsset())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("event=self_spawn_unavailable x=%d y=%d"), X, Y);
+		// 레벨 스트리밍이 늦으면 첫 Tick에 바닥이 없을 수 있다. 다음 Tick에 다시 시도하고 경고는 한 번만 남긴다.
+		bSpawnAttempted = false;
+		if (!bSpawnUnavailableReported)
+		{
+			bSpawnUnavailableReported = true;
+			UE_LOG(LogTemp, Warning, TEXT("event=self_spawn_unavailable x=%d y=%d | 바닥이나 캐릭터 메시가 없어 다음 프레임에 다시 시도합니다."), X, Y);
+		}
 		return;
 	}
 	const double HalfHeight = GetDefault<AMMOSelfCharacter>()->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();

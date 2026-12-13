@@ -330,7 +330,11 @@ void AMMOEntryPlayerController::PressWhirlwind()
 	if (auto* Login = FindLogin(GetGameInstance()))
 	{
 		// 시전자 중심 원의 좌표는 공용 세션의 현재 이동 위치로 정한다.
-		Login->RequestSkill(GetWorld(), MMOSkillBar::Whirlwind.SkillId, 0, FVector2D::ZeroVector);
+		// 다른 스킬처럼 보낸 뒤에는 좌클릭 홀드를 끝내 잠금이 풀려도 다시 걷지 않는다.
+		if (Login->RequestSkill(GetWorld(), MMOSkillBar::Whirlwind.SkillId, 0, FVector2D::ZeroVector))
+		{
+			ReleaseDestination();
+		}
 	}
 }
 void AMMOEntryPlayerController::PressGroundSkill(uint32 SkillId)

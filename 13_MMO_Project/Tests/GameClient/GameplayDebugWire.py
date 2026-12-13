@@ -67,7 +67,7 @@ def run():
         listener.bind(('127.0.0.1', 0))
         listener.listen(1)
         listener.settimeout(90)
-        cmd = [arg.replace('MMO.Test.WorldEntry', 'MMO.Test.WorldEntry,MMO.Test.GameplayDebug') for arg in command(listener, log)]
+        cmd = [arg.replace('MMO.Test.WorldEntry', 'MMO.Test.WorldEntry,MMO.Test.GameplayDebug') for arg in command(listener, log)] + ['-GameplayDebugWire']
         with subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT) as proc:
             try:
                 conn, _ = listener.accept()

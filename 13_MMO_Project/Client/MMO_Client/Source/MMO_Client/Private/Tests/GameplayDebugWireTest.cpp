@@ -10,13 +10,16 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "InputKeyEventArgs.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
 FAutoConsoleCommandWithWorld DebugWire(TEXT("MMO.Test.GameplayDebug"), TEXT("Observe local debug geometry during movement"),
  FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* Initial)
  {
-    auto* GI = Initial && Initial->IsGameWorld() ? Initial->GetGameInstance() : nullptr;
+    // Development 게임에도 들어가므로 시험 실행(-GameplayDebugWire)이 아니면 아무것도 하지 않는다.
+    auto* GI = Initial && Initial->IsGameWorld() && FParse::Param(FCommandLine::Get(), TEXT("GameplayDebugWire")) ? Initial->GetGameInstance() : nullptr;
     if (!GI) return;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI, [GI, Stage = 0](float) mutable
     {
