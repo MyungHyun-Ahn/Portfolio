@@ -35,6 +35,11 @@ public:
 	UPROPERTY(Config) FSkillFxSelection W;
 	UPROPERTY(Config) FSkillFxSelection E;
 	UPROPERTY(Config) FSkillFxSelection A;
+	// 지속형 이펙트는 시전 시간이 아닌 서버 오브젝트의 수명을 따른다.
+	UPROPERTY(Config) FSoftObjectPath ActorFireSystem;
+	UPROPERTY(Config) FSoftObjectPath ProjectileCoreMaterial;
+	UPROPERTY(Config) FSoftObjectPath PillarGroundMaterial;
+	UPROPERTY(Config) float ProjectileFireScale = 1.f;
 	// 스케일 1인 원본 이펙트의 반경. 스킬 판정 반경은 테이블에서 읽는다.
 	UPROPERTY(Config) float WhirlwindArtRadiusCm = 0.f;
 };

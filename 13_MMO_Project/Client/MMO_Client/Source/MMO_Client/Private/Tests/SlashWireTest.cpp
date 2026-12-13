@@ -9,6 +9,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
+#include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/WorldSettings.h"
 #include "NiagaraActor.h"
 #include "NiagaraComponent.h"
@@ -162,9 +164,15 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 	auto* GI = Initial->GetGameInstance();
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI,
 		[GI, Permit, Pressed = false, Last = FString(), Step = 1, LastReady = -1, Captured = false, SpinShot = -1,
-			SavedMaxDelta = 0.f, LastSpinReady = -1, Overlay = TSharedPtr<SButton>(),
-			FirstNearProxy = TWeakObjectPtr<USkeletalMeshComponent>()](float) mutable
+			SavedMaxDelta = 0.f, LastSpinReady = -1, LastFireballReady = -1, LastPillarReady = -1, Overlay = TSharedPtr<SButton>(),
+			WatchedArea = TWeakObjectPtr<AActor>(), WatchedProjectile = TOptional<TWeakObjectPtr<AActor>>(), FirstNearProxy = TWeakObjectPtr<USkeletalMeshComponent>()](float) mutable
 	{
+		if (WatchedProjectile.IsSet() && !WatchedProjectile.GetValue().IsValid())
+		{
+			UE_LOG(LogTemp, Display, TEXT("event=projectile_teardown area_alive=%d"), WatchedArea.IsValid());
+			FPlatformMisc::RequestExit(false);
+			return false;
+		}
 		auto* World = GI->GetWorld();
 		auto* PC = World ? GI->GetFirstLocalPlayerController(World) : nullptr;
 		auto* Self = PC ? Cast<AMMOSelfCharacter>(PC->GetPawn()) : nullptr;
@@ -231,6 +239,14 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 					Key(EKeys::LeftMouseButton, IE_Pressed);
 					Key(EKeys::LeftMouseButton, IE_Released);
 				}
+				else if (Cmd == TEXT("pillar_aim") || Cmd == TEXT("pillar_far"))
+				{
+					const auto Offset = Cmd == TEXT("pillar_far") ? FVector(0, 1050, 0) : FVector(215, -310, 0);
+					const FVector Target = Self->GetActorLocation() + Offset;
+					FVector2D Pixel;
+					if (!PC->ProjectWorldLocationToScreen(FVector(Target.X, Target.Y, 0), Pixel)) return false;
+					PC->SetMouseLocation(FMath::RoundToInt(Pixel.X), FMath::RoundToInt(Pixel.Y));
+				}
 				else if (Cmd == TEXT("ahead"))
 				{
 					int32 W, H;
@@ -255,7 +271,7 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 				else if (Cmd == TEXT("stop")) { Key(EKeys::SpaceBar, IE_Pressed); Key(EKeys::SpaceBar, IE_Released); }
 				else if (Cmd == TEXT("rmb")) { Key(EKeys::RightMouseButton, IE_Pressed); Key(EKeys::RightMouseButton, IE_Released); }
 				else if (Cmd == TEXT("q")) { Key(EKeys::Q, IE_Pressed); Key(EKeys::Q, IE_Released); }
-				else if (Cmd == TEXT("w") || Cmd == TEXT("e"))
+				else if (Cmd == TEXT("w") || Cmd == TEXT("e") || Cmd == TEXT("s") || Cmd == TEXT("r"))
 				{
 					FHitResult Ground;
 					if (PC->GetHitResultUnderCursorForObjects(GroundObjects, false, Ground))
@@ -263,7 +279,7 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 						UE_LOG(LogTemp, Display, TEXT("event=skill_ground step=%d x=%d y=%d"), Step,
 							FMath::RoundToInt(Ground.ImpactPoint.X), FMath::RoundToInt(Ground.ImpactPoint.Y));
 					}
-					const FKey SkillKey = Cmd == TEXT("w") ? EKeys::W : EKeys::E;
+					const FKey SkillKey = Cmd == TEXT("w") ? EKeys::W : (Cmd == TEXT("e") ? EKeys::E : (Cmd == TEXT("s") ? EKeys::S : EKeys::R));
 					for (auto Event : {IE_Pressed, IE_Repeat, IE_Released})
 					{
 						Key(SkillKey, Event);
@@ -292,8 +308,47 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 					Key(EKeys::A, IE_Repeat);
 					Key(EKeys::A, IE_Released);
 				}
+				else if (Cmd == TEXT("areas") || Cmd == TEXT("watch_area"))
+				{
+					int32 Count = 0;
+					for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+					{
+						if (!It->ActorHasTag(TEXT("SkillAreaEffect"))) continue;
+						if (Cmd == TEXT("watch_area")) WatchedArea = *It;
+						const auto P = It->GetActorLocation();
+						const auto* Mesh = It->GetStaticMeshComponent();
+						UE_LOG(LogTemp, Display, TEXT("event=area_view step=%d x=%.0f y=%.0f radius=%.0f visible=%d transient=%d decals=%d"),
+							Step, P.X, P.Y, Mesh->Bounds.BoxExtent.X, Mesh->IsVisible() && !It->IsHidden(), It->HasAnyFlags(RF_Transient), Mesh->bReceivesDecals);
+						++Count;
+					}
+					for (TActorIterator<ANearbyMonster> It(World); It; ++It)
+					{
+						if (It->GetEntityId() == 101)
+							UE_LOG(LogTemp, Display, TEXT("event=area_hp step=%d hp=%u"), Step, It->GetHp());
+					}
+					UE_LOG(LogTemp, Display, TEXT("event=area_count step=%d count=%d"), Step, Count);
+				}
+				else if (Cmd == TEXT("pillar_photo"))
+					FScreenshotRequest::RequestScreenshot(Permit + TEXT("-pillar.png"), false, false);
+				else if (Cmd == TEXT("projectiles") || Cmd == TEXT("watch_teardown"))
+				{
+					int32 Count = 0;
+					for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+					{
+						if (!It->ActorHasTag(TEXT("SkillProjectile"))) continue;
+						if (Cmd == TEXT("watch_teardown")) WatchedProjectile.Emplace(*It);
+						const auto P = It->GetActorLocation();
+						const double Radius = It->GetStaticMeshComponent()->Bounds.BoxExtent.X;
+						const auto* Flame = It->FindComponentByClass<UNiagaraComponent>();
+						const auto Forward = Flame ? Flame->GetForwardVector() : FVector::ZeroVector;
+						UE_LOG(LogTemp, Display, TEXT("event=projectile_view step=%d x=%.1f y=%.1f radius=%.1f transient=%d actor_yaw=%.1f flame_x=%.3f flame_y=%.3f"),
+							Step, P.X, P.Y, Radius, It->HasAnyFlags(RF_Transient), It->GetActorRotation().Yaw, Forward.X, Forward.Y);
+						++Count;
+					}
+					UE_LOG(LogTemp, Display, TEXT("event=projectile_count step=%d count=%d"), Step, Count);
+				}
 				else if (Cmd == TEXT("disabled"))
-					for (auto K : {EKeys::R,EKeys::S,EKeys::D,EKeys::F})
+					for (auto K : {EKeys::D,EKeys::F})
 					{ Key(K, IE_Pressed); Key(K, IE_Released); }
 				if (Cmd == TEXT("rmb") && View->GetWindow())
 				{
@@ -366,6 +421,21 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 							{
 								UE_LOG(LogTemp, Display, TEXT("event=spin_icon step=%d quarter=%d"), Step, Quarter);
 								LastSpinReady = Quarter;
+							}
+						}
+					}
+					else if (Texture->GetFName() == TEXT("S_fireball") || Texture->GetFName() == TEXT("R_fire_pillar"))
+					{
+						float Ready;
+						if (It->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Ready")), Ready))
+						{
+							const int32 Quarter = FMath::FloorToInt(Ready * 4);
+							const bool bPillar = Texture->GetFName() == TEXT("R_fire_pillar");
+							int32& LastQuarter = bPillar ? LastPillarReady : LastFireballReady;
+							if (Quarter != LastQuarter)
+							{
+								UE_LOG(LogTemp, Display, TEXT("event=%s_icon step=%d quarter=%d"), bPillar ? TEXT("pillar") : TEXT("fireball"), Step, Quarter);
+								LastQuarter = Quarter;
 							}
 						}
 					}

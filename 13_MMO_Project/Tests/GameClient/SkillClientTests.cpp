@@ -32,19 +32,21 @@ namespace
 	public:
 		explicit CClientFixture(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
 		using GameClient::m_skillState;
+		using GameClient::GetObservedDestination;
 		using Point = GameCoreLib::SCoord2D;
 		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{};
 		Point origin{}, aim{};
+		void onObservedSpawn(uint64_t id, const Game::SObservedObject&) noexcept override { CHECK(id != 711); }
 		void onSelfSkillCast(uint32_t, Point o, Point a) noexcept override { ++starts; origin=o; aim=a; }
 		void onSelfSkill(uint32_t, Point o, Point a) noexcept override { CHECK(starts == fires+1); ++fires; origin=o; aim=a; }
-		void onSelfSkillCastOrigin(uint32_t id, Point o) noexcept override { CHECK(id==7 && o.m_xCm==12 && o.m_yCm==14); ++origins; }
+		void onSelfSkillCastOrigin(uint32_t id, Point o) noexcept override { CHECK(((id==7 && o.m_xCm==12) || (id==6 && o.m_xCm==32)) && o.m_yCm==14); ++origins; }
 		void onSkillResponse(GameData::EResultCode result, uint32_t id) noexcept override {
 			using R = GameData::EResultCode;
 			constexpr R expected[]{R::UnknownSkill, R::SkillCooldown, R::SkillOutOfRange, R::Rejected, R::Rejected,
 				R::Success, R::SkillOutOfRange, R::Success, R::Success, R::Success};
-			if (responses == 10)
+			if (responses == 10 || responses == 11)
 			{
-				CHECK(id == 5 && result == R::Success);
+				CHECK(id == (responses == 10 ? 5u : 6u) && result == R::Success);
 				++responses;
 				return;
 			}
@@ -58,6 +60,12 @@ namespace
 			CHECK(caster==55 && id==4 && o.m_yCm==7 && a.m_xCm==11); ++skills;
 		}
 		void onObservedSkillHit(uint64_t caster, uint32_t id, uint64_t target, uint32_t damage, uint32_t hp) noexcept override {
+			if (id == 6)
+			{
+				CHECK(caster == 23 && target == 80 && damage == 25 && hp == 75 && GetObservedObjects().at(target).m_hp == hp);
+				++hits;
+				return;
+			}
 			CHECK(caster==999 && id==1 && GetObservedObjects().at(target).m_hp==hp);
 			CHECK((target==56 && damage==30 && hp==70) || (target==55 && damage==100 && hp==0)); ++hits;
 		}
@@ -106,6 +114,14 @@ int main()
 	CHECK(client.ConfigureSelfMovement(100,-1000,-1000,1000,1000));
 	CHECK(client.ReqWorldMoveCompletion());
 	wait(State::Completed);
+	if (std::getenv("TEST_BAD_AREA"))
+	{
+		CHECK(client.RequestSkill(4, 0, 200, -100));
+		pump([&]() { return !client.IsActive(); });
+		CHECK(client.GetObservedObjects().empty());
+		network.Stop();
+		return 0;
+	}
 	pump([&]{return client.GetObservedObjects().size()==3;});
 	std::uint64_t target{};
 	double remaining{}, total{};
@@ -145,6 +161,11 @@ int main()
 	CHECK(client.hits==2 && client.skills==1 && client.casts==1 && client.missingHits==1 && client.missingCasters==2);
 	CHECK(client.GetObservedObjects().at(55).m_hp==0 && client.GetObservedObjects().at(56).m_hp==70);
 	pump([&]{return client.GetObservedObjects().contains(90);});
+	CHECK(client.GetObservedObjects().at(90).m_xCm == 22);
+	client.StepNearbyMovement(.25);
+	CHECK(client.GetObservedObjects().at(90).m_xCm == 322);
+	client.StepNearbyMovement(.5);
+	CHECK(client.GetObservedObjects().at(90).m_xCm == 622 && !client.GetObservedDestination(90));
 	CHECK(!client.RequestSkill(2, 55, 22, 14) && !client.RequestSkill(3, 55, 22, 14));
 	CHECK(client.RequestSkill(2, 55, 22, 700));
 	CHECK(client.starts==3 && client.fires==3 && client.aim.m_yCm==700 && client.m_skillState.IsMoveLockedBy(3));
@@ -160,9 +181,9 @@ int main()
 	client.StepSkills(1);
 	CHECK(client.StartSelfMove(90, 14, false));
 	const auto pendingMoves = client.GetPendingMoveCount();
-	CHECK(!client.RequestSkill(4, 80, 30, 14) && !client.RequestSkill(6, 80, 30, 14));
-	CHECK(!client.RequestSkill(8, 80, 22, 14));
-	CHECK(client.GetSkillCooldown(8, remaining, total) && remaining == 0 && total > 0);
+	CHECK(!client.RequestSkill(4, 80, 823, 14));
+	CHECK(!client.RequestSkill(9, 80, 22, 14));
+	CHECK(client.GetSkillCooldown(9, remaining, total) && remaining == 0 && total > 0);
 	CHECK(client.RequestSkill(5, 80, 22, 14));
 	CHECK(!client.RequestSkill(5, 80, 22, 14));
 	CHECK(client.starts == 6 && client.fires == 6 && client.aim.m_xCm == 22 && client.aim.m_yCm == 14);
@@ -173,12 +194,30 @@ int main()
 	CHECK(client.GetSelfMovement()->GetDestination()->m_xCm == 90 && client.GetPendingMoveCount() == pendingMoves);
 	client.StepSelfMovement(.1);
 	CHECK(client.GetSelfMovement()->GetPosition().m_xCm == 32 && client.GetObservedObjects().at(80).m_hp == 100 && client.hits == 2);
+	CHECK(!client.RequestSkill(6, 80, 32, 14));
+	CHECK(client.RequestSkill(6, 80, -400, 210));
+	CHECK(!client.GetSelfCastProgress(castFraction) && client.IsMoveLocked());
+	pump([&](){ return client.responses == 12; });
+	CHECK(client.GetSelfCastProgress(castFraction));
+	CHECK(client.GetSkillCooldown(6, remaining, total) && remaining == 2 && total == 2);
+	CHECK(!client.RequestSkill(6, 80, -400, 210));
+	client.StepSkills(.4);
+	CHECK(client.starts == 7 && client.fires == 7 && client.aim.m_xCm == -400 && client.aim.m_yCm == 210);
+	CHECK(!client.GetObservedObjects().contains(91) && client.GetObservedObjects().at(80).m_hp == 100);
+	CHECK(!client.RequestSkill(4, 80, 832, 15));
+	CHECK(client.RequestSkill(4, 80, 832, 14));
+	CHECK(!client.RequestSkill(4, 80, 832, 14));
+	client.StepSkills(6);
+	CHECK(client.GetObservedObjects().contains(89) && client.GetObservedObjects().at(80).m_hp == 100);
 	CHECK(client.RequestWorldMove(9));
 	CHECK(!client.RequestSkill(1,55,0,0));
 	pump([&]{return !client.GetWorldMove().IsMovePending();});
-	CHECK(!client.GetObservedObjects().contains(55));
+	CHECK(!client.GetObservedObjects().contains(55) && !client.GetObservedObjects().contains(90));
+	CHECK(client.GetObservedObjects().at(80).m_hp == 75 && client.hits == 3);
+	CHECK(client.GetObservedObjects().at(91).m_casterId == 57 && client.GetObservedObjects().at(91).m_xCm == -120);
 	client.Disconnect();
-	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==6 && client.m_skillState.GetCooldown(1)==0);
+	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==8 && client.m_skillState.GetCooldown(1)==0);
 	pump([&]{return !client.IsActive();});
+	CHECK(client.GetObservedObjects().empty() && !client.GetObservedDestination(91));
 	network.Stop();
 }

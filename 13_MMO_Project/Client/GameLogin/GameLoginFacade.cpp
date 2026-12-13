@@ -110,13 +110,25 @@ namespace GameLoginBridge
 				{
 					m_pNearby->SpawnMonster(id, object.m_xCm, object.m_yCm, object.m_monsterId, object.m_hp, object.m_maxHp);
 				}
+				else if (object.m_objectType == GameData::EObjectType::AreaEffect)
+				{
+					SSkillArea area;
+					if (GetSkillArea(object.m_skillId, object.m_xCm, object.m_yCm, object.m_aimXCm, object.m_aimYCm, area))
+					{
+						m_pNearby->SpawnAreaEffect(id, object.m_skillId, area);
+					}
+					return;
+				}
+				else if (object.m_objectType == GameData::EObjectType::Projectile)
+				{
+					m_pNearby->SpawnProjectile(id, object.m_xCm, object.m_yCm, object.m_casterId, object.m_skillId);
+				}
 				else if (object.m_objectType == GameData::EObjectType::Character)
 				{
 					m_pNearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str());
 				}
 				else
 				{
-					// 스킬 효과(지속 범위, 투사체)는 아직 표시하지 않는다.
 					return;
 				}
 				onObservedPosition(id, object.m_xCm, object.m_yCm, false);
@@ -134,7 +146,7 @@ namespace GameLoginBridge
 				{
 					return;
 				}
-				const auto velocity = TravelVelocity(x, y, GetObservedDestination(id), GetMoveSpeedCmPerSecond());
+				const auto velocity = TravelVelocity(x, y, GetObservedDestination(id), GetObservedObjects().at(id).m_moveSpeedCmPerSecond);
 				m_pNearby->Move(id, x, y, isCorrection, velocity.m_xCm, velocity.m_yCm);
 			}
 			void onObservedClear() noexcept override

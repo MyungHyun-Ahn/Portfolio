@@ -27,7 +27,7 @@ def run():
         cmd = command(listener, log)
         cmd[cmd.index('-ExecCmds=MMO.Test.WorldEntry')] += ',MMO.Test.MapMove'
         cmd[cmd.index('-seconds=8')] = '-seconds=16'
-        cmd.append('-MapMoveWire')
+        cmd.extend(['-MapMoveWire', '-WatchMapArea'])
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         try:
             conn, _ = listener.accept()
@@ -53,6 +53,7 @@ def run():
                         wait_log(log, r'event=nearby_monster_despawned id=9100000001 ')
                     if map_id == TOWN[0]:
                         # 없는 맵으로의 요청은 거절한다. UE는 마을에 그대로 있고, 다음 프레임은 필드로의 요청이다.
+                        send(conn, 'HBQiiBiiQIii', 7, 3, 700, -240, 95, 0, 0, 0, 999, 4, -240, 95)
                         assert frame(conn) == struct.pack('<HIQ', 3, 9, 0)
                         send(conn, 'HBIQ', 4, 1, 0, 0)
                         wait_log(log, r'event=world_move_rejected map=9 ')
@@ -69,6 +70,7 @@ def run():
     assert text.count('event=world_ready') == 2 and 'submitted=0' not in text
     assert 'event=world_package_missing' not in text and 'event=world_level_missing' not in text
     # 마을의 본인 캐릭터는 필드로 떠날 때 한 번 정리되고, 필드에서 새 ID로 다시 만들어진다.
+    assert 'event=map_move_wire step=2 area_alive=1' in text and 'event=map_area_cleared alive=0' in text
     assert text.count('event=self_spawned') == 2
     assert text.count('event=nearby_monster_spawned') == 1
     print('PASS: rejected map move stays in the town level, accepted move opens the field level, completes entry and shows a monster')

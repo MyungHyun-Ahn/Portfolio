@@ -5,6 +5,8 @@
 #include "Containers/Ticker.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Engine/StaticMeshActor.h"
+#include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -19,19 +21,39 @@ namespace
 			if (!Initial || !Initial->IsGameWorld() || !FParse::Param(FCommandLine::Get(), TEXT("MapMoveWire"))) return;
 			auto* Instance = Initial->GetGameInstance();
 			if (!Instance) return;
-			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(Instance, [Instance, Step = 0](float) mutable
+			const bool bWatchArea = FParse::Param(FCommandLine::Get(), TEXT("WatchMapArea"));
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(Instance, [Instance, bWatchArea, Step = 0, TownId = uint64(0), Area = TWeakObjectPtr<AStaticMeshActor>()](float) mutable
 			{
 				auto* World = Instance->GetWorld();
 				auto* Login = Instance->GetSubsystem<UGameLoginSubsystem>();
 				uint64 Id = 0;
 				int32 X = 0, Y = 0;
 				if (!World || !Login || !Login->GetSelfSpawn(World, Id, X, Y)) return true;
+				if (bWatchArea && Step == 0 && !Area.IsValid())
+				{
+					for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+					{
+						if (It->ActorHasTag(TEXT("SkillAreaEffect")))
+						{
+							TownId = Id;
+							Area = *It;
+							break;
+						}
+					}
+					if (!Area.IsValid()) return true;
+				}
+				if (Step == 2)
+				{
+					if (Id == TownId) return true;
+					UE_LOG(LogTemp, Display, TEXT("event=map_area_cleared alive=%d"), Area.IsValid());
+					return false;
+				}
 				if (Login->RequestWorldMove(World, Step == 0 ? 9 : 2))
 				{
 					++Step;
-					UE_LOG(LogTemp, Display, TEXT("event=map_move_wire step=%d"), Step);
+					UE_LOG(LogTemp, Display, TEXT("event=map_move_wire step=%d area_alive=%d"), Step, Area.IsValid());
 				}
-				return Step < 2;
+				return Step < 2 || bWatchArea;
 			}));
 		}));
 }

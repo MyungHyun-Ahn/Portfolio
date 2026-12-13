@@ -19,6 +19,26 @@ namespace
 		int m_activations{};
 		void Spawn(unsigned long long, int, int, const wchar_t*) override {}
 		void SpawnMonster(unsigned long long, int, int, unsigned int, unsigned int, unsigned int) override {}
+		int m_areas{};
+		void SpawnAreaEffect(unsigned long long id, unsigned int skill, const SSkillArea& area) override
+		{
+			CHECK(id == 700 + skill && area.x == -120 && area.y == 45);
+			CHECK(skill == 8 + m_areas);
+			if (skill == 8)
+			{
+				CHECK(area.shape == EAreaShape::Circle && area.radius == 300);
+			}
+			else if (skill == 9)
+			{
+				CHECK(area.shape == EAreaShape::Cone && area.dx == 0 && area.dy == -1);
+			}
+			else
+			{
+				CHECK(area.shape == EAreaShape::Rectangle && area.dx == 1 && area.dy == 0);
+			}
+			++m_areas;
+		}
+		void SpawnProjectile(unsigned long long, int, int, unsigned long long, unsigned int) override {}
 		void Despawn(unsigned long long) override {}
 		void Move(unsigned long long, double, double, bool, double, double) override {}
 		void SkillRejected(unsigned int, unsigned int) override {}
@@ -59,8 +79,19 @@ int main(void)
 	Pump(*login, nearby, [&]() { return login->GetApprovedWorld(map, instance); });
 	CHECK(login->ConfigureMovement(map) && login->RequestCompletion());
 	Pump(*login, nearby, [&]() { return login->GetObservedHp(56, hp, maxHp); });
-	CHECK(!login->FindApproachTarget(target));
-	CHECK(!login->RequestSkillOrApproach(&nearby, 2, 55));
+	if (scenario == "areas")
+		{
+			CHECK(nearby.m_areas == 3);
+			CHECK(!login->RequestSkill(&nearby, 10, 0, 0, 0));
+			CHECK(login->RequestSkill(&nearby, 10, 0, 1500, -200));
+			CHECK(login->RequestWorldMove(2));
+			Pump(*login, nearby, [&]() { return !login->IsWorldMovePending(); });
+			Destroy(login);
+			UnloadGameData();
+			return 0;
+		}
+		CHECK(!login->FindApproachTarget(target));
+		CHECK(!login->RequestSkillOrApproach(&nearby, 2, 55));
 	CHECK(!login->RequestSkillOrApproach(&nearby, 1, 99));
 	CHECK(login->RequestSkillOrApproach(&nearby, 1, 55));
 	if (scenario == "near")

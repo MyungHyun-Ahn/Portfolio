@@ -8,9 +8,58 @@
 #include "NearbyCharacter.h"
 #include "Components/LineBatchComponent.h"
 #include "NearbyMonster.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
+#include "SkillFxSettings.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
+
+namespace
+{
+AStaticMeshActor* SpawnSkillActor(UWorld& World)
+{
+	FActorSpawnParameters Params;
+	Params.ObjectFlags |= RF_Transient;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	return World.SpawnActor<AStaticMeshActor>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
+}
+
+void AttachProjectileFire(AStaticMeshActor& Owner, uint64 Id)
+{
+	const auto* Settings = GetDefault<USkillFxSettings>();
+	const auto& Path = Settings->ActorFireSystem;
+	auto* System = Path.IsValid() && FPackageName::DoesPackageExist(Path.GetLongPackageName()) ? Cast<UNiagaraSystem>(Path.TryLoad()) : nullptr;
+	if (System)
+	{
+		auto* Flame = NewObject<UNiagaraComponent>(&Owner);
+		Owner.AddInstanceComponent(Flame);
+		Flame->SetAutoActivate(false);
+		Flame->SetAutoDestroy(false);
+		Flame->SetupAttachment(Owner.GetRootComponent());
+		// 투사체 메시의 반경과 화염 아트의 배율은 별개다.
+		Flame->SetAbsolute(false, false, true);
+		Flame->SetRelativeLocation(FVector(-32., 0., 0.));
+		Flame->SetRelativeRotation(FRotator(0., 180., 0.));
+		Flame->SetRelativeScale3D(FVector(Settings->ProjectileFireScale));
+		Flame->SetAsset(System);
+		Flame->RegisterComponent();
+		Flame->Activate(true);
+	}
+	const auto& CorePath = Settings->ProjectileCoreMaterial;
+	auto* Core = CorePath.IsValid() && FPackageName::DoesPackageExist(CorePath.GetLongPackageName())
+		? Cast<UMaterialInterface>(CorePath.TryLoad()) : nullptr;
+	if (Core)
+	{
+		Owner.GetStaticMeshComponent()->SetMaterial(0, Core);
+	}
+	UE_LOG(LogTemp, Log, TEXT("event=actor_fire_spawn role=S id=%llu niagara=%d core=%d | 서버 오브젝트 표시를 생성했습니다."),
+		Id, System != nullptr, Core != nullptr);
+}
+}
 
 void FNearbyActors::SkillRejected(uint32 Skill, uint32 MessageId)
 {
@@ -97,6 +146,77 @@ void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, 
 		Id, MonsterId, X, Y, Mesh ? 1 : 0, ScalePercent);
 }
 
+void FNearbyActors::SpawnAreaEffect(uint64 Id, uint32 SkillId, const GameLoginBridge::SSkillArea& Area)
+{
+	check(IsInGameThread());
+	UWorld* Entry = World.Get();
+	if (!Entry || Entry->bIsTearingDown || SkillId != MMOSkillBar::Pillar.SkillId || Area.shape != GameLoginBridge::EAreaShape::Circle || Area.radius <= 0)
+	{
+		return;
+	}
+	auto* Actor = AreaEffects.FindRef(Id).Get();
+	if (!Actor)
+	{
+		const auto& Path = GetDefault<USkillFxSettings>()->PillarGroundMaterial;
+		auto* Surface = Path.IsValid() && FPackageName::DoesPackageExist(Path.GetLongPackageName()) ? Cast<UMaterialInterface>(Path.TryLoad()) : nullptr;
+		auto* Shape = LoadObject<UStaticMesh>(nullptr, Surface ? TEXT("/Engine/BasicShapes/Plane.Plane") : TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+		if (!Shape) return;
+		auto* Footprint = SpawnSkillActor(*Entry);
+		if (!Footprint) return;
+		Footprint->SetMobility(EComponentMobility::Movable);
+		Footprint->SetActorEnableCollision(false);
+		auto* Mesh = Footprint->GetStaticMeshComponent();
+		Mesh->SetStaticMesh(Shape);
+		Mesh->SetCastShadow(false);
+		Mesh->SetReceivesDecals(false);
+		if (Surface) Mesh->SetMaterial(0, Surface);
+		else if (auto* Fallback = Mesh->CreateDynamicMaterialInstance(0))
+		{
+			Fallback->SetVectorParameterValue(TEXT("Color"), FLinearColor(.055f, .046f, .05f));
+		}
+		Footprint->Tags.Add(TEXT("SkillAreaEffect"));
+		AreaEffects.Add(Id, Footprint);
+		Actor = Footprint;
+		UE_LOG(LogTemp, Log, TEXT("event=actor_fire_spawn role=R id=%llu ground=%d | 서버 장판 표시를 생성했습니다."), Id, Surface != nullptr);
+	}
+	const auto Extent = CastChecked<AStaticMeshActor>(Actor)->GetStaticMeshComponent()->GetStaticMesh()->GetBounds().BoxExtent;
+	Actor->SetActorScale3D(FVector(Area.radius / Extent.X, Area.radius / Extent.Y, 1. / FMath::Max(1., Extent.Z)));
+	Actor->SetActorLocation(FVector(Area.x, Area.y, 2.));
+}
+
+void FNearbyActors::SpawnProjectile(uint64 Id, int32 X, int32 Y, uint64, uint32 Skill)
+{
+	check(IsInGameThread());
+	UWorld* Entry = World.Get();
+	uint32 Name, CooldownMs, CastMs, Radius;
+	if (!Entry || Entry->bIsTearingDown || !GameLoginBridge::GetSkill(Skill, Name, CooldownMs, CastMs, Radius) || !Radius) return;
+
+	auto* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	if (!Sphere) return;
+	auto* Actor = Cast<AStaticMeshActor>(Projectiles.FindRef(Id).Get());
+	const bool bNew = !Actor;
+	if (!Actor)
+	{
+		Actor = SpawnSkillActor(*Entry);
+		if (!Actor) return;
+		Actor->SetMobility(EComponentMobility::Movable);
+		Actor->SetActorEnableCollision(false);
+		Actor->GetStaticMeshComponent()->SetStaticMesh(Sphere);
+		if (auto* Material = Actor->GetStaticMeshComponent()->CreateDynamicMaterialInstance(0))
+		{
+			Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .16f, .015f));
+		}
+		Actor->Tags.Add(TEXT("SkillProjectile"));
+		Projectiles.Add(Id, Actor);
+	}
+	Actor->SetActorScale3D(FVector(Radius / Sphere->GetBounds().BoxExtent.X));
+	Actor->SetActorLocation(FVector(X, Y, Radius));
+	if (bNew)
+	{
+		AttachProjectileFire(*Actor, Id);
+	}
+}
+
 ANearbyMonster* FNearbyActors::FindMonster(uint64 Id) const
 {
 	return Monsters.FindRef(Id).Get();
@@ -112,6 +232,11 @@ void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection, double
 	check(IsInGameThread());
 	UWorld* Entry = World.Get();
 	if (!Entry || Entry->bIsTearingDown) return;
+	if (auto* Projectile = Projectiles.FindRef(Id).Get())
+	{
+		Projectile->SetActorLocation(FVector(X, Y, Projectile->GetActorLocation().Z));
+		if (VX != 0. || VY != 0.) Projectile->SetActorRotation(FVector(VX, VY, 0.).Rotation());
+	}
 	if (auto* Actor = Actors.FindRef(Id).Get()) Actor->ApplyMovement(X, Y, bCorrection, VX, VY);
 }
 
@@ -249,6 +374,18 @@ void FNearbyActors::Despawn(uint64 Id)
 	TWeakObjectPtr<ANearbyMonster> Monster;
 	UWorld* Entry = World.Get();
 	const bool bAlive = Entry && !Entry->bIsTearingDown;
+	TWeakObjectPtr<AActor> Area;
+	if (AreaEffects.RemoveAndCopyValue(Id, Area) && bAlive && Area.IsValid())
+	{
+		Area->Destroy();
+		UE_LOG(LogTemp, Log, TEXT("event=actor_fire_despawn role=R id=%llu | 장판 표시를 제거했습니다."), Id);
+	}
+	TWeakObjectPtr<AActor> Projectile;
+	if (Projectiles.RemoveAndCopyValue(Id, Projectile) && bAlive && Projectile.IsValid())
+	{
+		Projectile->Destroy();
+		UE_LOG(LogTemp, Log, TEXT("event=actor_fire_despawn role=S id=%llu | 투사체 표시를 제거했습니다."), Id);
+	}
 	if (Actors.RemoveAndCopyValue(Id, Actor) && bAlive && Actor.IsValid()) Actor->Destroy();
 	if (Monsters.RemoveAndCopyValue(Id, Monster) && bAlive && Monster.IsValid())
 	{
@@ -270,6 +407,10 @@ void FNearbyActors::Clear()
 	{
 		for (auto& Entry : AutoTargetFx)
 			if (auto* Actor = Entry.Value.Actor.Get()) Actor->Destroy();
+		for (auto& Entry : AreaEffects)
+			if (auto* Actor = Entry.Value.Get()) Actor->Destroy();
+		for (auto& Entry : Projectiles)
+			if (auto* Actor = Entry.Value.Get()) Actor->Destroy();
 		for (auto& Entry : Actors)
 			if (auto* Actor = Entry.Value.Get()) Actor->Destroy();
 		for (auto& Item : DepartingMonsters)
@@ -281,6 +422,8 @@ void FNearbyActors::Clear()
 	Casts.Reset();
 	Activations.Reset();
 	Actors.Reset();
+	AreaEffects.Reset();
+	Projectiles.Reset();
 	Monsters.Reset();
 	DepartingMonsters.Reset();
 }

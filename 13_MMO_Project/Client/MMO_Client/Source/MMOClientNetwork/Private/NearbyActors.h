@@ -18,6 +18,8 @@ public:
 	explicit FNearbyActors(UWorld& EntryWorld) : World(&EntryWorld) {}
 	void Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname) override;
 	void SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, uint32 Hp, uint32 MaxHp) override;
+	void SpawnAreaEffect(uint64 Id, uint32 SkillId, const GameLoginBridge::SSkillArea& Area) override;
+	void SpawnProjectile(uint64 Id, int32 X, int32 Y, uint64 Caster, uint32 Skill) override;
 	void SkillRejected(uint32 Skill, uint32 MessageId) override;
 	void SkillHit(uint64 Caster, uint32 Skill, uint64 Target, uint32 Damage, uint32 Hp) override;
 	ANearbyMonster* FindMonster(uint64 Id) const;
@@ -63,6 +65,8 @@ private:
 	TWeakObjectPtr<UWorld> World;
 	TMap<uint64, TWeakObjectPtr<ANearbyCharacter>> Actors;
 	TMap<uint64, TWeakObjectPtr<ANearbyMonster>> Monsters;
+	TMap<uint64, TWeakObjectPtr<AActor>> Projectiles;
+	TMap<uint64, TWeakObjectPtr<AActor>> AreaEffects;
 	TArray<TWeakObjectPtr<ANearbyMonster>> DepartingMonsters;
 	// 메시 에셋이 없다고 이미 알린 MonsterId. 같은 경고를 스폰마다 되풀이하지 않는다.
 	TSet<uint32> MissingMeshMonsterIds;

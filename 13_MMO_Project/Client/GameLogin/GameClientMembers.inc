@@ -10,7 +10,7 @@ public:
 	// 경과 시간(초)만큼 진행한다. 서버 틱과 같을 필요가 없다(CClientMovement 참고).
 	void StepNearbyMovement(double deltaSeconds) noexcept
 	{
-		m_observedObjects.Step(m_moveSpeedCmPerSecond, deltaSeconds, [this](std::uint64_t id, GameCoreLib::SCoord2D position)
+		m_observedObjects.Step(deltaSeconds, [this](std::uint64_t id, GameCoreLib::SCoord2D position)
 			{
 				onObservedPosition(id, position.m_xCm, position.m_yCm, false);
 			});

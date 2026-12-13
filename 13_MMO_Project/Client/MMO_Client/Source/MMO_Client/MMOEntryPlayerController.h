@@ -36,10 +36,13 @@ private:
 	void PressSweep();
 	void PressPierce();
 	void PressWhirlwind();
+	void PressPillar();
+	void PressFireball();
 	void PressGroundSkill(uint32 SkillId);
 	bool TraceGround(FHitResult& Hit) const;
 	void UpdateCombatPanel();
 	TSharedPtr<SWidget> CombatPanel;
+	bool IsCursorOverViewport() const;
 	void UpdateHover();
 	void SetHover(class ANearbyMonster* Monster);
 	TWeakObjectPtr<ANearbyMonster> Hovered;

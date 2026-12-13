@@ -50,7 +50,7 @@ with socket.socket() as listener:
                         send(conn, 'HQ', 8, 7)
                         spawn(nearby, -11, -9, 0, -11, -9)
                         # 스킬 효과(지속 범위 3, 투사체 4)의 입장과 퇴장은 모순 통지가 아니다.
-                        send(conn, 'HBQiiBiiQIii', 7, 3, 9200000001, 0, 0, 0, 0, 0, entity, 4, 10, 0)
+                        send(conn, 'HBQiiBiiQIii', 7, 3, 9200000001, 0, 0, 0, 0, 0, entity, 4, 0, 0)
                         send(conn, 'HBQiiBiiQI', 7, 4, 9200000002, 0, 0, 1, 500, 0, entity, 6)
                         send(conn, 'HQ', 8, 9200000001)
                         send(conn, 'HQ', 8, 9200000002)
