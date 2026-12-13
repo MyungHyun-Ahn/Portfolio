@@ -1,5 +1,5 @@
 """Run with host Python + Pillow. Disposable content-only editor, no UBT or source-project writes."""
-import os, json, re, shutil, subprocess, tempfile, traceback
+import csv, os, json, re, shutil, subprocess, tempfile, traceback
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[3]
 GAME=ROOT/'Client/MMO_Client'
@@ -74,16 +74,17 @@ def analyze():
 
 def run():
     OUT.mkdir(parents=True,exist_ok=True);(OUT/'complete').unlink(missing_ok=True)
-    cfg=(GAME/'Config/DefaultGame.ini').read_text(encoding='utf-8-sig');spec={}
-    for k,old in zip('QWE',(.14,.26,.22)):
-        s=re.search('^'+k+r'=([^\n]+)',cfg,re.M)[1]
-        if 'System="' not in s:
+    # Effect 표(게임 데이터)의 Q 베기(1), W 휩쓸기(2), E 꿰뚫기 발동(4) 행이다.
+    # 열: 빈칸, EffectId, AssetPath, OffsetZCm, ScaleX, ScaleY, ScaleZ, PlaybackRate, DisplayMs, ArtRadiusCm, ArtLengthCm, ArtWidthCm, BeamEndParam
+    rows={r[1]:r for r in csv.reader((ROOT/'GameData/Csv/Effect.csv').read_text(encoding='utf-8').splitlines()) if r and not r[0]};spec={}
+    for k,old,effect in zip('QWE',(.14,.26,.22),('1','2','4')):
+        r=rows[effect]
+        if '/NS_' not in r[2]:
             continue  # Mesh-only slots have no Niagara layer to capture.
-        def vector(key):return [float(x.split('=')[1]) for x in re.search(key+r'=\(([^)]+)',s)[1].split(',')]
-        spec[k]=dict(system=re.search(r'System="([^"]+)',s)[1],scale=vector('Scale'),offset=vector('Offset'),old=old,duration=float(re.search(r'DisplaySeconds=([\d.]+)',s)[1]),rate=float(re.search(r'PlaybackRate=([\d.]+)',s)[1]),floats=[(key,float(val)) for key,val in re.findall(r'\("(User\.[^"]+)",([\d.]+)\)',s)],colors=[(key,[float(x.split('=')[1]) for x in col.split(',')]) for key,col in re.findall(r'\("(User\.[^"]+)",\((R=[^)]+)',s)],beam=(re.findall(r'LocalBeamEnd="([^"]+)',s) or [None])[0]);assert 'Vectors=' not in s and 'Rotation=' not in s
+        spec[k]=dict(system=r[2],scale=[float(x) for x in r[4:7]],offset=[0,0,float(r[3])],old=old,duration=int(r[8])/1000,rate=float(r[7]),floats=[],colors=[],beam=r[12] or None)
     (OUT/'settings.json').write_text(json.dumps(spec,indent=2));exe=os.getenv('UE_EDITOR','C:/Program Files/Epic Games/UE_5.8/Engine/Binaries/Win64/UnrealEditor-Cmd.exe')
     with tempfile.TemporaryDirectory(prefix='qwe-isolated-') as tmp:
-        p=Path(tmp)/'Capture.uproject';p.write_text(json.dumps({'FileVersion':3,'Plugins':[{'Name':n,'Enabled':True} for n in ('Niagara','PythonScriptPlugin')]}));shutil.copytree(GAME/'Content/Fab/CombatQWE',p.parent/'Content/Fab/CombatQWE');subprocess.run([exe,str(p),'/Engine/Maps/Entry','-d3d12','-RenderOffscreen','-unattended','-nop4','-nosound','-NoAutoSave','-NoLiveCoding','-NoSplash',f'-ExecutePythonScript={Path(__file__).resolve()}',f'-abslog={OUT}/capture.log'],env={**os.environ,'QWE_UE_RENDER':'1'},timeout=600,stdout=subprocess.DEVNULL,check=False); # Some editor installs fault after log closure. Require this run's completion marker and validate the pixels below.
+        p=Path(tmp)/'Capture.uproject';p.write_text(json.dumps({'FileVersion':3,'Plugins':[{'Name':n,'Enabled':True} for n in ('Niagara','PythonScriptPlugin')]}));shutil.copytree(GAME/'Content/Fab/CombatQWE',p.parent/'Content/Fab/CombatQWE');shutil.copytree(GAME/'Content/VFX/AutoTarget',p.parent/'Content/VFX/AutoTarget');subprocess.run([exe,str(p),'/Engine/Maps/Entry','-d3d12','-RenderOffscreen','-unattended','-nop4','-nosound','-NoAutoSave','-NoLiveCoding','-NoSplash',f'-ExecutePythonScript={Path(__file__).resolve()}',f'-abslog={OUT}/capture.log'],env={**os.environ,'QWE_UE_RENDER':'1'},timeout=600,stdout=subprocess.DEVNULL,check=False); # Some editor installs fault after log closure. Require this run's completion marker and validate the pixels below.
     assert (OUT/'complete').is_file(),'See capture.log';analyze()
 if os.getenv('QWE_UE_RENDER'):
     import unreal as u

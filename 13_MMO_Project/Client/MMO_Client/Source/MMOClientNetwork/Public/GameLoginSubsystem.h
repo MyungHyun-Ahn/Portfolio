@@ -63,6 +63,13 @@ private:
 	// World가 지금 입장해 있는 맵의 월드이고 세션이 살아 있는가. 이동 설정 성공 여부는 보지 않는다.
 	bool IsEnteredWorld(const UWorld* World) const;
 	static bool EnsureGameData();
+	// 스킬 연출 에셋을 모두 읽어 둔다. 첫 발동에서 동기 로드(에디터는 Niagara 컴파일 대기까지)로 프레임이 멈추면
+	// 그 시간이 다음 틱에 한꺼번에 흘러 짧은 연출이 거의 보이지 않는다. 처음 입장할 때 한 번만 한다.
+	void PreloadSkillAssets();
+	// 미리 읽은 스킬 연출 에셋. GameInstance가 끝날 때까지 메모리에 둔다.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UObject>> SkillAssets;
+	bool bSkillAssetsPreloaded = false;
 	void CloseSession();
 	void ShowCover();
 	void RemoveCover();

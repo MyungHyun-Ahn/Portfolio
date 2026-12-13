@@ -1,4 +1,5 @@
 #include "CSkillState.h"
+#include <string>
 #include "Common/GameDataEnums.h"
 #include "Client/Skill/Skill.h"
 

@@ -79,7 +79,9 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
         with skill_csv.open(encoding='utf-8-sig', newline='') as file:
             skill_rows = list(csv.reader(file))
         with skill_csv.open('w', encoding='utf-8', newline='') as file:
-            csv.writer(file).writerows([*skill_rows, *(['', *row] for row in skills)])
+            # 클라 전용 열(이펙트)처럼 시험 행이 적지 않은 뒤쪽 선택 열은 빈칸으로 채운다.
+            width = len(next(row for row in skill_rows if row[0] == '#Field'))
+            csv.writer(file).writerows([*skill_rows, *(['', *row] + [''] * (width - 1 - len(row)) for row in skills)])
     for name, rows_to_add in (('MapPlacement.csv', [['', placement_id, FIELD_MAP_ID, 'Spawner', x_cm, y_cm]
                                                     for placement_id, x_cm, y_cm, _ in spawners]),
                               ('MapSpawnerPlacement.csv', [['', placement_id, 1, radius_cm]

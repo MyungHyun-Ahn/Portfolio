@@ -365,7 +365,7 @@ class CsvToArtifactsTests(unittest.TestCase):
 
         # 읽기 시험 실행 파일은 실제 생성물의 묶음 목록으로 빌드되므로 같은 표를 모두 내보낸다.
         tables = ('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey', 'GameCheckKey', 'Server', 'Monster', 'Spawner', 'SpawnGroup', 'SpawnGroupMonster',
-                  'MapPlacement', 'MapSpawnerPlacement', 'String', 'Skill')
+                  'MapPlacement', 'MapSpawnerPlacement', 'String', 'Skill', 'Effect')
         for name in tables:
             (self.input / f'{name}.csv').write_bytes((ROOT / f'GameData/Csv/{name}.csv').read_bytes())
         # 후보 맵(MapId 2)을 시험이 정하도록 마을(MapId 1)만 남기고, 다른 맵을 가리키는 배치도 비운다.

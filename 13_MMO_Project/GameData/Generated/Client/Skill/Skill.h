@@ -23,6 +23,10 @@ namespace GameData::Client::Skill
 		std::uint32_t m_projectileSpeedCmPerSec{};
 		std::uint32_t m_projectileRadiusCm{};
 		std::uint32_t m_projectileRangeCm{};
+		std::optional<std::uint32_t> m_castEffectId{};
+		std::optional<std::uint32_t> m_activateEffectId{};
+		std::optional<std::uint32_t> m_objectEffectId{};
+		std::optional<std::string> m_objectMaterialAssetPath{};
 
 		[[nodiscard]]
 		std::uint32_t GetSkillId() const noexcept
@@ -137,6 +141,30 @@ namespace GameData::Client::Skill
 		{
 			return m_projectileRangeCm;
 		}
+
+		[[nodiscard]]
+		const std::optional<std::uint32_t>& GetCastEffectId() const noexcept
+		{
+			return m_castEffectId;
+		}
+
+		[[nodiscard]]
+		const std::optional<std::uint32_t>& GetActivateEffectId() const noexcept
+		{
+			return m_activateEffectId;
+		}
+
+		[[nodiscard]]
+		const std::optional<std::uint32_t>& GetObjectEffectId() const noexcept
+		{
+			return m_objectEffectId;
+		}
+
+		[[nodiscard]]
+		const std::optional<std::string>& GetObjectMaterialAssetPath() const noexcept
+		{
+			return m_objectMaterialAssetPath;
+		}
 	};
 
 	namespace SkillFormat
@@ -146,8 +174,8 @@ namespace GameData::Client::Skill
 		inline constexpr char kTableName[] = "Skill";
 		inline constexpr std::uint8_t kSchemaHash[32] =
 		{
-			0x6b, 0x62, 0x01, 0x0d, 0x84, 0x99, 0x1f, 0x90, 0x36, 0x0c, 0xfb, 0xeb, 0x0c, 0xf8, 0x1d, 0x58,
-			0xc3, 0x1b, 0x47, 0xe6, 0x29, 0xfc, 0xd1, 0x25, 0xc7, 0x6e, 0x9b, 0xc7, 0x48, 0x40, 0x50, 0xf7,
+			0xf4, 0x70, 0x86, 0xf7, 0xc0, 0x7c, 0x36, 0xcf, 0xd5, 0xfa, 0x7f, 0x2b, 0xaa, 0x2f, 0x6d, 0x54,
+			0x16, 0xa6, 0x0a, 0x84, 0xf8, 0x7b, 0x78, 0xd7, 0x04, 0x93, 0xca, 0x12, 0xd3, 0xe9, 0x82, 0x06,
 		};
 	}
 }

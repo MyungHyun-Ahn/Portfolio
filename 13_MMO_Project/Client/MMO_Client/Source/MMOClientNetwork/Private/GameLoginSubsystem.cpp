@@ -12,13 +12,17 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "NiagaraSystem.h"
 #include <string_view>
 #include "GameLoginId.h"
 
 
 bool UGameLoginSubsystem::EnsureGameData()
 {
-	const FString DataRoot = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("GameData"));
+	// 기본은 Content/GameData다. -MMOGameData=<폴더>로 다른 묶음을 읽는다(에셋이 없을 때의 표시를 보는 시험 등).
+	FString DataRoot = FPaths::ProjectContentDir() / TEXT("GameData");
+	FParse::Value(FCommandLine::Get(), TEXT("MMOGameData="), DataRoot);
+	DataRoot = FPaths::ConvertRelativePathToFull(DataRoot);
 	if (!GameLoginBridge::LoadGameData(*DataRoot))
 	{
 		UE_LOG(LogTemp, Error,
@@ -359,6 +363,7 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 		if (bSubmitted)
 		{
 			CompletionWorld = World;
+			PreloadSkillAssets();
 			Nearby = MakePimpl<FNearbyActors>(*World);
 		}
 		else FailWorldEntry();
@@ -505,6 +510,40 @@ void UGameLoginSubsystem::CloseSession()
 		GameLoginBridge::Destroy(Session);
 		Session = nullptr;
 	}
+}
+
+void UGameLoginSubsystem::PreloadSkillAssets()
+{
+	if (bSkillAssetsPreloaded)
+	{
+		return;
+	}
+	bSkillAssetsPreloaded = true;
+	TSet<FString> Paths;
+	GameLoginBridge::VisitSkillAssetPaths([](const char* AssetPath, void* Context)
+	{
+		static_cast<TSet<FString>*>(Context)->Add(UTF8_TO_TCHAR(AssetPath));
+	}, &Paths);
+	int32 Missing = 0;
+	for (const FString& Path : Paths)
+	{
+		const FSoftObjectPath Asset(Path);
+		UObject* Loaded = Asset.IsValid() && FPackageName::DoesPackageExist(Asset.GetLongPackageName()) ? Asset.TryLoad() : nullptr;
+		if (!Loaded)
+		{
+			// 없는 에셋은 발동할 때 FNearbyActors가 경고하고 그 연출 없이 표시한다.
+			++Missing;
+			continue;
+		}
+#if WITH_EDITOR
+		if (auto* System = Cast<UNiagaraSystem>(Loaded); System && System->HasOutstandingCompilationRequests())
+		{
+			System->WaitForCompilationComplete(false, false);
+		}
+#endif
+		SkillAssets.Add(Loaded);
+	}
+	UE_LOG(LogTemp, Log, TEXT("event=skill_assets_preloaded loaded=%d missing=%d | 스킬 연출 에셋을 미리 읽었습니다."), SkillAssets.Num(), Missing);
 }
 
 void UGameLoginSubsystem::Deinitialize()

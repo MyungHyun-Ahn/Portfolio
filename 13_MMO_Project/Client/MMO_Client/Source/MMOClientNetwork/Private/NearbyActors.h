@@ -7,9 +7,11 @@ class AActor;
 class ANearbyCharacter;
 class ANearbyMonster;
 
-namespace AutoTargetVfx
+namespace SkillFx
 {
-	bool GetActivationScale(uint32 Skill, const GameLoginBridge::SSkillArea& Area, FVector& OutScale);
+	// Effect 표의 축별 크기에, 원본 아트 치수가 있으면 판정 범위에 맞춘 배율을 곱한다.
+	// 원·부채꼴은 반지름으로 X·Y를, 직사각형은 길이로 X·폭으로 Y를 늘린다. 범위가 없으면 표의 크기 그대로다.
+	FVector GetEffectScale(const GameLoginBridge::SEffect& Effect, const GameLoginBridge::SSkillArea* Area);
 }
 
 class FNearbyActors final : public GameLoginBridge::INearbyActors
@@ -32,7 +34,8 @@ public:
 	void Clear() override;
 	void Move(uint64 Id, double X, double Y, bool bCorrection, double VX, double VY) override;
 private:
-	struct FAutoTargetFx
+	// 시전 예고와 발동 이펙트 하나다. 표시 시간이 지나면 지운다. 메시 이펙트면 Phase 재질을 0→1로 진행한다.
+	struct FSkillFx
 	{
 		TWeakObjectPtr<AActor> Actor;
 		FVector2D Aim;
@@ -42,12 +45,19 @@ private:
 		double Duration;
 		TWeakObjectPtr<UMaterialInstanceDynamic> Material;
 	};
-	TMultiMap<uint64, FAutoTargetFx> AutoTargetFx;
-	TSet<FSoftObjectPath> ReportedWhirlwindAssets;
-	bool ShowSelectedFx(uint64 Id, uint32 Skill, FVector2D Origin, FVector2D Aim, FVector Scale, double Reach, double Duration);
-	void ShowAutoTargetFx(uint64 Id, uint32 Skill, bool bWindup, FVector2D Aim, const GameLoginBridge::SSkillArea& Area);
-	void CorrectAutoTargetFx(uint64 Id, uint32 Skill, FVector2D Origin);
-	void RemoveAutoTargetFx(uint64 Id, bool bWindupOnly = false);
+	TMultiMap<uint64, FSkillFx> SkillFxActors;
+	// 없다고 이미 알린 에셋 경로. 같은 경고를 스킬마다 되풀이하지 않는다.
+	TSet<FString> ReportedMissingAssets;
+	// 표의 에셋 경로(/Game/폴더/이름.이름)를 읽는다. 없거나 읽지 못하면 한 번만 경고하고 nullptr이다.
+	UObject* LoadSkillAsset(const char* Path);
+	// 스킬의 시전(bWindup) 또는 발동 이펙트를 그린다. 판정 범위가 있으면 그 기준점과 크기를, 없으면 시전자 자리를 쓴다.
+	bool ShowSkillEffect(uint64 Id, uint32 Skill, bool bWindup, double X, double Y, double AimX, double AimY);
+	bool ShowEffect(uint64 Id, uint32 Skill, uint32 EffectId, bool bWindup, FVector2D Origin, FVector2D Aim,
+		const GameLoginBridge::SSkillArea* Area, double DefaultSeconds);
+	// 지속 범위·투사체 객체에 객체 이펙트(Niagara)를 붙인다. 투사체 꼬리는 진행 반대편을 향한다. 붙였으면 true다.
+	bool AttachObjectEffect(class AStaticMeshActor& Owner, uint32 EffectId, bool bTrail);
+	void CorrectSkillFx(uint64 Id, uint32 Skill, FVector2D Origin);
+	void RemoveSkillFx(uint64 Id, bool bWindupOnly = false);
 	struct FCastOutline
 	{
 		uint32 Skill;

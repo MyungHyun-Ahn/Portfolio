@@ -119,6 +119,22 @@ namespace GameData::Client::Skill
 			{
 				return false;
 			}
+			if (!reader.ReadValue(outRow.m_castEffectId))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_activateEffectId))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_objectEffectId))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_objectMaterialAssetPath))
+			{
+				return false;
+			}
 			return true;
 		}
 

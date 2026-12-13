@@ -1,0 +1,20 @@
+#Table,Effect,,,,,,,,,,,
+#Target,Client,,,,,,,,,,,
+#Workbook,Effect,,,,,,,,,,,
+#Key,Primary,,,,,,,,,,,
+#Scope,Shared,Shared,Shared,Shared,Shared,Shared,Shared,Shared,Shared,Shared,Shared,Shared
+#Type,uint32,string,float32,float32,float32,float32,float32,uint32,float32,float32,float32,string
+#Required,true,true,true,true,true,true,true,true,true,true,true,false
+#Min,1,,,,,,,,,,,
+#Max,,,,,,,,,,,,
+#Default,,,,,,,,,,,,
+#Allowed,,,,,,,,,,,,
+#Reference,,,,,,,,,,,,
+#Description,이펙트 ID,에셋 경로(/Game/...). Niagara 시스템이나 스태틱 메시,바닥에서 띄우는 높이(cm),X 크기 배율(진행 방향). 0보다 커야 한다,Y 크기 배율(옆 방향). 0보다 커야 한다,Z 크기 배율(높이). 0보다 커야 한다,재생 속도 배율. 1이 원래 속도. 0보다 커야 한다,"표시 시간(ms). 0이면 쓰는 곳의 기본(시전 시간, 객체 수명)",원본 아트의 반지름(cm). 0이 아니면 판정 반지름에 맞춰 X·Y를 늘린다,원본 아트의 길이(cm). 0이 아니면 직사각형 판정 길이에 맞춰 X를 늘린다,원본 아트의 폭(cm). 0이 아니면 직사각형 판정 폭에 맞춰 Y를 늘린다,빔 끝 좌표를 넘길 Niagara 파라미터 이름. 비우면 넘기지 않는다
+#Field,EffectId,AssetPath,OffsetZCm,ScaleX,ScaleY,ScaleZ,PlaybackRate,DisplayMs,ArtRadiusCm,ArtLengthCm,ArtWidthCm,BeamEndParam
+,1,/Game/Fab/CombatQWE/NS_Q_Slash.NS_Q_Slash,80,1.12,1.25,1.25,0.7,420,0,0,0,
+,2,/Game/VFX/AutoTarget/SM_Sweep.SM_Sweep,0,1,1,1,1,540,350,0,0,
+,3,/Game/VFX/AutoTarget/SM_PierceCast.SM_PierceCast,0,1,1,1,1,0,0,0,0,
+,4,/Game/Fab/CombatQWE/NS_E_Pierce.NS_E_Pierce,80,1,1.45,1.45,0.6,550,0,600,150,User.BeamEnd
+,5,/Game/Fab/CombatQWE/NS_A_Whirlwind.NS_A_Whirlwind,4,1,1,1,1,700,300,0,0,
+,6,/Game/Fab/CombatQWE/RS/NS/Flamethrower/NS_Flamethrower.NS_Flamethrower,0,0.48,0.48,0.48,1,0,0,0,0,

@@ -1,5 +1,6 @@
 """Render server-owned R and S through a local scripted peer; --fallback masks the optional art."""
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -28,7 +29,15 @@ def run(fallback):
         args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.Slash'
         args += ['-windowed', '-ForceRes', '-ResX=1280', '-ResY=720', '-RenderOffscreen', '-d3d12', '-NoLiveCoding', f'-SlashPermit={permit.as_posix()}']
         if fallback:
-            args.append('-ini:Game:[/Script/MMOClientNetwork.SkillFxSettings]:ActorFireSystem=/Game/MissingFire.MissingFire,[/Script/MMOClientNetwork.SkillFxSettings]:ProjectileCoreMaterial=/Game/MissingCore.MissingCore,[/Script/MMOClientNetwork.SkillFxSettings]:PillarGroundMaterial=/Game/MissingGround.MissingGround')
+            # 표의 에셋 경로를 같은 길이의 없는 폴더로 바꾼 게임 데이터 묶음을 읽힌다.
+            data = out/'GameData'
+            shutil.copytree(ROOT/'Client/MMO_Client/Content/GameData', data)
+            for table in ('Skill/Skill.cdat', 'Effect/Effect.cdat'):
+                path = data/table
+                raw = path.read_bytes()
+                assert b'/Game/Fab/' in raw, table
+                path.write_bytes(raw.replace(b'/Game/Fab/', b'/Game/Fxx/'))
+            args.append(f'-MMOGameData={data}')
         proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         try:
             with listener.accept()[0] as peer:
@@ -40,6 +49,8 @@ def run(fallback):
                 assert frame(peer) == struct.pack('<H',5)
                 send(peer,'HBQii',6,0,23,0,0)
                 wait_log(log,'event=self_spawned id=23')
+                # 진입 때 스킬 연출 에셋을 미리 읽는다. --fallback은 표의 Fab 경로를 없는 폴더로 바꿨다.
+                wait_log(log,r'event=skill_assets_preloaded loaded=\d+ missing=[1-9]' if fallback else r'event=skill_assets_preloaded loaded=[1-9]\d* missing=0')
                 step = 0
                 def observe(cmd):
                     nonlocal step

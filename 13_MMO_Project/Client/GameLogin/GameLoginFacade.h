@@ -23,6 +23,23 @@ namespace GameLoginBridge
 	};
 	[[nodiscard]] bool GetSkill(unsigned int skill, unsigned int& name, unsigned int& cooldownMs, unsigned int& castMs, unsigned int& projectileRadius) noexcept;
 	[[nodiscard]] bool GetSkillArea(unsigned int skill, double x, double y, double aimX, double aimY, SSkillArea& out) noexcept;
+	// Effect 표의 한 행이다. 경로(/Game/...)는 게임 데이터를 내릴 때까지 유효하다. 빔 끝 파라미터가 없으면 beamEndParam은 nullptr이다.
+	struct SEffect
+	{
+		const char* assetPath;
+		float offsetZCm;
+		float scaleX, scaleY, scaleZ;
+		float playbackRate;
+		unsigned int displayMs;
+		float artRadiusCm, artLengthCm, artWidthCm;
+		const char* beamEndParam;
+	};
+	[[nodiscard]] bool GetEffect(unsigned int effectId, SEffect& out) noexcept;
+	// 스킬의 연출. 이펙트 ID가 0이면 그 연출이 없고, 객체 재질 경로가 표에 없으면 nullptr이다.
+	[[nodiscard]] bool GetSkillEffects(unsigned int skill, unsigned int& castEffectId, unsigned int& activateEffectId,
+		unsigned int& objectEffectId, const char*& objectMaterialAssetPath) noexcept;
+	// 스킬 연출이 쓰는 에셋 경로(Effect 표의 에셋, Skill 표의 객체 재질)를 하나씩 visit에 넘긴다. 같은 경로가 여러 번 올 수 있다.
+	void VisitSkillAssetPaths(void (*visit)(const char* assetPath, void* context), void* context) noexcept;
 
 	// 모든 호출과 해제는 Tick을 소유한 앱 스레드에서 한다.
 	class INearbyActors

@@ -14,9 +14,6 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
-#include "SkillFxSettings.h"
-#include "NiagaraComponent.h"
-#include "NiagaraSystem.h"
 
 namespace
 {
@@ -28,37 +25,6 @@ AStaticMeshActor* SpawnSkillActor(UWorld& World)
 	return World.SpawnActor<AStaticMeshActor>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
 }
 
-void AttachProjectileFire(AStaticMeshActor& Owner, uint64 Id)
-{
-	const auto* Settings = GetDefault<USkillFxSettings>();
-	const auto& Path = Settings->ActorFireSystem;
-	auto* System = Path.IsValid() && FPackageName::DoesPackageExist(Path.GetLongPackageName()) ? Cast<UNiagaraSystem>(Path.TryLoad()) : nullptr;
-	if (System)
-	{
-		auto* Flame = NewObject<UNiagaraComponent>(&Owner);
-		Owner.AddInstanceComponent(Flame);
-		Flame->SetAutoActivate(false);
-		Flame->SetAutoDestroy(false);
-		Flame->SetupAttachment(Owner.GetRootComponent());
-		// 투사체 메시의 반경과 화염 아트의 배율은 별개다.
-		Flame->SetAbsolute(false, false, true);
-		Flame->SetRelativeLocation(FVector(-32., 0., 0.));
-		Flame->SetRelativeRotation(FRotator(0., 180., 0.));
-		Flame->SetRelativeScale3D(FVector(Settings->ProjectileFireScale));
-		Flame->SetAsset(System);
-		Flame->RegisterComponent();
-		Flame->Activate(true);
-	}
-	const auto& CorePath = Settings->ProjectileCoreMaterial;
-	auto* Core = CorePath.IsValid() && FPackageName::DoesPackageExist(CorePath.GetLongPackageName())
-		? Cast<UMaterialInterface>(CorePath.TryLoad()) : nullptr;
-	if (Core)
-	{
-		Owner.GetStaticMeshComponent()->SetMaterial(0, Core);
-	}
-	UE_LOG(LogTemp, Log, TEXT("event=actor_fire_spawn role=S id=%llu niagara=%d core=%d | 서버 오브젝트 표시를 생성했습니다."),
-		Id, System != nullptr, Core != nullptr);
-}
 }
 
 void FNearbyActors::SkillRejected(uint32 Skill, uint32 MessageId)
@@ -150,15 +116,19 @@ void FNearbyActors::SpawnAreaEffect(uint64 Id, uint32 SkillId, const GameLoginBr
 {
 	check(IsInGameThread());
 	UWorld* Entry = World.Get();
-	if (!Entry || Entry->bIsTearingDown || SkillId != MMOSkillBar::Pillar.SkillId || Area.shape != GameLoginBridge::EAreaShape::Circle || Area.radius <= 0)
+	// 바닥은 원판 메시를 반지름에 맞춰 늘려 그린다. 원이 아닌 지속 범위는 아직 그리지 않는다.
+	uint32 CastEffectId = 0, ActivateEffectId = 0, ObjectEffectId = 0;
+	const char* GroundMaterial = nullptr;
+	if (!Entry || Entry->bIsTearingDown || Area.shape != GameLoginBridge::EAreaShape::Circle || Area.radius <= 0 ||
+		!GameLoginBridge::GetSkillEffects(SkillId, CastEffectId, ActivateEffectId, ObjectEffectId, GroundMaterial))
 	{
 		return;
 	}
 	auto* Actor = AreaEffects.FindRef(Id).Get();
 	if (!Actor)
 	{
-		const auto& Path = GetDefault<USkillFxSettings>()->PillarGroundMaterial;
-		auto* Surface = Path.IsValid() && FPackageName::DoesPackageExist(Path.GetLongPackageName()) ? Cast<UMaterialInterface>(Path.TryLoad()) : nullptr;
+		// 표에 바닥 재질이 없거나 에셋이 없으면 어두운 원기둥으로 대신한다.
+		auto* Surface = GroundMaterial ? Cast<UMaterialInterface>(LoadSkillAsset(GroundMaterial)) : nullptr;
 		auto* Shape = LoadObject<UStaticMesh>(nullptr, Surface ? TEXT("/Engine/BasicShapes/Plane.Plane") : TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 		if (!Shape) return;
 		auto* Footprint = SpawnSkillActor(*Entry);
@@ -177,7 +147,9 @@ void FNearbyActors::SpawnAreaEffect(uint64 Id, uint32 SkillId, const GameLoginBr
 		Footprint->Tags.Add(TEXT("SkillAreaEffect"));
 		AreaEffects.Add(Id, Footprint);
 		Actor = Footprint;
-		UE_LOG(LogTemp, Log, TEXT("event=actor_fire_spawn role=R id=%llu ground=%d | 서버 장판 표시를 생성했습니다."), Id, Surface != nullptr);
+		const bool bEffect = AttachObjectEffect(*Footprint, ObjectEffectId, false);
+		UE_LOG(LogTemp, Log, TEXT("event=actor_fire_spawn role=R id=%llu ground=%d effect=%d | 서버 장판 표시를 생성했습니다."),
+			Id, Surface != nullptr, bEffect);
 	}
 	const auto Extent = CastChecked<AStaticMeshActor>(Actor)->GetStaticMeshComponent()->GetStaticMesh()->GetBounds().BoxExtent;
 	Actor->SetActorScale3D(FVector(Area.radius / Extent.X, Area.radius / Extent.Y, 1. / FMath::Max(1., Extent.Z)));
@@ -213,7 +185,22 @@ void FNearbyActors::SpawnProjectile(uint64 Id, int32 X, int32 Y, uint64, uint32 
 	Actor->SetActorLocation(FVector(X, Y, Radius));
 	if (bNew)
 	{
-		AttachProjectileFire(*Actor, Id);
+		// 표의 코어 재질과 꼬리 이펙트를 입힌다. 없으면 기본 구체 색으로 남는다.
+		uint32 CastEffectId = 0, ActivateEffectId = 0, ObjectEffectId = 0;
+		const char* CoreMaterial = nullptr;
+		bool bTrail = false;
+		bool bCore = false;
+		if (GameLoginBridge::GetSkillEffects(Skill, CastEffectId, ActivateEffectId, ObjectEffectId, CoreMaterial))
+		{
+			bTrail = AttachObjectEffect(*Actor, ObjectEffectId, true);
+			if (auto* Core = CoreMaterial ? Cast<UMaterialInterface>(LoadSkillAsset(CoreMaterial)) : nullptr)
+			{
+				Actor->GetStaticMeshComponent()->SetMaterial(0, Core);
+				bCore = true;
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("event=actor_fire_spawn role=S id=%llu niagara=%d core=%d | 서버 오브젝트 표시를 생성했습니다."),
+			Id, bTrail, bCore);
 	}
 }
 
@@ -242,20 +229,20 @@ void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection, double
 
 void FNearbyActors::SkillCastStarted(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY)
 {
-	RemoveAutoTargetFx(Id, true);
+	RemoveSkillFx(Id, true);
 	GameLoginBridge::SSkillArea Area;
 	if (GameLoginBridge::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
 	{
 		Casts.Add(Id, FCastOutline{Skill, {AimX, AimY}, Area});
-		ShowAutoTargetFx(Id, Skill, true, {AimX, AimY}, Area);
 	}
 	else Casts.Remove(Id);
+	ShowSkillEffect(Id, Skill, true, X, Y, AimX, AimY);
 }
 
 void FNearbyActors::SkillCastOriginChanged(uint64 Id, uint32 Skill, double X, double Y)
 {
 	const auto* Cast = Casts.Find(Id);
-	CorrectAutoTargetFx(Id, Skill, {X, Y});
+	CorrectSkillFx(Id, Skill, {X, Y});
 	if (Cast && Cast->Skill == Skill)
 	{
 		GameLoginBridge::SSkillArea Area;
@@ -266,6 +253,13 @@ void FNearbyActors::SkillCastOriginChanged(uint64 Id, uint32 Skill, double X, do
 
 void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY)
 {
+	const auto* Cast = Casts.Find(Id);
+	if (Cast && Cast->Skill == Skill)
+	{
+		RemoveSkillFx(Id, true);
+		Casts.Remove(Id);
+	}
+	const bool bEffectShown = ShowSkillEffect(Id, Skill, false, X, Y, AimX, AimY);
 	if (Skill == MMOSkillBar::Slash.SkillId && World.IsValid())
 	{
 		AActor* Caster = Actors.FindRef(Id).Get();
@@ -278,8 +272,8 @@ void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, 
 		const FVector Direction = FVector(AimX - X, AimY - Y, 0).GetSafeNormal();
 		if (Caster)
 			if (auto* Animation = Caster->FindComponentByClass<USlashAnimation>()) Animation->Play(Direction);
-		const bool bSelected = ShowSelectedFx(Id, Skill, {X, Y}, {AimX, AimY}, FVector::OneVector, FVector2D(AimX - X, AimY - Y).Size(), .14);
-		if (auto* Lines = bSelected ? nullptr : World->GetLineBatcher(UWorld::ELineBatcherType::WorldPersistent))
+		// 발동 이펙트를 그리지 못했으면 칼 궤적을 선으로 대신 그린다.
+		if (auto* Lines = bEffectShown ? nullptr : World->GetLineBatcher(UWorld::ELineBatcherType::WorldPersistent))
 		{
 			const FVector Side(-Direction.Y, Direction.X, 0);
 			const FVector Start(X, Y, 90);
@@ -294,23 +288,16 @@ void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, 
 			}
 		}
 	}
-	const auto* Cast = Casts.Find(Id);
-	if (Cast && Cast->Skill == Skill)
-	{
-		RemoveAutoTargetFx(Id, true);
-		Casts.Remove(Id);
-	}
 	GameLoginBridge::SSkillArea Area;
 	if (GameLoginBridge::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
 	{
 		Activations.Add(FActivationOutline{Id, Area, 0.25});
-		ShowAutoTargetFx(Id, Skill, false, {AimX, AimY}, Area);
 	}
 }
 
 void FNearbyActors::StepSkillFlashes(double Seconds)
 {
-	for (auto It = AutoTargetFx.CreateIterator(); It; ++It)
+	for (auto It = SkillFxActors.CreateIterator(); It; ++It)
 	{
 		auto& Fx = It.Value();
 		Fx.SecondsLeft -= Seconds;
@@ -367,7 +354,7 @@ void FNearbyActors::DrawSkillAreas(ULineBatchComponent& Lines, double FloorZ) co
 void FNearbyActors::Despawn(uint64 Id)
 {
 	check(IsInGameThread());
-	RemoveAutoTargetFx(Id);
+	RemoveSkillFx(Id);
 	Casts.Remove(Id);
 	Activations.RemoveAll([Id](const auto& Flash) { return Flash.Caster == Id; });
 	TWeakObjectPtr<ANearbyCharacter> Actor;
@@ -405,7 +392,7 @@ void FNearbyActors::Clear()
 	UWorld* EntryWorld = World.Get();
 	if (EntryWorld && !EntryWorld->bIsTearingDown)
 	{
-		for (auto& Entry : AutoTargetFx)
+		for (auto& Entry : SkillFxActors)
 			if (auto* Actor = Entry.Value.Actor.Get()) Actor->Destroy();
 		for (auto& Entry : AreaEffects)
 			if (auto* Actor = Entry.Value.Get()) Actor->Destroy();
@@ -418,7 +405,7 @@ void FNearbyActors::Clear()
 		for (auto& Entry : Monsters)
 			if (auto* Monster = Entry.Value.Get()) Monster->Destroy();
 	}
-	AutoTargetFx.Reset();
+	SkillFxActors.Reset();
 	Casts.Reset();
 	Activations.Reset();
 	Actors.Reset();

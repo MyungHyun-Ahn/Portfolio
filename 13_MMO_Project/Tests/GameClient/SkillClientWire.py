@@ -14,17 +14,28 @@ def fixture_data(path):
     shutil.copytree(os.environ['TEST_CLIENT_DATA'], path)
     skill = path / 'Skill/Skill.cdat'
     data = bytearray(skill.read_bytes())
-    # GDAT header, table name, schema hash, row count; Skill has 19 uint32 columns.
+    # GDAT header, table name, schema hash, row count. A Skill row is 19 uint32 columns, then the client effect columns:
+    # three optional uint32 and an optional string, each led by a presence byte.
     count_at = 11 + struct.unpack_from('<I', data, 7)[0] + 32
     count, = struct.unpack_from('<I', data, count_at)
-    row = list(struct.unpack_from('<19I', data, count_at + 4))
-    assert row[0] == 1 and len(data) == count_at + 4 + count * 76
+    starts = []
+    at = count_at + 4
+    for _ in range(count):
+        starts.append(at)
+        at += 76
+        for _ in range(3):
+            at += 1 + 4 * data[at]
+        at += 1 + (4 + struct.unpack_from('<I', data, at + 1)[0] if data[at] else 0)
+    assert at == len(data)
+    no_effects = b'\x00' * 4
+    row = list(struct.unpack_from('<19I', data, starts[0]))
+    assert row[0] == 1
     # Pierce: a tie straddles the fixture's smaller target limit.
-    pierce = count_at + 4 + 2 * 76
+    pierce = starts[2]
     assert struct.unpack_from('<I', data, pierce)[0] == 3
     struct.pack_into('<I', data, pierce + 10 * 4, 3)
     row[0], row[12], row[13] = 7, 500, 250
-    whirlwind = list(struct.unpack_from('<19I', data, count_at + 4 + 4 * 76))
+    whirlwind = list(struct.unpack_from('<19I', data, starts[4]))
     assert whirlwind[0] == 5 and whirlwind[14] == 0
     # 표 검증을 통과하는 지속 원형 스킬: 지속 시간과 피해 간격을 함께 설정한다.
     whirlwind[0], whirlwind[14], whirlwind[15] = 8, 1000, 500
@@ -34,7 +45,7 @@ def fixture_data(path):
     rectangle[0], rectangle[4], rectangle[6], rectangle[8], rectangle[9] = 10, 3, 0, 150, 600
     extra = (row, whirlwind, cone, rectangle)
     struct.pack_into('<I', data, count_at, count + len(extra))
-    skill.write_bytes(data + b''.join(struct.pack('<19I', *skill_row) for skill_row in extra))
+    skill.write_bytes(data + b''.join(struct.pack('<19I', *skill_row) + no_effects for skill_row in extra))
 
 
 def exchange(c, bad_area=None):

@@ -603,6 +603,51 @@ namespace GameLoginBridge
 		return true;
 	}
 
+	bool GetEffect(unsigned int effectId, SEffect& out) noexcept
+	{
+		const auto* row = GameData::Client::Effect::CEffectTable::Find(effectId);
+		if (!row)
+		{
+			return false;
+		}
+		const auto& beamEndParam = row->GetBeamEndParam();
+		out = {row->GetAssetPath().c_str(), row->GetOffsetZCm(), row->GetScaleX(), row->GetScaleY(), row->GetScaleZ(), row->GetPlaybackRate(),
+			row->GetDisplayMs(), row->GetArtRadiusCm(), row->GetArtLengthCm(), row->GetArtWidthCm(),
+			beamEndParam.has_value() ? beamEndParam->c_str() : nullptr};
+		return true;
+	}
+
+	bool GetSkillEffects(unsigned int skill, unsigned int& castEffectId, unsigned int& activateEffectId,
+		unsigned int& objectEffectId, const char*& objectMaterialAssetPath) noexcept
+	{
+		const auto* row = GameData::Client::Skill::CSkillTable::Find(skill);
+		if (!row)
+		{
+			return false;
+		}
+		castEffectId = row->GetCastEffectId().value_or(0);
+		activateEffectId = row->GetActivateEffectId().value_or(0);
+		objectEffectId = row->GetObjectEffectId().value_or(0);
+		const auto& materialPath = row->GetObjectMaterialAssetPath();
+		objectMaterialAssetPath = materialPath.has_value() ? materialPath->c_str() : nullptr;
+		return true;
+	}
+
+	void VisitSkillAssetPaths(void (*visit)(const char* assetPath, void* context), void* context) noexcept
+	{
+		for (const auto* pPaths : {GameData::Client::Effect::CEffectTable::GetAssetPaths(), GameData::Client::Skill::CSkillTable::GetObjectMaterialAssetPaths()})
+		{
+			if (!pPaths)
+			{
+				continue;
+			}
+			for (const std::string* pPath : *pPaths)
+			{
+				visit(pPath->c_str(), context);
+			}
+		}
+	}
+
 	bool GetMonster(unsigned int monsterId, unsigned int& outNameStringId, const char*& outpMeshAssetPath,
 		unsigned int& outScalePercent) noexcept
 	{
