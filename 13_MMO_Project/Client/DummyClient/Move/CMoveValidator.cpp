@@ -27,6 +27,9 @@ namespace DummyClient::Move
 			++m_stats.m_requested;
 			m_pendingSendTimes.push_back(event.As<Interface::SMoveRequestedEvent>().m_sentTime);
 			break;
+		case Interface::EDummyEvent::SkillRequested:
+			m_lastSkillSentTime = event.As<Interface::SSkillRequestedEvent>().m_sentTime;
+			break;
 		case Interface::EDummyEvent::MoveStartResponse:
 			onMoveResponse(client, event.As<Interface::SMoveStartResponseEvent>().m_result, "move_start_rejected");
 			break;
@@ -69,14 +72,21 @@ namespace DummyClient::Move
 			client.Fail("move_response_unexpected");
 			return;
 		}
-		const auto elapsed = TClock::now() - m_pendingSendTimes.front();
+		const auto sentTime = m_pendingSendTimes.front();
+		const auto elapsed = TClock::now() - sentTime;
 		m_pendingSendTimes.pop_front();
 		++m_stats.m_responded;
 		m_stats.RecordResponseTime(static_cast<UINT64>(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()));
 		if (result != GameData::EResultCode::Success)
 		{
 			++m_stats.m_rejected;
-			client.Fail(pRejectedReason, static_cast<DWORD>(result));
+			// 스킬 이동 잠금 거절을 서버 로그(remaining_lock_ms)와 맞춰 보도록, 마지막 스킬 송신부터 이 요청 송신까지(us)를 남긴다.
+			UINT64 sinceSkillUs = 0;
+			if (m_lastSkillSentTime != TClock::time_point{})
+			{
+				sinceSkillUs = static_cast<UINT64>(std::chrono::duration_cast<std::chrono::microseconds>(sentTime - m_lastSkillSentTime).count());
+			}
+			client.Fail(pRejectedReason, static_cast<DWORD>(result), sinceSkillUs);
 		}
 	}
 

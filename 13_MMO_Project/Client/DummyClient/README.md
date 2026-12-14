@@ -140,7 +140,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `recv_rejected` | 공용 핸들러가 받은 패킷을 거절(역직렬화 실패, 단계에 맞지 않는 응답 등) |
 | `unexpected_disconnect` | 더미가 닫지 않았는데 끊김 |
 | `disconnected_before_close` | 더미가 닫는 중이었지만 종료 사유가 더미의 닫기(`ERROR_OPERATION_ABORTED`)가 아님. 그 전에 다른 원인으로 이미 끊김 |
-| `move_start_rejected` | 이동 요청 거절. 시나리오의 클릭은 모두 유효하므로 서버 오류로 본다. |
+| `move_start_rejected` | 이동 요청 거절. 시나리오의 클릭은 모두 유효하므로 서버 오류로 본다. `error`는 결과 코드, `detail`은 마지막 스킬 요청 송신부터 이 이동 요청 송신까지(us, 스킬을 쓴 적 없으면 0). 서버 로그 `event=move_start_rejected`의 `remaining_lock_ms`와 맞춰 보면 스킬 요청이 늦게 나갔는지(간격이 잠금보다 짧음) 보낸 뒤 늦게 처리됐는지(간격이 잠금과 같음) 가린다. |
 | `move_response_unexpected` | 대기 중인 요청이 없는데 이동 응답이 옴 |
 | `move_response_missing` | 정리 뒤에도 응답을 받지 못한 이동 요청이 남음 |
 | `skill_response_missing`, `skill_response_unexpected` | 정리 뒤에도 응답을 받지 못한 스킬 요청이 남음, 대기 중인 요청이 없는데 스킬 응답이 옴 |

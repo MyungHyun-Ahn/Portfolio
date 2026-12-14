@@ -20,5 +20,7 @@ namespace DummyClient::Move
 		SMoveStats 						&m_stats;
 		// 응답을 기다리는 이동 요청의 송신 시각. 서버는 요청 순서대로 응답하므로 응답마다 앞에서 하나씩 꺼낸다.
 		std::deque<TClock::time_point> 	m_pendingSendTimes;
+		// 마지막 스킬 요청의 송신 시각. 이동 거절 실패의 detail(스킬 송신 → 이 이동 송신 간격)에 쓴다.
+		TClock::time_point 				m_lastSkillSentTime{};
 	};
 }
