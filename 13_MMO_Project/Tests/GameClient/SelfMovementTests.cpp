@@ -80,7 +80,7 @@ int main(void)
 	ClientNetworkLib::CClientManager network;
 	ClientNetworkLib::SClientNetworkSettings settings;
 	settings.m_packetMode = NetworkCommonLib::EPacketMode::Net;
-	MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
+	NetworkCommonLib::CEncryption::sm_packetKey = Game::kPacketKey;
 	Check(network.Init(settings), "network.Init(settings) failed");
 	CTestClient client(network);
 	const char* portText = std::getenv("TEST_PORT");

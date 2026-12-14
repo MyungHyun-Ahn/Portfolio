@@ -18,7 +18,7 @@ int main(void)
 	const auto processStart = DummyClient::TClock::now();
 	MHLib::utils::g_pLogger = MHLib::utils::CLogger::GetInstance();
 	MHLib::utils::g_pLogger->SetMainDirectory(L"LogFile");
-	MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
+	NetworkCommonLib::CEncryption::sm_packetKey = Game::kPacketKey;
 	DummyClient::CDummyRunner runner;
 	const int exitCode = runner.Run(processStart);
 	fflush(nullptr);

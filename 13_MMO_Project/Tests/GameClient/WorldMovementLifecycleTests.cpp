@@ -41,7 +41,7 @@ int main()
 	ClientNetworkLib::CClientManager network;
 	ClientNetworkLib::SClientNetworkSettings settings;
 	settings.m_packetMode = NetworkCommonLib::EPacketMode::Net;
-	MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
+	NetworkCommonLib::CEncryption::sm_packetKey = Game::kPacketKey;
 	CHECK(network.Init(settings));
 	CClientFixture client(network);
 	CHECK(client.Connect("127.0.0.1", port, 0x77, 5000));

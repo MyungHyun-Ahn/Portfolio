@@ -1,5 +1,5 @@
 #include "ClientNetworkLibPch.h"
-#include "PacketFraming.h"
+#include "PacketCodec.h"
 
 namespace ClientNetworkLib
 {
@@ -45,7 +45,7 @@ namespace ClientNetworkLib
 		{
 			return false;
 		}
-		PreparePacket(*m_sendQueue.back(), m_packetCode, m_packetMode);
+		EncodePacket(*m_sendQueue.back(), m_packetCode, m_packetMode);
 		return postSendLocked();
 	}
 
@@ -167,7 +167,6 @@ namespace ClientNetworkLib
 	DWORD CSession::recvCompletedLocked(DWORD bytes) noexcept
 	{
 		constexpr int kHeaderBytes = sizeof(SPacketHeader);
-		constexpr int kMaxPacketBytes = static_cast<int>(CSerializableBuffer::EBufferDefine::PacketMaxSize);
 
 		if (bytes > static_cast<DWORD>(m_recvBuffer.GetFreeSize()))
 			return ERROR_INVALID_DATA;
@@ -177,7 +176,7 @@ namespace ClientNetworkLib
 		{
 			SPacketHeader header;
 			m_recvBuffer.Peek(reinterpret_cast<char *>(&header), kHeaderBytes);
-			if (header.m_code != m_packetCode || header.m_len > kMaxPacketBytes - kHeaderBytes)
+			if (!IsValidPacketHeader(header, m_packetCode))
 				return ERROR_INVALID_DATA;
 
 			const int packetBytes = kHeaderBytes + header.m_len;
@@ -190,13 +189,8 @@ namespace ClientNetworkLib
 
 			m_recvBuffer.Dequeue(spMessage->GetBufferPtr(), packetBytes);
 			spMessage->MoveWritePos(header.m_len);
-			if (m_packetMode == EPacketMode::Net)
-			{
-				constexpr int kChecksumOffset = offsetof(SPacketHeader, m_checkSum);
-				if (!CEncryption::DecodeAndValidateChecksum(spMessage->GetBufferPtr() + kChecksumOffset,
-					packetBytes - kChecksumOffset, header.m_randKey))
-					return ERROR_INVALID_DATA;
-			}
+			if (!DecodePacket(spMessage->GetBufferPtr(), packetBytes, m_packetMode))
+				return ERROR_INVALID_DATA;
 
 			if (!m_spMailbox->pushPacket(std::move(spMessage)))
 				return ERROR_NOT_ENOUGH_MEMORY;

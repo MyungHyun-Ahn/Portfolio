@@ -174,7 +174,7 @@
   <ItemGroup>
     <ClCompile Include="COverlappedAllocator.cpp" />
     <ClCompile Include="NetworkBufferPools.cpp" />
-    <ClCompile Include="PacketFraming.cpp" />
+    <ClCompile Include="PacketCodec.cpp" />
     <ClCompile Include="NetworkCommonLibPch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
@@ -183,7 +183,7 @@
     <ClInclude Include="CSerializableBufferView.h" />
     <ClInclude Include="CRecvBuffer.h" />
     <ClInclude Include="COverlappedAllocator.h" />
-    <ClInclude Include="PacketFraming.h" />
+    <ClInclude Include="PacketCodec.h" />
     <ClInclude Include="CRingBuffer.h" />
     <ClInclude Include="CSerializableBuffer.h" />
     <ClInclude Include="NetworkCommonLibPch.h" />

@@ -7,8 +7,6 @@ namespace ServerNetworkLib
 	bool CSession::RecvCompleted(int size) noexcept
 	{
 		constexpr int kRecvHeaderBytes = sizeof(SPacketHeader);
-		constexpr int kMaxFrameBytes = static_cast<int>(CSerializableBuffer::EBufferDefine::PacketMaxSize);
-		constexpr int kChecksumOffset = offsetof(SPacketHeader, m_checkSum);
 		const BYTE packetCode = g_pServer->GetPacketCode();
 		const EPacketMode mode = g_pServer->GetPacketMode();
 		if (size <= 0 || size > m_pRecvBuffer->GetCapacity())
@@ -47,7 +45,7 @@ namespace ServerNetworkLib
 				}
 
 				pView->getDelayedHeader(reinterpret_cast<char *>(&header), kRecvHeaderBytes);
-				if (header.m_code != packetCode || header.m_len > kMaxFrameBytes - kRecvHeaderBytes)
+				if (!IsValidPacketHeader(header, packetCode))
 				{
 					if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)
 						CRecvBuffer::Free(m_pRecvBuffer);
@@ -95,8 +93,7 @@ namespace ServerNetworkLib
 				return true;
 			}
 
-			if (mode == EPacketMode::Net && !MHLib::security::CEncryption::DecodeAndValidateChecksum(
-				pView->getBufferPtr() + kChecksumOffset, pView->getFullSize() - kChecksumOffset, header.m_randKey))
+			if (!DecodePacket(pView->getBufferPtr(), pView->getFullSize(), mode))
 			{
 				if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)
 					CRecvBuffer::Free(m_pRecvBuffer);
@@ -127,7 +124,7 @@ namespace ServerNetworkLib
 
 			SPacketHeader header;
 			m_pRecvBuffer->Peek(reinterpret_cast<char *>(&header), kRecvHeaderBytes);
-			if (header.m_code != packetCode || header.m_len > kMaxFrameBytes - kRecvHeaderBytes)
+			if (!IsValidPacketHeader(header, packetCode))
 			{
 				if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)
 					CRecvBuffer::Free(m_pRecvBuffer);
@@ -170,8 +167,7 @@ namespace ServerNetworkLib
 			const int offsetStart = m_pRecvBuffer->GetFrontOffset();
 			pView->init(MHLib::utils::CSmartPtr<CRecvBuffer>(m_pRecvBuffer), offsetStart, offsetStart + frameBytes);
 			m_pRecvBuffer->MoveFront(frameBytes);
-			if (mode == EPacketMode::Net && !MHLib::security::CEncryption::DecodeAndValidateChecksum(
-				pView->getBufferPtr() + kChecksumOffset, pView->getFullSize() - kChecksumOffset, header.m_randKey))
+			if (!DecodePacket(pView->getBufferPtr(), pView->getFullSize(), mode))
 			{
 				CSerializableBufferView::Free(pView);
 				if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)

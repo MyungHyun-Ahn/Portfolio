@@ -2,7 +2,7 @@
 #include <optional>
 #include "CSerializableBuffer.h"
 #include "PacketHeaders.h"
-#include "PacketFraming.h"
+#include "PacketCodec.h"
 #include "ClientEvent.h"
 #include "CClientMailbox.h"
 #include "CClientManager.h"
@@ -190,7 +190,7 @@ namespace
 
 	void VerifyDecodeAndValidateChecksum()
 	{
-		using MHLib::security::CEncryption;
+		using NetworkCommonLib::CEncryption;
 		constexpr int kMaxPayloadBytes = static_cast<int>(CSerializableBuffer::EBufferDefine::PacketMaxSize) - sizeof(SPacketHeader);
 		for (const int randKey : { 0, 127, 255 })
 		{
@@ -245,7 +245,7 @@ namespace
 			Check(spPacket != nullptr, L"allocate ring fixture frame");
 			for (int index = kHeaderBytes; index < packetBytes; ++index)
 				*spPacket << value;
-			PreparePacket(*spPacket, kPacketCode, mode);
+			EncodePacket(*spPacket, kPacketCode, mode);
 			return spPacket;
 		};
 		const auto sendBytes = [peer](const char *pBytes, int size)
@@ -305,7 +305,7 @@ namespace
 			std::array<char, kHeaderBytes + 1> frame{};
 			memcpy(frame.data(), &header, kHeaderBytes);
 			frame[kHeaderBytes] = kPayload;
-			MHLib::security::CEncryption::Encoding(frame.data() + kChecksumOffset, 2, header.m_randKey);
+			NetworkCommonLib::CEncryption::Encoding(frame.data() + kChecksumOffset, 2, header.m_randKey);
 			sendBytes(frame.data(), static_cast<int>(frame.size()));
 			ExpectOnlyTerminal(client, sessionId, EClientEvent::Disconnected, ERROR_INVALID_DATA);
 			g_pLogger->WriteLogConsole(ELogLevel::Info, L"PASS: Net checksum rejection does not publish a packet");
@@ -387,7 +387,7 @@ namespace
 		auto spPacket = CSerializableBuffer::MakeShared();
 		Check(spPacket != nullptr, L"Tick fixture allocates a packet");
 		*spPacket << BYTE{42};
-		PreparePacket(*spPacket, kPacketCode);
+		EncodePacket(*spPacket, kPacketCode);
 		const int frameBytes = spPacket->GetFullSize();
 		Check(send(peer, spPacket->GetBufferPtr(), frameBytes, 0) == frameBytes, L"Tick peer sends a packet");
 		const auto deadline = GetTickCount64() + 7000;
@@ -477,7 +477,7 @@ namespace
 				memcpy(&header, frame.data(), sizeof(header));
 				Check(header.m_code == kPacketCode && header.m_len == 1, L"batch preserves each packet header");
 				if (mode == EPacketMode::Net)
-					MHLib::security::CEncryption::Decoding(frame.data() + 4, header.m_len + 1, header.m_randKey);
+					NetworkCommonLib::CEncryption::Decoding(frame.data() + 4, header.m_len + 1, header.m_randKey);
 				else
 					Check(header.m_randKey == 0 && header.m_checkSum == 0, L"LAN does not write a checksum");
 				Check(static_cast<BYTE>(frame.back()) == index, L"batch preserves packet FIFO on the wire");
@@ -557,7 +557,7 @@ namespace
 		auto spMessage = CSerializableBuffer::MakeShared();
 		Check(spMessage != nullptr, L"allocate test packet");
 		*spMessage << static_cast<BYTE>(42);
-		PreparePacket(*spMessage, kPacketCode);
+		EncodePacket(*spMessage, kPacketCode);
 		const int frameBytes = spMessage->GetFullSize();
 		Check(send(nextPeer, spMessage->GetBufferPtr(), frameBytes, 0) == frameBytes, L"peer sends a frame before app polls");
 		Check(WaitEvent(client, next).m_kind == EClientEvent::Connected, L"Connected precedes the first packet");

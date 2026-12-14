@@ -10,7 +10,7 @@
 
 namespace
 {
-	using MHLib::security::CEncryption;
+	using NetworkCommonLib::CEncryption;
 	using NetworkCommonLib::CSerializableBuffer;
 	using NetworkCommonLib::SPacketHeader;
 	using Clock = std::chrono::steady_clock;

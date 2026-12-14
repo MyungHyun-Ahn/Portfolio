@@ -16,9 +16,6 @@
     <Filter Include="includes\MHLib\memory">
       <UniqueIdentifier>{DC694275-2E77-5191-A9E1-87850E0AC852}</UniqueIdentifier>
     </Filter>
-    <Filter Include="includes\MHLib\security">
-      <UniqueIdentifier>{08154EBA-481E-5DF9-8509-59C2D340D770}</UniqueIdentifier>
-    </Filter>
     <Filter Include="includes\MHLib\utils">
       <UniqueIdentifier>{8CEE4642-0657-5A14-9AF5-98A8497D38B2}</UniqueIdentifier>
     </Filter>
@@ -52,9 +49,6 @@
     </ClInclude>
     <ClInclude Include="includes\MHLib\MHLibPch.h">
       <Filter>includes\MHLib</Filter>
-    </ClInclude>
-    <ClInclude Include="includes\MHLib\security\CEncryption.h">
-      <Filter>includes\MHLib\security</Filter>
     </ClInclude>
     <ClInclude Include="includes\MHLib\serialization\ISerializable.h">
       <Filter>includes\MHLib\serialization</Filter>

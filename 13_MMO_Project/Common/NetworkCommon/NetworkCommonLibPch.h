@@ -19,6 +19,7 @@
 #include "CSerializableBuffer.h"
 #include "CRecvBuffer.h"
 #include "CSerializableBufferView.h"
+#include "PacketCodec.h"
 
 #pragma comment(lib, "ws2_32")
 #pragma comment(lib, "winmm")
@@ -31,6 +32,5 @@ namespace NetworkCommonLib
 	using namespace MHLib::utils;
 	using namespace MHLib::containers;
 	using namespace MHLib::memory;
-	using namespace MHLib::security;
 	using namespace MHLib::diagnostics;
 }

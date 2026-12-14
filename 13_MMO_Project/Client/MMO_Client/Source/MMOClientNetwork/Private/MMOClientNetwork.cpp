@@ -13,7 +13,7 @@ THIRD_PARTY_INCLUDES_START
 #include <unordered_map>
 #include <vector>
 #include "PacketHeaders.h"
-#include "PacketFraming.h"
+#include "PacketCodec.h"
 #include "CClientManager.h"
 #include "SClientNetworkSettings.h"
 #include "Windows/HideWindowsPlatformTypes.h"

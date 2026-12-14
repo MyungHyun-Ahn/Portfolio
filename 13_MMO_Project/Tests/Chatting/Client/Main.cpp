@@ -29,7 +29,7 @@ int main(void)
 	{
 		ClientNetworkLib::CClientManager network;
 		Chatting::CConsoleChatClient client(network, config);
-		MHLib::security::CEncryption::sm_packetKey = Chatting::kPacketKey;
+		NetworkCommonLib::CEncryption::sm_packetKey = Chatting::kPacketKey;
 		if (network.Init(networkSettings)
 			&& client.Connect(config.m_ip.c_str(), config.m_port, Chatting::kPacketCode, config.m_connectTimeoutMilliseconds))
 		{

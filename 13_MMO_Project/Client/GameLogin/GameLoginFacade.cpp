@@ -209,7 +209,7 @@ namespace GameLoginBridge
 						// 더미 설정, 서버의 세션당 송신 큐 상한과 같은 값이다.
 						settings.m_maxQueuedPacketCount = 4000;
 						// 키는 프로세스 전역이다. 첫 세션의 네트워크를 시작하기 전에 설정한다.
-						MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
+						NetworkCommonLib::CEncryption::sm_packetKey = Game::kPacketKey;
 						if (!m_network.Init(settings))
 						{
 							return fail();

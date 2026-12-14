@@ -1,7 +1,7 @@
 #include "pch.h"
 #include <condition_variable>
 #include "CommonProtocol.h"
-#include "PacketFraming.h"
+#include "PacketCodec.h"
 #include "CClientManager.h"
 #include "CClient.h"
 #include "SClientNetworkSettings.h"
@@ -64,7 +64,7 @@ namespace Chatting
 		{
 			// 공유 프레이밍 키는 IOCP 워커를 시작하기 전에 프로세스당 한 번만 설정한다.
 			static std::once_flag keyOnce;
-			std::call_once(keyOnce, [] { MHLib::security::CEncryption::sm_packetKey = kPacketKey; });
+			std::call_once(keyOnce, [] { NetworkCommonLib::CEncryption::sm_packetKey = kPacketKey; });
 			return m_network.Init({}) && m_client.Connect("127.0.0.1", port, kPacketCode, kLoginTimeoutMilliseconds);
 		}
 		SLoginTickResult TickLogin() noexcept override { return m_client.TickLogin(); }

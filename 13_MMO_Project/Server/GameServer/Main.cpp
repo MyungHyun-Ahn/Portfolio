@@ -43,7 +43,7 @@ int main(void)
 		return 2;
 	}
 	config.m_network.m_packetCode = NetworkCommonLib::SPacketHeader{}.m_code;
-	MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
+	NetworkCommonLib::CEncryption::sm_packetKey = Game::kPacketKey;
 	const auto &logging = config.m_logging;
 	if (!g_pLogger->Start(L"LogFile", logging.m_consoleLevel, logging.m_fileLevel, logging.m_pollInterval, logging.m_queueCapacity))
 	{

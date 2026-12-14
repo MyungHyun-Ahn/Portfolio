@@ -83,7 +83,7 @@ namespace Chatting
 			m_stats.Fail("client_storage_allocation_failed");
 			return;
 		}
-		MHLib::security::CEncryption::sm_packetKey = kPacketKey;
+		NetworkCommonLib::CEncryption::sm_packetKey = kPacketKey;
 		if (!network.Init(networkSettings))
 		{
 			m_appWorkers.clear();

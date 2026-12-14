@@ -1,4 +1,4 @@
-"""Net-mode frames for the GameServer tests: the same checksum and encoding as MHLib CEncryption.
+"""Net-mode frames for the GameServer tests: the same checksum and encoding as NetworkCommonLib CEncryption (PacketCodec.h).
 
 Header: code(uint8) length(uint16) random_key(uint8) checksum(uint8). The checksum byte and the body are encoded together.
 """
