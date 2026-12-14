@@ -450,6 +450,9 @@ namespace GameServer
 		Map::CMap *const pOwnerMap = m_mapManager.FindMapOnOwnerWorker(*ownerId);
 		if (pOwnerMap == nullptr)
 		{
+			g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
+				L"event=move_start_rejected reason=not_in_map player_id=%llu owner_id=%llu | 맵에 들어가기 전의 이동 시작 요청을 거절했습니다.",
+				static_cast<uint64>(*playerId), static_cast<uint64>(*ownerId));
 			return SendResMoveStart(sessionId, GameData::EResultCode::Rejected);
 		}
 

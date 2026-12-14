@@ -689,6 +689,10 @@ def run_auto_target(executable, workspace, data):
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0
+            # 거절은 남은 잠금(약 400 ms, 승인과 이 요청의 처리 시각 차이만큼 오차)과 허용 오차를 Info 로그로 남긴다.
+            rejected = re.search(r'event=move_start_rejected reason=move_locked player_id=\d+ instance_id=\d+ '
+                                 r'remaining_lock_ms=(\d+) tolerance_ms=100 ', log_path.read_text(encoding='utf-8', errors='replace'))
+            assert rejected and 100 < int(rejected[1]) <= 450, 'the move lock rejection is logged with the remaining lock'
         except Exception:
             print(log_path.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
             raise

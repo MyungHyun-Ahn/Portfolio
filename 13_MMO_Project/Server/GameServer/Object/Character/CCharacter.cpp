@@ -50,8 +50,17 @@ namespace GameServer::Object::Character
 
 		// 이동 잠금 중이면 거절한다. 클라이언트는 스킬 요청을 보낸 때부터, 서버는 승인한 때부터 잠금을 잰다. 그 차이만큼은 봐준다.
 		const std::chrono::milliseconds lockTolerance{GameData::Server::GameCheck::CGameCheckKeyTable::GetSkillMoveLockToleranceMs()};
-		if (std::chrono::steady_clock::now() + lockTolerance < m_moveLockedUntil)
+		const auto now = std::chrono::steady_clock::now();
+		if (now + lockTolerance < m_moveLockedUntil)
 		{
+			// 드물게만 생기므로 부하 시험에서도 보이도록 Info로 남긴다. 남은 잠금 - 허용 오차가 스킬과 이동 요청의 도착 간격 차이다.
+			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
+				L"event=move_start_rejected reason=move_locked player_id=%llu instance_id=%llu remaining_lock_ms=%lld tolerance_ms=%lld"
+				L" | 이동 잠금 중인 이동 시작 요청을 거절했습니다.",
+				static_cast<uint64>(m_playerId), static_cast<uint64>(map.GetInstanceId()),
+				static_cast<int64>(std::chrono::duration_cast<std::chrono::milliseconds>(m_moveLockedUntil - now).count()),
+				static_cast<int64>(lockTolerance.count()));
+
 			// 클라이언트는 요청을 보내면서 이미 걷기 시작했다. 서버가 서 있는 자리를 응답보다 먼저 알려 그 자리로 돌아오게 한다.
 			if (!sendMoveSync())
 			{
