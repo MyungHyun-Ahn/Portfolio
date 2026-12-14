@@ -468,7 +468,7 @@ def run(executable, workspace, worker_count, data):
 
 
 def run_hidden_target(executable, workspace, data):
-    """A monster within reach but outside the view of the caster is not a target: the skill is approved and misses."""
+    """Out of the view of the caster: a Target skill is approved and misses, a NonTarget range still hits by range."""
     workspace.mkdir()
     shutil.copy2(executable, workspace / executable.name)
     shutil.copytree(data, workspace / 'Data/Server')
@@ -505,7 +505,8 @@ def run_hidden_target(executable, workspace, data):
                 peer.sendall(skill_frame(2, SLASH, hyena[VISIBLE[0]], (0, 0), []))
                 assert read_packet(peer) == ('res_skill', SUCCESS, 2, SLASH, *SPAWN)
                 assert read_packet(peer) == ('noti_skill_hit', entity, 2, SLASH, [(hyena[VISIBLE[0]], SLASH_DAMAGE[HYENA], 42)])
-                # 회전 베기(NonTarget)도 보이는 몬스터만 찾는다. 원(반지름 300) 안의 숨은 몬스터 4마리는 빠진다.
+                # 회전 베기(NonTarget)는 범위로만 판정해 원(반지름 300) 안의 숨은 몬스터 4마리도 맞힌다.
+                # 시전자는 보이는 4마리의 피해 통지만 받는다.
                 peer.sendall(skill_frame(3, SPIN, 0, (0, 0), []))
                 assert read_packet(peer) == ('res_skill', SUCCESS, 3, SPIN, *SPAWN)
                 visible_hp = {entity: MAX_HP[monster] for monster, entity, _, _ in spawned[VISIBLE[0]]}
@@ -515,12 +516,12 @@ def run_hidden_target(executable, workspace, data):
                 kind, attacker, hit_request_id, hit_skill_id, entries = read_packet(peer)
                 assert (kind, attacker, hit_request_id, hit_skill_id) == ('noti_skill_hit', entity, 3, SPIN)
                 assert sorted(entries) == sorted(spin_hits), entries
-                assert_silent(peer, 'a monster out of view is not a non-target target')
-                # 숨은 몬스터의 피해 통지는 그 섹터로 가므로 시전자가 받지 못한다. 맞은 수는 서버 로그로 확인한다(보이는 4마리).
+                assert_silent(peer, 'hits on monsters out of view go only to their viewers')
+                # 숨은 몬스터의 피해 통지는 그 섹터로 가므로 시전자가 받지 못한다. 맞은 수는 서버 로그로 확인한다(보이는 4 + 숨은 4).
                 # 로그는 따로 쓰이므로 종료 전에 세 줄이 다 나올 때까지 기다린다.
                 expected = (f'event=skill_used player_id={player_id} request_id=1 skill_id=1 target_id={hyena[HIDDEN[0]]} hit_count=0',
                             f'event=skill_used player_id={player_id} request_id=2 skill_id=1 target_id={hyena[VISIBLE[0]]} hit_count=1',
-                            f'event=skill_used player_id={player_id} request_id=3 skill_id={SPIN} target_id=0 hit_count=4')
+                            f'event=skill_used player_id={player_id} request_id=3 skill_id={SPIN} target_id=0 hit_count=8')
                 deadline = time.monotonic() + 5
                 while not all(line in log_path.read_text(encoding='utf-8', errors='replace') for line in expected):
                     assert time.monotonic() < deadline, 'the skill logs did not appear'
@@ -536,7 +537,7 @@ def run_hidden_target(executable, workspace, data):
                 server.kill()
                 server.wait(timeout=5)
             server.stdin.close()
-    print(f'PASS: {executable.parent.parent.name}, view radius 0: a monster within reach but out of view is missed (Target, NonTarget)')
+    print(f'PASS: {executable.parent.parent.name}, view radius 0: out of view, Target misses and NonTarget hits by range')
 
 
 def field_entry(port, server, log_path, spawners):
