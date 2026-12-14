@@ -98,6 +98,10 @@ int main(void)
 	{
 		CHECK(!login->FindApproachTarget(target));
 		login->Tick(&nearby, .4);
+		// 잠금은 승인 응답부터 센다. 응답을 받은 뒤 잠금(300 ms)이 지나면 풀리고 쿨타임은 남는다.
+		CHECK(login->IsMoveLocked());
+		Pump(*login, nearby, [&]() { return login->GetObservedHp(57, hp, maxHp); });
+		login->Tick(&nearby, .3);
 		CHECK(!login->IsMoveLocked() && !login->RequestSkillOrApproach(&nearby, 1, 56));
 	}
 	else

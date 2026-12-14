@@ -82,6 +82,9 @@ def run(exe, case, data=None):
                         expect('HIIQiiH', 16, 1, 10, 0, 1500, -200, 0)
                     elif case == 'near':
                         slash(55, x)
+                        # 잠금은 승인 응답부터 센다. 뒤의 스폰(57)으로 클라이언트가 응답까지 받았는지 확인한다.
+                        send(c, 'HBIIii', 17, 0, 1, 1, 0, 0)
+                        monster(57, 1000)
                     else:
                         expect('Hiiii', 9, x, 0, 0, 0)
                         if case == 'far':

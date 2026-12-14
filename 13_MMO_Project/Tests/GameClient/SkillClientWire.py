@@ -105,6 +105,9 @@ def exchange(c, bad_area=None):
     expect('HIIQiiH6Q', 16, 3, 2, 0, 22, 700, 6, 80, 84, 81, 82, 83, 85)
     expect('HIIQiiH3Q', 16, 4, 3, 0, 22, 700, 3, 80, 81, 82)
     expect('HIIQiiH', 16, 5, 2, 0, 22, -700, 0)
+    # 잠금은 승인 응답부터 센다. 응답이 와야 클라이언트가 이동할 수 있다.
+    for request, skill in ((3, 2), (4, 3), (5, 2)):
+        send(c, 'HBIIii', 17, 0, request, skill, 22, 14)
     expect('Hiiii', 9, 90, 14, 22, 14)
     expect('HIIQiiH', 16, 6, 5, 0, 22, 14, 0)
     send(c, 'HBIIii', 17, 0, 6, 5, -80, -40)

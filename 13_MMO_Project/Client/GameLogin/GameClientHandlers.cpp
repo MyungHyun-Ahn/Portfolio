@@ -614,6 +614,9 @@ namespace Game
 	{
 		if (!m_worldMove.AcceptsNearby()) return true;
 		m_skillState.SetCastAccepted(packet.m_requestId, packet.m_skillId, packet.m_result == GameData::EResultCode::Success);
+		const auto* pSkill = GameData::Client::Skill::CSkillTable::Find(packet.m_skillId);
+		m_skillState.SetMoveLockResponse(packet.m_requestId, packet.m_result == GameData::EResultCode::Success,
+			pSkill != nullptr ? pSkill->GetMoveLockMs() : 0);
 		if (packet.m_result == GameData::EResultCode::Success)
 		{
 			const GameCoreLib::Math::SCoord2D origin{double(packet.m_originXCm), double(packet.m_originYCm)};

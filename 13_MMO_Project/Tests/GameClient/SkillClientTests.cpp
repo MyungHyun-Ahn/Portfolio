@@ -44,9 +44,11 @@ namespace
 			using R = GameData::EResultCode;
 			constexpr R expected[]{R::UnknownSkill, R::SkillCooldown, R::SkillOutOfRange, R::Rejected, R::Rejected,
 				R::Success, R::SkillOutOfRange, R::Success, R::Success, R::Success};
-			if (responses == 10 || responses == 11)
+			if (responses >= 10)
 			{
-				CHECK(id == (responses == 10 ? 5u : 6u) && result == R::Success);
+				// 이동 잠금 스킬 응답 3개(2, 3, 2번 스킬) 뒤에 5번, 6번 스킬의 승인이 온다.
+				constexpr uint32_t laterSkills[]{2, 3, 2, 5, 6};
+				CHECK(responses < 15 && id == laterSkills[responses - 10] && result == R::Success);
 				++responses;
 				return;
 			}
@@ -141,7 +143,8 @@ int main()
 	CHECK(!client.GetSelfMovement()->GetDestination() && client.GetPendingMoveCount()==1);
 	CHECK(!client.StartSelfMove(20,5,false) && !client.RequestSkill(1,55,0,0));
 	pump([&]{return client.responses==5;});
-	CHECK(client.m_skillState.GetCooldown(1)==800 && client.m_skillState.IsMoveLockedBy(1));
+	// 거절 응답이면 서버도 잠그지 않았으므로 잠금이 풀린다. 잠금은 승인 응답부터 센다.
+	CHECK(client.m_skillState.GetCooldown(1)==800 && !client.m_skillState.IsMoveLocked());
 	client.StepSkills(1);
 	CHECK(client.StartSelfMove(80,0,false));
 	pump([&]{return client.responses==6;});
@@ -178,6 +181,8 @@ int main()
 	client.StepSkills(3);
 	CHECK(client.RequestSkill(2, 55, 22, -700));
 	CHECK(client.fires==5 && client.aim.m_yCm==-700);
+	// 잠금은 승인 응답부터 센다. 응답(요청 3~5)을 받은 뒤 잠금 시간이 지나야 이동할 수 있다.
+	pump([&](){ return client.responses == 13; });
 	client.StepSkills(1);
 	CHECK(client.StartSelfMove(90, 14, false));
 	const auto pendingMoves = client.GetPendingMoveCount();
@@ -187,7 +192,7 @@ int main()
 	CHECK(client.RequestSkill(5, 80, 22, 14));
 	CHECK(!client.RequestSkill(5, 80, 22, 14));
 	CHECK(client.starts == 6 && client.fires == 6 && client.aim.m_xCm == 22 && client.aim.m_yCm == 14);
-	pump([&](){ return client.responses == 11; });
+	pump([&](){ return client.responses == 14; });
 	double castFraction{};
 	CHECK(!client.GetSelfCastProgress(castFraction) && !client.m_skillState.IsMoveLocked());
 	CHECK(client.GetSelfMovement()->GetPosition().m_xCm == 22 && client.GetSelfMovement()->GetDestination());
@@ -197,7 +202,7 @@ int main()
 	CHECK(!client.RequestSkill(6, 80, 32, 14));
 	CHECK(client.RequestSkill(6, 80, -400, 210));
 	CHECK(!client.GetSelfCastProgress(castFraction) && client.IsMoveLocked());
-	pump([&](){ return client.responses == 12; });
+	pump([&](){ return client.responses == 15; });
 	CHECK(client.GetSelfCastProgress(castFraction));
 	CHECK(client.GetSkillCooldown(6, remaining, total) && remaining == 2 && total == 2);
 	CHECK(!client.RequestSkill(6, 80, -400, 210));
