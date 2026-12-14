@@ -1,9 +1,9 @@
 #include "GameCoreLibPch.h"
 #include <algorithm>
 #include <limits>
-#include "Damage.h"
+#include "Combat/Damage.h"
 
-namespace GameCoreLib
+namespace GameCoreLib::Combat
 {
 	std::uint32_t CalculateDamage(std::uint32_t attack, std::uint32_t damagePercent, std::uint32_t defense) noexcept
 	{

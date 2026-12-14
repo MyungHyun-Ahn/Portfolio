@@ -14,15 +14,15 @@ namespace Game
 	class CClientMovement
 	{
 	public:
-		CClientMovement(GameCoreLib::SCoord2D start, double speedCmPerSecond) noexcept;
-		void SetDestination(GameCoreLib::SCoord2D destination) noexcept;
-		void StopAt(GameCoreLib::SCoord2D position) noexcept
+		CClientMovement(GameCoreLib::Math::SCoord2D start, double speedCmPerSecond) noexcept;
+		void SetDestination(GameCoreLib::Math::SCoord2D destination) noexcept;
+		void StopAt(GameCoreLib::Math::SCoord2D position) noexcept
 		{
 			m_position = position;
 			m_movement.ClearDestination();
 		}
 		[[nodiscard]]
-		std::optional<GameCoreLib::SCoord2D> GetDestination() const noexcept
+		std::optional<GameCoreLib::Math::SCoord2D> GetDestination() const noexcept
 		{
 			return m_movement.GetDestination();
 		}
@@ -30,14 +30,14 @@ namespace Game
 		// deltaSeconds는 유한한 0 이상 값이어야 한다(호출자 계약). 음수면 목적지 반대로 간다.
 		EMovementStep Step(double deltaSeconds) noexcept;
 		[[nodiscard]]
-		GameCoreLib::SCoord2D GetPosition() const noexcept
+		GameCoreLib::Math::SCoord2D GetPosition() const noexcept
 		{
 			return m_position;
 		}
 
 	private:
-		GameCoreLib::CMovementComponent m_movement;
-		GameCoreLib::SCoord2D m_position;
+		GameCoreLib::Movement::CMovementComponent m_movement;
+		GameCoreLib::Math::SCoord2D m_position;
 		const double m_speedCmPerSecond;
 	};
 }

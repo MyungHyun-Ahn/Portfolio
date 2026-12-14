@@ -15,7 +15,7 @@ namespace GameServer::Map::Sector
 		CSectorGrid(const GameData::Server::World::SMapSectorLayout &layout, uint32 viewRadius);
 
 		[[nodiscard]]
-		std::optional<SSectorCell> FindCell(GameCoreLib::SCoord2D position) const noexcept
+		std::optional<SSectorCell> FindCell(GameCoreLib::Math::SCoord2D position) const noexcept
 		{
 			if (!(m_layout.m_minX <= position.m_xCm && position.m_xCm <= m_layout.m_maxX &&
 				m_layout.m_minY <= position.m_yCm && position.m_yCm <= m_layout.m_maxY))
@@ -28,7 +28,7 @@ namespace GameServer::Map::Sector
 
 		// 좌표가 속한 섹터에 객체를 등록한다. 플레이어면 조회 범위의 섹터를 활성으로 센다. 맵 밖 좌표면 등록하지 않고 false를 반환한다.
 		[[nodiscard]]
-		bool EnterObject(const CObjectPtr &spObject, GameCoreLib::SCoord2D position);
+		bool EnterObject(const CObjectPtr &spObject, GameCoreLib::Math::SCoord2D position);
 		// 등록된 객체를 섹터에서 제거하고 그 객체가 있던 섹터를 반환한다. 등록되지 않은 ID면 빈 값을 반환한다.
 		// 인계 뒤에도 호출할 수 있도록 객체에서는 생성 때 고정된 값(객체 종류)만 읽는다.
 		// 인계 뒤에는 객체의 좌표를 읽을 수 없으므로, 주변에 퇴장을 알릴 때는 여기서 받은 섹터를 쓴다.
@@ -40,7 +40,7 @@ namespace GameServer::Map::Sector
 
 		// viewer 위치에서 target 위치가 보이는지(target의 섹터가 viewer 섹터의 조회 범위 안인지) 본다. 격자 밖의 좌표는 보이지 않는다.
 		[[nodiscard]]
-		bool IsInView(GameCoreLib::SCoord2D viewer, GameCoreLib::SCoord2D target) const noexcept;
+		bool IsInView(GameCoreLib::Math::SCoord2D viewer, GameCoreLib::Math::SCoord2D target) const noexcept;
 
 		// 등록된 객체를 newCell로 옮긴다. 플레이어면 조회자 수를 이전 범위에서 빼고 새 범위에 더한다.
 		// 등록되지 않은 ID는 호출자 버그라 검사하지 않는다. newCell은 이 격자의 FindCell()이 돌려준 유효한 섹터이고 지금 섹터와 달라야 한다.
@@ -55,7 +55,7 @@ namespace GameServer::Map::Sector
 		void ForEachObjectInView(SSectorCell center, const ObjectVisitor &visit) const;
 		// min~max 사각형(양 끝 포함)이 닿는 섹터들을 돌며 등록된 객체마다 visit을 부른다. 맵 밖으로 나간 부분은 자른다.
 		// 사각형이 맵과 겹치지 않으면 아무것도 부르지 않는다. visit의 조건은 위와 같다.
-		void ForEachObjectInBounds(GameCoreLib::SCoord2D min, GameCoreLib::SCoord2D max, const ObjectVisitor &visit) const;
+		void ForEachObjectInBounds(GameCoreLib::Math::SCoord2D min, GameCoreLib::Math::SCoord2D max, const ObjectVisitor &visit) const;
 		// 같은 범위의 섹터들을 돌며 등록된 플레이어마다 visit을 부른다. 패킷을 받을 대상을 모을 때 쓴다. center의 조건은 위와 같다.
 		void ForEachPlayerInView(SSectorCell center, const PlayerVisitor &visit) const;
 		// 두 섹터의 범위 차이를 구한다.

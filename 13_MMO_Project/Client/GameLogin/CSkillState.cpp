@@ -36,7 +36,7 @@ namespace Game
 	}
 
 	void CSkillState::commitUse(const GameData::Client::Skill::SSkillRow& skill, std::uint32_t requestId,
-		GameCoreLib::SCoord2D origin, GameCoreLib::SCoord2D aim) noexcept
+		GameCoreLib::Math::SCoord2D origin, GameCoreLib::Math::SCoord2D aim) noexcept
 	{
 		if (skill.GetMoveLockMs() > 0 && skill.GetMoveLockMs() >= m_moveLockMs)
 		{
@@ -78,7 +78,7 @@ namespace Game
 		return true;
 	}
 
-	bool CSkillState::SetCastOrigin(std::uint32_t requestId, GameCoreLib::SCoord2D origin) noexcept
+	bool CSkillState::SetCastOrigin(std::uint32_t requestId, GameCoreLib::Math::SCoord2D origin) noexcept
 	{
 		if (!m_cast || m_cast->m_requestId != requestId)
 		{

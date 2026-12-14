@@ -200,7 +200,7 @@ namespace
 		return 0;
 	}
 
-	GameCoreLib::SCoord2D CellCenter(uint32 x, uint32 y)
+	GameCoreLib::Math::SCoord2D CellCenter(uint32 x, uint32 y)
 	{
 		return {x * 10 + 5.0, y * 10 + 5.0};
 	}
@@ -300,7 +300,7 @@ namespace
 		return 0;
 	}
 
-	std::unordered_set<NetEntityId> ObjectsInBounds(const Map::Sector::CSectorGrid &grid, GameCoreLib::SCoord2D min, GameCoreLib::SCoord2D max)
+	std::unordered_set<NetEntityId> ObjectsInBounds(const Map::Sector::CSectorGrid &grid, GameCoreLib::Math::SCoord2D min, GameCoreLib::Math::SCoord2D max)
 	{
 		std::unordered_set<NetEntityId> result;
 		grid.ForEachObjectInBounds(min, max, [&result](const Object::CObject &object)

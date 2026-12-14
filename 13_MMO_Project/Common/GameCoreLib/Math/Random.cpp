@@ -1,8 +1,8 @@
 #include "GameCoreLibPch.h"
 #include <random>
-#include "Random.h"
+#include "Math/Random.h"
 
-namespace GameCoreLib
+namespace GameCoreLib::Math
 {
 	namespace
 	{

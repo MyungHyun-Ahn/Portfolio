@@ -28,6 +28,6 @@ namespace Game
 		TClock::time_point 			m_nextDecision{};
 		bool 						m_isMoving = false;
 		bool 						m_hasAnchor = false;	// 입장 뒤 첫 이동의 출발 위치. 반경 이동 기준점
-		GameCoreLib::SCoord2D 		m_anchor{};
+		GameCoreLib::Math::SCoord2D	m_anchor{};
 	};
 }

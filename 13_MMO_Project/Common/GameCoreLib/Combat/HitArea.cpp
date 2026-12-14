@@ -1,38 +1,38 @@
 #include "GameCoreLibPch.h"
 #include <algorithm>
 #include <numbers>
-#include "HitArea.h"
+#include "Combat/HitArea.h"
 
-namespace GameCoreLib
+namespace GameCoreLib::Combat
 {
 	namespace
 	{
 		[[nodiscard]]
-		double dot(SCoord2D left, SCoord2D right) noexcept
+		double dot(Math::SCoord2D left, Math::SCoord2D right) noexcept
 		{
 			return left.m_xCm * right.m_xCm + left.m_yCm * right.m_yCm;
 		}
 	}
 
-	std::optional<SCoord2D> FindDirection(SCoord2D from, SCoord2D to) noexcept
+	std::optional<Math::SCoord2D> FindDirection(Math::SCoord2D from, Math::SCoord2D to) noexcept
 	{
-		const SCoord2D offset{to.m_xCm - from.m_xCm, to.m_yCm - from.m_yCm};
+		const Math::SCoord2D offset{to.m_xCm - from.m_xCm, to.m_yCm - from.m_yCm};
 		const double length = std::sqrt(dot(offset, offset));
 		if (length <= 0.0)
 		{
 			return std::nullopt;
 		}
-		return SCoord2D{offset.m_xCm / length, offset.m_yCm / length};
+		return Math::SCoord2D{offset.m_xCm / length, offset.m_yCm / length};
 	}
 
-	bool IsInCircle(SCoord2D center, double radiusCm, SCoord2D target, double targetRadiusCm) noexcept
+	bool IsInCircle(Math::SCoord2D center, double radiusCm, Math::SCoord2D target, double targetRadiusCm) noexcept
 	{
-		const SCoord2D offset{target.m_xCm - center.m_xCm, target.m_yCm - center.m_yCm};
+		const Math::SCoord2D offset{target.m_xCm - center.m_xCm, target.m_yCm - center.m_yCm};
 		const double reach = radiusCm + targetRadiusCm;
 		return dot(offset, offset) <= reach * reach;
 	}
 
-	SHitArea MakeCircleArea(SCoord2D center, double radiusCm) noexcept
+	SHitArea MakeCircleArea(Math::SCoord2D center, double radiusCm) noexcept
 	{
 		SHitArea area;
 		area.m_shape = EHitAreaShape::Circle;
@@ -41,7 +41,7 @@ namespace GameCoreLib
 		return area;
 	}
 
-	SHitArea MakeConeArea(SCoord2D apex, SCoord2D direction, double radiusCm, double angleDeg) noexcept
+	SHitArea MakeConeArea(Math::SCoord2D apex, Math::SCoord2D direction, double radiusCm, double angleDeg) noexcept
 	{
 		// 360도는 원이다. 각도 비교로도 같은 답이 나오지만 계산 오차에 기대지 않도록 원으로 만든다.
 		if (angleDeg >= 360.0)
@@ -69,7 +69,7 @@ namespace GameCoreLib
 		return area;
 	}
 
-	SHitArea MakeRectangleArea(SCoord2D start, SCoord2D direction, double widthCm, double lengthCm) noexcept
+	SHitArea MakeRectangleArea(Math::SCoord2D start, Math::SCoord2D direction, double widthCm, double lengthCm) noexcept
 	{
 		SHitArea area;
 		area.m_shape = EHitAreaShape::Rectangle;
@@ -80,7 +80,7 @@ namespace GameCoreLib
 		return area;
 	}
 
-	SHitArea MakeCapsuleArea(SCoord2D start, SCoord2D end, double radiusCm) noexcept
+	SHitArea MakeCapsuleArea(Math::SCoord2D start, Math::SCoord2D end, double radiusCm) noexcept
 	{
 		// 두 점이 같으면 방향이 없다. 그때는 원이다.
 		const auto direction = FindDirection(start, end);
@@ -97,7 +97,7 @@ namespace GameCoreLib
 		return area;
 	}
 
-	bool IsInHitArea(const SHitArea &area, SCoord2D target, double targetRadiusCm) noexcept
+	bool IsInHitArea(const SHitArea &area, Math::SCoord2D target, double targetRadiusCm) noexcept
 	{
 		if (area.m_shape == EHitAreaShape::Circle)
 		{
@@ -105,7 +105,7 @@ namespace GameCoreLib
 		}
 
 		// 대상의 중심을 범위 기준 좌표(방향으로 along, 옆으로 side)로 옮긴다.
-		const SCoord2D offset{target.m_xCm - area.m_origin.m_xCm, target.m_yCm - area.m_origin.m_yCm};
+		const Math::SCoord2D offset{target.m_xCm - area.m_origin.m_xCm, target.m_yCm - area.m_origin.m_yCm};
 		const double along = dot(offset, area.m_direction);
 		const double side = area.m_direction.m_xCm * offset.m_yCm - area.m_direction.m_yCm * offset.m_xCm;
 
@@ -139,11 +139,11 @@ namespace GameCoreLib
 		return alongGap * alongGap + sideGap * sideGap <= reach * reach;
 	}
 
-	double GetCapsuleContactDistance(const SHitArea &capsule, SCoord2D target, double targetRadiusCm) noexcept
+	double GetCapsuleContactDistance(const SHitArea &capsule, Math::SCoord2D target, double targetRadiusCm) noexcept
 	{
 		// 대상의 중심을 구간 기준 좌표(방향으로 along, 옆으로 side)로 옮긴다. 투사체의 중심이 구간을 따라 나아갈 때
 		// 두 중심 사이가 reach(투사체 반지름 + 대상 반지름)가 되는 첫 지점이 처음 닿는 곳이다.
-		const SCoord2D offset{target.m_xCm - capsule.m_origin.m_xCm, target.m_yCm - capsule.m_origin.m_yCm};
+		const Math::SCoord2D offset{target.m_xCm - capsule.m_origin.m_xCm, target.m_yCm - capsule.m_origin.m_yCm};
 		const double along = dot(offset, capsule.m_direction);
 		const double side = capsule.m_direction.m_xCm * offset.m_yCm - capsule.m_direction.m_yCm * offset.m_xCm;
 		const double reach = capsule.m_radiusCm + targetRadiusCm;
@@ -151,7 +151,7 @@ namespace GameCoreLib
 		return along - std::sqrt((std::max)(reach * reach - side * side, 0.0));
 	}
 
-	void GetHitAreaBounds(const SHitArea &area, SCoord2D &outMin, SCoord2D &outMax) noexcept
+	void GetHitAreaBounds(const SHitArea &area, Math::SCoord2D &outMin, Math::SCoord2D &outMax) noexcept
 	{
 		// 원과 부채꼴은 기준점에서 반지름까지다.
 		if (area.m_shape == EHitAreaShape::Circle || area.m_shape == EHitAreaShape::Cone)
@@ -164,7 +164,7 @@ namespace GameCoreLib
 		// 직사각형과 캡슐은 중심선(시작점 → 끝점)을 감싼 뒤 옆으로 닿는 거리만큼 넓힌다.
 		// 캡슐은 모든 방향으로 굵기만큼이다. 직사각형은 중심선에 수직으로 폭의 절반만큼 뻗으므로
 		// x축으로 |방향의 y 성분| × 폭의 절반, y축으로 |방향의 x 성분| × 폭의 절반이다.
-		const SCoord2D end{area.m_origin.m_xCm + area.m_direction.m_xCm * area.m_lengthCm,
+		const Math::SCoord2D end{area.m_origin.m_xCm + area.m_direction.m_xCm * area.m_lengthCm,
 			area.m_origin.m_yCm + area.m_direction.m_yCm * area.m_lengthCm};
 		double marginX = area.m_radiusCm;
 		double marginY = area.m_radiusCm;
@@ -177,7 +177,7 @@ namespace GameCoreLib
 		outMax = {(std::max)(area.m_origin.m_xCm, end.m_xCm) + marginX, (std::max)(area.m_origin.m_yCm, end.m_yCm) + marginY};
 	}
 
-	SCoord2D ClipRayToBounds(SCoord2D start, SCoord2D direction, double lengthCm, SCoord2D min, SCoord2D max) noexcept
+	Math::SCoord2D ClipRayToBounds(Math::SCoord2D start, Math::SCoord2D direction, double lengthCm, Math::SCoord2D min, Math::SCoord2D max) noexcept
 	{
 		// 축마다 진행하는 쪽의 경계까지 가는 길이를 구해 가장 짧은 것을 쓴다. 그 축으로 움직이지 않으면 경계에 닿지 않는다.
 		double reachCm = lengthCm;

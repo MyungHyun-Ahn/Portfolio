@@ -5,7 +5,7 @@
 
 namespace GameServer::Object::SkillObject
 {
-	CAreaEffect::CAreaEffect(const GameData::Server::Skill::SSkillRow &skill, const GameCoreLib::SHitArea &area, NetEntityId casterId,
+	CAreaEffect::CAreaEffect(const GameData::Server::Skill::SSkillRow &skill, const GameCoreLib::Combat::SHitArea &area, NetEntityId casterId,
 		uint32 requestId, int32 aimXCm, int32 aimYCm, TimePoint createdAt)
 		: CObject(GameData::EObjectType::AreaEffect, area.m_origin)
 		, m_pSkill(&skill)

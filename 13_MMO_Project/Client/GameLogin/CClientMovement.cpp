@@ -2,13 +2,13 @@
 
 namespace Game
 {
-	CClientMovement::CClientMovement(GameCoreLib::SCoord2D start, double speedCmPerSecond) noexcept
+	CClientMovement::CClientMovement(GameCoreLib::Math::SCoord2D start, double speedCmPerSecond) noexcept
 		: m_position(start)
 		, m_speedCmPerSecond(speedCmPerSecond)
 	{
 	}
 
-	void CClientMovement::SetDestination(GameCoreLib::SCoord2D destination) noexcept
+	void CClientMovement::SetDestination(GameCoreLib::Math::SCoord2D destination) noexcept
 	{
 		m_movement.SetDestination(destination);
 	}

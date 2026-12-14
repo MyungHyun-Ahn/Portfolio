@@ -253,7 +253,7 @@ namespace Game
 
 	// 공용 RequestSkill이 요청을 보낸 직후 부른다. 응답은 요청마다 하나씩 온다.
 	// 대기 수는 정상 종료가 응답을 기다리는 데만 쓴다. 짝짓기와 판정은 CSkillValidator가 한다.
-	void CDummyClient::onSelfSkillCast(std::uint32_t requestId, std::uint32_t skillId, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept
+	void CDummyClient::onSelfSkillCast(std::uint32_t requestId, std::uint32_t skillId, GameCoreLib::Math::SCoord2D, GameCoreLib::Math::SCoord2D) noexcept
 	{
 		++m_pendingSkills;
 		notifyValidators(SSkillRequestedEvent{{}, requestId, skillId, TClock::now()});
@@ -284,7 +284,7 @@ namespace Game
 		notifyValidators(SMoveStopResponseEvent{{}, result});
 	}
 
-	void CDummyClient::onSelfMoveSync(GameCoreLib::SCoord2D before, GameCoreLib::SCoord2D synced, bool isApplied) noexcept
+	void CDummyClient::onSelfMoveSync(GameCoreLib::Math::SCoord2D before, GameCoreLib::Math::SCoord2D synced, bool isApplied) noexcept
 	{
 		notifyValidators(SSelfMoveSyncEvent{{}, before, synced, isApplied});
 	}
@@ -304,7 +304,7 @@ namespace Game
 		notifyValidators(SObservedClearEvent{});
 	}
 
-	void CDummyClient::onObservedCorrection(std::uint64_t id, GameCoreLib::SCoord2D simulated, GameCoreLib::SCoord2D notified,
+	void CDummyClient::onObservedCorrection(std::uint64_t id, GameCoreLib::Math::SCoord2D simulated, GameCoreLib::Math::SCoord2D notified,
 		bool isStop) noexcept
 	{
 		notifyValidators(SObservedCorrectionEvent{{}, id, simulated, notified, isStop});

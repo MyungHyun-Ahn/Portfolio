@@ -1,15 +1,15 @@
 #include <cmath>
 #include <cstdio>
 #include "GameCoreLibPch.h"
-#include "SCoord2D.h"
-#include "CMovementComponent.h"
+#include "Math/SCoord2D.h"
+#include "Movement/CMovementComponent.h"
 #include "CClientMovement.h"
 
 namespace
 {
-	bool CheckPath(GameCoreLib::SCoord2D start, GameCoreLib::SCoord2D target, double speed, double seconds, int expectedTick)
+	bool CheckPath(GameCoreLib::Math::SCoord2D start, GameCoreLib::Math::SCoord2D target, double speed, double seconds, int expectedTick)
 	{
-		GameCoreLib::CMovementComponent reference;
+		GameCoreLib::Movement::CMovementComponent reference;
 		Game::CClientMovement client(start, speed);
 		reference.SetDestination(target);
 		client.SetDestination(target);
@@ -40,7 +40,7 @@ namespace
 
 	// 같은 경과 시간을 한 번에 진행하든 여러 번에 나눠 진행하든 도착 전 위치는 같다(부동소수 오차 안).
 	// 클라이언트가 서버 틱보다 잘게(렌더 프레임마다) 진행해도 되는 근거다.
-	bool CheckSplitSteps(GameCoreLib::SCoord2D start, GameCoreLib::SCoord2D target, double speed, double seconds, int splits)
+	bool CheckSplitSteps(GameCoreLib::Math::SCoord2D start, GameCoreLib::Math::SCoord2D target, double speed, double seconds, int splits)
 	{
 		Game::CClientMovement coarse(start, speed);
 		Game::CClientMovement fine(start, speed);

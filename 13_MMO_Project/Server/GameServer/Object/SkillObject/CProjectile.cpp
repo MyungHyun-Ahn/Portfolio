@@ -5,7 +5,7 @@
 
 namespace GameServer::Object::SkillObject
 {
-	CProjectile::CProjectile(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::SCoord2D start, NetEntityId casterId,
+	CProjectile::CProjectile(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Math::SCoord2D start, NetEntityId casterId,
 		uint32 requestId)
 		: CObject(GameData::EObjectType::Projectile, start)
 		, m_pSkill(&skill)

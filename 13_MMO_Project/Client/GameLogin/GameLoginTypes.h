@@ -8,5 +8,5 @@ namespace Game
 	// 화면에 보이는 주변 객체를 NetEntityId로 찾는다.
 	using ObservedObjectUMap = std::unordered_map<std::uint64_t, SObservedObject>;
 	// 이동 중인 주변 객체의 이동 상태를 NetEntityId로 찾는다.
-	using MovingObjectUMap = std::unordered_map<std::uint64_t, GameCoreLib::CMovementComponent>;
+	using MovingObjectUMap = std::unordered_map<std::uint64_t, GameCoreLib::Movement::CMovementComponent>;
 }

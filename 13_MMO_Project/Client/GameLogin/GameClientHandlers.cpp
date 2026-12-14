@@ -4,7 +4,7 @@
 #include "GameClient.g.h"
 #include "GameLoginId.h"
 #include "Client/GameDataAll.g.h"
-#include "HitArea.h"
+#include "Combat/HitArea.h"
 #include "Tables/Common/SkillHitArea.h"
 #include <algorithm>
 #include <cmath>
@@ -87,7 +87,7 @@ namespace Game
 		}
 		if (!m_selfMovement && m_moveSpeedCmPerSecond > 0 && m_worldMove.GetState() == CWorldMoveResponse::EState::Completed)
 		{
-			m_selfMovement.emplace(GameCoreLib::SCoord2D{static_cast<double>(packet.m_spawnXCm), static_cast<double>(packet.m_spawnYCm)},
+			m_selfMovement.emplace(GameCoreLib::Math::SCoord2D{static_cast<double>(packet.m_spawnXCm), static_cast<double>(packet.m_spawnYCm)},
 				m_moveSpeedCmPerSecond);
 		}
 		if (m_observedObjects.ClearIfRejected(m_worldMove))
@@ -189,7 +189,7 @@ namespace Game
 			pMap->GetMinXCm(), pMap->GetMinYCm(), pMap->GetMaxXCm(), pMap->GetMaxYCm());
 	}
 
-	GameCoreLib::SCoord2D GameClient::clampDestination(double x, double y) const noexcept
+	GameCoreLib::Math::SCoord2D GameClient::clampDestination(double x, double y) const noexcept
 	{
 		return {std::clamp(std::round(x), static_cast<double>(m_minXCm), static_cast<double>(m_maxXCm)),
 			std::clamp(std::round(y), static_cast<double>(m_minYCm), static_cast<double>(m_maxYCm))};
@@ -319,7 +319,7 @@ namespace Game
 			return true;
 		}
 		const auto before = m_selfMovement->GetPosition();
-		const GameCoreLib::SCoord2D synced{static_cast<double>(packet.m_xCm), static_cast<double>(packet.m_yCm)};
+		const GameCoreLib::Math::SCoord2D synced{static_cast<double>(packet.m_xCm), static_cast<double>(packet.m_yCm)};
 		const bool isApplied = m_pendingMoves == 1;
 		if (isApplied)
 		{
@@ -335,7 +335,7 @@ namespace Game
 
 	namespace
 	{
-		bool PredictSkillTargets(const ObservedObjectUMap& objects, const GameCoreLib::SHitArea& area,
+		bool PredictSkillTargets(const ObservedObjectUMap& objects, const GameCoreLib::Combat::SHitArea& area,
 			std::uint32_t maxTargetCount, std::vector<std::uint64_t>& outTargetIds) noexcept
 		{
 			try
@@ -349,7 +349,7 @@ namespace Game
 						continue;
 					}
 					const auto* pMonster = GameData::Client::Monster::CMonsterTable::Find(object.m_monsterId);
-					if (!pMonster || !GameCoreLib::IsInHitArea(area, {object.m_xCm, object.m_yCm}, pMonster->GetHitRadiusCm()))
+					if (!pMonster || !GameCoreLib::Combat::IsInHitArea(area, {object.m_xCm, object.m_yCm}, pMonster->GetHitRadiusCm()))
 					{
 						continue;
 					}
@@ -372,14 +372,14 @@ namespace Game
 			}
 		}
 
-		bool IsTargetInRange(const SObservedObject& object, GameCoreLib::SCoord2D origin, double range, double marginCm = 0) noexcept
+		bool IsTargetInRange(const SObservedObject& object, GameCoreLib::Math::SCoord2D origin, double range, double marginCm = 0) noexcept
 		{
 			if (object.m_objectType != GameData::EObjectType::Monster || object.m_hp == 0)
 			{
 				return false;
 			}
 			const auto* pMonster = GameData::Client::Monster::CMonsterTable::Find(object.m_monsterId);
-			return pMonster && GameCoreLib::IsInCircle(origin, (std::max)(0., range + pMonster->GetHitRadiusCm() - marginCm),
+			return pMonster && GameCoreLib::Combat::IsInCircle(origin, (std::max)(0., range + pMonster->GetHitRadiusCm() - marginCm),
 				{object.m_xCm, object.m_yCm}, 0);
 		}
 	}
@@ -525,7 +525,7 @@ namespace Game
 			return false;
 		}
 		const auto origin = m_selfMovement->GetPosition();
-		GameCoreLib::SCoord2D aim{static_cast<double>(aimXCm), static_cast<double>(aimYCm)};
+		GameCoreLib::Math::SCoord2D aim{static_cast<double>(aimXCm), static_cast<double>(aimYCm)};
 		std::vector<std::uint64_t> targetIds;
 		const auto& objects = GetObservedObjects();
 		switch (skill->GetTargeting())
@@ -567,7 +567,7 @@ namespace Game
 				}
 				if (skill->GetAreaAnchor() == GameData::SkillAreaAnchor::Point)
 				{
-					if (!GameCoreLib::IsInCircle(origin, skill->GetCastRangeCm(), aim, 0))
+					if (!GameCoreLib::Combat::IsInCircle(origin, skill->GetCastRangeCm(), aim, 0))
 					{
 						return false;
 					}
@@ -616,7 +616,7 @@ namespace Game
 		m_skillState.SetCastAccepted(packet.m_requestId, packet.m_skillId, packet.m_result == GameData::EResultCode::Success);
 		if (packet.m_result == GameData::EResultCode::Success)
 		{
-			const GameCoreLib::SCoord2D origin{double(packet.m_originXCm), double(packet.m_originYCm)};
+			const GameCoreLib::Math::SCoord2D origin{double(packet.m_originXCm), double(packet.m_originYCm)};
 			if (m_selfMovement && m_skillState.IsMoveLockedBy(packet.m_requestId)) m_selfMovement->StopAt(origin);
 			if (m_skillState.SetCastOrigin(packet.m_requestId, origin)) onSelfSkillCastOrigin(packet.m_skillId, origin);
 		}
@@ -678,7 +678,7 @@ namespace Game
 	}
 
 	// 보이는 객체의 현재(시뮬레이션) 좌표. 이동 통지를 적용하기 전에 읽어 화면 오차 측정에 쓴다.
-	std::optional<GameCoreLib::SCoord2D> GameClient::findObservedPosition(std::uint64_t id) const noexcept
+	std::optional<GameCoreLib::Math::SCoord2D> GameClient::findObservedPosition(std::uint64_t id) const noexcept
 	{
 		const auto& objects = GetObservedObjects();
 		const auto it = objects.find(id);
@@ -686,7 +686,7 @@ namespace Game
 		{
 			return std::nullopt;
 		}
-		return GameCoreLib::SCoord2D{it->second.m_xCm, it->second.m_yCm};
+		return GameCoreLib::Math::SCoord2D{it->second.m_xCm, it->second.m_yCm};
 	}
 
 	void GameClient::resetWorldMovement() noexcept

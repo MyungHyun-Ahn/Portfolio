@@ -1,6 +1,6 @@
 #pragma once
 
-namespace GameCoreLib
+namespace GameCoreLib::Combat
 {
 	// 스킬 한 번이 대상 하나에게 주는 피해다. 서버의 피해 적용과 클라이언트의 예측이 같은 코드를 쓴다.
 	// 공식은 이 함수에만 둔다. 공식을 바꿀 때 고치는 곳은 여기와 Tests/GameCore/DamageTests.cpp다.

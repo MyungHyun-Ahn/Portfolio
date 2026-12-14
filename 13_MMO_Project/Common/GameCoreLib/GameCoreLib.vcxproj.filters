@@ -1,16 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <Filter Include="Math" />
+    <Filter Include="Movement" />
+    <Filter Include="Combat" />
+  </ItemGroup>
+  <ItemGroup>
     <ClInclude Include="GameCoreLibPch.h" />
-    <ClInclude Include="SCoord2D.h" />
-    <ClInclude Include="CMovementComponent.h" />
-    <ClInclude Include="Random.h" />
-    <ClInclude Include="HitArea.h" />
-    <ClInclude Include="Damage.h" />
+    <ClInclude Include="Math\SCoord2D.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="Movement\CMovementComponent.h">
+      <Filter>Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="Math\Random.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="Combat\HitArea.h">
+      <Filter>Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="Combat\Damage.h">
+      <Filter>Combat</Filter>
+    </ClInclude>
     <ClCompile Include="GameCoreLibPch.cpp" />
-    <ClCompile Include="CMovementComponent.cpp" />
-    <ClCompile Include="Random.cpp" />
-    <ClCompile Include="HitArea.cpp" />
-    <ClCompile Include="Damage.cpp" />
+    <ClCompile Include="Movement\CMovementComponent.cpp">
+      <Filter>Movement</Filter>
+    </ClCompile>
+    <ClCompile Include="Math\Random.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="Combat\HitArea.cpp">
+      <Filter>Combat</Filter>
+    </ClCompile>
+    <ClCompile Include="Combat\Damage.cpp">
+      <Filter>Combat</Filter>
+    </ClCompile>
   </ItemGroup>
 </Project>

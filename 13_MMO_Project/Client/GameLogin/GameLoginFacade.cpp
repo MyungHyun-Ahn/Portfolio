@@ -24,7 +24,7 @@ namespace GameLoginBridge
 		// 표시 문자열을 찾을 언어다. 앱 스레드만 읽고 쓴다.
 		GameData::Language g_language = GameData::Language::Korean;
 
-		GameCoreLib::SCoord2D TravelVelocity(double x, double y, const std::optional<GameCoreLib::SCoord2D>& destination,
+		GameCoreLib::Math::SCoord2D TravelVelocity(double x, double y, const std::optional<GameCoreLib::Math::SCoord2D>& destination,
 			double speedCmPerSecond) noexcept
 		{
 			if (!destination)
@@ -38,7 +38,7 @@ namespace GameLoginBridge
 			{
 				return {};
 			}
-			return GameCoreLib::SCoord2D{speedCmPerSecond * dx / distance, speedCmPerSecond * dy / distance};
+			return GameCoreLib::Math::SCoord2D{speedCmPerSecond * dx / distance, speedCmPerSecond * dy / distance};
 		}
 
 		class CAttempt final : public Game::GameClient
@@ -55,7 +55,7 @@ namespace GameLoginBridge
 			INearbyActors* m_pNearby = nullptr; // 요청·틱에서 훅을 전달하는 동안만 빌린다.
 
 		private:
-			using Coord = GameCoreLib::SCoord2D;
+			using Coord = GameCoreLib::Math::SCoord2D;
 			void onSkillResponse(GameData::EResultCode result, std::uint32_t, std::uint32_t skill) noexcept override
 			{
 				using R = GameData::EResultCode;
@@ -599,9 +599,9 @@ namespace GameLoginBridge
 		EAreaShape shape;
 		switch (area->m_shape)
 		{
-		case GameCoreLib::EHitAreaShape::Circle: shape = EAreaShape::Circle; break;
-		case GameCoreLib::EHitAreaShape::Cone: shape = EAreaShape::Cone; break;
-		case GameCoreLib::EHitAreaShape::Rectangle: shape = EAreaShape::Rectangle; break;
+		case GameCoreLib::Combat::EHitAreaShape::Circle: shape = EAreaShape::Circle; break;
+		case GameCoreLib::Combat::EHitAreaShape::Cone: shape = EAreaShape::Cone; break;
+		case GameCoreLib::Combat::EHitAreaShape::Rectangle: shape = EAreaShape::Rectangle; break;
 		default: return false;
 		}
 		out = {shape, area->m_origin.m_xCm, area->m_origin.m_yCm, area->m_direction.m_xCm, area->m_direction.m_yCm,

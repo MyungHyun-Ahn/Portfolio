@@ -5,8 +5,8 @@
 #include <cstdint>
 #include <optional>
 
-#include "SCoord2D.h"
-#include "CMovementComponent.h"
-#include "Random.h"
-#include "HitArea.h"
-#include "Damage.h"
+#include "Math/SCoord2D.h"
+#include "Movement/CMovementComponent.h"
+#include "Math/Random.h"
+#include "Combat/HitArea.h"
+#include "Combat/Damage.h"

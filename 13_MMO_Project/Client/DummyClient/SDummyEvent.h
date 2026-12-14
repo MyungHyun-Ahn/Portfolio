@@ -92,8 +92,8 @@ namespace Game
 
 	struct SSelfMoveSyncEvent final : SDummyEventOf<EDummyEvent::SelfMoveSync>
 	{
-		GameCoreLib::SCoord2D m_before;
-		GameCoreLib::SCoord2D m_synced;
+		GameCoreLib::Math::SCoord2D m_before;
+		GameCoreLib::Math::SCoord2D m_synced;
 		bool m_isApplied;
 	};
 
@@ -116,8 +116,8 @@ namespace Game
 	struct SObservedCorrectionEvent final : SDummyEventOf<EDummyEvent::ObservedCorrection>
 	{
 		std::uint64_t m_id;
-		GameCoreLib::SCoord2D m_simulated;
-		GameCoreLib::SCoord2D m_notified;
+		GameCoreLib::Math::SCoord2D m_simulated;
+		GameCoreLib::Math::SCoord2D m_notified;
 		bool m_isStop;
 	};
 

@@ -8,7 +8,7 @@ namespace
 
 	void Expect(std::uint32_t expected, std::uint32_t attack, std::uint32_t damagePercent, std::uint32_t defense, const char *pName)
 	{
-		const std::uint32_t actual = GameCoreLib::CalculateDamage(attack, damagePercent, defense);
+		const std::uint32_t actual = GameCoreLib::Combat::CalculateDamage(attack, damagePercent, defense);
 		if (expected != actual)
 		{
 			std::printf("FAIL: %s should be %u, got %u\n", pName, expected, actual);

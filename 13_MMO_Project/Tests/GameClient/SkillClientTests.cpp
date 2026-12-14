@@ -33,7 +33,7 @@ namespace
 		explicit CClientFixture(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
 		using GameClient::m_skillState;
 		using GameClient::GetObservedDestination;
-		using Point = GameCoreLib::SCoord2D;
+		using Point = GameCoreLib::Math::SCoord2D;
 		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{};
 		Point origin{}, aim{};
 		void onObservedSpawn(uint64_t id, const Game::SObservedObject&) noexcept override { CHECK(id != 711); }

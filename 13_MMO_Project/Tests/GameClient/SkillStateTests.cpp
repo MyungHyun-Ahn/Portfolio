@@ -71,7 +71,7 @@ int main(int argc, char** argv)
 	CHECK(faulted.UseIfSent(thrust, 30, {}, {}, [&]() noexcept { ++sends; failNextAllocation = true; return true; }));
 	CHECK(failNextAllocation && sends == 2 && faulted.IsMoveLockedBy(30));
 	failNextAllocation = false;
-	GameCoreLib::SCoord2D origin{-8, 12}, aim{39, -52};
+	GameCoreLib::Math::SCoord2D origin{-8, 12}, aim{39, -52};
 	CHECK(a.Use(thrust, 31, origin, aim));
 	double progress{};
 	CHECK(!a.GetSelfCastProgress(progress));

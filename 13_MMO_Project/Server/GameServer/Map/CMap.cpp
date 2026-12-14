@@ -188,7 +188,7 @@ namespace GameServer::Map
 				MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 					L"event=move_arrived player_id=%llu net_entity_id=%llu x_cm=%d y_cm=%d | 목적지에 도착했습니다.",
 					static_cast<uint64>(playerId), static_cast<uint64>(spCharacter->GetNetEntityId()),
-					GameCoreLib::RoundToCm(position.m_xCm), GameCoreLib::RoundToCm(position.m_yCm));
+					GameCoreLib::Math::RoundToCm(position.m_xCm), GameCoreLib::Math::RoundToCm(position.m_yCm));
 			}
 		}
 	}
@@ -437,7 +437,7 @@ namespace GameServer::Map
 				monsterIds.insert(monsterIds.end(), pMember->GetCount(), pMember->GetMonsterId());
 			}
 			m_spawners.emplace_back(pPlacement->GetPlacementId(),
-				GameCoreLib::SCoord2D{static_cast<double>(pPlacement->GetXCm()), static_cast<double>(pPlacement->GetYCm())},
+				GameCoreLib::Math::SCoord2D{static_cast<double>(pPlacement->GetXCm()), static_cast<double>(pPlacement->GetYCm())},
 				spawnerPlacement.GetRadiusCm(), spawnerData.GetRespawnSeconds(), monsterIds, now);
 		}
 	}
@@ -480,7 +480,7 @@ namespace GameServer::Map
 		}
 	}
 
-	void CMap::UpdateObjectSector(const Object::CObject &object, GameCoreLib::SCoord2D oldPosition)
+	void CMap::UpdateObjectSector(const Object::CObject &object, GameCoreLib::Math::SCoord2D oldPosition)
 	{
 		const auto oldCell = m_sectorGrid.FindCell(oldPosition);
 		const auto newCell = m_sectorGrid.FindCell(object.GetPosition());
@@ -512,17 +512,17 @@ namespace GameServer::Map
 		return m_sectorGrid.FindObject(netEntityId);
 	}
 
-	GameCoreLib::SCoord2D CMap::ClampToBounds(GameCoreLib::SCoord2D position) const noexcept
+	GameCoreLib::Math::SCoord2D CMap::ClampToBounds(GameCoreLib::Math::SCoord2D position) const noexcept
 	{
 		return {std::clamp(position.m_xCm, static_cast<double>(m_mapData.GetMinXCm()), static_cast<double>(m_mapData.GetMaxXCm())),
 			std::clamp(position.m_yCm, static_cast<double>(m_mapData.GetMinYCm()), static_cast<double>(m_mapData.GetMaxYCm()))};
 	}
 
-	GameCoreLib::SCoord2D CMap::ClipRayToBounds(GameCoreLib::SCoord2D start, GameCoreLib::SCoord2D direction, double lengthCm) const noexcept
+	GameCoreLib::Math::SCoord2D CMap::ClipRayToBounds(GameCoreLib::Math::SCoord2D start, GameCoreLib::Math::SCoord2D direction, double lengthCm) const noexcept
 	{
-		const GameCoreLib::SCoord2D min{static_cast<double>(m_mapData.GetMinXCm()), static_cast<double>(m_mapData.GetMinYCm())};
-		const GameCoreLib::SCoord2D max{static_cast<double>(m_mapData.GetMaxXCm()), static_cast<double>(m_mapData.GetMaxYCm())};
-		return GameCoreLib::ClipRayToBounds(start, direction, lengthCm, min, max);
+		const GameCoreLib::Math::SCoord2D min{static_cast<double>(m_mapData.GetMinXCm()), static_cast<double>(m_mapData.GetMinYCm())};
+		const GameCoreLib::Math::SCoord2D max{static_cast<double>(m_mapData.GetMaxXCm()), static_cast<double>(m_mapData.GetMaxYCm())};
+		return GameCoreLib::Combat::ClipRayToBounds(start, direction, lengthCm, min, max);
 	}
 
 	Object::Character::CCharacter *CMap::FindCharacter(PlayerId playerId) const
@@ -531,19 +531,19 @@ namespace GameServer::Map
 		return player != m_players.end() ? player->second.get() : nullptr;
 	}
 
-	bool CMap::IsInView(GameCoreLib::SCoord2D viewer, GameCoreLib::SCoord2D target) const noexcept
+	bool CMap::IsInView(GameCoreLib::Math::SCoord2D viewer, GameCoreLib::Math::SCoord2D target) const noexcept
 	{
 		return m_sectorGrid.IsInView(viewer, target);
 	}
 
-	bool CMap::IsSameSector(GameCoreLib::SCoord2D first, GameCoreLib::SCoord2D second) const noexcept
+	bool CMap::IsSameSector(GameCoreLib::Math::SCoord2D first, GameCoreLib::Math::SCoord2D second) const noexcept
 	{
 		const auto firstCell = m_sectorGrid.FindCell(first);
 		const auto secondCell = m_sectorGrid.FindCell(second);
 		return firstCell && secondCell && firstCell->m_x == secondCell->m_x && firstCell->m_y == secondCell->m_y;
 	}
 
-	void CMap::ForEachObjectInView(GameCoreLib::SCoord2D position, const ObjectVisitor &visit) const
+	void CMap::ForEachObjectInView(GameCoreLib::Math::SCoord2D position, const ObjectVisitor &visit) const
 	{
 		const auto cell = m_sectorGrid.FindCell(position);
 		if (cell)
@@ -552,7 +552,7 @@ namespace GameServer::Map
 		}
 	}
 
-	void CMap::ForEachObjectInBounds(GameCoreLib::SCoord2D min, GameCoreLib::SCoord2D max, const ObjectVisitor &visit) const
+	void CMap::ForEachObjectInBounds(GameCoreLib::Math::SCoord2D min, GameCoreLib::Math::SCoord2D max, const ObjectVisitor &visit) const
 	{
 		m_sectorGrid.ForEachObjectInBounds(min, max, visit);
 	}
@@ -562,7 +562,7 @@ namespace GameServer::Map
 		return m_server.SendPacketToPlayer(playerId, spPacket);
 	}
 
-	void CMap::SendToPlayersInView(GameCoreLib::SCoord2D position, const ServerNetworkLib::SendPacketPtr &spPacket,
+	void CMap::SendToPlayersInView(GameCoreLib::Math::SCoord2D position, const ServerNetworkLib::SendPacketPtr &spPacket,
 		std::optional<PlayerId> excludedPlayerId)
 	{
 		const auto cell = m_sectorGrid.FindCell(position);

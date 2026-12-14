@@ -28,6 +28,7 @@
       <TreatWarningAsError>true</TreatWarningAsError>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>GameCoreLibPch.h</PrecompiledHeaderFile>
@@ -40,16 +41,16 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="GameCoreLibPch.h" />
-    <ClInclude Include="SCoord2D.h" />
-    <ClInclude Include="CMovementComponent.h" />
-    <ClInclude Include="Random.h" />
-    <ClInclude Include="HitArea.h" />
-    <ClInclude Include="Damage.h" />
+    <ClInclude Include="Math\SCoord2D.h" />
+    <ClInclude Include="Movement\CMovementComponent.h" />
+    <ClInclude Include="Math\Random.h" />
+    <ClInclude Include="Combat\HitArea.h" />
+    <ClInclude Include="Combat\Damage.h" />
     <ClCompile Include="GameCoreLibPch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
-    <ClCompile Include="CMovementComponent.cpp" />
-    <ClCompile Include="Random.cpp" />
-    <ClCompile Include="HitArea.cpp" />
-    <ClCompile Include="Damage.cpp" />
+    <ClCompile Include="Movement\CMovementComponent.cpp" />
+    <ClCompile Include="Math\Random.cpp" />
+    <ClCompile Include="Combat\HitArea.cpp" />
+    <ClCompile Include="Combat\Damage.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

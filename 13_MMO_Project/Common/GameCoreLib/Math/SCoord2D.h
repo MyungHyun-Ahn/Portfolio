@@ -1,6 +1,6 @@
 #pragma once
 
-namespace GameCoreLib
+namespace GameCoreLib::Math
 {
 	struct SCoord2D
 	{

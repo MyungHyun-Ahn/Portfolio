@@ -14,7 +14,7 @@ namespace GameServer::Object::Component
 	{
 	}
 
-	void CTriggerComponent::SetArea(const GameCoreLib::SHitArea &area) noexcept
+	void CTriggerComponent::SetArea(const GameCoreLib::Combat::SHitArea &area) noexcept
 	{
 		m_area = area;
 	}
@@ -33,9 +33,9 @@ namespace GameServer::Object::Component
 		//    즉발 NonTarget은 시전자의 시야 섹터 전체를 돌고, 시야 밖 몬스터는 규칙상 맞지 않으므로 넓히지 않는다.
 		//    트리거는 시전자와 무관하게 판정하고 모양이 닿는 섹터만 고르므로 넓혀야 한다.
 		//    투사체의 굵기는 모양(캡슐)에 이미 들어 있다. 여기서 더하는 것은 대상의 몸 반지름뿐이다.
-		GameCoreLib::SCoord2D min;
-		GameCoreLib::SCoord2D max;
-		GameCoreLib::GetHitAreaBounds(m_area, min, max);
+		GameCoreLib::Math::SCoord2D min;
+		GameCoreLib::Math::SCoord2D max;
+		GameCoreLib::Combat::GetHitAreaBounds(m_area, min, max);
 		const double marginCm = static_cast<double>(GameData::Server::Monster::CMonsterTable::GetMaxHitRadiusCm());
 		min = {min.m_xCm - marginCm, min.m_yCm - marginCm};
 		max = {max.m_xCm + marginCm, max.m_yCm + marginCm};
@@ -52,7 +52,7 @@ namespace GameServer::Object::Component
 			}
 
 			const auto &monster = static_cast<const Object::Monster::CMonster &>(object);
-			if (monster.IsDead() || !GameCoreLib::IsInHitArea(m_area, monster.GetPosition(), static_cast<double>(monster.GetHitRadiusCm())))
+			if (monster.IsDead() || !GameCoreLib::Combat::IsInHitArea(m_area, monster.GetPosition(), static_cast<double>(monster.GetHitRadiusCm())))
 			{
 				return true;
 			}

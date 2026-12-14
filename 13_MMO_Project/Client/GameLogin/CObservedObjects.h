@@ -43,7 +43,7 @@ namespace Game
 			return m_objects;
 		}
 
-		std::optional<GameCoreLib::SCoord2D> GetDestination(std::uint64_t id) const noexcept
+		std::optional<GameCoreLib::Math::SCoord2D> GetDestination(std::uint64_t id) const noexcept
 		{
 			const auto it = m_moving.find(id);
 			return it == m_moving.end() ? std::nullopt : it->second.GetDestination();

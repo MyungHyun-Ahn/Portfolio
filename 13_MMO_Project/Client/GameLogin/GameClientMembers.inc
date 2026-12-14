@@ -10,7 +10,7 @@ public:
 	// 경과 시간(초)만큼 진행한다. 서버 틱과 같을 필요가 없다(CClientMovement 참고).
 	void StepNearbyMovement(double deltaSeconds) noexcept
 	{
-		m_observedObjects.Step(deltaSeconds, [this](std::uint64_t id, GameCoreLib::SCoord2D position)
+		m_observedObjects.Step(deltaSeconds, [this](std::uint64_t id, GameCoreLib::Math::SCoord2D position)
 			{
 				onObservedPosition(id, position.m_xCm, position.m_yCm, false);
 			});
@@ -75,18 +75,18 @@ public:
 protected:
 	CSkillState m_skillState;
 	// 요청 번호(requestId)는 ReqSkill에 실은 값이고 ResSkill이 그대로 돌려준다. 요청과 응답을 1:1로 맞출 때 쓴다.
-	virtual void onSelfSkillCast(std::uint32_t /*requestId*/, std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
-	virtual void onSelfSkill(std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
-	virtual void onSelfSkillCastOrigin(std::uint32_t, GameCoreLib::SCoord2D) noexcept {}
+	virtual void onSelfSkillCast(std::uint32_t /*requestId*/, std::uint32_t, GameCoreLib::Math::SCoord2D, GameCoreLib::Math::SCoord2D) noexcept {}
+	virtual void onSelfSkill(std::uint32_t, GameCoreLib::Math::SCoord2D, GameCoreLib::Math::SCoord2D) noexcept {}
+	virtual void onSelfSkillCastOrigin(std::uint32_t, GameCoreLib::Math::SCoord2D) noexcept {}
 	virtual void onSkillResponse(GameData::EResultCode, std::uint32_t /*requestId*/, std::uint32_t) noexcept {}
-	virtual void onObservedSkillCast(std::uint64_t, std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
-	virtual void onObservedSkill(std::uint64_t, std::uint32_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D) noexcept {}
+	virtual void onObservedSkillCast(std::uint64_t, std::uint32_t, GameCoreLib::Math::SCoord2D, GameCoreLib::Math::SCoord2D) noexcept {}
+	virtual void onObservedSkill(std::uint64_t, std::uint32_t, GameCoreLib::Math::SCoord2D, GameCoreLib::Math::SCoord2D) noexcept {}
 	virtual void onObservedSkillHit(std::uint64_t, std::uint32_t, std::uint64_t, std::uint32_t, std::uint32_t) noexcept {}
 	double GetMoveSpeedCmPerSecond() const noexcept
 	{
 		return m_moveSpeedCmPerSecond;
 	}
-	std::optional<GameCoreLib::SCoord2D> GetObservedDestination(std::uint64_t id) const noexcept
+	std::optional<GameCoreLib::Math::SCoord2D> GetObservedDestination(std::uint64_t id) const noexcept
 	{
 		return m_observedObjects.GetDestination(id);
 	}
@@ -109,7 +109,7 @@ protected:
 	}
 	// 보이는 객체의 NotiMoveStart·NotiMoveStop을 적용한 뒤 부른다. simulated는 적용 직전까지 시뮬레이션한 좌표,
 	// notified는 통지 좌표(출발·정지 좌표)다. isStop은 NotiMoveStop인지다.
-	virtual void onObservedCorrection(std::uint64_t, GameCoreLib::SCoord2D, GameCoreLib::SCoord2D, bool) noexcept
+	virtual void onObservedCorrection(std::uint64_t, GameCoreLib::Math::SCoord2D, GameCoreLib::Math::SCoord2D, bool) noexcept
 	{
 	}
 	// 이동 시작 응답을 공통 처리(미응답 수 감소)한 뒤 부른다.
@@ -122,7 +122,7 @@ protected:
 	}
 	// 내 캐릭터의 보정 통지를 공통 처리한 뒤 부른다. before는 적용 전 로컬 위치, synced는 서버 위치다.
 	// isApplied는 실제로 위치를 고쳤는지다. 미응답 요청이 1건일 때만 고친다.
-	virtual void onSelfMoveSync(GameCoreLib::SCoord2D, GameCoreLib::SCoord2D, bool) noexcept
+	virtual void onSelfMoveSync(GameCoreLib::Math::SCoord2D, GameCoreLib::Math::SCoord2D, bool) noexcept
 	{
 	}
 	virtual void onGameDisconnected(bool wasConnected, DWORD error) noexcept = 0;
@@ -130,11 +130,11 @@ protected:
 private:
 	void onDisconnect(bool wasConnected, DWORD error) noexcept override final;
 	void resetWorldMovement() noexcept;
-	GameCoreLib::SCoord2D clampDestination(double x, double y) const noexcept;
+	GameCoreLib::Math::SCoord2D clampDestination(double x, double y) const noexcept;
 	bool startSelfMove(double x, double y, bool isHeld) noexcept;
 	bool updateApproach(std::uint32_t skillId, std::uint64_t targetId, bool isStarting) noexcept;
 	[[nodiscard]]
-	std::optional<GameCoreLib::SCoord2D> findObservedPosition(std::uint64_t id) const noexcept;
+	std::optional<GameCoreLib::Math::SCoord2D> findObservedPosition(std::uint64_t id) const noexcept;
 
 private:
 	struct SApproach
@@ -147,7 +147,7 @@ private:
 	double m_approachMarginCm{};
 	double m_approachHoldIntervalSeconds{};
 	std::optional<CClientMovement> m_selfMovement;
-	std::optional<GameCoreLib::SCoord2D> m_lastMoveDestination;
+	std::optional<GameCoreLib::Math::SCoord2D> m_lastMoveDestination;
 	std::size_t m_pendingMoves{};
 	std::uint32_t m_lastSkillRequestId{};
 	double m_moveSpeedCmPerSecond{};

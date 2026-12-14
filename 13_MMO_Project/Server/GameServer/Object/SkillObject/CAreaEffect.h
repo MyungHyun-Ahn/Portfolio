@@ -16,7 +16,7 @@ namespace GameServer::Object::SkillObject
 	public:
 		// area는 시전을 승인할 때 고정한 범위다. 객체의 좌표는 범위의 기준점이다.
 		// createdAt(만든 시각)부터 지속 시간을 재고, 첫 틱은 만든 시각이다.
-		CAreaEffect(const GameData::Server::Skill::SSkillRow &skill, const GameCoreLib::SHitArea &area, NetEntityId casterId,
+		CAreaEffect(const GameData::Server::Skill::SSkillRow &skill, const GameCoreLib::Combat::SHitArea &area, NetEntityId casterId,
 			uint32 requestId, int32 aimXCm, int32 aimYCm, TimePoint createdAt);
 
 		[[nodiscard]]
