@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Game
+namespace DummyClient::Move
 {
 	// Move 구역 설정. 클릭 이동으로 무작위 목적지를 찍고, 이동 중에는 일정 간격마다 확률적으로 멈추거나 방향을 바꾼다.
 	struct SMoveBehaviorConfig

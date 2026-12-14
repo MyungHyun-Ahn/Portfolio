@@ -2,13 +2,13 @@
 #include <algorithm>
 #include "GameLoginId.h"
 #include "SClientNetworkSettings.h"
-#include "SMoveBehaviorConfig.h"
-#include "SHuntBehaviorConfig.h"
-#include "SReconnectConfig.h"
-#include "SViewConfig.h"
-#include "SDummyClientConfig.h"
+#include "Move/SMoveBehaviorConfig.h"
+#include "Hunt/SHuntBehaviorConfig.h"
+#include "Config/SReconnectConfig.h"
+#include "View/SViewConfig.h"
+#include "Config/SDummyClientConfig.h"
 
-namespace Game
+namespace DummyClient::Config
 {
 	namespace
 	{
@@ -128,7 +128,7 @@ namespace Game
 			config.m_botPrefix = text;
 		}
 		if (config.m_botPrefix.empty()
-			|| !IsValidLoginId(config.m_botPrefix + std::wstring(kBotNumberDigits, L'0')))
+			|| !Game::IsValidLoginId(config.m_botPrefix + std::wstring(kBotNumberDigits, L'0')))
 		{
 			return "config_bot_prefix_invalid";
 		}
@@ -171,16 +171,16 @@ namespace Game
 			|| !LoadNumber(loader, L"MOVE_MIN_DISTANCE_CM", 1, kMaxMoveDistanceCm, move.m_minDistanceCm, false, kMoveSection)
 			|| !LoadNumber(loader, L"MOVE_MAX_DISTANCE_CM", 1, kMaxMoveDistanceCm, move.m_maxDistanceCm, false, kMoveSection)
 			|| !LoadNumber(loader, L"DECISION_INTERVAL_MS", 1, MAXDWORD, move.m_decisionIntervalMilliseconds, false, kMoveSection)
-			|| !LoadNumber(loader, L"REDIRECT_PROBABILITY_BPS", 0, SMoveBehaviorConfig::kProbabilityScale,
+			|| !LoadNumber(loader, L"REDIRECT_PROBABILITY_BPS", 0, Move::SMoveBehaviorConfig::kProbabilityScale,
 				move.m_redirectProbabilityBps, false, kMoveSection)
-			|| !LoadNumber(loader, L"STOP_PROBABILITY_BPS", 0, SMoveBehaviorConfig::kProbabilityScale,
+			|| !LoadNumber(loader, L"STOP_PROBABILITY_BPS", 0, Move::SMoveBehaviorConfig::kProbabilityScale,
 				move.m_stopProbabilityBps, false, kMoveSection)
 			|| !LoadNumber(loader, L"IDLE_MIN_MS", 0, MAXDWORD, move.m_idleMinMilliseconds, false, kMoveSection)
 			|| !LoadNumber(loader, L"IDLE_MAX_MS", 0, MAXDWORD, move.m_idleMaxMilliseconds, false, kMoveSection)
 			|| !LoadNumber(loader, L"SELF_SPEED_PERCENT", 10, 1000, move.m_selfSpeedPercent, false, kMoveSection)
 			|| !LoadNumber(loader, L"AREA_RADIUS_CM", 0, kMaxMoveDistanceCm, move.m_areaRadiusCm, false, kMoveSection)
 			|| move.m_minDistanceCm > move.m_maxDistanceCm || move.m_idleMinMilliseconds > move.m_idleMaxMilliseconds
-			|| move.m_stopProbabilityBps + move.m_redirectProbabilityBps > SMoveBehaviorConfig::kProbabilityScale)
+			|| move.m_stopProbabilityBps + move.m_redirectProbabilityBps > Move::SMoveBehaviorConfig::kProbabilityScale)
 		{
 			return "config_move_invalid";
 		}

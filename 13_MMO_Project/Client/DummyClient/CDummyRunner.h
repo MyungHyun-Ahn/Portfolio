@@ -1,9 +1,7 @@
 #pragma once
 
-namespace Game
+namespace DummyClient
 {
-	class CDummyClient;
-
 	// 설정 로드, 게임 데이터 로드, 앱 워커 실행, 종료 정리, 결과 파일 저장을 맡는다.
 	class CDummyRunner final
 	{
@@ -33,7 +31,7 @@ namespace Game
 
 	private:
 		std::vector<SAppWorkerResult> 	m_appWorkers;
-		SDummyClientConfig 				m_config;
+		Config::SDummyClientConfig		m_config;
 		SDummyRunStats 					m_stats;
 	};
 }

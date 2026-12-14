@@ -4,14 +4,14 @@
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
-#include "SDummyEvent.h"
-#include "IDummyBehavior.h"
-#include "SMoveBehaviorConfig.h"
-#include "SMoveStats.h"
+#include "Interface/SDummyEvent.h"
+#include "Interface/IDummyBehavior.h"
+#include "Move/SMoveBehaviorConfig.h"
+#include "Move/SMoveStats.h"
 #include "CDummyClient.h"
-#include "CMoveBehavior.h"
+#include "Move/CMoveBehavior.h"
 
-namespace Game
+namespace DummyClient::Move
 {
 	CMoveBehavior::CMoveBehavior(const SMoveBehaviorConfig &config, SMoveStats &stats)
 		: m_config(config)
@@ -20,23 +20,23 @@ namespace Game
 	{
 	}
 
-	void CMoveBehavior::OnEvent(CDummyClient &client, const SDummyEvent &event) noexcept
+	void CMoveBehavior::OnEvent(CDummyClient &client, const Interface::SDummyEvent &event) noexcept
 	{
 		switch (event.m_type)
 		{
-		case EDummyEvent::Ready:
+		case Interface::EDummyEvent::Ready:
 			m_isMoving = false;
 			m_hasAnchor = false;
 			// 입장 직후 모든 봇이 한꺼번에 출발하지 않도록 대기부터 시작한다.
-			startIdle(event.As<SReadyEvent>().m_now);
+			startIdle(event.As<Interface::SReadyEvent>().m_now);
 			break;
-		case EDummyEvent::Update:
-			onUpdate(client, event.As<SUpdateEvent>().m_now);
+		case Interface::EDummyEvent::Update:
+			onUpdate(client, event.As<Interface::SUpdateEvent>().m_now);
 			break;
-		case EDummyEvent::SelfArrived:
-			onSelfArrived(event.As<SSelfArrivedEvent>().m_now);
+		case Interface::EDummyEvent::SelfArrived:
+			onSelfArrived(event.As<Interface::SSelfArrivedEvent>().m_now);
 			break;
-		case EDummyEvent::Leave:
+		case Interface::EDummyEvent::Leave:
 			// 자기 이동 상태는 공용 GameClient가 단절·재입장 때 초기화한다.
 			m_isMoving = false;
 			break;

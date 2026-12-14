@@ -1,13 +1,13 @@
 #include "pch.h"
 #include "SClientNetworkSettings.h"
-#include "SMoveBehaviorConfig.h"
-#include "SHuntBehaviorConfig.h"
-#include "SReconnectConfig.h"
-#include "SViewConfig.h"
-#include "SDummyClientConfig.h"
-#include "SMoveStats.h"
-#include "SHuntStats.h"
-#include "SViewStats.h"
+#include "Move/SMoveBehaviorConfig.h"
+#include "Hunt/SHuntBehaviorConfig.h"
+#include "Config/SReconnectConfig.h"
+#include "View/SViewConfig.h"
+#include "Config/SDummyClientConfig.h"
+#include "Move/SMoveStats.h"
+#include "Hunt/SHuntStats.h"
+#include "View/SViewStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyRunner.h"
 #include "Packet/Game/Custom/GameProtocol.h"
@@ -15,11 +15,11 @@
 int main(void)
 {
 	MHLib::diagnostics::CCrashDump::Init();
-	const auto processStart = Game::TClock::now();
+	const auto processStart = DummyClient::TClock::now();
 	MHLib::utils::g_pLogger = MHLib::utils::CLogger::GetInstance();
 	MHLib::utils::g_pLogger->SetMainDirectory(L"LogFile");
 	MHLib::security::CEncryption::sm_packetKey = Game::kPacketKey;
-	Game::CDummyRunner runner;
+	DummyClient::CDummyRunner runner;
 	const int exitCode = runner.Run(processStart);
 	fflush(nullptr);
 

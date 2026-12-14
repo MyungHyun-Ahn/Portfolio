@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Game
+namespace DummyClient::Move
 {
 	// 이동 행동의 집계. 앱 워커별로 하나씩 두고 그 워커에서만 갱신한다.
 	struct SMoveStats

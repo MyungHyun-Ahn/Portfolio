@@ -1,10 +1,7 @@
 #pragma once
 
-namespace Game
+namespace DummyClient::Interface
 {
-	class CDummyClient;
-	struct SDummyEvent;
-
 	// 기능별 봇 행동(이동, 이후 공격 등)의 인터페이스. 무엇을 언제 요청할지만 정한다(입력).
 	// 위치 진행은 봇 본체가, 응답·통지 판정은 검증기(IDummyValidator)가 맡는다.
 	// 봇마다 하나씩 만들어 봇이 소유하며, 같은 앱 워커에서만 다루므로 봇별 상태를 락 없이 둔다.

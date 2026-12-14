@@ -156,6 +156,17 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 
 ## 구조
 
+기능(이동, 사냥, 시야)마다 디렉터리 하나에 행동·검증기·설정·집계를 함께 둔다. 네임스페이스는 `DummyClient::<디렉터리>`이고 루트 파일은 `DummyClient`에 둔다. include는 프로젝트 루트 기준 경로(`"Move/CMoveBehavior.h"`)로 쓴다. 같은 프로젝트 클래스의 전방 선언은 `DummyClientTypes.h`에 네임스페이스별로 모은다.
+
+| 디렉터리 | 파일 |
+| --- | --- |
+| (루트) | `Main.cpp`, `CDummyRunner`, `CDummyClient`, `SDummyRunStats`, `DummyClientTypes.h`, `pch` |
+| `Config` | `SDummyClientConfig`, `SReconnectConfig` |
+| `Interface` | `IDummyBehavior`, `IDummyValidator`, `SDummyEvent.h` |
+| `Move` | `CMoveBehavior`, `CMoveValidator`, `SMoveBehaviorConfig`, `SMoveStats` |
+| `Hunt` | `CHuntBehavior`, `CSkillValidator`, `SHuntBehaviorConfig`, `SHuntStats` |
+| `View` | `CViewValidator`, `SViewConfig`, `SViewStats` |
+
 | 파일 | 역할 |
 | --- | --- |
 | `Main.cpp` | 로거 설정 → `CDummyRunner::Run()` → 종료 코드로 `ExitProcess` |
@@ -171,7 +182,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `CSkillValidator` | 스킬 검증(항상 붙음. 사냥이 아니어도 요청하지 않은 응답을 잡는다). 요청·응답을 요청 번호와 스킬 ID까지 맞춰 짝짓기, 응답 시간, 사유별·스킬별 거절, 짝 없는 응답·미응답·버린 요청, 승인받지 않은 스킬의 타격, 내 타격·피해·처치 집계 |
 | `SDummyClientConfig`, `SMoveBehaviorConfig`, `SHuntBehaviorConfig`, `SViewConfig`, `SReconnectConfig` | 설정 구역별 값 |
 | `SDummyRunStats`, `SMoveStats`, `SHuntStats`, `SViewStats` | 워커별 집계와 합산. `SHuntStats`는 사냥 행동(대상 수)과 `CSkillValidator`(나머지)가 함께 쓴다. |
-| `DummyClientTypes.h` | 시계 별칭, 봇 단계(`EDummyPhase`), ASCII 변환 |
+| `DummyClientTypes.h` | 시계 별칭, 봇 단계(`EDummyPhase`), ASCII 변환, 프로젝트 클래스 전방 선언 |
 
 ### 스레드 규칙
 
@@ -189,44 +200,44 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 
 ## 새 행동 추가하기
 
-공격을 예로 든다. 이동(`CMoveBehavior`, `CMoveValidator`, `SMoveBehaviorConfig`, `SMoveStats`)이 같은 구조라 그대로 따라 하면 된다.
+공격을 예로 든다. 이동(`Move/`의 `CMoveBehavior`, `CMoveValidator`, `SMoveBehaviorConfig`, `SMoveStats`)이 같은 구조라 그대로 따라 하면 된다. 새 기능의 파일은 `Attack/` 디렉터리에 두고 네임스페이스는 `DummyClient::Attack`으로 한다.
 
 - 행동은 입력만 정한다(언제 누구를 공격할지). 위치 진행은 본체가 하므로 행동에서 `StepSelfMovement`·`StepNearbyMovement`를 부르지 않는다.
 - 서버 응답·통지의 판정과 집계는 검증기에 둔다. 다른 행동이 같은 패킷을 보내도(예: 공격 행동의 접근 이동) 검증은 한 곳에서 한 번만 한다.
 - 세션 수명 검사(접속·로그인·입장·단절)는 본체가 하므로 새로 만들지 않는다.
 
-1. **설정 구조체** `SAttackBehaviorConfig.h`
+1. **설정 구조체** `Attack/SAttackBehaviorConfig.h`
    - 켜기·끄기(`m_isEnabled`)와 행동에 필요한 값을 기본값과 함께 둔다.
    - `SDummyClientConfig`에 멤버(`m_attack`)를 추가한다.
-2. **설정 읽기** `SDummyClientConfig.cpp`
+2. **설정 읽기** `Config/SDummyClientConfig.cpp`
    - `Attack:` 구역 이름 상수를 두고 `LoadNumber(..., false, kAttackSection)`로 읽는다.
    - 값 사이의 관계(최소 ≤ 최대 등)를 검사하고, 틀리면 `config_attack_invalid`를 반환한다.
    - 배포 설정 `DummyClientConfig.conf`에 `Attack:` 구역과 설명 주석을 추가한다(UTF-16LE BOM 유지).
-3. **집계 구조체** `SAttackStats.h`
+3. **집계 구조체** `Attack/SAttackStats.h`
    - 셀 항목과 `Merge()`를 둔다. 분포가 필요하면 `SMoveStats`의 구간 집계를 참고한다.
    - `SDummyRunStats`에 멤버(`m_attack`)를 추가하고 `Merge()`에서 합친다.
-4. **행동 클래스** `CAttackBehavior.h/.cpp` (`IDummyBehavior` 상속)
+4. **행동 클래스** `Attack/CAttackBehavior.h/.cpp` (`Interface::IDummyBehavior` 상속)
    - 생성자에서 설정과 (결정에 관한) 집계 참조를 받는다.
    - `OnEvent(client, event)`의 `switch (event.m_type)`에서 필요한 이벤트만 처리하고 나머지는 `default`로 무시한다.
    - `Ready`: 입장(재입장 포함) 직후 상태를 초기화한다.
    - `Update`: `Pump`마다 온다. `client.CanStartAction()`이 false면 새 요청을 보내지 않는다.
    - `Leave`: 단절·재접속·종료로 `Ready`에서 벗어날 때 시나리오 상태를 비운다.
    - 요청은 본체의 요청 함수로 보낸다. 새 요청이면 `CDummyClient::RequestMove`처럼 `RequestAttack`을 본체에 두고, 보낸 직후 `notifyValidators(SAttackRequestedEvent{{}, ...})`로 검증기들에 알린다.
-5. **검증기 클래스** `CAttackValidator.h/.cpp` (`IDummyValidator` 상속)
+5. **검증기 클래스** `Attack/CAttackValidator.h/.cpp` (`Interface::IDummyValidator` 상속)
    - `OnEvent`의 `switch (event.m_type)`에서 요청 이벤트(`AttackRequested`)와 응답·통지 이벤트를 처리하고, 나머지는 `default`로 무시한다. 요청마다 응답이 하나씩 오는 패킷이면 `CMoveValidator`처럼 송신 시각을 순서대로 보관해 응답과 짝짓고, 짝이 없는 응답·거절을 실패로 본다.
    - `Leave`: 남은 요청을 미응답 또는(강제 종료면 `client.IsAbruptClose()`) 버린 요청으로 센다.
    - 실패는 `client.Fail("attack_...")`로 알린다. 연결을 닫고 결과 파일 샘플에 남는다.
 6. **패킷 이벤트 연결** (응답·통지를 써야 할 때)
    - 공용 `GameClient`(`Client/GameLogin/GameClientMembers.inc`)에 공통 처리 뒤 부르는 가상 훅 `on~()`을 추가한다. 기본 구현은 빈 함수로 두어 UE 동작이 바뀌지 않게 한다(규칙 002).
-   - `SDummyEvent.h`에 `EDummyEvent` 값과 이벤트 구조체(`SDummyEventOf<종류>` 상속, 값만 둠)를 추가한다. `IDummyValidator`와 이 이벤트를 쓰지 않는 기존 검증기는 고치지 않는다. 행동이 이벤트로 결정을 바꿔야 할 때만(예: 도착 후 대기) 본체가 `notifyBehaviors`로도 보낸다.
+   - `Interface/SDummyEvent.h`에 `EDummyEvent` 값과 이벤트 구조체(`SDummyEventOf<종류>` 상속, 값만 둠)를 추가한다. `IDummyValidator`와 이 이벤트를 쓰지 않는 기존 검증기는 고치지 않는다. 행동이 이벤트로 결정을 바꿔야 할 때만(예: 도착 후 대기) 본체가 `notifyBehaviors`로도 보낸다.
    - `CDummyClient`가 그 훅을 재정의해 `notifyValidators(이벤트{{}, 값...})` 한 줄로 모든 검증기에 넘긴다(`onMoveStartResponse`, `onObservedDespawn` 참고).
 7. **봇에 붙이기** `CDummyRunner::addBehaviors`
-   - `if (m_config.m_attack.m_isEnabled)`이면 `client.AddBehavior(std::make_unique<CAttackBehavior>(m_config.m_attack, stats.m_attack));`와 `client.AddValidator(std::make_unique<CAttackValidator>(stats.m_attack));`
+   - `if (m_config.m_attack.m_isEnabled)`이면 `client.AddBehavior(std::make_unique<Attack::CAttackBehavior>(m_config.m_attack, stats.m_attack));`와 `client.AddValidator(std::make_unique<Attack::CAttackValidator>(stats.m_attack));`
    - 행동끼리 같은 공용 상태를 바꾸는 경우(예: 공격 전 정지) 붙이는 순서와 서로의 조건을 정해 둔다.
 8. **결과 파일과 마무리** `CDummyRunner::saveSummary`
    - `settings`에 `attack` 설정을, 본문에 `attack` 집계를 추가한다.
    - 실행 종료 판정이 필요한 항목(예: 미응답이 남으면 실패)은 `Run()`의 판정에 추가한다.
-   - `DummyClient.vcxproj`에 새 파일을 추가하고, 새 헤더를 include하는 `.cpp`의 include 순서를 맞춘다(일반 헤더에는 `#include`를 두지 않는다).
+   - `DummyClient.vcxproj`에 새 파일을 `Attack\` 경로로 추가하고 `DummyClient.vcxproj.filters`에 `Attack` 필터로 넣는다. 새 헤더를 include하는 `.cpp`의 include 순서를 맞춘다(일반 헤더에는 `#include`를 두지 않는다).
    - 017 계획의 설정·집계 표와 이 문서의 설정·실패 사유 표를 갱신한다.
 
 ### 확인

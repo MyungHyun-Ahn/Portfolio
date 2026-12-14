@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Config" />
+    <Filter Include="Interface" />
+    <Filter Include="Move" />
+    <Filter Include="Hunt" />
+    <Filter Include="View" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="pch.cpp" />
+    <ClCompile Include="Main.cpp" />
+    <ClCompile Include="Config\SDummyClientConfig.cpp">
+      <Filter>Config</Filter>
+    </ClCompile>
+    <ClCompile Include="CDummyClient.cpp" />
+    <ClCompile Include="CDummyRunner.cpp" />
+    <ClCompile Include="Move\CMoveBehavior.cpp">
+      <Filter>Move</Filter>
+    </ClCompile>
+    <ClCompile Include="Hunt\CHuntBehavior.cpp">
+      <Filter>Hunt</Filter>
+    </ClCompile>
+    <ClCompile Include="Move\CMoveValidator.cpp">
+      <Filter>Move</Filter>
+    </ClCompile>
+    <ClCompile Include="Hunt\CSkillValidator.cpp">
+      <Filter>Hunt</Filter>
+    </ClCompile>
+    <ClCompile Include="View\CViewValidator.cpp">
+      <Filter>View</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="pch.h" />
+    <ClInclude Include="DummyClientTypes.h" />
+    <ClInclude Include="Config\SDummyClientConfig.h">
+      <Filter>Config</Filter>
+    </ClInclude>
+    <ClInclude Include="SDummyRunStats.h" />
+    <ClInclude Include="Interface\IDummyBehavior.h">
+      <Filter>Interface</Filter>
+    </ClInclude>
+    <ClInclude Include="Interface\IDummyValidator.h">
+      <Filter>Interface</Filter>
+    </ClInclude>
+    <ClInclude Include="Interface\SDummyEvent.h">
+      <Filter>Interface</Filter>
+    </ClInclude>
+    <ClInclude Include="CDummyClient.h" />
+    <ClInclude Include="CDummyRunner.h" />
+    <ClInclude Include="Move\SMoveBehaviorConfig.h">
+      <Filter>Move</Filter>
+    </ClInclude>
+    <ClInclude Include="Move\SMoveStats.h">
+      <Filter>Move</Filter>
+    </ClInclude>
+    <ClInclude Include="Config\SReconnectConfig.h">
+      <Filter>Config</Filter>
+    </ClInclude>
+    <ClInclude Include="Move\CMoveBehavior.h">
+      <Filter>Move</Filter>
+    </ClInclude>
+    <ClInclude Include="Hunt\CHuntBehavior.h">
+      <Filter>Hunt</Filter>
+    </ClInclude>
+    <ClInclude Include="Hunt\SHuntBehaviorConfig.h">
+      <Filter>Hunt</Filter>
+    </ClInclude>
+    <ClInclude Include="Hunt\SHuntStats.h">
+      <Filter>Hunt</Filter>
+    </ClInclude>
+    <ClInclude Include="Move\CMoveValidator.h">
+      <Filter>Move</Filter>
+    </ClInclude>
+    <ClInclude Include="Hunt\CSkillValidator.h">
+      <Filter>Hunt</Filter>
+    </ClInclude>
+    <ClInclude Include="View\CViewValidator.h">
+      <Filter>View</Filter>
+    </ClInclude>
+    <ClInclude Include="View\SViewConfig.h">
+      <Filter>View</Filter>
+    </ClInclude>
+    <ClInclude Include="View\SViewStats.h">
+      <Filter>View</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="DummyClientConfig.conf" />
+    <None Include="README.md" />
+  </ItemGroup>
+</Project>

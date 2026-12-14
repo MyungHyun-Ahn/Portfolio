@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Game
+namespace DummyClient
 {
 	struct SDummyFailure
 	{
@@ -16,9 +16,9 @@ namespace Game
 	struct SDummyRunStats
 	{
 		std::array<UINT64, kDummyPhaseNames.size()> m_stages{};
-		SMoveStats m_move;
-		SHuntStats m_hunt;
-		SViewStats m_view;
+		Move::SMoveStats m_move;
+		Hunt::SHuntStats m_hunt;
+		View::SViewStats m_view;
 		UINT64 m_firstReady = 0;			// 처음 Ready가 된 봇 수 (재입장 제외)
 		UINT64 m_gracefulDisconnects = 0;	// 재접속을 위해 정상 종료로 끊은 수
 		UINT64 m_abruptDisconnects = 0;		// 재접속을 위해 강제 종료로 끊은 수

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Game
+namespace DummyClient::Config
 {
 	enum class EDisconnectMode
 	{

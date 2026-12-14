@@ -5,7 +5,7 @@ namespace ClientNetworkLib
 	struct SClientNetworkSettings;
 }
 
-namespace Game
+namespace DummyClient::Config
 {
 	// DummyClient 구역의 공통 설정과 기능별 구역(Move: 등) 설정
 	struct SDummyClientConfig
@@ -30,9 +30,9 @@ namespace Game
 		// 0이 아니면 첫 입장(마을)을 마친 뒤 이 맵으로 한 번 옮긴다. 재접속할 때마다 다시 마을을 거쳐 옮긴다. 사냥(Hunt)은 0이 아니어야 한다.
 		DWORD m_fieldMapId = 0;
 		DWORD m_drainTimeoutMilliseconds = 5000;
-		SMoveBehaviorConfig m_move;
-		SHuntBehaviorConfig m_hunt;
-		SViewConfig m_view;
+		Move::SMoveBehaviorConfig m_move;
+		Hunt::SHuntBehaviorConfig m_hunt;
+		View::SViewConfig m_view;
 		SReconnectConfig m_reconnect;
 
 		// 설정을 한 번 읽고 검증한다. 실패하면 결과 파일에 기록할 사유를 반환한다.

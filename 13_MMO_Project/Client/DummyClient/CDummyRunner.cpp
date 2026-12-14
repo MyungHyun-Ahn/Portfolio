@@ -6,27 +6,27 @@
 #include "SClientNetworkSettings.h"
 #include "GameClient.g.h"
 #include "Client/GameDataAll.g.h"
-#include "IDummyBehavior.h"
-#include "SDummyEvent.h"
-#include "IDummyValidator.h"
-#include "SMoveBehaviorConfig.h"
-#include "SHuntBehaviorConfig.h"
-#include "SReconnectConfig.h"
-#include "SViewConfig.h"
-#include "SDummyClientConfig.h"
-#include "SMoveStats.h"
-#include "SHuntStats.h"
-#include "SViewStats.h"
+#include "Interface/IDummyBehavior.h"
+#include "Interface/SDummyEvent.h"
+#include "Interface/IDummyValidator.h"
+#include "Move/SMoveBehaviorConfig.h"
+#include "Hunt/SHuntBehaviorConfig.h"
+#include "Config/SReconnectConfig.h"
+#include "View/SViewConfig.h"
+#include "Config/SDummyClientConfig.h"
+#include "Move/SMoveStats.h"
+#include "Hunt/SHuntStats.h"
+#include "View/SViewStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyClient.h"
-#include "CMoveBehavior.h"
-#include "CHuntBehavior.h"
-#include "CMoveValidator.h"
-#include "CSkillValidator.h"
-#include "CViewValidator.h"
+#include "Move/CMoveBehavior.h"
+#include "Hunt/CHuntBehavior.h"
+#include "Move/CMoveValidator.h"
+#include "Hunt/CSkillValidator.h"
+#include "View/CViewValidator.h"
 #include "CDummyRunner.h"
 
-namespace Game
+namespace DummyClient
 {
 	namespace
 	{
@@ -59,32 +59,32 @@ namespace Game
 	{
 		if (m_config.m_move.m_isEnabled)
 		{
-			client.AddBehavior(std::make_unique<CMoveBehavior>(m_config.m_move, stats.m_move));
+			client.AddBehavior(std::make_unique<Move::CMoveBehavior>(m_config.m_move, stats.m_move));
 		}
 		// 사냥도 대상에게 걸어가므로 이동 응답 검증을 같이 붙인다. 설정에서 둘은 함께 켤 수 없다.
 		if (m_config.m_hunt.m_isEnabled)
 		{
-			client.AddBehavior(std::make_unique<CHuntBehavior>(m_config.m_hunt, stats.m_hunt));
+			client.AddBehavior(std::make_unique<Hunt::CHuntBehavior>(m_config.m_hunt, stats.m_hunt));
 		}
 		if (m_config.m_move.m_isEnabled || m_config.m_hunt.m_isEnabled)
 		{
-			client.AddValidator(std::make_unique<CMoveValidator>(stats.m_move));
+			client.AddValidator(std::make_unique<Move::CMoveValidator>(stats.m_move));
 		}
 		// 스킬을 쓰지 않는 봇도 요청하지 않은 스킬 응답은 실패로 잡도록 항상 붙인다.
-		client.AddValidator(std::make_unique<CSkillValidator>(stats.m_hunt));
+		client.AddValidator(std::make_unique<Hunt::CSkillValidator>(stats.m_hunt));
 		if (m_config.m_view.m_isEnabled)
 		{
-			client.AddValidator(std::make_unique<CViewValidator>(m_config.m_view, m_config.m_botPrefix, stats.m_view));
+			client.AddValidator(std::make_unique<View::CViewValidator>(m_config.m_view, m_config.m_botPrefix, stats.m_view));
 		}
 	}
 
 	void CDummyRunner::saveViewSummary(std::ostream &file) const
 	{
 		const auto &view = m_stats.m_view;
-		const auto writeOwnerCounts = [&file](const char *pName, const SViewStats::TOwnerCounts &counts)
+		const auto writeOwnerCounts = [&file](const char *pName, const View::SViewStats::TOwnerCounts &counts)
 		{
-			file << ", \"" << pName << "\": {\"bot\": " << counts[SViewStats::Bot] << ", \"human\": " << counts[SViewStats::Human]
-				<< ", \"monster\": " << counts[SViewStats::Monster] << '}';
+			file << ", \"" << pName << "\": {\"bot\": " << counts[View::SViewStats::Bot] << ", \"human\": " << counts[View::SViewStats::Human]
+				<< ", \"monster\": " << counts[View::SViewStats::Monster] << '}';
 		};
 		file << ",\n  \"view\": {\"visible_samples\": " << view.m_visibleSamples;
 		writeOwnerCounts("spawns", view.m_spawns);
@@ -94,7 +94,7 @@ namespace Game
 		writeOwnerCounts("visible_max", view.m_visibleMax);
 		file << ", \"visible_mean\": {";
 		const char *const ownerNames[]{"bot", "human", "monster"};
-		for (size_t owner = 0; owner < SViewStats::OwnerCount; ++owner)
+		for (size_t owner = 0; owner < View::SViewStats::OwnerCount; ++owner)
 		{
 			file << (owner == 0 ? "" : ", ") << '"' << ownerNames[owner] << "\": ";
 			if (view.m_visibleSamples == 0)
@@ -106,15 +106,15 @@ namespace Game
 				file << static_cast<double>(view.m_visibleSum[owner]) / view.m_visibleSamples;
 			}
 		}
-		const auto getInconsistencies = [&view](EObservedInconsistency kind)
+		const auto getInconsistencies = [&view](Game::EObservedInconsistency kind)
 		{
 			return view.m_inconsistencies[static_cast<size_t>(kind)];
 		};
-		file << "},\n    \"inconsistencies\": {\"duplicate_spawn\": " << getInconsistencies(EObservedInconsistency::DuplicateSpawn)
-			<< ", \"unknown_despawn\": " << getInconsistencies(EObservedInconsistency::UnknownDespawn)
-			<< ", \"unknown_move\": " << getInconsistencies(EObservedInconsistency::UnknownMove)
-			<< ", \"unknown_skill_caster\": " << getInconsistencies(EObservedInconsistency::UnknownSkillCaster)
-			<< ", \"unknown_skill_hit\": " << getInconsistencies(EObservedInconsistency::UnknownSkillHit)
+		file << "},\n    \"inconsistencies\": {\"duplicate_spawn\": " << getInconsistencies(Game::EObservedInconsistency::DuplicateSpawn)
+			<< ", \"unknown_despawn\": " << getInconsistencies(Game::EObservedInconsistency::UnknownDespawn)
+			<< ", \"unknown_move\": " << getInconsistencies(Game::EObservedInconsistency::UnknownMove)
+			<< ", \"unknown_skill_caster\": " << getInconsistencies(Game::EObservedInconsistency::UnknownSkillCaster)
+			<< ", \"unknown_skill_hit\": " << getInconsistencies(Game::EObservedInconsistency::UnknownSkillHit)
 			<< "}, \"duplicate_nickname_visible\": " << view.m_duplicateNicknameVisible;
 		file << ",\n    \"observer_drift_cm\": {\"count\": " << view.m_driftCount << ", \"exceeded\": " << view.m_driftExceeded;
 		if (view.m_driftCount == 0)
@@ -132,9 +132,9 @@ namespace Game
 		for (size_t index = 0; index < bucketCount; ++index)
 		{
 			file << (index == 0 ? "" : ", ") << "{\"le\": ";
-			if (index < SViewStats::kDriftBucketUpperCm.size())
+			if (index < View::SViewStats::kDriftBucketUpperCm.size())
 			{
-				file << SViewStats::kDriftBucketUpperCm[index];
+				file << View::SViewStats::kDriftBucketUpperCm[index];
 			}
 			else
 			{
@@ -255,13 +255,13 @@ namespace Game
 				--remainingDisconnects;
 				switch (m_config.m_reconnect.m_disconnectMode)
 				{
-				case EDisconnectMode::Graceful:
+				case Config::EDisconnectMode::Graceful:
 					outIsAbrupt = false;
 					break;
-				case EDisconnectMode::Abrupt:
+				case Config::EDisconnectMode::Abrupt:
 					outIsAbrupt = true;
 					break;
-				case EDisconnectMode::Mixed:
+				case Config::EDisconnectMode::Mixed:
 					outIsAbrupt = isNextMixedAbrupt;
 					isNextMixedAbrupt = !isNextMixedAbrupt;
 					break;
@@ -465,7 +465,7 @@ namespace Game
 		file << "]}"
 			<< ", \"reconnect\": {\"disconnect_interval_ms\": " << m_config.m_reconnect.m_disconnectIntervalMilliseconds
 			<< ", \"disconnect_count_per_interval\": " << m_config.m_reconnect.m_disconnectCountPerInterval
-			<< ", \"disconnect_mode\": \"" << kDisconnectModeNames[static_cast<size_t>(m_config.m_reconnect.m_disconnectMode)] << '"'
+			<< ", \"disconnect_mode\": \"" << Config::kDisconnectModeNames[static_cast<size_t>(m_config.m_reconnect.m_disconnectMode)] << '"'
 			<< "}, \"view\": {\"enabled\": " << (m_config.m_view.m_isEnabled ? "true" : "false")
 			<< ", \"observer_drift_check\": " << (m_config.m_view.m_isObserverDriftChecked ? "true" : "false")
 			<< ", \"observer_drift_limit_cm\": " << m_config.m_view.m_observerDriftLimitCm
@@ -520,9 +520,9 @@ namespace Game
 		for (size_t index = 0; index < bucketCount; ++index)
 		{
 			file << (index == 0 ? "" : ", ") << "{\"le\": ";
-			if (index < SMoveStats::kSyncDistanceBucketUpperCm.size())
+			if (index < Move::SMoveStats::kSyncDistanceBucketUpperCm.size())
 			{
-				file << SMoveStats::kSyncDistanceBucketUpperCm[index];
+				file << Move::SMoveStats::kSyncDistanceBucketUpperCm[index];
 			}
 			else
 			{
@@ -537,7 +537,7 @@ namespace Game
 			<< ", \"failures\": " << m_stats.m_reconnectFailures << "}";
 		saveViewSummary(file);
 		const auto &hunt = m_stats.m_hunt;
-		SHuntSkillStats total;
+		Hunt::SHuntSkillStats total;
 		for (const auto &[skillId, skill] : hunt.m_skills)
 		{
 			total.m_requested += skill.m_requested;
@@ -558,7 +558,7 @@ namespace Game
 		{
 			const std::uint32_t skillId = m_config.m_hunt.m_skillIds[index];
 			const auto found = hunt.m_skills.find(skillId);
-			const SHuntSkillStats skill = found != hunt.m_skills.end() ? found->second : SHuntSkillStats{};
+			const Hunt::SHuntSkillStats skill = found != hunt.m_skills.end() ? found->second : Hunt::SHuntSkillStats{};
 			file << (index == 0 ? "" : ", ") << "\"" << skillId << "\": {\"requested\": " << skill.m_requested
 				<< ", \"approved\": " << skill.m_approved << ", \"rejected\": " << skill.m_rejected
 				<< ", \"hits\": " << skill.m_hits << ", \"damage\": " << skill.m_damage << "}";
@@ -617,7 +617,7 @@ namespace Game
 		int exitCode = 0;
 		ClientNetworkLib::SClientNetworkSettings networkSettings;
 		std::unique_ptr<GameData::Client::CGameDataTables> upGameData;
-		if (const char *pError = SDummyClientConfig::Load(directory / L"DummyClientConfig.conf", networkSettings, m_config))
+		if (const char *pError = Config::SDummyClientConfig::Load(directory / L"DummyClientConfig.conf", networkSettings, m_config))
 		{
 			m_stats.Fail(pError);
 			exitCode = 2;

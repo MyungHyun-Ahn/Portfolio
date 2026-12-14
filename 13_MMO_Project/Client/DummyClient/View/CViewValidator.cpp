@@ -3,14 +3,14 @@
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
-#include "SDummyEvent.h"
-#include "IDummyValidator.h"
-#include "SViewConfig.h"
-#include "SViewStats.h"
+#include "Interface/SDummyEvent.h"
+#include "Interface/IDummyValidator.h"
+#include "View/SViewConfig.h"
+#include "View/SViewStats.h"
 #include "CDummyClient.h"
-#include "CViewValidator.h"
+#include "View/CViewValidator.h"
 
-namespace Game
+namespace DummyClient::View
 {
 	CViewValidator::CViewValidator(const SViewConfig &config, const std::wstring &botPrefix, SViewStats &stats)
 		: m_config(config)
@@ -19,34 +19,34 @@ namespace Game
 	{
 	}
 
-	void CViewValidator::OnEvent(CDummyClient &client, const SDummyEvent &event) noexcept
+	void CViewValidator::OnEvent(CDummyClient &client, const Interface::SDummyEvent &event) noexcept
 	{
 		switch (event.m_type)
 		{
-		case EDummyEvent::Step:
+		case Interface::EDummyEvent::Step:
 			m_stats.RecordVisible(m_visibleCounts);
 			break;
-		case EDummyEvent::ObservedSpawn:
-			onSpawn(client, event.As<SObservedSpawnEvent>());
+		case Interface::EDummyEvent::ObservedSpawn:
+			onSpawn(client, event.As<Interface::SObservedSpawnEvent>());
 			break;
-		case EDummyEvent::ObservedDespawn:
-			onDespawn(event.As<SObservedDespawnEvent>());
+		case Interface::EDummyEvent::ObservedDespawn:
+			onDespawn(event.As<Interface::SObservedDespawnEvent>());
 			break;
-		case EDummyEvent::ObservedClear:
+		case Interface::EDummyEvent::ObservedClear:
 			onClear();
 			break;
-		case EDummyEvent::ObservedCorrection:
-			onCorrection(client, event.As<SObservedCorrectionEvent>());
+		case Interface::EDummyEvent::ObservedCorrection:
+			onCorrection(client, event.As<Interface::SObservedCorrectionEvent>());
 			break;
-		case EDummyEvent::ObservedInconsistency:
-			onInconsistency(client, event.As<SObservedInconsistencyEvent>());
+		case Interface::EDummyEvent::ObservedInconsistency:
+			onInconsistency(client, event.As<Interface::SObservedInconsistencyEvent>());
 			break;
 		default:
 			break;
 		}
 	}
 
-	void CViewValidator::onSpawn(CDummyClient &client, const SObservedSpawnEvent &event) noexcept
+	void CViewValidator::onSpawn(CDummyClient &client, const Interface::SObservedSpawnEvent &event) noexcept
 	{
 		const std::uint64_t id = event.m_id;
 		const auto &object = event.m_object;
@@ -76,7 +76,7 @@ namespace Game
 		}
 	}
 
-	void CViewValidator::onDespawn(const SObservedDespawnEvent &event) noexcept
+	void CViewValidator::onDespawn(const Interface::SObservedDespawnEvent &event) noexcept
 	{
 		const auto it = m_visibleOwners.find(event.m_id);
 		if (it == m_visibleOwners.end())
@@ -97,7 +97,7 @@ namespace Game
 	}
 
 	// 사람 캐릭터는 입력 방식이 달라 기준선을 흐리므로 화면 오차는 봇만 잰다(사람은 수신 수만 센다).
-	void CViewValidator::onCorrection(CDummyClient &client, const SObservedCorrectionEvent &event) noexcept
+	void CViewValidator::onCorrection(CDummyClient &client, const Interface::SObservedCorrectionEvent &event) noexcept
 	{
 		const auto it = m_visibleOwners.find(event.m_id);
 		if (it == m_visibleOwners.end())
@@ -123,7 +123,7 @@ namespace Game
 	}
 
 	// 사람 객체의 모순도 서버 시야 처리 오류이므로 똑같이 실패로 본다. 샘플에는 객체 ID를 남긴다.
-	void CViewValidator::onInconsistency(CDummyClient &client, const SObservedInconsistencyEvent &event) noexcept
+	void CViewValidator::onInconsistency(CDummyClient &client, const Interface::SObservedInconsistencyEvent &event) noexcept
 	{
 		static constexpr std::array<const char *, 5> kReasons{"view_duplicate_spawn", "view_unknown_despawn", "view_unknown_move",
 			"view_unknown_skill_caster", "view_unknown_skill_hit"};
@@ -132,7 +132,7 @@ namespace Game
 		client.Fail(kReasons[index], 0, event.m_id);
 	}
 
-	SViewStats::EOwner CViewValidator::getOwner(const SObservedObject &object) const noexcept
+	SViewStats::EOwner CViewValidator::getOwner(const Game::SObservedObject &object) const noexcept
 	{
 		if (object.m_objectType == GameData::EObjectType::Monster)
 		{

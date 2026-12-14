@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Game
+namespace DummyClient::View
 {
 	// 시야 검증기의 집계. 앱 워커별로 하나씩 두고 그 워커에서만 갱신한다.
 	// 수신 수와 보이는 객체 수는 봇·사람·몬스터로 나눈다. 캐릭터는 닉네임이 BOT_PREFIX로 시작하면 봇이고 아니면 사람이다.

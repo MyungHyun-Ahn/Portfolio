@@ -3,38 +3,38 @@
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
-#include "SDummyEvent.h"
-#include "IDummyValidator.h"
-#include "SMoveStats.h"
+#include "Interface/SDummyEvent.h"
+#include "Interface/IDummyValidator.h"
+#include "Move/SMoveStats.h"
 #include "CDummyClient.h"
-#include "CMoveValidator.h"
+#include "Move/CMoveValidator.h"
 
-namespace Game
+namespace DummyClient::Move
 {
 	CMoveValidator::CMoveValidator(SMoveStats &stats)
 		: m_stats(stats)
 	{
 	}
 
-	void CMoveValidator::OnEvent(CDummyClient &client, const SDummyEvent &event) noexcept
+	void CMoveValidator::OnEvent(CDummyClient &client, const Interface::SDummyEvent &event) noexcept
 	{
 		switch (event.m_type)
 		{
-		case EDummyEvent::Leave:
+		case Interface::EDummyEvent::Leave:
 			onLeave(client);
 			break;
-		case EDummyEvent::MoveRequested:
+		case Interface::EDummyEvent::MoveRequested:
 			++m_stats.m_requested;
-			m_pendingSendTimes.push_back(event.As<SMoveRequestedEvent>().m_sentTime);
+			m_pendingSendTimes.push_back(event.As<Interface::SMoveRequestedEvent>().m_sentTime);
 			break;
-		case EDummyEvent::MoveStartResponse:
-			onMoveResponse(client, event.As<SMoveStartResponseEvent>().m_result, "move_start_rejected");
+		case Interface::EDummyEvent::MoveStartResponse:
+			onMoveResponse(client, event.As<Interface::SMoveStartResponseEvent>().m_result, "move_start_rejected");
 			break;
-		case EDummyEvent::MoveStopResponse:
-			onMoveResponse(client, event.As<SMoveStopResponseEvent>().m_result, "move_stop_rejected");
+		case Interface::EDummyEvent::MoveStopResponse:
+			onMoveResponse(client, event.As<Interface::SMoveStopResponseEvent>().m_result, "move_stop_rejected");
 			break;
-		case EDummyEvent::SelfMoveSync:
-			onSelfMoveSync(event.As<SSelfMoveSyncEvent>());
+		case Interface::EDummyEvent::SelfMoveSync:
+			onSelfMoveSync(event.As<Interface::SSelfMoveSyncEvent>());
 			break;
 		default:
 			break;
@@ -80,7 +80,7 @@ namespace Game
 		}
 	}
 
-	void CMoveValidator::onSelfMoveSync(const SSelfMoveSyncEvent &event) noexcept
+	void CMoveValidator::onSelfMoveSync(const Interface::SSelfMoveSyncEvent &event) noexcept
 	{
 		const double distanceCm = std::hypot(event.m_synced.m_xCm - event.m_before.m_xCm, event.m_synced.m_yCm - event.m_before.m_yCm);
 		m_stats.RecordSync(distanceCm, event.m_isApplied);

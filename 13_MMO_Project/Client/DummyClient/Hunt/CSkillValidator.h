@@ -1,21 +1,21 @@
 #pragma once
 
-namespace Game
+namespace DummyClient::Hunt
 {
 	// 스킬 요청 결과 검증. 요청·응답을 보낸 순서대로 1:1로 짝지어 응답 시간을 재고, 짝 없는 응답과
 	// 보낸 요청과 요청 번호·스킬이 다른 응답, 승인받은 적 없는 스킬의 타격을 실패로 본다. 거절은 실패가 아니고 사유별로 센다.
 	// Ready에서 벗어날 때 남은 요청은 미응답(강제 종료면 버린 요청)으로 센다. 내가 시전자인 타격·피해·처치도 집계한다.
-	class CSkillValidator final : public IDummyValidator
+	class CSkillValidator final : public Interface::IDummyValidator
 	{
 	public:
 		explicit CSkillValidator(SHuntStats &stats);
 
-		void OnEvent(CDummyClient &client, const SDummyEvent &event) noexcept override;
+		void OnEvent(CDummyClient &client, const Interface::SDummyEvent &event) noexcept override;
 
 	private:
 		void onLeave(CDummyClient &client) noexcept;
-		void onSkillResponse(CDummyClient &client, const SSkillResponseEvent &event) noexcept;
-		void onSkillHit(CDummyClient &client, const SSkillHitEvent &event) noexcept;
+		void onSkillResponse(CDummyClient &client, const Interface::SSkillResponseEvent &event) noexcept;
+		void onSkillHit(CDummyClient &client, const Interface::SSkillHitEvent &event) noexcept;
 
 	private:
 		SHuntStats 												&m_stats;

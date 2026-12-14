@@ -5,14 +5,14 @@
 #include "CClient.h"
 #include "GameClient.g.h"
 #include "Client/GameDataAll.g.h"
-#include "SDummyEvent.h"
-#include "IDummyBehavior.h"
-#include "SHuntBehaviorConfig.h"
-#include "SHuntStats.h"
+#include "Interface/SDummyEvent.h"
+#include "Interface/IDummyBehavior.h"
+#include "Hunt/SHuntBehaviorConfig.h"
+#include "Hunt/SHuntStats.h"
 #include "CDummyClient.h"
-#include "CHuntBehavior.h"
+#include "Hunt/CHuntBehavior.h"
 
-namespace Game
+namespace DummyClient::Hunt
 {
 	namespace
 	{
@@ -36,22 +36,22 @@ namespace Game
 	{
 	}
 
-	void CHuntBehavior::OnEvent(CDummyClient &client, const SDummyEvent &event) noexcept
+	void CHuntBehavior::OnEvent(CDummyClient &client, const Interface::SDummyEvent &event) noexcept
 	{
 		switch (event.m_type)
 		{
-		case EDummyEvent::Ready:
+		case Interface::EDummyEvent::Ready:
 			m_targetId = 0;
 			m_isChasing = false;
-			m_nextSearch = event.As<SReadyEvent>().m_now;
+			m_nextSearch = event.As<Interface::SReadyEvent>().m_now;
 			break;
-		case EDummyEvent::Update:
-			onUpdate(client, event.As<SUpdateEvent>().m_now);
+		case Interface::EDummyEvent::Update:
+			onUpdate(client, event.As<Interface::SUpdateEvent>().m_now);
 			break;
-		case EDummyEvent::SelfArrived:
-			onSelfArrived(event.As<SSelfArrivedEvent>().m_now);
+		case Interface::EDummyEvent::SelfArrived:
+			onSelfArrived(event.As<Interface::SSelfArrivedEvent>().m_now);
 			break;
-		case EDummyEvent::Leave:
+		case Interface::EDummyEvent::Leave:
 			// 재입장하면 시야가 새로 채워지므로 대상을 버린다.
 			m_targetId = 0;
 			m_isChasing = false;
@@ -129,7 +129,7 @@ namespace Game
 	// 무작위 위치부터 목록을 돌며 처음 보내진 스킬 하나를 쓴다. 쿨타임·시전 중·사거리 밖·대상 없음이면 공용 RequestSkill이 보내지 않는다.
 	// 대상 지정 스킬은 대상 ID를, 나머지는 대상 좌표를 조준점으로 쓴다. 대상 자리에 서 있으면 조준점이 내 위치와 같아
 	// 방향이 필요한 모양(부채꼴, 직사각형)을 만들 수 없으므로 +X 방향으로 1 cm 옮겨 조준한다. 대상은 몸 반지름 안에 있어 그대로 맞는다.
-	void CHuntBehavior::useSkill(CDummyClient &client, const SObservedObject &target) noexcept
+	void CHuntBehavior::useSkill(CDummyClient &client, const Game::SObservedObject &target) noexcept
 	{
 		const size_t count = m_config.m_skillIds.size();
 		const size_t start = std::uniform_int_distribution<size_t>(0, count - 1)(m_random);

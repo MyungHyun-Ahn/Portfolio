@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Game
+namespace DummyClient::Interface
 {
 	// 봇 본체가 행동·검증기에 넘기는 이벤트 종류. 이벤트마다 아래 구조체가 하나씩 있다.
 	// 받는 쪽: Ready·Update·SelfArrived는 행동, Leave는 둘 다, 나머지는 검증기
@@ -100,7 +100,7 @@ namespace Game
 	struct SObservedSpawnEvent final : SDummyEventOf<EDummyEvent::ObservedSpawn>
 	{
 		std::uint64_t m_id;
-		const SObservedObject &m_object;
+		const Game::SObservedObject &m_object;
 	};
 
 	struct SObservedDespawnEvent final : SDummyEventOf<EDummyEvent::ObservedDespawn>
@@ -123,7 +123,7 @@ namespace Game
 
 	struct SObservedInconsistencyEvent final : SDummyEventOf<EDummyEvent::ObservedInconsistency>
 	{
-		EObservedInconsistency m_kind;
+		Game::EObservedInconsistency m_kind;
 		std::uint64_t m_id;
 	};
 

@@ -1,7 +1,10 @@
 #pragma once
 
-namespace Game
+namespace DummyClient
 {
+	class CDummyClient;
+	struct SDummyRunStats;
+
 	using TClock = std::chrono::steady_clock;
 	using TMilliseconds = std::chrono::milliseconds;
 
@@ -34,4 +37,16 @@ namespace Game
 		}
 		return result;
 	}
+}
+
+namespace DummyClient::Config
+{
+	struct SDummyClientConfig;
+}
+
+namespace DummyClient::Interface
+{
+	class IDummyBehavior;
+	class IDummyValidator;
+	struct SDummyEvent;
 }

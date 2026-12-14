@@ -3,21 +3,21 @@
 #include "CClient.h"
 #include "GameClient.g.h"
 #include "Client/GameDataAll.g.h"
-#include "IDummyBehavior.h"
-#include "SDummyEvent.h"
-#include "IDummyValidator.h"
-#include "SMoveBehaviorConfig.h"
-#include "SHuntBehaviorConfig.h"
-#include "SReconnectConfig.h"
-#include "SViewConfig.h"
-#include "SDummyClientConfig.h"
-#include "SMoveStats.h"
-#include "SViewStats.h"
-#include "SHuntStats.h"
+#include "Interface/IDummyBehavior.h"
+#include "Interface/SDummyEvent.h"
+#include "Interface/IDummyValidator.h"
+#include "Move/SMoveBehaviorConfig.h"
+#include "Hunt/SHuntBehaviorConfig.h"
+#include "Config/SReconnectConfig.h"
+#include "View/SViewConfig.h"
+#include "Config/SDummyClientConfig.h"
+#include "Move/SMoveStats.h"
+#include "View/SViewStats.h"
+#include "Hunt/SHuntStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyClient.h"
 
-namespace Game
+namespace DummyClient
 {
 	namespace
 	{
@@ -25,7 +25,7 @@ namespace Game
 		constexpr BYTE kPacketCode = 0x77;
 	}
 
-	CDummyClient::CDummyClient(ClientNetworkLib::CClientManager &network, const SDummyClientConfig &config, SDummyRunStats &stats,
+	CDummyClient::CDummyClient(ClientNetworkLib::CClientManager &network, const Config::SDummyClientConfig &config, SDummyRunStats &stats,
 		DWORD botNumber)
 		: GameClient(network)
 		, m_config(config)
@@ -38,12 +38,12 @@ namespace Game
 
 	CDummyClient::~CDummyClient() = default;
 
-	void CDummyClient::AddBehavior(std::unique_ptr<IDummyBehavior> upBehavior)
+	void CDummyClient::AddBehavior(std::unique_ptr<Interface::IDummyBehavior> upBehavior)
 	{
 		m_behaviors.push_back(std::move(upBehavior));
 	}
 
-	void CDummyClient::notifyValidators(const SDummyEvent &event) noexcept
+	void CDummyClient::notifyValidators(const Interface::SDummyEvent &event) noexcept
 	{
 		for (auto &upValidator : m_validators)
 		{
@@ -51,7 +51,7 @@ namespace Game
 		}
 	}
 
-	void CDummyClient::notifyBehaviors(const SDummyEvent &event) noexcept
+	void CDummyClient::notifyBehaviors(const Interface::SDummyEvent &event) noexcept
 	{
 		for (auto &upBehavior : m_behaviors)
 		{
@@ -59,7 +59,7 @@ namespace Game
 		}
 	}
 
-	void CDummyClient::AddValidator(std::unique_ptr<IDummyValidator> upValidator)
+	void CDummyClient::AddValidator(std::unique_ptr<Interface::IDummyValidator> upValidator)
 	{
 		m_validators.push_back(std::move(upValidator));
 	}
@@ -128,7 +128,7 @@ namespace Game
 				return;
 			}
 		}
-		notifyBehaviors(SUpdateEvent{{}, now});
+		notifyBehaviors(Interface::SUpdateEvent{{}, now});
 	}
 
 	void CDummyClient::BeginDrain() noexcept
@@ -183,7 +183,7 @@ namespace Game
 
 	std::wstring CDummyClient::MakeLoginId(const std::wstring &botPrefix, DWORD botNumber)
 	{
-		wchar_t digits[SDummyClientConfig::kBotNumberDigits + 1]{};
+		wchar_t digits[Config::SDummyClientConfig::kBotNumberDigits + 1]{};
 		swprintf_s(digits, L"%05lu", botNumber);
 		return botPrefix + digits;
 	}
@@ -237,7 +237,7 @@ namespace Game
 		{
 			return false;
 		}
-		notifyValidators(SMoveRequestedEvent{{}, TClock::now()});
+		notifyValidators(Interface::SMoveRequestedEvent{{}, TClock::now()});
 		return true;
 	}
 
@@ -247,7 +247,7 @@ namespace Game
 		{
 			return false;
 		}
-		notifyValidators(SMoveRequestedEvent{{}, TClock::now()});
+		notifyValidators(Interface::SMoveRequestedEvent{{}, TClock::now()});
 		return true;
 	}
 
@@ -256,7 +256,7 @@ namespace Game
 	void CDummyClient::onSelfSkillCast(std::uint32_t requestId, std::uint32_t skillId, GameCoreLib::Math::SCoord2D, GameCoreLib::Math::SCoord2D) noexcept
 	{
 		++m_pendingSkills;
-		notifyValidators(SSkillRequestedEvent{{}, requestId, skillId, TClock::now()});
+		notifyValidators(Interface::SSkillRequestedEvent{{}, requestId, skillId, TClock::now()});
 	}
 
 	void CDummyClient::onSkillResponse(GameData::EResultCode result, std::uint32_t requestId, std::uint32_t skill) noexcept
@@ -265,54 +265,54 @@ namespace Game
 		{
 			--m_pendingSkills;
 		}
-		notifyValidators(SSkillResponseEvent{{}, result, requestId, skill});
+		notifyValidators(Interface::SSkillResponseEvent{{}, result, requestId, skill});
 	}
 
 	void CDummyClient::onObservedSkillHit(std::uint64_t casterId, std::uint32_t skillId, std::uint64_t targetId, std::uint32_t damage,
 		std::uint32_t hp) noexcept
 	{
-		notifyValidators(SSkillHitEvent{{}, casterId, skillId, targetId, damage, hp});
+		notifyValidators(Interface::SSkillHitEvent{{}, casterId, skillId, targetId, damage, hp});
 	}
 
 	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept
 	{
-		notifyValidators(SMoveStartResponseEvent{{}, result});
+		notifyValidators(Interface::SMoveStartResponseEvent{{}, result});
 	}
 
 	void CDummyClient::onMoveStopResponse(GameData::EResultCode result) noexcept
 	{
-		notifyValidators(SMoveStopResponseEvent{{}, result});
+		notifyValidators(Interface::SMoveStopResponseEvent{{}, result});
 	}
 
 	void CDummyClient::onSelfMoveSync(GameCoreLib::Math::SCoord2D before, GameCoreLib::Math::SCoord2D synced, bool isApplied) noexcept
 	{
-		notifyValidators(SSelfMoveSyncEvent{{}, before, synced, isApplied});
+		notifyValidators(Interface::SSelfMoveSyncEvent{{}, before, synced, isApplied});
 	}
 
-	void CDummyClient::onObservedSpawn(std::uint64_t id, const SObservedObject &object) noexcept
+	void CDummyClient::onObservedSpawn(std::uint64_t id, const Game::SObservedObject &object) noexcept
 	{
-		notifyValidators(SObservedSpawnEvent{{}, id, object});
+		notifyValidators(Interface::SObservedSpawnEvent{{}, id, object});
 	}
 
 	void CDummyClient::onObservedDespawn(std::uint64_t id) noexcept
 	{
-		notifyValidators(SObservedDespawnEvent{{}, id});
+		notifyValidators(Interface::SObservedDespawnEvent{{}, id});
 	}
 
 	void CDummyClient::onObservedClear() noexcept
 	{
-		notifyValidators(SObservedClearEvent{});
+		notifyValidators(Interface::SObservedClearEvent{});
 	}
 
 	void CDummyClient::onObservedCorrection(std::uint64_t id, GameCoreLib::Math::SCoord2D simulated, GameCoreLib::Math::SCoord2D notified,
 		bool isStop) noexcept
 	{
-		notifyValidators(SObservedCorrectionEvent{{}, id, simulated, notified, isStop});
+		notifyValidators(Interface::SObservedCorrectionEvent{{}, id, simulated, notified, isStop});
 	}
 
-	void CDummyClient::onObservedInconsistency(EObservedInconsistency kind, std::uint64_t id) noexcept
+	void CDummyClient::onObservedInconsistency(Game::EObservedInconsistency kind, std::uint64_t id) noexcept
 	{
-		notifyValidators(SObservedInconsistencyEvent{{}, kind, id});
+		notifyValidators(Interface::SObservedInconsistencyEvent{{}, kind, id});
 	}
 
 	// MOVE_TICK_MS 간격으로 위치를 진행하고 시야 표본을 뜬다. 직선 등속 이동이라 서버 틱과 달라도 위치는 같다.
@@ -325,20 +325,20 @@ namespace Game
 		{
 			m_unsteppedTime -= m_moveTick;
 			StepNearbyMovement(tickSeconds);
-			const bool isArrived = StepSelfMovement(tickSeconds) == EMovementStep::Arrived;
-			notifyValidators(SStepEvent{});
+			const bool isArrived = StepSelfMovement(tickSeconds) == Game::EMovementStep::Arrived;
+			notifyValidators(Interface::SStepEvent{});
 			if (!isArrived)
 			{
 				continue;
 			}
-			notifyBehaviors(SSelfArrivedEvent{{}, now});
+			notifyBehaviors(Interface::SSelfArrivedEvent{{}, now});
 		}
 	}
 
 	// 응답 핸들러는 공용 코드의 final 함수라서, Tick 직후 공용 상태를 조회해 전이를 판단한다.
 	void CDummyClient::updatePhase(TClock::time_point now) noexcept
 	{
-		using EWorldState = CWorldMoveResponse::EState;
+		using EWorldState = Game::CWorldMoveResponse::EState;
 		const EWorldState worldState = GetWorldMove().GetState();
 		switch (m_phase)
 		{
@@ -430,7 +430,7 @@ namespace Game
 	{
 		constexpr double kPercentScale = 100.0;
 		const DWORD speedPercent = m_config.m_move.m_selfSpeedPercent;
-		if (speedPercent == SMoveBehaviorConfig::kDefaultSelfSpeedPercent)
+		if (speedPercent == Move::SMoveBehaviorConfig::kDefaultSelfSpeedPercent)
 		{
 			return ConfigureSelfMovement();
 		}
@@ -459,7 +459,7 @@ namespace Game
 		}
 		m_lastStepTime = now;
 		m_unsteppedTime = {};
-		notifyBehaviors(SReadyEvent{{}, now});
+		notifyBehaviors(Interface::SReadyEvent{{}, now});
 	}
 
 	void CDummyClient::leaveReady() noexcept
@@ -468,7 +468,7 @@ namespace Game
 		{
 			return;
 		}
-		const SLeaveEvent leaveEvent{};
+		const Interface::SLeaveEvent leaveEvent{};
 		notifyValidators(leaveEvent);
 		notifyBehaviors(leaveEvent);
 		// 남은 스킬 요청의 미응답·버림은 CSkillValidator가 센다.

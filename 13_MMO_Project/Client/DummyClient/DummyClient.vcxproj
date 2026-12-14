@@ -53,37 +53,37 @@
   <ItemGroup>
     <ClCompile Include="pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClCompile Include="Main.cpp" />
-    <ClCompile Include="SDummyClientConfig.cpp" />
+    <ClCompile Include="Config\SDummyClientConfig.cpp" />
     <ClCompile Include="CDummyClient.cpp" />
     <ClCompile Include="CDummyRunner.cpp" />
-    <ClCompile Include="CMoveBehavior.cpp" />
-    <ClCompile Include="CHuntBehavior.cpp" />
-    <ClCompile Include="CMoveValidator.cpp" />
-    <ClCompile Include="CSkillValidator.cpp" />
-    <ClCompile Include="CViewValidator.cpp" />
+    <ClCompile Include="Move\CMoveBehavior.cpp" />
+    <ClCompile Include="Hunt\CHuntBehavior.cpp" />
+    <ClCompile Include="Move\CMoveValidator.cpp" />
+    <ClCompile Include="Hunt\CSkillValidator.cpp" />
+    <ClCompile Include="View\CViewValidator.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
     <ClInclude Include="DummyClientTypes.h" />
-    <ClInclude Include="SDummyClientConfig.h" />
+    <ClInclude Include="Config\SDummyClientConfig.h" />
     <ClInclude Include="SDummyRunStats.h" />
-    <ClInclude Include="IDummyBehavior.h" />
-    <ClInclude Include="IDummyValidator.h" />
-    <ClInclude Include="SDummyEvent.h" />
+    <ClInclude Include="Interface\IDummyBehavior.h" />
+    <ClInclude Include="Interface\IDummyValidator.h" />
+    <ClInclude Include="Interface\SDummyEvent.h" />
     <ClInclude Include="CDummyClient.h" />
     <ClInclude Include="CDummyRunner.h" />
-    <ClInclude Include="SMoveBehaviorConfig.h" />
-    <ClInclude Include="SMoveStats.h" />
-    <ClInclude Include="SReconnectConfig.h" />
-    <ClInclude Include="CMoveBehavior.h" />
-    <ClInclude Include="CHuntBehavior.h" />
-    <ClInclude Include="SHuntBehaviorConfig.h" />
-    <ClInclude Include="SHuntStats.h" />
-    <ClInclude Include="CMoveValidator.h" />
-    <ClInclude Include="CSkillValidator.h" />
-    <ClInclude Include="CViewValidator.h" />
-    <ClInclude Include="SViewConfig.h" />
-    <ClInclude Include="SViewStats.h" />
+    <ClInclude Include="Move\SMoveBehaviorConfig.h" />
+    <ClInclude Include="Move\SMoveStats.h" />
+    <ClInclude Include="Config\SReconnectConfig.h" />
+    <ClInclude Include="Move\CMoveBehavior.h" />
+    <ClInclude Include="Hunt\CHuntBehavior.h" />
+    <ClInclude Include="Hunt\SHuntBehaviorConfig.h" />
+    <ClInclude Include="Hunt\SHuntStats.h" />
+    <ClInclude Include="Move\CMoveValidator.h" />
+    <ClInclude Include="Hunt\CSkillValidator.h" />
+    <ClInclude Include="View\CViewValidator.h" />
+    <ClInclude Include="View\SViewConfig.h" />
+    <ClInclude Include="View\SViewStats.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="DummyClientConfig.conf" />

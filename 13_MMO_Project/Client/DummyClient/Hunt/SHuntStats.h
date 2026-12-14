@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Game
+namespace DummyClient::Hunt
 {
 	// 사냥 스킬 하나의 집계. 어느 스킬이 실제로 쓰이고 맞았는지(지속 범위의 틱, 투사체 포함)를 본다.
 	struct SHuntSkillStats

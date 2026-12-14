@@ -1,25 +1,19 @@
 #pragma once
 
-namespace Game
+namespace DummyClient
 {
-	class IDummyBehavior;
-	class IDummyValidator;
-	struct SDummyEvent;
-	struct SDummyClientConfig;
-	struct SDummyRunStats;
-
 	// 봇 하나(본체). 공용 GameClient의 로그인·월드 입장 처리를 그대로 쓰고, 세션 수명(단계 전이, 기한, 단절)과
 	// 위치 진행(자기·주변 이동 고정 스텝)을 맡는다. 무엇을 할지는 행동이, 응답·통지 판정은 검증기가 맡는다.
 	// 모든 호출은 이 봇을 담당하는 앱 워커 한 곳에서 한다.
-	class CDummyClient final : public GameClient
+	class CDummyClient final : public Game::GameClient
 	{
 	public:
-		CDummyClient(ClientNetworkLib::CClientManager &network, const SDummyClientConfig &config, SDummyRunStats &stats,
+		CDummyClient(ClientNetworkLib::CClientManager &network, const Config::SDummyClientConfig &config, SDummyRunStats &stats,
 			DWORD botNumber);
 		~CDummyClient() override;
 
-		void AddBehavior(std::unique_ptr<IDummyBehavior> upBehavior);
-		void AddValidator(std::unique_ptr<IDummyValidator> upValidator);
+		void AddBehavior(std::unique_ptr<Interface::IDummyBehavior> upBehavior);
+		void AddValidator(std::unique_ptr<Interface::IDummyValidator> upValidator);
 
 		[[nodiscard]]
 		bool Start() noexcept;
@@ -84,45 +78,45 @@ namespace Game
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
 		void onMoveStopResponse(GameData::EResultCode result) noexcept override;
 		void onSelfMoveSync(GameCoreLib::Math::SCoord2D before, GameCoreLib::Math::SCoord2D synced, bool isApplied) noexcept override;
-		void onObservedSpawn(std::uint64_t id, const SObservedObject &object) noexcept override;
+		void onObservedSpawn(std::uint64_t id, const Game::SObservedObject &object) noexcept override;
 		void onObservedDespawn(std::uint64_t id) noexcept override;
 		void onObservedClear() noexcept override;
 		void onObservedCorrection(std::uint64_t id, GameCoreLib::Math::SCoord2D simulated, GameCoreLib::Math::SCoord2D notified,
 			bool isStop) noexcept override;
-		void onObservedInconsistency(EObservedInconsistency kind, std::uint64_t id) noexcept override;
+		void onObservedInconsistency(Game::EObservedInconsistency kind, std::uint64_t id) noexcept override;
 
 		void updatePhase(TClock::time_point now) noexcept;
 		[[nodiscard]]
 		bool configureSelfMovement() noexcept;
-		void notifyValidators(const SDummyEvent &event) noexcept;
-		void notifyBehaviors(const SDummyEvent &event) noexcept;
+		void notifyValidators(const Interface::SDummyEvent &event) noexcept;
+		void notifyBehaviors(const Interface::SDummyEvent &event) noexcept;
 		void stepMovement(TClock::time_point now) noexcept;
 		void enterReady(TClock::time_point now) noexcept;
 		void leaveReady() noexcept;
 		void setPhase(EDummyPhase phase, DWORD timeoutMilliseconds = 0) noexcept;
 
 	private:
-		const SDummyClientConfig 						&m_config;
-		SDummyRunStats 									&m_stats;
-		const DWORD 									m_botNumber;
-		const std::wstring 								m_loginId;
-		EDummyPhase 									m_phase = EDummyPhase::Idle;
-		TClock::time_point 								m_deadline{};
-		const char 										*m_pTimeoutReason = nullptr;
-		bool 											m_isDraining = false;
-		bool 											m_hasBeenReady = false;
-		bool 											m_isLeaving = false;			// 정상 종료로 끊기를 기다리는 중
-		bool 											m_isAbruptClose = false;
-		bool 											m_isWaitingToReconnect = false;
-		bool 											m_isReconnecting = false;		// 재접속을 시작했고 아직 Ready가 아니다
-		bool 											m_isMovingToField = false;		// FIELD_MAP_ID로의 맵 이동 응답을 기다리는 중
-		TClock::time_point 								m_leaveDeadline{};
-		const TClock::duration 							m_moveTick;
-		TClock::time_point 								m_lastStepTime{};
-		TClock::time_point m_lastSkillStepTime{};
-		size_t 											m_pendingSkills = 0;			// 응답을 기다리는 스킬 요청 (정상 종료 대기용. 짝짓기는 CSkillValidator)
-		TClock::duration 								m_unsteppedTime{};
-		std::vector<std::unique_ptr<IDummyBehavior>> 	m_behaviors;
-		std::vector<std::unique_ptr<IDummyValidator>> 	m_validators;
+		const Config::SDummyClientConfig							&m_config;
+		SDummyRunStats 												&m_stats;
+		const DWORD 												m_botNumber;
+		const std::wstring 											m_loginId;
+		EDummyPhase 												m_phase = EDummyPhase::Idle;
+		TClock::time_point 											m_deadline{};
+		const char 													*m_pTimeoutReason = nullptr;
+		bool 														m_isDraining = false;
+		bool 														m_hasBeenReady = false;
+		bool 														m_isLeaving = false;			// 정상 종료로 끊기를 기다리는 중
+		bool 														m_isAbruptClose = false;
+		bool 														m_isWaitingToReconnect = false;
+		bool 														m_isReconnecting = false;		// 재접속을 시작했고 아직 Ready가 아니다
+		bool 														m_isMovingToField = false;		// FIELD_MAP_ID로의 맵 이동 응답을 기다리는 중
+		TClock::time_point 											m_leaveDeadline{};
+		const TClock::duration 										m_moveTick;
+		TClock::time_point 											m_lastStepTime{};
+		TClock::time_point 											m_lastSkillStepTime{};
+		size_t 														m_pendingSkills = 0;			// 응답을 기다리는 스킬 요청 (정상 종료 대기용. 짝짓기는 CSkillValidator)
+		TClock::duration 											m_unsteppedTime{};
+		std::vector<std::unique_ptr<Interface::IDummyBehavior>>		m_behaviors;
+		std::vector<std::unique_ptr<Interface::IDummyValidator>>	m_validators;
 	};
 }

@@ -3,38 +3,38 @@
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
-#include "SDummyEvent.h"
-#include "IDummyValidator.h"
-#include "SHuntStats.h"
+#include "Interface/SDummyEvent.h"
+#include "Interface/IDummyValidator.h"
+#include "Hunt/SHuntStats.h"
 #include "CDummyClient.h"
-#include "CSkillValidator.h"
+#include "Hunt/CSkillValidator.h"
 
-namespace Game
+namespace DummyClient::Hunt
 {
 	CSkillValidator::CSkillValidator(SHuntStats &stats)
 		: m_stats(stats)
 	{
 	}
 
-	void CSkillValidator::OnEvent(CDummyClient &client, const SDummyEvent &event) noexcept
+	void CSkillValidator::OnEvent(CDummyClient &client, const Interface::SDummyEvent &event) noexcept
 	{
 		switch (event.m_type)
 		{
-		case EDummyEvent::Leave:
+		case Interface::EDummyEvent::Leave:
 			onLeave(client);
 			break;
-		case EDummyEvent::SkillRequested:
+		case Interface::EDummyEvent::SkillRequested:
 		{
-			const auto &requested = event.As<SSkillRequestedEvent>();
+			const auto &requested = event.As<Interface::SSkillRequestedEvent>();
 			++m_stats.m_skills[requested.m_skillId].m_requested;
 			m_pendingSkills.emplace_back(requested.m_requestId, requested.m_skillId, requested.m_sentTime);
 			break;
 		}
-		case EDummyEvent::SkillResponse:
-			onSkillResponse(client, event.As<SSkillResponseEvent>());
+		case Interface::EDummyEvent::SkillResponse:
+			onSkillResponse(client, event.As<Interface::SSkillResponseEvent>());
 			break;
-		case EDummyEvent::SkillHit:
-			onSkillHit(client, event.As<SSkillHitEvent>());
+		case Interface::EDummyEvent::SkillHit:
+			onSkillHit(client, event.As<Interface::SSkillHitEvent>());
 			break;
 		default:
 			break;
@@ -57,7 +57,7 @@ namespace Game
 
 	// 요청 하나에 응답 하나만 오고, 응답의 요청 번호와 스킬은 보낸 요청과 같아야 한다.
 	// 요청 번호까지 보므로 같은 스킬의 이전 응답이 중복으로 오고 이번 응답이 빠진 경우도 잡는다.
-	void CSkillValidator::onSkillResponse(CDummyClient &client, const SSkillResponseEvent &event) noexcept
+	void CSkillValidator::onSkillResponse(CDummyClient &client, const Interface::SSkillResponseEvent &event) noexcept
 	{
 		if (m_pendingSkills.empty())
 		{
@@ -97,7 +97,7 @@ namespace Game
 	// 서버는 대상 자리의 섹터를 보는 플레이어에게만 보내므로, 시야 밖에서 맞은 타격은 빠진다.
 	// 몬스터는 리스폰 때 새 NetEntityId로 나오고 죽으면 바로 빠지므로, 체력 0 항목은 대상이 바뀔 때만 처치로 센다
 	// (서버는 한 대상의 타를 연달아 보내고, 남은 타수도 체력 0으로 온다).
-	void CSkillValidator::onSkillHit(CDummyClient &client, const SSkillHitEvent &event) noexcept
+	void CSkillValidator::onSkillHit(CDummyClient &client, const Interface::SSkillHitEvent &event) noexcept
 	{
 		std::uint64_t selfId = 0;
 		int x = 0;
