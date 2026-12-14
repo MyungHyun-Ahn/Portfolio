@@ -15,10 +15,15 @@ ROOT = Path(__file__).resolve().parents[2]
 STARTUP_STAGES = ('config_loaded', 'logger_started', 'profiler_started', 'contents_started')
 
 
+def source_file(source, name):
+    """GameServer 소스는 역할별 하위 디렉터리에 있으므로 파일 이름으로 찾는다."""
+    return next(source.rglob(name))
+
+
 def check_login_packet_boundary():
     source = ROOT / 'Server/GameServer'
-    adapter = (source / 'CGameServer.cpp').read_text(encoding='utf-8')
-    header = (source / 'CGameServer.h').read_text(encoding='utf-8')
+    adapter = source_file(source, 'CGameServer.cpp').read_text(encoding='utf-8')
+    header = source_file(source, 'CGameServer.h').read_text(encoding='utf-8')
     leave = re.search(r'void CGameServer::OnClientLeave\([^)]*\)\s*noexcept\s*\{(.*?)^\t\}', adapter, re.M | re.S)
     assert leave, 'check the network disconnect callback'
     direct, found, fallback = leave[1].partition('m_runtime.PostCompletion(')
@@ -37,7 +42,7 @@ def check_login_packet_boundary():
     assert 'PostCompletion(m_runtime.GetContentsHandle(ownerInstanceId),' in release[1], 'route to the captured owner'
     assert 'findPlayerContentsOnOwnerWorker(ownerInstanceId)' in release[1], 'resolve cleanup only on the owner worker'
     for name in ('CWorldHubContents.h', 'CWorldHubContents.cpp', 'CCharacter.h', 'CCharacter.cpp'):
-        text = (source / name).read_text(encoding='utf-8')
+        text = source_file(source, name).read_text(encoding='utf-8')
         assert not re.search(r'\b(?:HandleReqLogin|SReqLogin|SendResLogin)\b', text), name
     handler = re.search(r'\bbool CGameServer::HandleReqLogin\([^)]*\)\s*noexcept\s*\{(.*?)^\t\}', adapter, re.M | re.S)
     assert handler, 'CGameServer must own the login handler'
@@ -63,12 +68,12 @@ def check_login_packet_boundary():
 
 def check_contents_receive_boundary():
     source = ROOT / 'Server/GameServer'
-    player_contents = (source / 'CPlayerContents.cpp').read_text(encoding='utf-8')
+    player_contents = source_file(source, 'CPlayerContents.cpp').read_text(encoding='utf-8')
     frame = re.search(r'void CPlayerContents::OnUpdate\([^)]*\)\s*\{(.*?)^\t\}', player_contents, re.M | re.S)
     assert frame and 'm_players.begin()' in frame[1], 'drain from the owning roster'
     assert re.search(r'const auto playerId = \(player\+\+\)->first;\s*m_server\.DrainPlayerPackets\(playerId\);', frame[1]), (
         'advance the owner roster before dispatch can remove the current player')
-    adapter = (source / 'CGameServer.cpp').read_text(encoding='utf-8')
+    adapter = source_file(source, 'CGameServer.cpp').read_text(encoding='utf-8')
     drain = re.search(r'void CGameServer::DrainPlayerPackets\([^)]*\)\s*\{(.*?)^\t\}', adapter, re.M | re.S)
     assert drain and 'm_playerBySession' not in drain[1], 'no global session scan'
     body = drain[1]
@@ -93,39 +98,39 @@ def check_contents_receive_boundary():
 
 def check_player_session_mapping_boundary():
     source = ROOT / 'Server/GameServer'
-    adapter = (source / 'CGameServer.cpp').read_text(encoding='utf-8')
-    header = (source / 'CGameServer.h').read_text(encoding='utf-8')
+    adapter = source_file(source, 'CGameServer.cpp').read_text(encoding='utf-8')
+    header = source_file(source, 'CGameServer.h').read_text(encoding='utf-8')
     assert re.search(r'\bCPlayerSessionRegistry\s+m_playerSessions;', header), 'CGameServer owns the registry by value'
     assert not re.search(r'\b(?:m_playerBySession|m_sessionByPlayer|m_ownerByPlayer|m_playerSessionsRWLock)\b', adapter + header), (
         'keep the indexes and their lock inside the registry')
-    assert 'm_playerSessions.RegisterSession(sessionId, CWorldHubContents::kInstanceId)' in adapter
-    hub = (source / 'CWorldHubContents.h').read_text(encoding='utf-8')
+    assert 'm_playerSessions.RegisterSession(sessionId, Contents::CWorldHubContents::kInstanceId)' in adapter
+    hub = source_file(source, 'CWorldHubContents.h').read_text(encoding='utf-8')
     assert 'void RegisterPlayer(PlayerId playerId);' in hub and 'm_lastPlayerId' not in hub, 'the Hub receives only the issued ID'
 
 
 def check_world_move_routing_boundary():
     source = ROOT / 'Server/GameServer'
-    adapter = (source / 'CGameServer.cpp').read_text(encoding='utf-8')
-    header = (source / 'CGameServer.h').read_text(encoding='utf-8')
+    adapter = source_file(source, 'CGameServer.cpp').read_text(encoding='utf-8')
+    header = source_file(source, 'CGameServer.h').read_text(encoding='utf-8')
     handler = re.search(r'bool CGameServer::HandleReqWorldMove\([^)]*\)\s*noexcept\s*\{(.*?)^\t\}', adapter, re.M | re.S)
     assert 'thread_local' not in adapter + header, 'do not relay the decoded packet through hidden thread-local state'
     assert handler and 'PostCompletion' not in handler[1] and '->MovePlayerTo(*playerId,' in handler[1], (
         'call the current content directly from the move handler')
     assert 'FindOrCreateMap(packet.m_mapId, packet.m_instanceId,' in handler[1] and 'm_defaultTownMapId' not in handler[1], (
         'the move handler validates the requested map rather than choosing a first-entry map')
-    owner = (source / 'CPlayerContents.cpp').read_text(encoding='utf-8')
+    owner = source_file(source, 'CPlayerContents.cpp').read_text(encoding='utf-8')
     transfer = re.search(r'bool CPlayerContents::MovePlayerTo\([^)]*\)\s*\{(.*?)^\t\}', owner, re.M | re.S)
     assert transfer and re.search(r'if \(!target\.QueueWorldMove\([^\n]+\)\)\s*\{\s*target\.CancelWorldMoveReservation\(\);'
                                   r'\s*return false;\s*\}'
                                   r'\s*m_players\.erase\(player\);', transfer[1]), (
         'failed enqueue leaves the source entry untouched; successful enqueue removes it without reinsertion')
-    destination = (source / 'CMap.cpp').read_text(encoding='utf-8')
+    destination = source_file(source, 'CMap.cpp').read_text(encoding='utf-8')
     map_transfer = re.search(r'bool CMap::MovePlayerTo\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert map_transfer and re.fullmatch(
-        r'\s*const auto player = m_players\.find\(playerId\);\s*CCharacter \*const pCharacter = [^\n]+;\s*'
+        r'\s*const auto player = m_players\.find\(playerId\);\s*Object::Character::CCharacter \*const pCharacter = [^\n]+;\s*'
         r'const auto netEntityId = [^\n]+;\s*'
         r'if \(pCharacter != nullptr\)\s*\{\s*pCharacter->OnLeaveMap\(\);\s*pCharacter->SetMap\(nullptr\);\s*\}\s*'
-        r'if \(!CPlayerContents::MovePlayerTo\([^\n]+\)\)\s*\{\s*'
+        r'if \(!Contents::CPlayerContents::MovePlayerTo\([^\n]+\)\)\s*\{\s*'
         r'if \(pCharacter != nullptr\)\s*\{\s*pCharacter->SetMap\(this\);\s*\}\s*return false;\s*\}\s*'
         r'LeaveObject\(netEntityId\);\s*'
         r'm_occupancy\.fetch_sub\(1\);\s*return true;\s*',
@@ -139,7 +144,7 @@ def check_world_move_routing_boundary():
         r'if \(cell\)\s*\{\s*notifyDespawn\(netEntityId, \*cell\);\s*\}\s*',
         leave[1]), 'leaving uses only the entity ID, so it is safe after the character was handed to another map'
     update = re.search(r'void CMap::updateFrame\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
-    assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*disconnectExpiredPendingPlayers\(\);\s*CPlayerContents::OnUpdate\(frameInterval\);',
+    assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*disconnectExpiredPendingPlayers\(\);\s*Contents::CPlayerContents::OnUpdate\(frameInterval\);',
                                re.sub(r'//[^\n]*', '', update[1])), (
         'adopt the captured batch before reading player packets')
     batch = re.search(r'void CMap::acceptIncomingPlayers\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)

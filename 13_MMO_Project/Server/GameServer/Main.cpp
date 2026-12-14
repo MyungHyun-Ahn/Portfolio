@@ -1,25 +1,11 @@
 #include "pch.h"
-#include <pdh.h>
-#include "SContentsRuntimeSettings.h"
-#include "MHLib/utils/SLoggingSettings.h"
-#include "SWorldSettings.h"
-#include "SProfileSettings.h"
-#include "SMetricsSettings.h"
-#include "SGameServerConfig.h"
-#include "IServerPacketHandler.g.h"
-#include "PacketTypes.g.h"
-#include "ServerPacketDispatch.g.h"
-#include "ServerPacketSend.g.h"
-#include "CPlayerSessionRegistry.h"
-#include "CMapManager.h"
+#include "Config/SWorldSettings.h"
+#include "Config/SProfileSettings.h"
+#include "Config/SGameServerConfig.h"
+#include "Session/CPlayerSessionRegistry.h"
+#include "Map/CMapManager.h"
 #include "CGameServer.h"
-#include "Server/GameDataAll.g.h"
-#include "MetricsSnapshot.h"
-#include "CMetricsExporter.h"
-#include "CSystemMetrics.h"
-#include "ServerMetrics.h"
-#include "GameServerMetrics.h"
-#include "Packet/Game/Custom/GameProtocol.h"
+#include "Metrics/GameServerMetrics.h"
 
 int main(void)
 {
@@ -34,9 +20,9 @@ int main(void)
 		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=config_read_failed | Config.conf를 읽지 못했습니다.");
 		return 2;
 	}
-	GameServer::SGameServerConfig config{};
+	GameServer::Config::SGameServerConfig config{};
 	const wchar_t *pError = nullptr;
-	if (!GameServer::SGameServerConfig::Load(loader, config, pError))
+	if (!GameServer::Config::SGameServerConfig::Load(loader, config, pError))
 	{
 		g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=config_invalid | %ls", pError);
 		return 2;
@@ -142,7 +128,7 @@ int main(void)
 	MetricsLib::CMetricsExporter metricsExporter;
 	std::optional<MetricsLib::CSystemMetrics> systemMetrics;
 	ServerMetrics::CServerMetrics serverMetrics;
-	GameServer::CGameServerMetrics gameServerMetrics;
+	GameServer::Metrics::CGameServerMetrics gameServerMetrics;
 	std::function<void()> publishMetrics;
 	if (config.m_metrics.m_port != 0)
 	{

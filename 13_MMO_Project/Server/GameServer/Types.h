@@ -43,89 +43,127 @@ namespace GameServer
 	// 서버 안에서 시간의 경과를 재는 시각이다. 벽시계와 달리 뒤로 가지 않는다.
 	using TimePoint = std::chrono::steady_clock::time_point;
 
-	// 전방 선언
-	class CAreaEffect;
-	class CCharacter;
+	// 전방 선언. 클래스는 자기 디렉터리의 하위 네임스페이스에 있다(Map/Sector → GameServer::Map::Sector).
 	class CGameServer;
-	class CMap;
-	class CMapManager;
-	class CMonster;
-	class CObject;
-	class CProjectile;
-	class CSector;
-	class CSectorGrid;
-	class CSkillManager;
-	class CSpawner;
-	class CTriggerComponent;
-	class ITriggerHandler;
-	class CPlayerContents;
-	class CPlayerSessionRegistry;
-	class CSequentialPlayerIdGenerator;
-	class CWorldHubContents;
-	struct SSectorCell;
+	namespace Config
+	{
+		struct SGameServerConfig;
+	}
+	namespace Contents
+	{
+		class CPlayerContents;
+		class CWorldHubContents;
+	}
+	namespace Map
+	{
+		class CMap;
+		class CMapManager;
+	}
+	namespace Map::Sector
+	{
+		class CSector;
+		class CSectorGrid;
+		struct SSectorCell;
+	}
+	namespace Map::Spawner
+	{
+		class CSpawner;
+	}
+	namespace Object
+	{
+		class CObject;
+	}
+	namespace Object::Character
+	{
+		class CCharacter;
+	}
+	namespace Object::Component
+	{
+		class CTriggerComponent;
+		class ITriggerHandler;
+	}
+	namespace Object::Monster
+	{
+		class CMonster;
+	}
+	namespace Object::SkillObject
+	{
+		class CAreaEffect;
+		class CProjectile;
+	}
+	namespace Session
+	{
+		class CPlayerSessionRegistry;
+		class CSequentialPlayerIdGenerator;
+	}
+	namespace Skill
+	{
+		class CSkillManager;
+	}
 
-	using CAreaEffectPtr = std::shared_ptr<CAreaEffect>;
-	using CAreaEffectUPtr = std::unique_ptr<CAreaEffect>;
-	using CAreaEffectWPtr = std::weak_ptr<CAreaEffect>;
+	// 별칭은 어느 디렉터리에서나 한정자 없이 쓰도록 최상위 GameServer에 둔다.
+	using CAreaEffectPtr = std::shared_ptr<Object::SkillObject::CAreaEffect>;
+	using CAreaEffectUPtr = std::unique_ptr<Object::SkillObject::CAreaEffect>;
+	using CAreaEffectWPtr = std::weak_ptr<Object::SkillObject::CAreaEffect>;
 
-	using CProjectilePtr = std::shared_ptr<CProjectile>;
-	using CProjectileUPtr = std::unique_ptr<CProjectile>;
-	using CProjectileWPtr = std::weak_ptr<CProjectile>;
+	using CProjectilePtr = std::shared_ptr<Object::SkillObject::CProjectile>;
+	using CProjectileUPtr = std::unique_ptr<Object::SkillObject::CProjectile>;
+	using CProjectileWPtr = std::weak_ptr<Object::SkillObject::CProjectile>;
 
-	using CCharacterPtr = std::shared_ptr<CCharacter>;
-	using CCharacterUPtr = std::unique_ptr<CCharacter>;
-	using CCharacterWPtr = std::weak_ptr<CCharacter>;
+	using CCharacterPtr = std::shared_ptr<Object::Character::CCharacter>;
+	using CCharacterUPtr = std::unique_ptr<Object::Character::CCharacter>;
+	using CCharacterWPtr = std::weak_ptr<Object::Character::CCharacter>;
 
 	using CGameServerPtr = std::shared_ptr<CGameServer>;
 	using CGameServerUPtr = std::unique_ptr<CGameServer>;
 	using CGameServerWPtr = std::weak_ptr<CGameServer>;
 
-	using CMapPtr = std::shared_ptr<CMap>;
-	using CMapUPtr = std::unique_ptr<CMap>;
-	using CMapWPtr = std::weak_ptr<CMap>;
+	using CMapPtr = std::shared_ptr<Map::CMap>;
+	using CMapUPtr = std::unique_ptr<Map::CMap>;
+	using CMapWPtr = std::weak_ptr<Map::CMap>;
 
-	using CMapManagerPtr = std::shared_ptr<CMapManager>;
-	using CMapManagerUPtr = std::unique_ptr<CMapManager>;
-	using CMapManagerWPtr = std::weak_ptr<CMapManager>;
+	using CMapManagerPtr = std::shared_ptr<Map::CMapManager>;
+	using CMapManagerUPtr = std::unique_ptr<Map::CMapManager>;
+	using CMapManagerWPtr = std::weak_ptr<Map::CMapManager>;
 
-	using CSectorPtr = std::shared_ptr<CSector>;
-	using CSectorUPtr = std::unique_ptr<CSector>;
-	using CSectorWPtr = std::weak_ptr<CSector>;
+	using CSectorPtr = std::shared_ptr<Map::Sector::CSector>;
+	using CSectorUPtr = std::unique_ptr<Map::Sector::CSector>;
+	using CSectorWPtr = std::weak_ptr<Map::Sector::CSector>;
 
-	using CSectorGridPtr = std::shared_ptr<CSectorGrid>;
-	using CSectorGridUPtr = std::unique_ptr<CSectorGrid>;
-	using CSectorGridWPtr = std::weak_ptr<CSectorGrid>;
+	using CSectorGridPtr = std::shared_ptr<Map::Sector::CSectorGrid>;
+	using CSectorGridUPtr = std::unique_ptr<Map::Sector::CSectorGrid>;
+	using CSectorGridWPtr = std::weak_ptr<Map::Sector::CSectorGrid>;
 
-	using CObjectPtr = std::shared_ptr<CObject>;
-	using CObjectUPtr = std::unique_ptr<CObject>;
-	using CObjectWPtr = std::weak_ptr<CObject>;
+	using CObjectPtr = std::shared_ptr<Object::CObject>;
+	using CObjectUPtr = std::unique_ptr<Object::CObject>;
+	using CObjectWPtr = std::weak_ptr<Object::CObject>;
 
-	using CPlayerContentsPtr = std::shared_ptr<CPlayerContents>;
-	using CPlayerContentsUPtr = std::unique_ptr<CPlayerContents>;
-	using CPlayerContentsWPtr = std::weak_ptr<CPlayerContents>;
+	using CPlayerContentsPtr = std::shared_ptr<Contents::CPlayerContents>;
+	using CPlayerContentsUPtr = std::unique_ptr<Contents::CPlayerContents>;
+	using CPlayerContentsWPtr = std::weak_ptr<Contents::CPlayerContents>;
 
-	using CPlayerSessionRegistryPtr = std::shared_ptr<CPlayerSessionRegistry>;
-	using CPlayerSessionRegistryUPtr = std::unique_ptr<CPlayerSessionRegistry>;
-	using CPlayerSessionRegistryWPtr = std::weak_ptr<CPlayerSessionRegistry>;
+	using CPlayerSessionRegistryPtr = std::shared_ptr<Session::CPlayerSessionRegistry>;
+	using CPlayerSessionRegistryUPtr = std::unique_ptr<Session::CPlayerSessionRegistry>;
+	using CPlayerSessionRegistryWPtr = std::weak_ptr<Session::CPlayerSessionRegistry>;
 
-	using CSequentialPlayerIdGeneratorPtr = std::shared_ptr<CSequentialPlayerIdGenerator>;
-	using CSequentialPlayerIdGeneratorUPtr = std::unique_ptr<CSequentialPlayerIdGenerator>;
-	using CSequentialPlayerIdGeneratorWPtr = std::weak_ptr<CSequentialPlayerIdGenerator>;
+	using CSequentialPlayerIdGeneratorPtr = std::shared_ptr<Session::CSequentialPlayerIdGenerator>;
+	using CSequentialPlayerIdGeneratorUPtr = std::unique_ptr<Session::CSequentialPlayerIdGenerator>;
+	using CSequentialPlayerIdGeneratorWPtr = std::weak_ptr<Session::CSequentialPlayerIdGenerator>;
 
-	using CWorldHubContentsPtr = std::shared_ptr<CWorldHubContents>;
-	using CWorldHubContentsUPtr = std::unique_ptr<CWorldHubContents>;
-	using CWorldHubContentsWPtr = std::weak_ptr<CWorldHubContents>;
+	using CWorldHubContentsPtr = std::shared_ptr<Contents::CWorldHubContents>;
+	using CWorldHubContentsUPtr = std::unique_ptr<Contents::CWorldHubContents>;
+	using CWorldHubContentsWPtr = std::weak_ptr<Contents::CWorldHubContents>;
 
 	// 컨테이너와 콜백. 이름은 목적 + 컨테이너 종류(UMap·UMultiMap·USet·Vec·List·Deque·Queue)다.
 	// - 대상 맵 ID와 인스턴스 ID를 받아 월드 이동을 승인한다.
 	using WorldMoveApproval = std::function<bool(uint32, ContentsRuntimeLib::ContentsInstanceId)>;
 	// - 주변 조회가 조회 범위의 객체마다 부른다. 부르는 동안 섹터 명단을 고치지 않는다. false를 돌려주면 남은 객체를 돌지 않고 멈춘다.
-	using ObjectVisitor = std::function<bool(const CObject &)>;
+	using ObjectVisitor = std::function<bool(const Object::CObject &)>;
 	// - 주변 조회가 조회 범위의 플레이어마다 부른다. 부르는 동안 섹터 명단을 고치지 않는다.
 	using PlayerVisitor = std::function<void(PlayerId)>;
 	using SectorObjectUMap = std::unordered_map<NetEntityId, CObjectPtr>;
-	using SectorVec = std::vector<CSector>;
-	using EntityCellUMap = std::unordered_map<NetEntityId, SSectorCell>;
+	using SectorVec = std::vector<Map::Sector::CSector>;
+	using EntityCellUMap = std::unordered_map<NetEntityId, Map::Sector::SSectorCell>;
 	using PlayerUMap = std::unordered_map<PlayerId, CCharacterPtr>;
 	using PlayerIdUSet = std::unordered_set<PlayerId>;
 	// - 객체 ID 목록. 트리거의 겹침 목록처럼 순서가 의미 있을 때 쓴다.
@@ -138,8 +176,8 @@ namespace GameServer
 	using PendingPlayerUMap = std::unordered_map<PlayerId, TimePoint>;
 	using WorldMoveVec = std::vector<std::tuple<PlayerId, CCharacterPtr, WorldMoveApproval>>;
 	// - 맵을 소유하지 않는 목록. 맵의 소유권은 런타임에 있다.
-	using MapUMultiMap = std::unordered_multimap<uint32, CMap *>;
-	using MapUMap = std::unordered_map<ContentsRuntimeLib::ContentsInstanceId, CMap *>;
+	using MapUMultiMap = std::unordered_multimap<uint32, Map::CMap *>;
+	using MapUMap = std::unordered_map<ContentsRuntimeLib::ContentsInstanceId, Map::CMap *>;
 	using InstanceIdVec = std::vector<ContentsRuntimeLib::ContentsInstanceId>;
 	using SessionPlayerUMap = std::unordered_map<uint64, PlayerId>;
 	using PlayerSessionUMap = std::unordered_map<PlayerId, uint64>;

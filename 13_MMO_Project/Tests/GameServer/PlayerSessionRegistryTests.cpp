@@ -8,14 +8,14 @@
 #include <unordered_map>
 #include "IContents.h"
 #include "Types.h"
-#include "CPlayerSessionRegistry.h"
+#include "Session/CPlayerSessionRegistry.h"
 
 #ifdef NDEBUG
 #error PlayerSessionRegistryTests requires assertions to be enabled.
 #endif
 
 using ContentsRuntimeLib::ContentsInstanceId;
-using GameServer::CPlayerSessionRegistry;
+using GameServer::Session::CPlayerSessionRegistry;
 using GameServer::PlayerId;
 
 constexpr std::uint64_t kSessionId = 0xf123000000000001ULL;
@@ -24,7 +24,7 @@ constexpr ContentsInstanceId kMapId = 2;
 
 void CheckRegistration()
 {
-	CPlayerSessionRegistry sessions;
+	Session::CPlayerSessionRegistry sessions;
 	static_assert(noexcept(sessions.RegisterSession(kSessionId, kHubId)));
 	const auto first = sessions.RegisterSession(kSessionId, kHubId);
 	assert(first != PlayerId::Invalid);
@@ -53,7 +53,7 @@ void CheckRegistration()
 
 void CheckOwnerChange()
 {
-	CPlayerSessionRegistry sessions;
+	Session::CPlayerSessionRegistry sessions;
 	PlayerId removed;
 	ContentsInstanceId owner;
 	const auto moved = sessions.RegisterSession(kSessionId, kHubId);
@@ -70,7 +70,7 @@ void CheckOwnerChange()
 
 void CheckConcurrentOwnerChange()
 {
-	CPlayerSessionRegistry sessions;
+	Session::CPlayerSessionRegistry sessions;
 	for (int i = 0; i < 64; ++i)
 	{
 		const auto sessionId = kSessionId + static_cast<std::uint64_t>(i);

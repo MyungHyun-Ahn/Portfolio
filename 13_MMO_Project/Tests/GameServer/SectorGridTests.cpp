@@ -3,11 +3,11 @@
 #include "GameDataEnums.h"
 #include "IncludeDbAll.h"
 #include "Server/GameDataAll.g.h"
-#include "CObject.h"
-#include "CSkillManager.h"
-#include "CCharacter.h"
-#include "CSector.h"
-#include "CSectorGrid.h"
+#include "Object/CObject.h"
+#include "Skill/CSkillManager.h"
+#include "Object/Character/CCharacter.h"
+#include "Map/Sector/CSector.h"
+#include "Map/Sector/CSectorGrid.h"
 
 #define CHECK(...) do { if (!(__VA_ARGS__)) { std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #__VA_ARGS__); return 1; } } while (false)
 
@@ -16,11 +16,11 @@ namespace
 	using namespace GameServer;
 
 	// 플레이어가 아닌 객체. 수신자 명단과 조회자 수에 들어가지 않아야 한다.
-	class CTestProp final : public CObject
+	class CTestProp final : public Object::CObject
 	{
 	public:
 		CTestProp() noexcept
-			: CObject(static_cast<GameData::EObjectType>(0), {})
+			: Object::CObject(static_cast<GameData::EObjectType>(0), {})
 		{
 		}
 
@@ -38,16 +38,16 @@ namespace
 
 	CCharacterPtr MakeCharacter(uint64 playerId)
 	{
-		return std::make_shared<CCharacter>(static_cast<PlayerId>(playerId), std::make_unique<Database::GameDB::Player::SDbCharacter>());
+		return std::make_shared<Object::Character::CCharacter>(static_cast<PlayerId>(playerId), std::make_unique<Database::GameDB::Player::SDbCharacter>());
 	}
 
-	bool IsCell(const std::optional<SSectorCell> &cell, uint32 x, uint32 y)
+	bool IsCell(const std::optional<Map::Sector::SSectorCell> &cell, uint32 x, uint32 y)
 	{
 		return cell && cell->m_x == x && cell->m_y == y;
 	}
 
 	// 주어진 섹터 번호 범위(양 끝 포함) 안의 섹터만 활성인지 확인한다.
-	bool IsActiveOnlyIn(const CSectorGrid &grid, uint32 columns, uint32 rows, SSectorCell min, SSectorCell max)
+	bool IsActiveOnlyIn(const Map::Sector::CSectorGrid &grid, uint32 columns, uint32 rows, Map::Sector::SSectorCell min, Map::Sector::SSectorCell max)
 	{
 		for (uint32 y = 0; y < rows; ++y)
 		{
@@ -63,7 +63,7 @@ namespace
 		return true;
 	}
 
-	bool IsEmpty(const CSectorGrid &grid, uint32 columns, uint32 rows)
+	bool IsEmpty(const Map::Sector::CSectorGrid &grid, uint32 columns, uint32 rows)
 	{
 		for (uint32 y = 0; y < rows; ++y)
 		{
@@ -79,10 +79,10 @@ namespace
 		return true;
 	}
 
-	std::unordered_set<NetEntityId> ObjectsInView(const CSectorGrid &grid, SSectorCell center)
+	std::unordered_set<NetEntityId> ObjectsInView(const Map::Sector::CSectorGrid &grid, Map::Sector::SSectorCell center)
 	{
 		std::unordered_set<NetEntityId> result;
-		grid.ForEachObjectInView(center, [&result](const CObject &object)
+		grid.ForEachObjectInView(center, [&result](const Object::CObject &object)
 		{
 			result.insert(object.GetNetEntityId());
 			return true;
@@ -90,7 +90,7 @@ namespace
 		return result;
 	}
 
-	PlayerIdUSet PlayersInView(const CSectorGrid &grid, SSectorCell center)
+	PlayerIdUSet PlayersInView(const Map::Sector::CSectorGrid &grid, Map::Sector::SSectorCell center)
 	{
 		PlayerIdUSet result;
 		grid.ForEachPlayerInView(center, [&result](PlayerId playerId) { result.insert(playerId); });
@@ -103,7 +103,7 @@ namespace
 		// 4열 3행 격자, 한 변 10 cm.
 		const auto layout = SMapSectorLayout::FromRow(
 			SMapRow{.m_minXCm = -20, .m_minYCm = -10, .m_maxXCm = 20, .m_maxYCm = 15, .m_sectorSizeCm = 10});
-		CSectorGrid grid(layout, 1);
+		Map::Sector::CSectorGrid grid(layout, 1);
 		const auto spFirst = MakeCharacter(1);
 		const auto spSecond = MakeCharacter(2);
 
@@ -167,7 +167,7 @@ namespace
 		CHECK(PlayersInView(grid, {1, 1}) == PlayerIdUSet{static_cast<PlayerId>(1), static_cast<PlayerId>(2)});
 		// visit이 false를 돌려주면 남은 객체를 돌지 않는다. 섹터가 달라도 바로 멈춘다.
 		size_t visitCount = 0;
-		grid.ForEachObjectInView({1, 1}, [&visitCount](const CObject &)
+		grid.ForEachObjectInView({1, 1}, [&visitCount](const Object::CObject &)
 		{
 			++visitCount;
 			return false;
@@ -185,14 +185,14 @@ namespace
 		CHECK(IsEmpty(grid, 4, 3));
 
 		// 반경 0은 자기 섹터만, 반경 4는 이 격자 전체다.
-		CSectorGrid selfOnly(layout, 0);
+		Map::Sector::CSectorGrid selfOnly(layout, 0);
 		CHECK(selfOnly.EnterObject(spFirst, {0, 0}));
 		CHECK(IsActiveOnlyIn(selfOnly, 4, 3, {2, 1}, {2, 1}));
 		CHECK(PlayersInView(selfOnly, {2, 1}) == PlayerIdUSet{static_cast<PlayerId>(1)});
 		CHECK(PlayersInView(selfOnly, {1, 1}).empty() && ObjectsInView(selfOnly, {3, 1}).empty());
 		CHECK(selfOnly.LeaveObject(spFirst->GetNetEntityId()));
 		CHECK(IsEmpty(selfOnly, 4, 3));
-		CSectorGrid wide(layout, 4);
+		Map::Sector::CSectorGrid wide(layout, 4);
 		CHECK(wide.EnterObject(spFirst, {0, 0}));
 		CHECK(IsActiveOnlyIn(wide, 4, 3, {0, 0}, {3, 2}));
 		CHECK(wide.LeaveObject(spFirst->GetNetEntityId()));
@@ -208,7 +208,7 @@ namespace
 	// 섹터 번호(y * 5 + x)별 방문 횟수. 5열 격자에서 쓴다.
 	using CellVisitCounts = std::unordered_map<uint32, uint32>;
 
-	CellVisitCounts VisitOnce(std::initializer_list<SSectorCell> cells)
+	CellVisitCounts VisitOnce(std::initializer_list<Map::Sector::SSectorCell> cells)
 	{
 		CellVisitCounts result;
 		for (const auto cell : cells)
@@ -223,7 +223,7 @@ namespace
 		using namespace GameData::Server::World;
 		// 5열 5행 격자, 한 변 10 cm, 반경 1.
 		const auto layout = SMapSectorLayout::FromRow(SMapRow{.m_maxXCm = 50, .m_maxYCm = 50, .m_sectorSizeCm = 10});
-		CSectorGrid grid(layout, 1);
+		Map::Sector::CSectorGrid grid(layout, 1);
 		CHECK(IsCell(grid.FindCell(CellCenter(4, 4)), 4, 4) && IsCell(grid.FindCell({50, 50}), 4, 4));
 		const auto spPlayer = MakeCharacter(1);
 		const auto player = spPlayer->GetNetEntityId();
@@ -267,11 +267,11 @@ namespace
 				cellsByEntity.emplace(spCellProp->GetNetEntityId(), y * 5 + x);
 			}
 		}
-		const auto visit = [&grid, &cellsByEntity](SSectorCell center, SSectorCell exceptCenter)
+		const auto visit = [&grid, &cellsByEntity](Map::Sector::SSectorCell center, Map::Sector::SSectorCell exceptCenter)
 		{
 			CellVisitCounts counts;
 			grid.ForEachObjectInViewExcept(center, exceptCenter,
-				[&counts, &cellsByEntity](const CObject &object)
+				[&counts, &cellsByEntity](const Object::CObject &object)
 				{
 					++counts[cellsByEntity.at(object.GetNetEntityId())];
 					return true;
@@ -300,10 +300,10 @@ namespace
 		return 0;
 	}
 
-	std::unordered_set<NetEntityId> ObjectsInBounds(const CSectorGrid &grid, GameCoreLib::SCoord2D min, GameCoreLib::SCoord2D max)
+	std::unordered_set<NetEntityId> ObjectsInBounds(const Map::Sector::CSectorGrid &grid, GameCoreLib::SCoord2D min, GameCoreLib::SCoord2D max)
 	{
 		std::unordered_set<NetEntityId> result;
-		grid.ForEachObjectInBounds(min, max, [&result](const CObject &object)
+		grid.ForEachObjectInBounds(min, max, [&result](const Object::CObject &object)
 		{
 			result.insert(object.GetNetEntityId());
 			return true;
@@ -317,7 +317,7 @@ namespace
 		// 4열 3행 격자, 한 변 10 cm. 열 경계 x = -10, 0, 10, 행 경계 y = 0, 10.
 		const auto layout = SMapSectorLayout::FromRow(
 			SMapRow{.m_minXCm = -20, .m_minYCm = -10, .m_maxXCm = 20, .m_maxYCm = 15, .m_sectorSizeCm = 10});
-		CSectorGrid grid(layout, 1);
+		Map::Sector::CSectorGrid grid(layout, 1);
 		const auto spCorner = std::make_shared<CTestProp>();
 		const auto spLeft = std::make_shared<CTestProp>();
 		const auto spRight = std::make_shared<CTestProp>();
@@ -345,7 +345,7 @@ namespace
 
 		// visit이 false를 돌려주면 멈춘다.
 		int visited = 0;
-		grid.ForEachObjectInBounds({-1000, -1000}, {1000, 1000}, [&visited](const CObject &)
+		grid.ForEachObjectInBounds({-1000, -1000}, {1000, 1000}, [&visited](const Object::CObject &)
 		{
 			++visited;
 			return false;
@@ -366,7 +366,7 @@ int main(void)
 	using namespace GameServer;
 	using namespace GameData::Server::World;
 	const SMapRow map{.m_minXCm = -20, .m_minYCm = -10, .m_maxXCm = 20, .m_maxYCm = 15, .m_sectorSizeCm = 10};
-	const CSectorGrid grid(SMapSectorLayout::FromRow(map), 1);
+	const Map::Sector::CSectorGrid grid(SMapSectorLayout::FromRow(map), 1);
 	CHECK(IsCell(grid.FindCell({-20, -10}), 0, 0));
 	CHECK(IsCell(grid.FindCell({20, 15}), 3, 2));
 	CHECK(IsCell(grid.FindCell({-10, 0}), 1, 1));
@@ -383,7 +383,7 @@ int main(void)
 	constexpr auto low = (std::numeric_limits<int32>::min)();
 	constexpr auto high = (std::numeric_limits<int32>::max)();
 	const SMapRow wide{.m_minXCm = low, .m_minYCm = low, .m_maxXCm = high, .m_maxYCm = high, .m_sectorSizeCm = (std::numeric_limits<uint32>::max)()};
-	CHECK(IsCell(CSectorGrid(SMapSectorLayout::FromRow(wide), 4).FindCell({high, high}), 0, 0));
+	CHECK(IsCell(Map::Sector::CSectorGrid(SMapSectorLayout::FromRow(wide), 4).FindCell({high, high}), 0, 0));
 	if (CheckMembership() != 0 || CheckSectorMove() != 0 || CheckBoundsQuery() != 0)
 	{
 		return 1;

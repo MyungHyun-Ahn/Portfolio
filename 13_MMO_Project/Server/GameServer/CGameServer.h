@@ -2,15 +2,13 @@
 
 namespace GameServer
 {
-	struct SGameServerConfig;
-
 	class CGameServer final : public ServerNetworkLib::CServer, private Game::IServerPacketHandler, private Game::CServerPacketSender
 	{
 	public:
 		using ServerNetworkLib::CServer::SendPacket;
 
 		// config는 서버보다 오래 살아야 한다(Main이 소유한다).
-		explicit CGameServer(const SGameServerConfig &config);
+		explicit CGameServer(const Config::SGameServerConfig &config);
 
 		// 게임 서버 시작 시 등록되는 콘텐츠를 초기화하고 런타임을 시작한다.
 		[[nodiscard]]
@@ -38,7 +36,7 @@ namespace GameServer
 
 		// 지표 수집용. 로그 스레드에서 맵 인원을 읽는다.
 		[[nodiscard]]
-		const CMapManager &GetMapManager() const noexcept
+		const Map::CMapManager &GetMapManager() const noexcept
 		{
 			return m_mapManager;
 		}
@@ -46,7 +44,7 @@ namespace GameServer
 	private:
 		// 소유 워커의 프레임이나 완료에서만 조회한 포인터를 사용한다. 없는 인스턴스면 nullptr이다.
 		[[nodiscard]]
-		CPlayerContents *findPlayerContentsOnOwnerWorker(ContentsRuntimeLib::ContentsInstanceId instanceId);
+		Contents::CPlayerContents *findPlayerContentsOnOwnerWorker(ContentsRuntimeLib::ContentsInstanceId instanceId);
 
 		bool OnConnectionRequest(const WCHAR *pIp, uint16 port) noexcept override;
 		void OnAccept(uint64 sessionId) noexcept override;
@@ -76,14 +74,14 @@ namespace GameServer
 		};
 
 		ContentsRuntimeLib::CContentsRuntime 	m_runtime;
-		CMapManager 							m_mapManager;
+		Map::CMapManager						m_mapManager;
 
 		// 콘텐츠의 소유권은 런타임에 있다. 다른 워커의 명단에는 직접 접근하지 않는다.
-		CWorldHubContents 						*m_pHub{};
+		Contents::CWorldHubContents				*m_pHub{};
 
 		// 세션 ID와 PlayerId를 매핑하는 레지스트리
-		CPlayerSessionRegistry 		m_playerSessions;
-		std::atomic<EStartupState> 	m_startupState{EStartupState::Starting};
-		const SGameServerConfig 	&m_config;
+		Session::CPlayerSessionRegistry	m_playerSessions;
+		std::atomic<EStartupState>		m_startupState{EStartupState::Starting};
+		const Config::SGameServerConfig	&m_config;
 	};
 }

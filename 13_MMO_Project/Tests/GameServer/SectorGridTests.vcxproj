@@ -44,9 +44,9 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <!-- GameServer의 소스를 Main.cpp만 빼고 그대로 컴파일한다. 객체가 맵과 스킬 매니저를 쓰므로 섹터 소스만 따로 컴파일할 수 없다. -->
-    <!-- 소스 목록을 여기에 다시 적지 않도록 폴더의 cpp를 모두 가져온다. 폴더 밖의 소스 넷은 GameServer.vcxproj와 같게 적는다. -->
+    <!-- 소스 목록을 여기에 다시 적지 않도록 하위 디렉터리까지 폴더의 cpp를 모두 가져온다. 폴더 밖의 소스 넷은 GameServer.vcxproj와 같게 적는다. -->
     <ClCompile Include="$(GameServerDir)pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
-    <ClCompile Include="$(GameServerDir)*.cpp" Exclude="$(GameServerDir)pch.cpp;$(GameServerDir)Main.cpp" />
+    <ClCompile Include="$(GameServerDir)**\*.cpp" Exclude="$(GameServerDir)pch.cpp;$(GameServerDir)Main.cpp;$(GameServerDir)x64\**" />
     <ClCompile Include="$(MmoRoot)Server\ServerMetrics\ServerMetrics.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <DisableSpecificWarnings>4100;4189;4324;%(DisableSpecificWarnings)</DisableSpecificWarnings>

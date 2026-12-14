@@ -3,57 +3,146 @@
   <ItemGroup>
     <Filter Include="Common\Packet\Game\Generated\Server" />
     <Filter Include="Common\GameData" />
+    <Filter Include="Config" />
+    <Filter Include="Contents" />
+    <Filter Include="Map" />
+    <Filter Include="Map\Sector" />
+    <Filter Include="Map\Spawner" />
+    <Filter Include="Metrics" />
+    <Filter Include="Object" />
+    <Filter Include="Object\Character" />
+    <Filter Include="Object\Component" />
+    <Filter Include="Object\Monster" />
+    <Filter Include="Object\SkillObject" />
+    <Filter Include="Session" />
+    <Filter Include="Skill" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
     <ClInclude Include="Types.h" />
     <ClCompile Include="pch.cpp" />
     <ClCompile Include="Main.cpp" />
-    <ClInclude Include="SWorldSettings.h" />
-    <ClCompile Include="SWorldSettings.cpp" />
-    <ClInclude Include="SProfileSettings.h" />
-    <ClCompile Include="SProfileSettings.cpp" />
-    <ClInclude Include="SGameServerConfig.h" />
-    <ClCompile Include="SGameServerConfig.cpp" />
-    <ClInclude Include="GameServerMetrics.h" />
-    <ClCompile Include="GameServerMetrics.cpp" />
+    <ClInclude Include="Config\SWorldSettings.h">
+      <Filter>Config</Filter>
+    </ClInclude>
+    <ClCompile Include="Config\SWorldSettings.cpp">
+      <Filter>Config</Filter>
+    </ClCompile>
+    <ClInclude Include="Config\SProfileSettings.h">
+      <Filter>Config</Filter>
+    </ClInclude>
+    <ClCompile Include="Config\SProfileSettings.cpp">
+      <Filter>Config</Filter>
+    </ClCompile>
+    <ClInclude Include="Config\SGameServerConfig.h">
+      <Filter>Config</Filter>
+    </ClInclude>
+    <ClCompile Include="Config\SGameServerConfig.cpp">
+      <Filter>Config</Filter>
+    </ClCompile>
+    <ClInclude Include="Metrics\GameServerMetrics.h">
+      <Filter>Metrics</Filter>
+    </ClInclude>
+    <ClCompile Include="Metrics\GameServerMetrics.cpp">
+      <Filter>Metrics</Filter>
+    </ClCompile>
     <ClInclude Include="..\ServerMetrics\ServerMetrics.h" />
     <ClCompile Include="..\ServerMetrics\ServerMetrics.cpp" />
     <ClInclude Include="CGameServer.h" />
     <ClCompile Include="CGameServer.cpp" />
-    <ClInclude Include="CPlayerSessionRegistry.h" />
-    <ClCompile Include="CPlayerSessionRegistry.cpp" />
-    <ClInclude Include="CPlayerContents.h" />
-    <ClCompile Include="CPlayerContents.cpp" />
-    <ClInclude Include="CWorldHubContents.h" />
-    <ClCompile Include="CWorldHubContents.cpp" />
-    <ClInclude Include="CMap.h" />
-    <ClCompile Include="CMap.cpp" />
-    <ClInclude Include="CMapManager.h" />
-    <ClCompile Include="CMapManager.cpp" />
-    <ClInclude Include="CSector.h" />
-    <ClCompile Include="CSector.cpp" />
-    <ClInclude Include="CSectorGrid.h" />
-    <ClCompile Include="CSectorGrid.cpp" />
-    <ClInclude Include="CObject.h" />
-    <ClCompile Include="CObject.cpp" />
-    <ClInclude Include="CCharacter.h" />
+    <ClInclude Include="Session\CPlayerSessionRegistry.h">
+      <Filter>Session</Filter>
+    </ClInclude>
+    <ClCompile Include="Session\CPlayerSessionRegistry.cpp">
+      <Filter>Session</Filter>
+    </ClCompile>
+    <ClInclude Include="Contents\CPlayerContents.h">
+      <Filter>Contents</Filter>
+    </ClInclude>
+    <ClCompile Include="Contents\CPlayerContents.cpp">
+      <Filter>Contents</Filter>
+    </ClCompile>
+    <ClInclude Include="Contents\CWorldHubContents.h">
+      <Filter>Contents</Filter>
+    </ClInclude>
+    <ClCompile Include="Contents\CWorldHubContents.cpp">
+      <Filter>Contents</Filter>
+    </ClCompile>
+    <ClInclude Include="Map\CMap.h">
+      <Filter>Map</Filter>
+    </ClInclude>
+    <ClCompile Include="Map\CMap.cpp">
+      <Filter>Map</Filter>
+    </ClCompile>
+    <ClInclude Include="Map\CMapManager.h">
+      <Filter>Map</Filter>
+    </ClInclude>
+    <ClCompile Include="Map\CMapManager.cpp">
+      <Filter>Map</Filter>
+    </ClCompile>
+    <ClInclude Include="Map\Sector\CSector.h">
+      <Filter>Map\Sector</Filter>
+    </ClInclude>
+    <ClCompile Include="Map\Sector\CSector.cpp">
+      <Filter>Map\Sector</Filter>
+    </ClCompile>
+    <ClInclude Include="Map\Sector\CSectorGrid.h">
+      <Filter>Map\Sector</Filter>
+    </ClInclude>
+    <ClCompile Include="Map\Sector\CSectorGrid.cpp">
+      <Filter>Map\Sector</Filter>
+    </ClCompile>
+    <ClInclude Include="Object\CObject.h">
+      <Filter>Object</Filter>
+    </ClInclude>
+    <ClCompile Include="Object\CObject.cpp">
+      <Filter>Object</Filter>
+    </ClCompile>
+    <ClInclude Include="Object\Character\CCharacter.h">
+      <Filter>Object\Character</Filter>
+    </ClInclude>
     <ClCompile Include="..\..\Common\GameData\CGameDataReader.cpp">
       <Filter>Common\GameData</Filter>
     </ClCompile>
-    <ClCompile Include="CCharacter.cpp" />
-    <ClInclude Include="CSkillManager.h" />
-    <ClCompile Include="CSkillManager.cpp" />
-    <ClInclude Include="CMonster.h" />
-    <ClCompile Include="CMonster.cpp" />
-    <ClInclude Include="CSpawner.h" />
-    <ClCompile Include="CSpawner.cpp" />
-    <ClInclude Include="CTriggerComponent.h" />
-    <ClCompile Include="CTriggerComponent.cpp" />
-    <ClInclude Include="CAreaEffect.h" />
-    <ClCompile Include="CAreaEffect.cpp" />
-    <ClInclude Include="CProjectile.h" />
-    <ClCompile Include="CProjectile.cpp" />
+    <ClCompile Include="Object\Character\CCharacter.cpp">
+      <Filter>Object\Character</Filter>
+    </ClCompile>
+    <ClInclude Include="Skill\CSkillManager.h">
+      <Filter>Skill</Filter>
+    </ClInclude>
+    <ClCompile Include="Skill\CSkillManager.cpp">
+      <Filter>Skill</Filter>
+    </ClCompile>
+    <ClInclude Include="Object\Monster\CMonster.h">
+      <Filter>Object\Monster</Filter>
+    </ClInclude>
+    <ClCompile Include="Object\Monster\CMonster.cpp">
+      <Filter>Object\Monster</Filter>
+    </ClCompile>
+    <ClInclude Include="Map\Spawner\CSpawner.h">
+      <Filter>Map\Spawner</Filter>
+    </ClInclude>
+    <ClCompile Include="Map\Spawner\CSpawner.cpp">
+      <Filter>Map\Spawner</Filter>
+    </ClCompile>
+    <ClInclude Include="Object\Component\CTriggerComponent.h">
+      <Filter>Object\Component</Filter>
+    </ClInclude>
+    <ClCompile Include="Object\Component\CTriggerComponent.cpp">
+      <Filter>Object\Component</Filter>
+    </ClCompile>
+    <ClInclude Include="Object\SkillObject\CAreaEffect.h">
+      <Filter>Object\SkillObject</Filter>
+    </ClInclude>
+    <ClCompile Include="Object\SkillObject\CAreaEffect.cpp">
+      <Filter>Object\SkillObject</Filter>
+    </ClCompile>
+    <ClInclude Include="Object\SkillObject\CProjectile.h">
+      <Filter>Object\SkillObject</Filter>
+    </ClInclude>
+    <ClCompile Include="Object\SkillObject\CProjectile.cpp">
+      <Filter>Object\SkillObject</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketDispatch.g.cpp">
       <Filter>Common\Packet\Game\Generated\Server</Filter>
     </ClCompile>
