@@ -11,6 +11,7 @@ namespace ContentsRuntimeLib
 	{
 		std::size_t m_workerCount;
 		std::chrono::milliseconds m_frameInterval;
+		DelegatePolicies::EDelegatePolicy m_delegatePolicy;
 
 		// ContentsRuntime 섹션을 검증하고 FPS를 프레임 간격으로 환산한다.
 		// - 성공: outSettings에 값을 쓰고 outError는 nullptr이다.

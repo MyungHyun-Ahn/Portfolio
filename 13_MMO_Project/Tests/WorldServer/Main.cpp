@@ -960,7 +960,7 @@ namespace WorldServer
 	{
 		using namespace ContentsRuntimeLib::DelegatePolicies;
 		SDelegatePolicyFixture fixture;
-		CPersistentOverloadDelegatePolicy policy({200ms, 2}, {90, 91});
+		CPersistentOverloadDelegatePolicy policy({200ms, 2});
 		for (const auto sourceTime : {90ms, 90ms, 90ms, 60ms, 60ms, 90ms, 90ms, 90ms})
 		{
 			if (fixture.Evaluate(policy, sourceTime))
@@ -984,7 +984,7 @@ namespace WorldServer
 		const CContentsScheduler::SelectCandidate directPolicy = std::ref(noFacts);
 		if (directPolicy({2, {{91, 0, 90ms, 1, false, false}, {92, 1, 30ms, 1, false, false}}}, std::nullopt))
 			return 133;
-		CPersistentOverloadDelegatePolicy unknownDestination({200ms, 2}, {90, 91});
+		CPersistentOverloadDelegatePolicy unknownDestination({200ms, 2});
 		for (int i = 0; i < 6; ++i)
 		{
 			fixture.m_now += 100ms;
@@ -994,7 +994,7 @@ namespace WorldServer
 				|| unknownDestination.EvaluateAt({2, timings}, fixture.m_now))
 				return 133;
 		}
-		CPersistentOverloadDelegatePolicy mixedAssignment({200ms, 2}, {90, 91});
+		CPersistentOverloadDelegatePolicy mixedAssignment({200ms, 2});
 		for (int i = 0; i < 4; ++i)
 		{
 			if (fixture.Evaluate(mixedAssignment, 90ms))
@@ -1017,10 +1017,11 @@ namespace WorldServer
 	{
 		using namespace ContentsRuntimeLib;
 		using namespace DelegatePolicies;
-		CPersistentOverloadDelegatePolicy empty({200ms, 2}, {91});
-		CPersistentOverloadDelegatePolicy unmeasured({200ms, 2}, {91});
-		CPersistentOverloadDelegatePolicy inbound({200ms, 2}, {91});
-		SEntryTimings timings{2, {{90, 0, 70ms, 1, false, false}, {91, 0, 20ms, 1, false, false}}};
+		CPersistentOverloadDelegatePolicy empty({200ms, 2});
+		CPersistentOverloadDelegatePolicy unmeasured({200ms, 2});
+		CPersistentOverloadDelegatePolicy inbound({200ms, 2});
+		// 90은 옮기면 목적지 상한(75 %)을 넘으므로 91만 후보다.
+		SEntryTimings timings{2, {{90, 0, 80ms, 1, false, false}, {91, 0, 20ms, 1, false, false}}};
 		auto zeroVisits = timings;
 		zeroVisits.m_entries.push_back({92, 1, {}, 0, false, false});
 		auto pending = timings;
@@ -1043,8 +1044,9 @@ namespace WorldServer
 		using namespace ContentsRuntimeLib;
 		using namespace DelegatePolicies;
 		using Clock = std::chrono::steady_clock;
-		const SEntryTimings before{3, {{90, 0, 60ms, 1, false, false}, {91, 0, 30ms, 1, false, false}}};
-		CPersistentOverloadDelegatePolicy policy({200ms, 2}, {91});
+		// 90은 옮기면 목적지 상한(75 %)을 넘으므로 91만 후보다.
+		const SEntryTimings before{3, {{90, 0, 76ms, 1, false, false}, {91, 0, 20ms, 1, false, false}}};
+		CPersistentOverloadDelegatePolicy policy({200ms, 2});
 		Clock::time_point now{};
 		std::optional<SDelegateCandidate> candidate;
 		for (int i = 0; i < 5; ++i, now += 100ms)
@@ -1076,8 +1078,9 @@ namespace WorldServer
 			return 141;
 
 		// 편입 이후 이전 워커는 한가하고 목적지에서 역이동 이득이 나더라도 첫 관찰에는 막는다.
+		// 92는 옮기면 목적지 상한(75 %)을 넘으므로 91만 후보다.
 		SEntryTimings after{3, {{90, 0, 10ms, 1, false, false}, {91, 2, 30ms, 1, false, false},
-			{92, 2, 60ms, 1, false, false}, {93, 1, 50ms, 1, false, false}}};
+			{92, 2, 66ms, 1, false, false}, {93, 1, 50ms, 1, false, false}}};
 		for (int i = 0; i < 4; ++i)
 		{
 			if (policy.EvaluateAt(after, now += 100ms))
@@ -1095,10 +1098,12 @@ namespace WorldServer
 	{
 		using namespace ContentsRuntimeLib;
 		using namespace DelegatePolicies;
-		const SEntryTimings before{3, {{90, 0, 45ms, 1, false, false}, {91, 0, 30ms, 1, false, false},
-			{94, 0, 15ms, 1, false, false}}};
-		CPersistentOverloadDelegatePolicy missingResult({200ms, 2}, {91, 94});
-		CPersistentOverloadDelegatePolicy missingTiming({200ms, 2}, {91, 94});
+		// 두 워커의 최대 부하를 가장 많이 줄이는 91(45 %)이 먼저, 편입 뒤에는 옮길 수 있는 94가 다음 후보다.
+		// 편입 뒤 90(76 %)은 옮기면 목적지 상한(75 %)을 넘는다.
+		const SEntryTimings before{3, {{90, 0, 15ms, 1, false, false}, {91, 0, 45ms, 1, false, false},
+			{94, 0, 30ms, 1, false, false}}};
+		CPersistentOverloadDelegatePolicy missingResult({200ms, 2});
+		CPersistentOverloadDelegatePolicy missingTiming({200ms, 2});
 		std::chrono::steady_clock::time_point now{};
 		std::optional<SDelegateCandidate> first, second;
 		for (int i = 0; i < 5; ++i, now += 100ms)
@@ -1108,7 +1113,7 @@ namespace WorldServer
 		}
 		if (!first || !second || second->m_instanceId != 91 || second->m_destinationWorkerIndex != 1)
 			return 145;
-		SEntryTimings adopted{3, {{90, 0, 65ms, 1, false, false}, {91, 1, {}, 0, false, true}, {94, 0, 25ms, 1, false, false}}};
+		SEntryTimings adopted{3, {{90, 0, 76ms, 1, false, false}, {91, 1, {}, 0, false, true}, {94, 0, 14ms, 1, false, false}}};
 		if (missingResult.EvaluateAt(before, now)
 			|| missingTiming.EvaluateAt(adopted, now, SDelegateSubmitResult{*second, EDelegateSubmitStatus::Accepted}))
 			return 146;
@@ -1126,6 +1131,41 @@ namespace WorldServer
 			return 149;
 		second = missingTiming.EvaluateAt(adopted, now += 100ms);
 		return second && second->m_instanceId == 94 && second->m_destinationWorkerIndex == 2 ? 0 : 150;
+	}
+
+	// 접수된 인계 대상이 편입 확인 전에 등록 해제되어도 다음 인계를 막지 않는다.
+	int RunRemovedDelegateTargetTest()
+	{
+		using namespace ContentsRuntimeLib;
+		using namespace DelegatePolicies;
+		const SEntryTimings before{3, {{90, 0, 15ms, 1, false, false}, {91, 0, 45ms, 1, false, false},
+			{94, 0, 30ms, 1, false, false}}};
+		CPersistentOverloadDelegatePolicy policy({200ms, 2});
+		std::chrono::steady_clock::time_point now{};
+		std::optional<SDelegateCandidate> candidate;
+		for (int i = 0; i < 5; ++i, now += 100ms)
+		{
+			candidate = policy.EvaluateAt(before, now);
+		}
+		if (!candidate || candidate->m_instanceId != 91)
+		{
+			return 162;
+		}
+		// 91이 표본에서 사라졌고 0번 워커는 계속 과부하다.
+		const SEntryTimings removed{3, {{90, 0, 76ms, 1, false, false}, {94, 0, 14ms, 1, false, false}}};
+		if (policy.EvaluateAt(removed, now, SDelegateSubmitResult{*candidate, EDelegateSubmitStatus::Accepted}))
+		{
+			return 163;
+		}
+		for (int i = 0; i < 10; ++i)
+		{
+			candidate = policy.EvaluateAt(removed, now += 100ms);
+			if (candidate)
+			{
+				return candidate->m_instanceId == 94 ? 0 : 164;
+			}
+		}
+		return 165;
 	}
 
 	struct SPersistentSchedulerTestPolicy
@@ -1146,7 +1186,8 @@ namespace WorldServer
 			auto input = timings;
 			for (auto &timing : input.m_entries)
 			{
-				timing.m_totalTime = timing.m_instanceId == 91 ? 20ms : 70ms;
+				// 91 밖의 엔트리는 옮기면 목적지 상한(75 %)을 넘게 둬서 91만 후보가 되게 한다.
+				timing.m_totalTime = timing.m_instanceId == 91 ? 20ms : 76ms;
 				timing.m_visitCount = 1;
 			}
 			const auto candidate = m_policy.EvaluateAt(input, m_fixture.m_now += 100ms, lastSubmit);
@@ -1160,7 +1201,7 @@ namespace WorldServer
 
 		SDelegatePolicyFixture m_fixture;
 		ContentsRuntimeLib::DelegatePolicies::CPersistentOverloadDelegatePolicy m_policy{
-			{200ms, 2}, {91}};
+			{200ms, 2}};
 		std::binary_semaphore m_didSubmit{0};
 		bool m_didReadTiming = false;
 		bool m_didEvaluateEarly = false;
@@ -1262,6 +1303,11 @@ int main(void)
 	const int incompleteFeedbackResult = WorldServer::RunIncompleteDelegateFeedbackTest();
 	if (incompleteFeedbackResult != 0)
 		return incompleteFeedbackResult;
+	const int removedTargetResult = WorldServer::RunRemovedDelegateTargetTest();
+	if (removedTargetResult != 0)
+	{
+		return removedTargetResult;
+	}
 	WorldServer::SSchedulerTestPolicy fixed;
 	const int fixedResult = WorldServer::RunSchedulerTest(fixed);
 	if (fixedResult != 0)

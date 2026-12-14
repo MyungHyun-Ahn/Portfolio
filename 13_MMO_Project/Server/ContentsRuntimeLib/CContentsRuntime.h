@@ -26,8 +26,13 @@ namespace ContentsRuntimeLib
 	class CContentsRuntime final
 	{
 	public:
+		// 자동 인계 스케줄러의 인스턴스 ID. 런타임이 예약하므로 앱은 이 값을 쓰지 않는다.
+		static constexpr ContentsInstanceId kDelegateSchedulerInstanceId = (std::numeric_limits<ContentsInstanceId>::max)();
+
 		// 워커 수와 프레임 주기를 지정한다. 시작과 종료는 하나의 제어 스레드가 맡는다.
-		CContentsRuntime(std::size_t workerCount, std::chrono::milliseconds frameInterval);
+		// delegatePolicy가 None이 아니면 Start()에서 그 정책의 인계 스케줄러를 등록한다.
+		CContentsRuntime(std::size_t workerCount, std::chrono::milliseconds frameInterval,
+			DelegatePolicies::EDelegatePolicy delegatePolicy = DelegatePolicies::EDelegatePolicy::None);
 		~CContentsRuntime();
 
 		// 시작 전이나 실행 중에 등록한다. 워커를 생략하면 등록 수가 가장 적은 곳에 배정한다.
@@ -41,7 +46,7 @@ namespace ContentsRuntimeLib
 		[[nodiscard]]
 		bool TryFinishUnregister(ContentsInstanceId instanceId);
 
-		// 등록된 인스턴스의 담당 워커를 시작한다.
+		// 등록된 인스턴스의 담당 워커를 시작한다. 인계 정책이 있으면 그 스케줄러를 먼저 등록한다.
 		// 잘못된 설정은 false를 반환하고, 워커 생성 예외는 프로세스를 종료한다.
 		[[nodiscard]]
 		bool Start() noexcept;
@@ -91,6 +96,7 @@ namespace ContentsRuntimeLib
 
 	private:
 		const std::chrono::milliseconds 				m_frameInterval;
+		const DelegatePolicies::EDelegatePolicy 			m_delegatePolicy;
 		// 런타임 상태와 배정 경로를 보호하며, 워커의 작업 락보다 먼저 잡는다.
 		std::mutex 										m_registrationLock;
 		std::unordered_map<ContentsInstanceId, SRoute> 	m_routes;

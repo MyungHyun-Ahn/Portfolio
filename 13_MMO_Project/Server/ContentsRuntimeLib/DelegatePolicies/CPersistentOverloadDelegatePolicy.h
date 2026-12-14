@@ -24,9 +24,8 @@ namespace ContentsRuntimeLib
 		public:
 			using Clock = std::chrono::steady_clock;
 
-			// 자동 인계가 허용된 콘텐츠 ID를 지정한다.
-			explicit CPersistentOverloadDelegatePolicy(SPersistentOverloadSettings settings,
-				std::vector<ContentsInstanceId> eligibleInstances = {});
+			// 등록된 콘텐츠는 모두 인계 후보다. 옮겨도 이득이 작은 콘텐츠(허브, 스케줄러)는 선정 규칙에서 걸러진다.
+			explicit CPersistentOverloadDelegatePolicy(SPersistentOverloadSettings settings);
 
 			// 평가마다 이동 없음 또는 인계 후보 한 건을 반환한다.
 			[[nodiscard]]
@@ -83,7 +82,6 @@ namespace ContentsRuntimeLib
 
 		private:
 			SPersistentOverloadSettings 						m_settings;
-			std::vector<ContentsInstanceId> 					m_eligibleInstances;
 			std::unordered_map<std::size_t, SWorkerLoad> 		m_workerLoads;
 			std::unordered_map<ContentsInstanceId, SEntryLoad> 	m_entryLoads;
 			std::optional<Clock::time_point> 					m_previousEvaluation;

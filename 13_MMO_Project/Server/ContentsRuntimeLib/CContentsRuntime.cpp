@@ -2,6 +2,8 @@
 #include "IContents.h"
 #include "CContentsHandle.h"
 #include "CContentsRuntime.h"
+#include "CContentsScheduler.h"
+#include "DelegatePolicies/CPersistentOverloadDelegatePolicy.h"
 
 namespace ContentsRuntimeLib
 {
@@ -65,8 +67,10 @@ namespace ContentsRuntimeLib
 		bool 								m_isRetiring = false;
 	};
 
-	CContentsRuntime::CContentsRuntime(std::size_t workerCount, std::chrono::milliseconds frameInterval)
+	CContentsRuntime::CContentsRuntime(std::size_t workerCount, std::chrono::milliseconds frameInterval,
+		DelegatePolicies::EDelegatePolicy delegatePolicy)
 		: m_frameInterval(frameInterval)
+		, m_delegatePolicy(delegatePolicy)
 		, m_upRetiredEntries(std::make_unique<SWorker>())
 	{
 		m_workers.reserve(workerCount);
@@ -101,22 +105,24 @@ namespace ContentsRuntimeLib
 			return false;
 
 		// 	- 전달하지 않으면 편입 대기를 포함한 등록 수가 가장 적은 워커로 배정
-		SWorker *pWorker = m_workers[workerIndex.value_or(0)].get();
+		std::size_t selectedIndex = workerIndex.value_or(0);
 		if (!workerIndex)
 		{
 			std::size_t minEntryCount = std::numeric_limits<std::size_t>::max();
-			for (const auto &upWorker : m_workers)
+			for (std::size_t index = 0; index < m_workers.size(); ++index)
 			{
+				SWorker &worker = *m_workers[index];
 				// 2. workLock - 워커별로 잡았다 놓는다.
-				std::lock_guard workLock(upWorker->m_workLock);
-				const auto entryCount = upWorker->m_entries.size() + upWorker->m_delegateQueue.size();
+				std::lock_guard workLock(worker.m_workLock);
+				const auto entryCount = worker.m_entries.size() + worker.m_delegateQueue.size();
 				if (entryCount < minEntryCount)
 				{
-					pWorker = upWorker.get();
+					selectedIndex = index;
 					minEntryCount = entryCount;
 				}
 			}
 		}
+		SWorker *pWorker = m_workers[selectedIndex].get();
 
 		const bool isRunning = m_state == EState::Running;
 		using Clock = std::chrono::steady_clock;
@@ -145,6 +151,11 @@ namespace ContentsRuntimeLib
 		if (isRunning)
 			pWorker->SignalWork();
 
+		if (auto *pLogger = MHLib::utils::g_pLogger)
+		{
+			pLogger->WriteLog(MHLib::utils::ELogLevel::Info, L"ContentsRuntime", 0, std::source_location::current(),
+				L"event=contents_registered instance_id=%llu worker=%zu | 콘텐츠를 워커에 등록했습니다.", instanceId, selectedIndex);
+		}
 		return true;
 	}
 
@@ -210,6 +221,19 @@ namespace ContentsRuntimeLib
 
 	bool CContentsRuntime::Start() noexcept
 	{
+		// 인계 스케줄러도 콘텐츠다. 등록 락을 잡기 전에 일반 등록 경로로 넣는다.
+		// 평가 주기 1초: 과부하 발견에 2구간, 관찰 10초에 10구간을 쓴다(정책 기본값).
+		if (m_delegatePolicy == DelegatePolicies::EDelegatePolicy::PersistentOverload)
+		{
+			constexpr std::chrono::milliseconds kEvaluationInterval{1000};
+			auto upScheduler = std::make_unique<CContentsScheduler>(kDelegateSchedulerInstanceId, *this, kEvaluationInterval,
+				DelegatePolicies::CPersistentOverloadDelegatePolicy(DelegatePolicies::SPersistentOverloadSettings{}));
+			if (!RegisterContents(std::move(upScheduler), true))
+			{
+				return false;
+			}
+		}
+
 		// 1. registrationLock
 		std::lock_guard registrationLock(m_registrationLock);
 		using Clock = std::chrono::steady_clock;

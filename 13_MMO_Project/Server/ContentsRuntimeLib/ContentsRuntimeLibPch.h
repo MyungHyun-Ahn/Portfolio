@@ -20,3 +20,6 @@
 #include <mutex>
 #include <semaphore>
 #include <utility>
+
+// 설정과 런타임 생성자가 쓰는 정책 목록. 정책이 추가될 때만 바뀐다.
+#include "DelegatePolicies/EDelegatePolicy.h"

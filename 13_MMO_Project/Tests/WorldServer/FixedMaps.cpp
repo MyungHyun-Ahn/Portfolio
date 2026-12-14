@@ -496,7 +496,7 @@ namespace WorldServer
 		}
 
 		ContentsRuntimeLib::DelegatePolicies::CPersistentOverloadDelegatePolicy m_policy{
-			{kAutoDelegateObservationPeriod, 3}, {kFirstMapId}};
+			{kAutoDelegateObservationPeriod, 3}};
 		std::optional<Clock::time_point> m_previousEvaluation;
 		std::size_t m_evaluationCount = 0;
 		bool m_didLogHigh = false;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DelegatePolicies/EDelegatePolicy.h"
 #include <atomic>
 #include <chrono>
 #include <cstddef>

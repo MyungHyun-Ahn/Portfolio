@@ -21,7 +21,7 @@ namespace GameServer
 
 	CGameServer::CGameServer(const Config::SGameServerConfig &config)
 		: Game::CServerPacketSender(static_cast<ServerNetworkLib::CServer &>(*this))
-		, m_runtime(config.m_contents.m_workerCount, config.m_contents.m_frameInterval)
+		, m_runtime(config.m_contents.m_workerCount, config.m_contents.m_frameInterval, config.m_contents.m_delegatePolicy)
 		, m_mapManager(m_runtime, *this, Contents::CWorldHubContents::kInstanceId + 1, config.m_world.m_sectorViewRadius)
 		, m_config(config)
 	{

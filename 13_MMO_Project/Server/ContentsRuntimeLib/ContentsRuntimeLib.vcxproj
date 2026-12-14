@@ -45,6 +45,7 @@
     <ClInclude Include="CContentsRuntime.h" />
     <ClInclude Include="CContentsScheduler.h" />
     <ClInclude Include="DelegatePolicies\CPersistentOverloadDelegatePolicy.h" />
+    <ClInclude Include="DelegatePolicies\EDelegatePolicy.h" />
     <ClInclude Include="SContentsRuntimeSettings.h" />
     <ClCompile Include="ContentsRuntimeLibPch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClCompile Include="IContents.cpp" />

@@ -45,6 +45,14 @@ namespace ContentsRuntimeLib
 				status = accepted ? EDelegateSubmitStatus::Accepted : EDelegateSubmitStatus::Rejected;
 			}
 			m_lastSubmit = SDelegateSubmitResult{*candidate, status};
+
+			if (auto *pLogger = MHLib::utils::g_pLogger)
+			{
+				constexpr const wchar_t *kStatusNames[] = {L"NotSubmitted", L"Rejected", L"Accepted"};
+				pLogger->WriteLog(MHLib::utils::ELogLevel::Info, L"ContentsRuntime", 0, std::source_location::current(),
+					L"event=delegate_submit instance_id=%llu to=%zu result=%s | 인계 후보를 제출했습니다.",
+					candidate->m_instanceId, candidate->m_destinationWorkerIndex, kStatusNames[static_cast<int>(status)]);
+			}
 		}
 		m_lastEvaluationTime = Clock::now();
 	}

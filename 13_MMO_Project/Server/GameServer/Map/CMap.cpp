@@ -114,6 +114,17 @@ namespace GameServer::Map
 
 			updateFrame(frameInterval);
 
+#ifdef _DEBUG
+			// 자동 인계 정책 시험용 인위 부하. 플레이어 수에 비례해 이 맵의 워커를 점유한다.
+			// PAUSE 한 번의 시간은 CPU마다 달라 같은 기계 안의 비교에만 쓴다.
+			// 개발 PC(Core Ultra 7 270K)에서 PAUSE 1회 약 9 ns: 플레이어당 약 90 µs, 200명 맵은 프레임(50 ms)의 약 36 %.
+			constexpr uint64 kDebugYieldPerPlayer = 10000;
+			for (uint64 count = 0, end = m_players.size() * kDebugYieldPerPlayer; count < end; ++count)
+			{
+				YieldProcessor();
+			}
+#endif
+
 			PROFILE_SCOPE("Map.FlushSend");
 			m_server.FlushDeferredSend();
 		}

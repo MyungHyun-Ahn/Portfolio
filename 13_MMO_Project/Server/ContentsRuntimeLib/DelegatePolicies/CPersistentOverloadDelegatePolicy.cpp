@@ -16,10 +16,8 @@ namespace ContentsRuntimeLib::DelegatePolicies
 		constexpr double kLoadEpsilon = 1e-9;
 	}
 
-	CPersistentOverloadDelegatePolicy::CPersistentOverloadDelegatePolicy(SPersistentOverloadSettings settings,
-		std::vector<ContentsInstanceId> eligibleInstances)
+	CPersistentOverloadDelegatePolicy::CPersistentOverloadDelegatePolicy(SPersistentOverloadSettings settings)
 		: m_settings(settings)
-		, m_eligibleInstances(std::move(eligibleInstances))
 	{
 	}
 
@@ -34,7 +32,7 @@ namespace ContentsRuntimeLib::DelegatePolicies
 	{
 		// 1. 정책 설정과 평가 시각을 확인하고 첫 호출에서는 기준 시각만 잡는다.
 		const auto &timings = snapshot.m_entries;
-		if (m_eligibleInstances.empty() || m_settings.m_observationPeriod.count() <= 0 || m_settings.m_minimumWindows == 0)
+		if (m_settings.m_observationPeriod.count() <= 0 || m_settings.m_minimumWindows == 0)
 			return std::nullopt;
 
 		if (m_previousEvaluation && now <= *m_previousEvaluation)
@@ -70,8 +68,7 @@ namespace ContentsRuntimeLib::DelegatePolicies
 
 			worker.m_latest = 0.0;
 			worker.m_latestTime += timing.m_totalTime;
-			if (m_source == timing.m_workerIndex
-				&& std::ranges::find(m_eligibleInstances, timing.m_instanceId) != m_eligibleInstances.end())
+			if (m_source == timing.m_workerIndex)
 			{
 				auto &entry = m_entryLoads[timing.m_instanceId];
 				entry.m_totalTime += timing.m_totalTime;
@@ -190,8 +187,16 @@ namespace ContentsRuntimeLib::DelegatePolicies
 		if (m_move && m_move->m_stage == EDelegateStage::Accepted)
 		{
 			const auto entry = std::ranges::find(timings, m_move->m_candidate.m_instanceId, &SEntryTimingSnapshot::m_instanceId);
-			if (entry == timings.end() || entry->m_isDelegating)
+			// 인계 대기 큐의 엔트리도 표본에 있으므로, 없으면 등록이 해제된 것이다. 기다리지 않고 판단을 다시 시작한다.
+			if (entry == timings.end())
+			{
+				m_move.reset();
 				return false;
+			}
+
+			if (entry->m_isDelegating)
+				return false;
+				
 			// 목적지 큐에 들어간 상태와 실행 목록 편입을 구분한다.
 			if (entry->m_workerIndex == m_move->m_candidate.m_destinationWorkerIndex)
 			{

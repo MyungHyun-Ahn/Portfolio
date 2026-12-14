@@ -93,6 +93,9 @@ namespace GameServer::Map
 
 		m_mapsById.emplace(mapId, pMap);
 		m_mapsByInstanceId.emplace(instanceId, pMap);
+
+		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
+			L"event=map_instance_created map_id=%u instance_id=%llu | 맵 인스턴스를 만들었습니다.", mapId, static_cast<uint64>(instanceId));
 		return pMap;
 	}
 
