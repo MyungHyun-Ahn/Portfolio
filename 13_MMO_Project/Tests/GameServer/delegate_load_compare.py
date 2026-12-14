@@ -1,6 +1,8 @@
 """Compare GameServer (Debug) with DELEGATE_POLICY None and PersistentOverload under a churn-made load imbalance.
 
-The Debug build adds a per-player busy wait to every map frame (CMap::OnUpdate), so this runs against Debug only.
+It needs the Debug-only per-player busy wait in CMap::OnUpdate, which is not in the source by default: put the block
+from Docs/Plan/Server/011 (GameServer 부하 불균형 비교) back and build Debug before running. Without it no worker gets
+near the policy's overload threshold and both runs look the same.
 Field (MapId 2) capacity is lowered to 200 in a copied table. Six dummy waves of 200 enter one after another; a player
 joins the fullest map with room, so each wave fills one Field instance. After every wave is in, the waves whose maps
 sit outside the two most-loaded workers are killed. Their maps empty and are retired, leaving two workers with two

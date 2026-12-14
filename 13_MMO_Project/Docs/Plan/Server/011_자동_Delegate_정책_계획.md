@@ -56,7 +56,18 @@ public:
 
 [delegate_load_compare.py](../../../Tests/GameServer/delegate_load_compare.py)로 같은 부하에서 `DELEGATE_POLICY = None`과 `PersistentOverload`를 비교했다(2026-12-14, 개발 PC. None 1회, PersistentOverload 2회).
 
-- 부하: Debug 빌드는 맵 프레임마다 플레이어 수에 비례한 `YieldProcessor()`를 돌린다(`CMap::OnUpdate`, 플레이어당 10000회). 이 PC에서 200명 Field 맵 하나의 `Map.Update`는 약 31 ms(프레임 50 ms의 약 63 %)다. Release에는 들어가지 않는다.
+- 부하: 실제 게임 부하로는 워커가 과부하 기준(80 %)에 닿지 않아, 비교하는 동안만 Debug 빌드의 맵 프레임에 플레이어 수에 비례한 `YieldProcessor()`를 넣었다. 이 PC에서 200명 Field 맵 하나의 `Map.Update`는 약 31 ms(프레임 50 ms의 약 63 %)였다. 다른 Debug 실행(시험, 프로파일링)에 비용이 섞이지 않도록 비교 뒤 코드에서 지웠다. 다시 비교하려면 아래 블록을 `CMap::OnUpdate`의 `Map.Update` 측정 범위 안, `updateFrame(frameInterval);` 바로 뒤에 넣고 Debug로 빌드한다. `PAUSE` 한 번의 시간은 CPU마다 달라(이 PC 약 9 ns) 다른 기계에서는 횟수를 다시 맞춘다.
+
+```cpp
+#ifdef _DEBUG
+			// 자동 인계 정책 시험용 인위 부하. 플레이어 수에 비례해 이 맵의 워커를 점유한다.
+			constexpr uint64 kDebugYieldPerPlayer = 10000;
+			for (uint64 count = 0, end = m_players.size() * kDebugYieldPerPlayer; count < end; ++count)
+			{
+				YieldProcessor();
+			}
+#endif
+```
 - 불균형 만들기: 워커 4개, Field 정원 200(복사한 표). 200명씩 6묶음을 10초 간격으로 넣으면 묶음마다 Field 인스턴스 하나를 채운다. 엔트리 수 기준 배정이라 맵 두 개를 가진 워커가 둘, 하나를 가진 워커가 둘이 된다. 맵 하나인 워커의 묶음을 끊으면 그 맵이 회수되어, 200명 맵 두 개씩 가진 워커 둘과 빈 워커 둘이 남는다. 이탈로 생기는 불균형이며 시험용 배정 코드는 쓰지 않았다.
 
 | 항목 | None | PersistentOverload |
