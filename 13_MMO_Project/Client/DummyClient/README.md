@@ -57,6 +57,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `TICK_INTERVAL_MS` | `1` | 앱 워커가 한 바퀴 돌고 쉬는 시간 |
 | `MOVE_TICK_MS` | `50` | 본인·주변 이동을 진행하고 보이는 인원 표본을 뜨는 간격. 직선 등속 이동이라 서버 `CONTENTS_FPS`와 같을 필요는 없다. |
 | `RUN_DURATION_MS` | `60000` | 프로세스 시작부터 새 접속·요청을 멈추고 정리를 시작할 때까지의 시간 |
+| `TEST_MODE` | `Consistency` | 시험 목적. `Consistency`는 품질 실패도 실패로 끝내고, `Load`는 품질 실패를 세기만 하고 끝까지 같은 부하를 유지한다. 정합성 실패는 두 모드 모두 실패로 끝낸다(아래 "실패 분류"). 그 밖의 값이면 `config_test_mode_invalid`. |
 | `FIELD_MAP_ID` | `0` | 0이 아니면 첫 입장(마을)을 마친 뒤 이 맵으로 한 번 옮긴다(필드는 `2`). 마을에서는 행동을 시작하지 않고 바로 옮기며, 재접속할 때마다 다시 마을을 거쳐 옮긴다. 0이면 마을에 머문다. 배포 설정은 `2`다. |
 
 ### `Move:` 이동 행동
@@ -92,7 +93,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | --- | --- | --- |
 | `ENABLED` | `1` | 봇마다 시야 검증기(`CViewValidator`)를 붙인다. 시야 통지 수신 수·보이는 객체 수를 집계하고, 보이는 목록과 모순되는 통지는 실패로 본다. |
 | `OBSERVER_DRIFT_CHECK` | `1` | 관찰자 화면 오차 측정. 보이는 봇의 이동 시작·정지 통지를 받을 때, 그때까지 시뮬레이션하던 좌표와 통지 좌표의 거리를 잰다. 사람 캐릭터는 재지 않는다. |
-| `OBSERVER_DRIFT_LIMIT_CM` | `300` | 화면 오차 한도. 넘으면 `observer_drift_exceeded` 실패. 루프백 기준선은 대부분 0, 최대 약 45 cm다. |
+| `OBSERVER_DRIFT_LIMIT_CM` | `300` | 화면 오차 한도. 넘으면 `observer_drift_exceeded` 실패(`TEST_MODE = Load`면 `view.observer_drift_cm.exceeded`만 센다). 루프백 기준선은 대부분 0, 최대 약 45 cm다. |
 
 봇·사람 구분은 대상 닉네임이 `BOT_PREFIX`로 시작하는지로 한다(봇 캐릭터의 닉네임은 로그인 ID다).
 
@@ -119,7 +120,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 
 | 항목 | 내용 |
 | --- | --- |
-| `settings` | 실행에 쓴 설정 전체(`move`, `field_map_id`, `hunt`, `view`, `reconnect` 포함) |
+| `settings` | 실행에 쓴 설정 전체(`test_mode`, `move`, `field_map_id`, `hunt`, `view`, `reconnect` 포함) |
 | `stages` | 단계별 누적 진입 수. 재접속하면 다시 센다. |
 | `move` | 이동 요청·방향 전환·정지(`stopped`)·도착·응답·거절, 대기 요청 없는 응답(`unexpected_responses`), 미응답(`unanswered`), 강제 종료로 버린 요청(`abandoned`), Sync 수신·적용·이동 1000건당 비율, 응답 시간(ms) 분포, 보정 거리(cm) 분포 |
 | `view` | 시야 통지 수신 수(`spawns`, `despawns`, `move_starts`, `move_stops`, 각각 봇·사람·몬스터), 고정 스텝마다 뜬 보이는 객체 수 표본의 평균·최대(`visible_mean`, `visible_max`), 일관성 오류 종류별 수(`inconsistencies`), 같은 닉네임이 서로 다른 객체로 동시에 보이게 된 횟수(`duplicate_nickname_visible`, 자기 닉네임의 이전 캐릭터 포함, 실패로 보지 않음), 관찰자 화면 오차(`observer_drift_cm`: 건수, 한도 초과 수, 평균·p50·p95·p99·최대, 구간 분포. 백분위는 구간 상한) |
@@ -128,6 +129,17 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `reconnect` | 처음 `Ready`가 된 봇 수(`first_ready`), 정상·강제로 끊은 수, 재접속 시작 수, 다시 `Ready`가 된 수, 재접속 중 실패 수 |
 | `failure_count`, `failures` | 실패 건수와 샘플(사유, 봇 로그인 ID, 단계, 오류 코드, 사유별 추가 값 `detail`) |
 | `app_workers` | 워커별 스레드 ID, 봇 수, 처음 `Ready`가 된 수, 종료 이벤트 수 |
+
+### 실패 분류
+
+검증기의 실패는 둘로 나눈다. 검증기는 생성자로 받은 설정의 `TEST_MODE`로 품질 실패를 어떻게 다룰지 정한다.
+
+| 분류 | 뜻 | 사유 | `Consistency` | `Load` |
+| --- | --- | --- | --- | --- |
+| 정합성 | 서버가 규칙과 다르게 응답·통지함(버그) | `move_*`(응답 짝, 거절), `skill_*`(응답 짝, 승인 없는 타격), `view_*`(시야 목록 모순) | 실패 | 실패 |
+| 품질 | 측정값이 성능 한도를 넘음 | `observer_drift_exceeded` | 실패 | 세고 계속 |
+
+입장 대기 초과처럼 검증기 밖(봇 본체)에서 나는 실패는 두 모드 모두 실패로 끝낸다.
 
 ### 주요 실패 사유
 

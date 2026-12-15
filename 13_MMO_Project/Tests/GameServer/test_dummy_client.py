@@ -122,6 +122,9 @@ class FakeServer:
         elif self.mode == 'skill_response_unexpected':
             # 사냥을 끈 봇이 보내지 않은 스킬 응답이다.
             send(peer, 'HBIIii', 17, 0, 1, 1, 0, 0)
+        elif self.mode == 'observer_drift':
+            # 보이는 봇이 입장 좌표에서 멀리 떨어진 곳에서 이동을 시작했다고 알린다(화면 오차 약 1414 cm).
+            send(peer, 'HQiiii', 11, BOT_ENTITY, 2000, 2000, 3000, 3000)
         elif self.mode == 'unexpected_disconnect':
             time.sleep(0.5)
             peer.shutdown(socket.SHUT_RDWR)
@@ -199,6 +202,26 @@ def check_failure_paths(workspace, base_config):
     assert exit_code == 0 and summary['failure_count'] == 0, summary['failures']
     assert summary['view']['spawns'] == {'bot': 1, 'human': 1, 'monster': 0}, summary['view']['spawns']
     print('PASS fake server normal', flush=True)
+
+    # TEST_MODE: 화면 오차 초과는 품질 실패다. Consistency는 실패로 끝내고, Load는 세기만 하고 계속한다.
+    for test_mode, expected_exit in (('Consistency', 1), ('Load', 0)):
+        server = FakeServer('observer_drift')
+        exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=2000,
+                                       IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
+                                       DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=0, TEST_MODE=test_mode)
+        server.thread.join(10)
+        failures = [failure['reason'] for failure in summary['failures']]
+        assert summary['settings']['test_mode'] == test_mode, summary['settings']
+        assert summary['view']['observer_drift_cm']['exceeded'] == 1, summary['view']['observer_drift_cm']
+        # Consistency는 실패한 봇이 끝나므로 뒤따르는 ready_count_short도 남는다. 첫 실패가 원인이다.
+        assert exit_code == expected_exit and failures[:1] == (['observer_drift_exceeded'] if expected_exit else []), \
+            (test_mode, exit_code, failures)
+        print(f'PASS test mode {test_mode}', flush=True)
+
+    # 설정에 없는 모드는 접속 전에 거절한다.
+    exit_code, summary = run_dummy(workspace, base_config, TEST_MODE='Strict')
+    assert exit_code == 2 and [failure['reason'] for failure in summary['failures']] == ['config_test_mode_invalid'], summary['failures']
+    print('PASS test mode rejection', flush=True)
 
     # FIELD_MAP_ID: 마을 입장 뒤 필드로 옮긴다. 마을에서 본 객체는 옮기면서 비워지고, 필드의 몬스터를 따로 센다.
     server = FakeServer('field')

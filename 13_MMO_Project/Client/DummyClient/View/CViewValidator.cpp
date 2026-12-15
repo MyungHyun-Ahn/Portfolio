@@ -5,16 +5,19 @@
 #include "GameClient.g.h"
 #include "Interface/SDummyEvent.h"
 #include "Interface/IDummyValidator.h"
+#include "Move/SMoveBehaviorConfig.h"
+#include "Hunt/SHuntBehaviorConfig.h"
+#include "Config/SReconnectConfig.h"
 #include "View/SViewConfig.h"
+#include "Config/SDummyClientConfig.h"
 #include "View/SViewStats.h"
 #include "CDummyClient.h"
 #include "View/CViewValidator.h"
 
 namespace DummyClient::View
 {
-	CViewValidator::CViewValidator(const SViewConfig &config, const std::wstring &botPrefix, SViewStats &stats)
+	CViewValidator::CViewValidator(const Config::SDummyClientConfig &config, SViewStats &stats)
 		: m_config(config)
-		, m_botPrefix(botPrefix)
 		, m_stats(stats)
 	{
 	}
@@ -107,17 +110,22 @@ namespace DummyClient::View
 		const auto owner = it->second;
 		auto &counts = event.m_isStop ? m_stats.m_moveStops : m_stats.m_moveStarts;
 		++counts[owner];
-		if (!m_config.m_isObserverDriftChecked || owner != SViewStats::Bot)
+		if (!m_config.m_view.m_isObserverDriftChecked || owner != SViewStats::Bot)
 		{
 			return;
 		}
 		const double driftCm = std::hypot(event.m_notified.m_xCm - event.m_simulated.m_xCm,
 			event.m_notified.m_yCm - event.m_simulated.m_yCm);
 		m_stats.RecordDrift(driftCm);
-		if (driftCm > m_config.m_observerDriftLimitCm)
+		if (driftCm > m_config.m_view.m_observerDriftLimitCm)
 		{
-			// 샘플의 error에 거리(cm, 올림), detail에 대상 객체 ID를 남긴다.
 			++m_stats.m_driftExceeded;
+			// 품질 실패다. 부하 시험은 세기만 하고 같은 부하를 유지한다.
+			if (m_config.m_testMode == Config::ETestMode::Load)
+			{
+				return;
+			}
+			// 샘플의 error에 거리(cm, 올림), detail에 대상 객체 ID를 남긴다.
 			client.Fail("observer_drift_exceeded", static_cast<DWORD>(std::ceil(driftCm)), event.m_id);
 		}
 	}
@@ -138,7 +146,7 @@ namespace DummyClient::View
 		{
 			return SViewStats::Monster;
 		}
-		return object.m_nickname.starts_with(m_botPrefix) ? SViewStats::Bot : SViewStats::Human;
+		return object.m_nickname.starts_with(m_config.m_botPrefix) ? SViewStats::Bot : SViewStats::Human;
 	}
 
 	void CViewValidator::removeVisible(std::uint64_t id) noexcept

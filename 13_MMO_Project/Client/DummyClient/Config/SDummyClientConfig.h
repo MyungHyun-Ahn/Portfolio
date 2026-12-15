@@ -7,6 +7,18 @@ namespace ClientNetworkLib
 
 namespace DummyClient::Config
 {
+	// 시험 목적. 검증기는 설정으로 받아 품질 실패(성능 한도를 넘은 측정값)를 어떻게 다룰지 정한다.
+	// 정합성 실패(서버가 규칙과 다르게 응답·통지함)는 두 모드 모두 실패로 끝낸다.
+	enum class ETestMode
+	{
+		// 품질 실패도 실패로 끝낸다. 기능 시험과 회귀 확인용
+		Consistency,
+		// 품질 실패는 세기만 하고 계속한다. 같은 부하를 끝까지 유지해 분포를 재는 부하 시험용
+		Load
+	};
+
+	inline constexpr std::array kTestModeNames{"Consistency", "Load"};
+
 	// DummyClient 구역의 공통 설정과 기능별 구역(Move: 등) 설정
 	struct SDummyClientConfig
 	{
@@ -30,6 +42,7 @@ namespace DummyClient::Config
 		// 0이 아니면 첫 입장(마을)을 마친 뒤 이 맵으로 한 번 옮긴다. 재접속할 때마다 다시 마을을 거쳐 옮긴다. 사냥(Hunt)은 0이 아니어야 한다.
 		DWORD m_fieldMapId = 0;
 		DWORD m_drainTimeoutMilliseconds = 5000;
+		ETestMode m_testMode = ETestMode::Consistency;
 		Move::SMoveBehaviorConfig m_move;
 		Hunt::SHuntBehaviorConfig m_hunt;
 		View::SViewConfig m_view;

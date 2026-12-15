@@ -163,6 +163,21 @@ namespace DummyClient::Config
 		{
 			return "config_field_map_id_invalid";
 		}
+		if (loader.Load(kSection, L"TEST_MODE", &text))
+		{
+			if (text == L"Consistency")
+			{
+				config.m_testMode = ETestMode::Consistency;
+			}
+			else if (text == L"Load")
+			{
+				config.m_testMode = ETestMode::Load;
+			}
+			else
+			{
+				return "config_test_mode_invalid";
+			}
+		}
 		// Move 구역: 거리와 대기 시간은 최소가 최대 이하, 정지와 방향 전환 확률의 합은 100 % 이하여야 한다.
 		auto &move = config.m_move;
 		DWORD isMoveEnabled = move.m_isEnabled ? 1 : 0;

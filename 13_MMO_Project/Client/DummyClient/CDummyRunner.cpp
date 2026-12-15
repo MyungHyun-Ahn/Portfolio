@@ -74,7 +74,7 @@ namespace DummyClient
 		client.AddValidator(std::make_unique<Hunt::CSkillValidator>(stats.m_hunt));
 		if (m_config.m_view.m_isEnabled)
 		{
-			client.AddValidator(std::make_unique<View::CViewValidator>(m_config.m_view, m_config.m_botPrefix, stats.m_view));
+			client.AddValidator(std::make_unique<View::CViewValidator>(m_config, stats.m_view));
 		}
 	}
 
@@ -456,6 +456,7 @@ namespace DummyClient
 			<< ", \"self_speed_percent\": " << m_config.m_move.m_selfSpeedPercent
 			<< ", \"area_radius_cm\": " << m_config.m_move.m_areaRadiusCm << "}"
 			<< ", \"field_map_id\": " << m_config.m_fieldMapId
+			<< ", \"test_mode\": \"" << Config::kTestModeNames[static_cast<size_t>(m_config.m_testMode)] << '"'
 			<< ", \"hunt\": {\"enabled\": " << (m_config.m_hunt.m_isEnabled ? "true" : "false")
 			<< ", \"target_search_interval_ms\": " << m_config.m_hunt.m_targetSearchIntervalMilliseconds << ", \"skill_ids\": [";
 		for (size_t index = 0; index < m_config.m_hunt.m_skillIds.size(); ++index)
