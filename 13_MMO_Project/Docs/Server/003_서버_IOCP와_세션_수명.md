@@ -66,6 +66,28 @@ sequenceDiagram
 - **프레임 완성:** `RecvCompleted()`는 헤더 코드·길이를 확인하고 `Net`에서는 복호화·체크섬까지 검사한다. 한 수신 페이지에 온전히 들어 있는 프레임은 페이지 참조와 오프셋을 가진 `CSerializableBufferView`로 만든다. 헤더나 본문이 나뉜 프레임은 `m_pDelayedBuffer`에 이어 붙이고, 완성된 뒤에야 큐에 넣는다. 수신 완료가 잘 처리되면 다음 `PostRecv()`를 걸고, 검증 실패면 연결 종료를 요청한다.
 - **세션 참조:** `AcquireRecvSession()`은 슬롯 범위와 후보 포인터를 확인하고, 기존 방식으로 I/O 카운트를 올린 뒤 해제 비트와 전체 세션 ID를 확인한다. 검증 실패로 획득하지 못한 경우 올린 카운트를 즉시 반납한다. 획득에 성공하면 수신 스코프가 소멸할 때 반납하며, 감소 결과가 0이면 기존 `ReleaseSession()`을 호출한다. 슬롯 관리 방식은 바꾸지 않는다.
 - **콘텐츠 인계:** `CGameServer`는 `DrainPlayerPackets()` 한 번에 수신 스코프 하나만 사용한다. 큐가 비거나 64건을 처리했거나 핸들러가 거절하면 루프를 끝낸다. 한 건을 `RecvPacketPtr`로 꺼낼 때마다 바로 처리하므로 중간 패킷 목록을 만들지 않는다. 세션 참조는 핸들러 실행 중에도 유지된다. Hub에는 `PlayerId`만 노출한다. 기존 `TryPopRecvPacket()` 호출자는 출력 핸들을 비우고 같은 절차로 한 건만 꺼내는 인터페이스를 그대로 쓴다.
+- **수신 방식(`ERecvMode`):** 완성된 패킷을 넘기는 방식은 서버 구현이 정한다. 설정 파일에서 읽지 않고 파생 서버가 `Start()` 전에 `SServerNetworkSettings::m_recvMode`를 채운다(기본 `Mailbox`).
+  - `Mailbox`: 위의 수신 큐에 넣고 프레임 루프가 `AcquireRecvSession()`으로 꺼낸다. 프레임마다 세션을 도는 서버(GameServer)용이다.
+  - `Direct`: 수신 큐를 거치지 않고 `RecvCompleted()`가 패킷마다 `OnRecv(sessionId, packet)`을 부른다. 로그인·경매장처럼 프레임 없이 요청마다 처리하는 서버용이다. 호출 스레드는 수신을 완료한 IOCP 워커다. 같은 세션은 수신이 하나씩만 걸려 있어 순서대로 하나씩 들어오고, 다른 세션은 여러 워커에서 동시에 들어오므로 공유 상태는 구현이 동기화한다. 수신 I/O 카운트가 세션 수명을 보장하므로 수신 스코프는 쓰지 않는다. 패킷은 반환 뒤 라이브러리가 해제한다. 오래 걸리는 처리는 그 워커의 다른 송수신을 멈추므로 구현이 다른 스레드로 넘긴다.
+  - `OnRecv()`가 `false`를 반환하면 같은 수신에 뒤따른 패킷은 넘기지 않고 연결 종료를 요청한다. 핸들러 안에서 `Disconnect()`를 직접 부르지 않는다. 기본 구현은 `false`라서, `Direct`인데 재정의하지 않은 서버는 첫 패킷에서 끊긴다.
+  - **패킷 생성기 연결:** 생성된 `<프로토콜>::DispatchServerPacket(sessionId, message, handler)`은 `OnRecv()`와 앞 두 인자·반환값이 같다. Direct 서버는 `OnRecv()`에서 그대로 부른다. 새 서버는 자기 프로토콜 스키마(예: `Login`)를 추가하면 그 네임스페이스의 `DispatchServerPacket`과 `IServerPacketHandler`가 생긴다. 읽지 못한 opcode, 표에 없는 opcode, 역직렬화 실패, 핸들러 거절은 모두 `false`가 되어 세션이 끊긴다(GameServer `DrainPlayerPackets()`의 실패 처리와 같다). 느린 핸들러 로그가 필요하면 `outOpcode`·`outElapsed`를 받아 `OnRecv()`에서 남긴다.
+
+    ```cpp
+    class CLoginServer final : public ServerNetworkLib::CServer, private Login::IServerPacketHandler
+    {
+        bool OnRecv(UINT64 sessionId, CSerializableBufferView &packet) noexcept override
+        {
+            return Login::DispatchServerPacket(sessionId, packet, *this);
+        }
+    };
+    ```
+
+  - **Direct 핸들러 구현 규칙**
+    - 핸들러는 IOCP 워커에서 불리고, 다른 세션의 핸들러가 동시에 돈다. 핸들러끼리 함께 쓰는 상태(계정 목록, 경매 물품 등)는 구현이 동기화한다. 생성 코드의 패킷 카운터(atomic)와 프로파일 지점은 여러 스레드에서 불러도 된다.
+    - 세션을 끊으려면 `false`를 반환한다. 핸들러 안에서 `Disconnect()`를 부르지 않는다.
+    - 응답은 생성된 `CServerPacketSender`로 보낸다. `SendPacket()`은 IOCP 워커에서도 바로 송신을 건다. 지연 송신(`BeginDeferredSend()`·`FlushDeferredSend()`)은 맵 프레임용이라 쓰지 않는다.
+    - 받은 패킷(`packet`)은 핸들러가 반환하면 해제된다. 나중에 쓸 값은 핸들러 안에서 복사한다.
+    - DB 조회처럼 오래 걸리는 처리는 그 워커의 다른 세션 송수신을 멈춘다. 작업을 다른 스레드로 넘기고 `true`를 바로 반환한 뒤, 결과가 나오면 그 스레드에서 세션 ID로 송신한다. 그 사이 세션이 끊겼다면 송신은 무시된다.
 - **반환:** 전송 계층의 세션 수명과 이미 꺼낸 패킷의 수명은 별개다. 큐에서 꺼낸 View는 `RecvPacketPtr`가 소유하고, 페이지를 참조하는 View는 자신이 가진 페이지 참조로 데이터를 유지한다. 수신 요청 쪽 참조와 마지막 View 참조가 모두 사라져야 페이지가 풀로 돌아간다. 세션에 남은 큐 항목은 `CSession::Clear()`가 반환한다.
 
 ## 4. 송신 큐와 `SendPacketPtr`
@@ -93,6 +115,7 @@ sequenceDiagram
 - [CServer.cpp](../../Server/NetworkLib/CServer.cpp): `Start()` → `PostAcceptEx()` → `AcceptExCompleted()` → `WorkerThread()` → `Disconnect()`와 두 해제 함수.
 - [CSession.h](../../Server/NetworkLib/CSession.h), [CSession.cpp](../../Server/NetworkLib/CSession.cpp): 큐 등록과 `PostRecv()` / `RecvCompleted()`, `PostSend()` / `SendCompleted()`, `Clear()`.
 - [CChatServer.cpp](../../Tests/Chatting/Server/CChatServer.cpp), [CChatContents.cpp](../../Tests/Chatting/Server/CChatContents.cpp): 접속·퇴장 통지, 콘텐츠에서의 수신 큐 소비와 공용 알림 송신.
+- [Direct 수신 루프백](../../Tests/ServerRecvView/ServerRecvDirectTests.cpp)은 `python -B Tests/ServerRecvView/run_server_recv_view.py --direct`로 실행한다. 한 번에 보낸 여러 패킷이 순서대로 `OnRecv()`에 들어오고 수신 큐에는 남지 않는지, `false` 반환 뒤의 패킷은 넘기지 않고 세션이 끊겨 해제되는지 확인한다.
 - [수신 스코프 루프백](../../Tests/ServerRecvView/ServerRecvScopeTests.cpp)은 `python -B Tests/ServerRecvView/run_server_recv_view.py --scope`로 실행한다. 하나의 스코프에서 FIFO 수신, 단건 수신과의 혼용, 같은 슬롯의 다른 ID 및 해제 중 세션의 거절, 스코프 종료 전후의 단절 처리와 패킷 데이터 수명을 확인한다.
 - [채팅 루프백](../../Tests/Chatting/test_server_event_input.py)의 `chat`·`chat-lan`은 두 클라이언트 사이의 실제 왕복을 본다. [고정 맵 루프백](../../Tests/WorldServer/test_fixed_maps.py)의 `migration_round_trip`은 분할 입력 중 응답이 없고 프레임을 완성한 뒤 순서대로 응답하는지 본다. 소켓에서 나눠 보냈다는 사실만으로 개별 IOCP 완료 경계, View 주소 동일성 또는 풀 반환 횟수까지 확인한 것은 아니다.
 - 위 두 루프백은 세션이 남아 있을 때의 `Stop()` 전체 경로, 중단과 수락 완료의 경합, `AcceptEx` 즉시 실패·슬롯 포기, 슬롯 재사용 중 이전 ID 접근을 각각 검증하는 전용 시험은 아니다.

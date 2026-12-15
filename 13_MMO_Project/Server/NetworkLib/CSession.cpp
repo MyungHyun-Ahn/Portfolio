@@ -3,7 +3,21 @@
 
 namespace ServerNetworkLib
 {
-	// 분할 패킷을 이어 붙이고 완성된 패킷을 검증해서 큐에 넣는다.
+	// Mailbox는 세션 수신 큐에 넣고, Direct는 OnRecv에 넘긴 뒤 해제한다.
+	bool CSession::deliverPacket(CSerializableBufferView *pView) noexcept
+	{
+		if (g_pServer->GetRecvMode() == ERecvMode::Mailbox)
+		{
+			m_recvMsgQueue.Enqueue(pView);
+			return true;
+		}
+
+		const bool isHandled = g_pServer->OnRecv(m_sessionId, *pView);
+		CSerializableBufferView::Free(pView);
+		return isHandled;
+	}
+
+	// 분할 패킷을 이어 붙이고 완성된 패킷을 검증해서 수신 방식대로 넘긴다.
 	bool CSession::RecvCompleted(int size) noexcept
 	{
 		constexpr int kRecvHeaderBytes = sizeof(SPacketHeader);
@@ -109,7 +123,13 @@ namespace ServerNetworkLib
 
 			m_pDelayedBuffer = nullptr;
 			InterlockedIncrement(&g_networkCounters.m_recvTps);
-			m_recvMsgQueue.Enqueue(pView);
+			if (!deliverPacket(pView))
+			{
+				if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)
+					CRecvBuffer::Free(m_pRecvBuffer);
+				m_pRecvBuffer = nullptr;
+				return false;
+			}
 		}
 
 		for (int useSize = m_pRecvBuffer->GetUseSize(); useSize > 0; useSize = m_pRecvBuffer->GetUseSize())
@@ -183,7 +203,13 @@ namespace ServerNetworkLib
 			}
 
 			InterlockedIncrement(&g_networkCounters.m_recvTps);
-			m_recvMsgQueue.Enqueue(pView);
+			if (!deliverPacket(pView))
+			{
+				if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)
+					CRecvBuffer::Free(m_pRecvBuffer);
+				m_pRecvBuffer = nullptr;
+				return false;
+			}
 		}
 		if (m_pRecvBuffer != nullptr && m_pRecvBuffer->DecreaseRef() == 0)
 			CRecvBuffer::Free(m_pRecvBuffer);

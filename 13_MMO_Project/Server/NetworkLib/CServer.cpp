@@ -20,6 +20,7 @@ CServer *g_pServer = nullptr;
 
 		m_packetCode = settings.m_packetCode;
 		m_packetMode = settings.m_packetMode;
+		m_recvMode = settings.m_recvMode;
 		m_maxSessionCount = settings.m_maxSessionCount;
 		m_maxPendingSendCount = settings.m_maxPendingSendCount;
 		m_acceptExCount = settings.m_acceptExCount;

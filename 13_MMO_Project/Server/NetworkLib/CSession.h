@@ -97,6 +97,11 @@ namespace ServerNetworkLib
 		}
 
 	private:
+		// 완성된 패킷을 수신 방식대로 넘긴다. false면 세션을 끊어야 한다.
+		[[nodiscard]]
+		bool deliverPacket(CSerializableBufferView *pView) noexcept;
+
+	private:
 		// 패딩 계산해서 세션 크기 최적화
 		// + Interlock 사용하는 변수들은 캐시라인 띄워놓기
 		// Release + IoCount

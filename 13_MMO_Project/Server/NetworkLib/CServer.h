@@ -15,6 +15,7 @@ struct SServerNetworkSettings;
 		BOOL Start(const SServerNetworkSettings &settings) noexcept;
 		BYTE GetPacketCode() const noexcept { return m_packetCode; }
 		EPacketMode GetPacketMode() const noexcept { return m_packetMode; }
+		ERecvMode GetRecvMode() const noexcept { return m_recvMode; }
 		// Start 호출 스레드가 반환하고 합류한 뒤에만 조회한다.
 		bool HasStartedBackgroundWork() const noexcept { return m_hasStartedBackgroundWork; }
 		void Stop();
@@ -44,6 +45,10 @@ struct SServerNetworkSettings;
 		virtual void OnAccept(const UINT64 sessionId) noexcept = 0;
 		virtual void OnClientLeave(const UINT64 sessionId) noexcept = 0;
 
+		virtual bool OnRecv(UINT64 /*sessionId*/, CSerializableBufferView & /*packet*/) noexcept
+		{
+			return false;
+		}
 
 		virtual void OnError(int errorcode, WCHAR *pErrMsg) noexcept = 0;
 
@@ -119,6 +124,7 @@ struct SServerNetworkSettings;
 		// Worker
 		BYTE m_packetCode = 0;
 		EPacketMode m_packetMode = EPacketMode::Net;
+		ERecvMode m_recvMode = ERecvMode::Mailbox;
 		SOCKET					m_listenSocket = INVALID_SOCKET;
 		BOOL					m_isWorkerRun = TRUE;
 		bool m_hasStartedBackgroundWork = false;
