@@ -92,6 +92,8 @@
     <ClCompile Include="Object\SkillObject\CAreaEffect.cpp" />
     <ClInclude Include="Object\SkillObject\CProjectile.h" />
     <ClCompile Include="Object\SkillObject\CProjectile.cpp" />
+    <ClInclude Include="Object\SkillObject\CSkillObject.h" />
+    <ClCompile Include="Object\SkillObject\CSkillObject.cpp" />
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketDispatch.g.cpp" />
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketSend.g.cpp" />
     <None Include="Config.conf" />

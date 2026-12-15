@@ -17,16 +17,21 @@ namespace GameData
 			return false;
 		}
 
-		// 투사체 열 셋은 함께 0이거나 함께 양수다.
-		const bool isProjectile = row.GetProjectileSpeedCmPerSec() > 0;
-		if ((row.GetProjectileRadiusCm() > 0) != isProjectile || (row.GetProjectileRangeCm() > 0) != isProjectile)
+		// 스킬이 맵에 남기는 객체 종류(SkillObjectType)가 그 객체의 열을 정한다. 비어 있으면 객체 없이 즉시 판정한다.
+		// 표의 #Allowed가 AreaEffect와 Projectile만 받는다.
+		const bool isLasting = row.GetSkillObjectType() == EObjectType::AreaEffect;
+		const bool isProjectile = row.GetSkillObjectType() == EObjectType::Projectile;
+
+		// 투사체 열 셋은 투사체일 때만 모두 양수이고, 아니면 모두 0이다.
+		if ((row.GetProjectileSpeedCmPerSec() > 0) != isProjectile || (row.GetProjectileRadiusCm() > 0) != isProjectile ||
+			(row.GetProjectileRangeCm() > 0) != isProjectile)
 		{
 			return false;
 		}
 
-		// 지속 시간과 피해 간격은 함께 0이거나 함께 양수이고, 간격이 지속 시간보다 길 수 없다.
-		const bool isLasting = row.GetDurationMs() > 0;
-		if ((row.GetTickIntervalMs() > 0) != isLasting || row.GetTickIntervalMs() > row.GetDurationMs())
+		// 지속 시간과 피해 간격은 지속 범위일 때만 모두 양수이고, 아니면 모두 0이다. 간격이 지속 시간보다 길 수 없다.
+		if ((row.GetDurationMs() > 0) != isLasting || (row.GetTickIntervalMs() > 0) != isLasting ||
+			row.GetTickIntervalMs() > row.GetDurationMs())
 		{
 			return false;
 		}

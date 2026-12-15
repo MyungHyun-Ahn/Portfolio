@@ -143,6 +143,12 @@
     <ClCompile Include="Object\SkillObject\CProjectile.cpp">
       <Filter>Object\SkillObject</Filter>
     </ClCompile>
+    <ClInclude Include="Object\SkillObject\CSkillObject.h">
+      <Filter>Object\SkillObject</Filter>
+    </ClInclude>
+    <ClCompile Include="Object\SkillObject\CSkillObject.cpp">
+      <Filter>Object\SkillObject</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Common\Packet\Game\Generated\Server\ServerPacketDispatch.g.cpp">
       <Filter>Common\Packet\Game\Generated\Server</Filter>
     </ClCompile>

@@ -83,12 +83,12 @@ HIT_RADIUS = {HYENA: 40, ALPHA: 60}
 # - 조준점 원: 조준점 중심 원 반지름 100, 사거리 200.
 AREA_DAMAGE = {HYENA: 10 - 2, ALPHA: 10 - 4}
 CAPPED = 95
-CAPPED_ROW = [CAPPED, 4000005, 'NonTarget', 0, 'Circle', 'Caster', 300, 0, 0, 0, 5, 100, 1, 100, 0, 0, 0, 0, 0, 0, 0]
+CAPPED_ROW = [CAPPED, 4000005, 'NonTarget', 0, 'Circle', 'Caster', 300, 0, 0, 0, 5, 100, 1, 100, 0, 0, '', 0, 0, 0, 0, 0]
 AIMED = 96
 # - 연타: Target, 8타, 배율 100 %(하이에나 8). 체력 50인 하이에나는 7타째에 죽고 8타째도 체력 0으로 온다.
 MULTI = 97
-MULTI_ROW = [MULTI, 4000001, 'Target', 250, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 8, 100, 0, 0, 0, 0, 0, 0, 0]
-AIMED_ROW = [AIMED, 4000005, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 16, 100, 1, 100, 0, 0, 0, 0, 0, 0, 0]
+MULTI_ROW = [MULTI, 4000001, 'Target', 250, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 8, 100, 0, 0, '', 0, 0, 0, 0, 0]
+AIMED_ROW = [AIMED, 4000005, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 16, 100, 1, 100, 0, 0, '', 0, 0, 0, 0, 0]
 # 시전 시험: 꿰뚫기(스킬 3) AutoTarget 직사각형 폭 150 × 길이 600, 배율 120 %, 4타, 시전 600 ms, 이동 잠금 600 ms.
 PIERCE = 3
 PIERCE_DAMAGE = {HYENA: 12 - 2, ALPHA: 12 - 4}
@@ -101,31 +101,31 @@ PIERCE_ATTACK_COUNT = 4
 CHANT = 92
 CHANT_DAMAGE = {HYENA: 10 - 2, ALPHA: 10 - 4}
 CHANT_CAST_SECONDS = 0.6
-CHANT_ROW = [CHANT, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1, 100, 600, 600, 0, 0, 0, 0, 0]
+CHANT_ROW = [CHANT, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1, 100, 600, 600, '', 0, 0, 0, 0, 0]
 NUKE = 93
 NUKE_DAMAGE = 1000 - 2
-NUKE_ROW = [NUKE, 4000001, 'Target', 250, 'None', 'Caster', 0, 0, 0, 0, 1, 10000, 1, 100, 0, 0, 0, 0, 0, 0, 0]
+NUKE_ROW = [NUKE, 4000001, 'Target', 250, 'None', 'Caster', 0, 0, 0, 0, 1, 10000, 1, 100, 0, 0, '', 0, 0, 0, 0, 0]
 WALK_CAST = 94
 # 시전 시험 픽스처의 시전 허용 오차(GameCheckKey 5). 실제 값(100 ms)보다 넓혀 일찍 끝냈는지를 시각으로 가린다.
 CAST_TOLERANCE_MS = 400
-WALK_CAST_ROW = [WALK_CAST, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1, 100, 375, 0, 0, 0, 0, 0, 0]
+WALK_CAST_ROW = [WALK_CAST, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1, 100, 375, 0, '', 0, 0, 0, 0, 0]
 # 실제 표에 없는 조합: 조준점에 놓는 원(Point) AutoTarget. 사거리 200, 반지름 100. 닿는 조준점은 사거리 + 허용 오차 150 = 350 cm까지다.
 BURST = 90
-BURST_ROW = [BURST, 4000002, 'AutoTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 8, 100, 1, 1000, 0, 0, 0, 0, 0, 0, 0]
+BURST_ROW = [BURST, 4000002, 'AutoTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 8, 100, 1, 1000, 0, 0, '', 0, 0, 0, 0, 0]
 # 이동 잠금 겹침 시험용: 시전자 중심 원(방향 필요 없음), 이동 잠금 1000 ms. 베기(300 ms)와 끝나는 시각이 멀어 타이밍 여유가 크다.
 HOLD = 91
-HOLD_ROW = [HOLD, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1, 1000, 0, 1000, 0, 0, 0, 0, 0]
+HOLD_ROW = [HOLD, 4000002, 'AutoTarget', 0, 'Circle', 'Caster', 100, 0, 0, 0, 8, 100, 1, 1000, 0, 1000, '', 0, 0, 0, 0, 0]
 # 지속 범위 시험용(실제 표에 없음): 조준점 원 반지름 100, 사거리 200, 틱마다 최대 2마리, 배율 100 %, 시전 0,
 # 지속 1000 ms, 틱 200 ms. 첫 틱은 놓은 프레임이고 끝나는 시각에는 틱 없이 사라지므로 5번이다.
 POOL = 89
-POOL_ROW = [POOL, 4000004, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 2, 100, 1, 100, 0, 0, 1000, 200, 0, 0, 0]
+POOL_ROW = [POOL, 4000004, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 2, 100, 1, 100, 0, 0, 'AreaEffect', 1000, 200, 0, 0, 0]
 POOL_TICKS = 5
 POOL_TICK_SECONDS = 0.2
 POOL_DURATION_SECONDS = 1.0
 POOL_MAX_TARGETS = 2
 # 범위 밖 제외 시험용(실제 표에 없음): 장판과 같은 원이고 최대 16마리, 지속과 틱이 100 ms라 놓은 프레임의 한 틱만 난다.
 WIDE = 88
-WIDE_ROW = [WIDE, 4000004, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 16, 100, 1, 100, 0, 0, 100, 100, 0, 0, 0]
+WIDE_ROW = [WIDE, 4000004, 'NonTarget', 200, 'Circle', 'Point', 100, 0, 0, 0, 16, 100, 1, 100, 0, 0, 'AreaEffect', 100, 100, 0, 0, 0]
 # 불기둥(실제 표의 스킬 4): 조준점 원 반지름 250, 사거리 800, 최대 16, 배율 30 %(3 - 방어력이 1 아래라 피해 1), 시전 1000 ms.
 PILLAR = 4
 PILLAR_CAST_SECONDS = 1.0
@@ -134,21 +134,21 @@ PILLAR_CAST_SECONDS = 1.0
 # - 창: 속도 18000(20 FPS에 프레임당 900 cm), 사거리 10000. 맵 경계(±5000)에서 잘린다.
 # - 느린 화살: 속도 100, 사거리 900. 9초 날아가므로 날아가는 도중에 시전자를 내보낸다.
 ARROW = 87
-ARROW_ROW = [ARROW, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 0, 0, 1500, 30, 900]
+ARROW_ROW = [ARROW, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 'Projectile', 0, 0, 1500, 30, 900]
 ARROW_SECONDS = 0.6
 LANCE = 86
-LANCE_ROW = [LANCE, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 0, 0, 18000, 30, 10000]
+LANCE_ROW = [LANCE, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 'Projectile', 0, 0, 18000, 30, 10000]
 SLOW = 85
-SLOW_ROW = [SLOW, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 0, 0, 100, 30, 900]
+SLOW_ROW = [SLOW, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 'Projectile', 0, 0, 100, 30, 900]
 # 화염구(실제 표의 스킬 6): 시전 400 ms, 속도 1200, 사거리 1500.
 FIREBALL = 6
 # 투사체 맞히기 시험용(실제 표에 없음). 반지름 30, 배율 100 %(하이에나 8, 우두머리 6).
 # - 관통 5: 속도 1500(프레임당 75 cm), 사거리 900, 5마리까지 맞힌다.
 # - 저격: 속도 20000(프레임당 1000 cm), 사거리 2000, 1마리. 한 프레임에 앞뒤 무리를 모두 지나친다.
 PIERCE5 = 84
-PIERCE5_ROW = [PIERCE5, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 5, 100, 1, 100, 0, 0, 0, 0, 1500, 30, 900]
+PIERCE5_ROW = [PIERCE5, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 5, 100, 1, 100, 0, 0, 'Projectile', 0, 0, 1500, 30, 900]
 SNIPE = 83
-SNIPE_ROW = [SNIPE, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 0, 0, 20000, 30, 2000]
+SNIPE_ROW = [SNIPE, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 'Projectile', 0, 0, 20000, 30, 2000]
 # 맞히기 시험의 배치(섹터 300 cm, 입장 좌표에서 모두 보인다). 서쪽은 먼 무리(-400)가 가까운 무리(-100)보다 앞 섹터라
 # 섹터 순회에서 먼저 나온다. 동쪽 옆 무리(150, 150)는 경로(y 0)에서 150 cm 떨어져 투사체 반지름 + 몸 반지름(최대 90)보다 멀다.
 HIT_WEST_FAR = (200501, -400, 0, 0)

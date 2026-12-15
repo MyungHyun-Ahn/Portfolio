@@ -1,11 +1,13 @@
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include "Common/GameDataEnums.h"
 #include "Server/Skill/Skill.h"
 #include "Tables/Common/SkillRowRules.h"
 
 namespace
 {
+	using GameData::EObjectType;
 	using GameData::SkillAreaAnchor;
 	using GameData::SkillAreaShape;
 	using GameData::SkillTargeting;
@@ -56,6 +58,7 @@ namespace
 	{
 		SRow row = MakeRow(SkillTargeting::NonTarget, 800, SkillAreaShape::Circle, SkillAreaAnchor::Point, 16);
 		row.m_areaRadiusCm = 250;
+		row.m_skillObjectType = EObjectType::AreaEffect;
 		row.m_durationMs = 5000;
 		row.m_tickIntervalMs = 1000;
 		return row;
@@ -73,6 +76,7 @@ namespace
 	SRow Fireball()
 	{
 		SRow row = MakeRow(SkillTargeting::NonTarget, 0, SkillAreaShape::None, SkillAreaAnchor::Caster, 1);
+		row.m_skillObjectType = EObjectType::Projectile;
 		row.m_projectileSpeedCmPerSec = 1200;
 		row.m_projectileRadiusCm = 60;
 		row.m_projectileRangeCm = 1500;
@@ -118,6 +122,7 @@ int main(void)
 	Expect(true, row, "tick equal to duration");
 	// 조준점에 놓는 즉발 원(메테오)과 관통하는 투사체도 맞는 조합이다.
 	row = Pillar();
+	row.m_skillObjectType.reset();
 	row.m_durationMs = 0;
 	row.m_tickIntervalMs = 0;
 	Expect(true, row, "instant circle at the aim point");
@@ -162,6 +167,15 @@ int main(void)
 	Reject(Whirl(), [](SRow &r) { r.m_tickIntervalMs = 500; }, "tick without duration");
 	Reject(Pillar(), [](SRow &r) { r.m_tickIntervalMs = r.m_durationMs + 1; }, "tick longer than duration");
 	Reject(Sweep(), [](SRow &r) { r.m_durationMs = 1000; r.m_tickIntervalMs = 500; }, "auto target with duration");
+	Reject(Sweep(), [](SRow &r) { r.m_skillObjectType = EObjectType::AreaEffect; r.m_durationMs = 1000; r.m_tickIntervalMs = 500; },
+		"auto target area effect");
+
+	// 객체 종류(SkillObjectType)와 그 객체의 열은 함께 있어야 한다.
+	Reject(Pillar(), [](SRow &r) { r.m_skillObjectType.reset(); }, "duration without the area effect type");
+	Reject(Whirl(), [](SRow &r) { r.m_skillObjectType = EObjectType::AreaEffect; }, "area effect type without duration");
+	Reject(Fireball(), [](SRow &r) { r.m_skillObjectType.reset(); }, "projectile columns without the projectile type");
+	Reject(Whirl(), [](SRow &r) { r.m_skillObjectType = EObjectType::Projectile; }, "projectile type without projectile columns");
+	Reject(Pillar(), [](SRow &r) { r.m_skillObjectType = EObjectType::Projectile; }, "area effect columns with the projectile type");
 
 	// 투사체
 	Reject(Fireball(), [](SRow &r) { r.m_projectileRadiusCm = 0; }, "projectile without radius");

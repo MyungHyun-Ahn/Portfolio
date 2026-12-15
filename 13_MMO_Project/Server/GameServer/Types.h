@@ -90,6 +90,7 @@ namespace GameServer
 	{
 		class CAreaEffect;
 		class CProjectile;
+		class CSkillObject;
 	}
 	namespace Session
 	{
@@ -102,14 +103,6 @@ namespace GameServer
 	}
 
 	// 별칭은 어느 디렉터리에서나 한정자 없이 쓰도록 최상위 GameServer에 둔다.
-	using CAreaEffectPtr = std::shared_ptr<Object::SkillObject::CAreaEffect>;
-	using CAreaEffectUPtr = std::unique_ptr<Object::SkillObject::CAreaEffect>;
-	using CAreaEffectWPtr = std::weak_ptr<Object::SkillObject::CAreaEffect>;
-
-	using CProjectilePtr = std::shared_ptr<Object::SkillObject::CProjectile>;
-	using CProjectileUPtr = std::unique_ptr<Object::SkillObject::CProjectile>;
-	using CProjectileWPtr = std::weak_ptr<Object::SkillObject::CProjectile>;
-
 	using CCharacterPtr = std::shared_ptr<Object::Character::CCharacter>;
 	using CCharacterUPtr = std::unique_ptr<Object::Character::CCharacter>;
 	using CCharacterWPtr = std::weak_ptr<Object::Character::CCharacter>;
@@ -149,6 +142,10 @@ namespace GameServer
 	using CSequentialPlayerIdGeneratorPtr = std::shared_ptr<Session::CSequentialPlayerIdGenerator>;
 	using CSequentialPlayerIdGeneratorUPtr = std::unique_ptr<Session::CSequentialPlayerIdGenerator>;
 	using CSequentialPlayerIdGeneratorWPtr = std::weak_ptr<Session::CSequentialPlayerIdGenerator>;
+
+	using CSkillObjectPtr = std::shared_ptr<Object::SkillObject::CSkillObject>;
+	using CSkillObjectUPtr = std::unique_ptr<Object::SkillObject::CSkillObject>;
+	using CSkillObjectWPtr = std::weak_ptr<Object::SkillObject::CSkillObject>;
 
 	using CWorldHubContentsPtr = std::shared_ptr<Contents::CWorldHubContents>;
 	using CWorldHubContentsUPtr = std::unique_ptr<Contents::CWorldHubContents>;

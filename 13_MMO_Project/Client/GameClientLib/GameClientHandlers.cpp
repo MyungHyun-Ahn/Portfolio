@@ -115,7 +115,7 @@ namespace Game
 				const auto& area = static_cast<const SAreaEffectObjectData&>(*object);
 				const auto* skill = GameData::Client::Skill::CSkillTable::Find(area.m_skillId);
 				if (!area.m_casterId || area.m_isMoving || !skill ||
-					skill->GetTargeting() != GameData::SkillTargeting::NonTarget || skill->GetDurationMs() == 0)
+					skill->GetSkillObjectType() != GameData::EObjectType::AreaEffect)
 				{
 					return false;
 				}
@@ -124,7 +124,7 @@ namespace Game
 			{
 				const auto& projectile = static_cast<const SProjectileObjectData&>(*object);
 				const auto* skill = GameData::Client::Skill::CSkillTable::Find(projectile.m_skillId);
-				if (!projectile.m_casterId || !skill || !skill->GetProjectileSpeedCmPerSec())
+				if (!projectile.m_casterId || !skill || skill->GetSkillObjectType() != GameData::EObjectType::Projectile)
 				{
 					return false;
 				}
@@ -552,7 +552,7 @@ namespace Game
 		}
 		case GameData::SkillTargeting::NonTarget:
 		{
-			if (skill->GetProjectileSpeedCmPerSec() != 0)
+			if (skill->GetSkillObjectType() == GameData::EObjectType::Projectile)
 			{
 				if (aimXCm == std::round(origin.m_xCm) && aimYCm == std::round(origin.m_yCm))
 				{

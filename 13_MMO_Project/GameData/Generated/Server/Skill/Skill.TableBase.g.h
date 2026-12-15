@@ -103,6 +103,10 @@ namespace GameData::Server::Skill
 			{
 				return false;
 			}
+			if (!reader.ReadValue(outRow.m_skillObjectType))
+			{
+				return false;
+			}
 			if (!reader.ReadValue(outRow.m_durationMs))
 			{
 				return false;

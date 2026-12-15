@@ -1,58 +1,61 @@
 #include "pch.h"
 #include "Object/CObject.h"
 #include "Object/Component/CTriggerComponent.h"
+#include "Object/SkillObject/CSkillObject.h"
 #include "Object/SkillObject/CProjectile.h"
+#include "Object/Monster/CMonster.h"
+#include "Skill/CSkillManager.h"
+#include "Map/Sector/CSector.h"
+#include "Map/Sector/CSectorGrid.h"
+#include "Contents/CPlayerContents.h"
+#include "Map/CMap.h"
 
 namespace GameServer::Object::SkillObject
 {
 	CProjectile::CProjectile(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Math::SCoord2D start, NetEntityId casterId,
 		uint32 requestId)
-		: CObject(GameData::EObjectType::Projectile, start)
-		, m_pSkill(&skill)
-		, m_casterId(casterId)
-		, m_requestId(requestId)
+		: CSkillObject(GameData::EObjectType::Projectile, start, skill, casterId, requestId)
 		, m_remainingHitCount(skill.GetMaxTargetCount())
-		, m_trigger(*this)
 	{
-	}
-
-	const GameData::Server::Skill::SSkillRow &CProjectile::GetSkill() const noexcept
-	{
-		return *m_pSkill;
-	}
-
-	uint32 CProjectile::GetRequestId() const noexcept
-	{
-		return m_requestId;
-	}
-
-	Object::Component::CTriggerComponent &CProjectile::GetTrigger() noexcept
-	{
-		return m_trigger;
-	}
-
-	NetEntityIdVec CProjectile::TakeEnteredIds() noexcept
-	{
-		return std::exchange(m_enteredIds, {});
-	}
-
-	uint32 CProjectile::GetRemainingHitCount() const noexcept
-	{
-		return m_remainingHitCount;
-	}
-
-	void CProjectile::ConsumeHits(uint32 hitCount) noexcept
-	{
-		m_remainingHitCount -= hitCount;
 	}
 
 	Game::SObjectDataUPtr CProjectile::MakeSpawnData() const
 	{
 		auto upData = std::make_unique<Game::SProjectileObjectData>();
-		fillSpawnData(*upData);
-		upData->m_casterId = static_cast<uint64>(m_casterId);
-		upData->m_skillId = m_pSkill->GetSkillId();
+		fillSkillSpawnData(*upData);
 		return upData;
+	}
+
+	CSkillObject::EUpdateResult CProjectile::UpdateSkill(Skill::CSkillManager &manager, Map::CMap &map, TimePoint, double tickSeconds)
+	{
+		// 1. 한 스텝 움직인다. 섹터는 맞히기 뒤에 옮긴다.
+		const GameCoreLib::Math::SCoord2D oldPosition = GetPosition();
+		OnUpdate(tickSeconds);
+
+		// 2. 이번 스텝에 지나간 구간(캡슐)으로 겹침을 갱신하고, 새로 들어온 대상을 맞힌다.
+		//    지금 위치의 원으로 보면 한 프레임에 몸보다 멀리 나가는 빠른 투사체가 대상을 건너뛴다.
+		//    트리거는 몬스터만 찾으므로 투사체가 아직 이전 섹터에 등록돼 있어도 된다.
+		const GameCoreLib::Combat::SHitArea segment = GameCoreLib::Combat::MakeCapsuleArea(oldPosition, GetPosition(),
+			static_cast<double>(m_pSkill->GetProjectileRadiusCm()));
+		m_trigger.SetArea(segment);
+		m_trigger.Update(map);
+		hitEnteredTargets(manager, map, segment);
+
+		// 3. 관통 수를 다 썼으면 섹터를 옮기지 않고 뺀다. 퇴장은 등록된 이전 섹터를 보는 플레이어가 피해 통지 뒤에 받는다.
+		//    먼저 옮기면 맞은 자리를 지나친 섹터만 보는 플레이어가 스폰과 퇴장을 한꺼번에 받는다.
+		//    아니면 섹터가 바뀌었을 때 옮기고, 목적지(사거리 끝이나 맵 경계)에 닿았으면 뺀다. 목적지가 맵 안이라 움직인 좌표도 맵 안이고,
+		//    섹터를 먼저 옮겼으므로 목적지를 보는 플레이어가 퇴장을 받는다.
+		const bool isExhausted = m_remainingHitCount == 0;
+		if (!isExhausted)
+		{
+			map.UpdateObjectSector(*this, oldPosition);
+		}
+
+		if (isExhausted || !GetDestination().has_value())
+		{
+			return EUpdateResult::Finished;
+		}
+		return EUpdateResult::Continue;
 	}
 
 	void CProjectile::OnTriggerEnter(NetEntityId targetId)
@@ -60,8 +63,35 @@ namespace GameServer::Object::SkillObject
 		m_enteredIds.push_back(targetId);
 	}
 
-	void CProjectile::OnTriggerExit(NetEntityId)
+	void CProjectile::hitEnteredTargets(Skill::CSkillManager &manager, const Map::CMap &map, const GameCoreLib::Combat::SHitArea &segment)
 	{
+		const NetEntityIdVec enteredIds = std::exchange(m_enteredIds, {});
+		if (enteredIds.empty())
+		{
+			return;
+		}
+
+		std::vector<Object::Monster::CMonster *> targets = collectTargets(map, enteredIds, enteredIds.size());
+
+		// 트리거는 섹터 순회 순서로 알린다. 투사체는 몸에 먼저 닿는 대상부터 맞아야 하므로 구간 시작점에서 처음 닿는 지점까지의
+		// 거리로 고른다. 중심 거리로 고르면 몸이 큰 옆의 대상이 경로 위에서 먼저 닿은 대상보다 앞설 수 있다.
+		// 관통 수가 남은 수보다 많이 들어왔으면 먼저 닿은 쪽만 맞힌다.
+		std::sort(targets.begin(), targets.end(),
+			[&segment](const Object::Monster::CMonster *pLeft, const Object::Monster::CMonster *pRight)
+			{
+				const double leftCm = GameCoreLib::Combat::GetCapsuleContactDistance(segment, pLeft->GetPosition(),
+					static_cast<double>(pLeft->GetHitRadiusCm()));
+				const double rightCm = GameCoreLib::Combat::GetCapsuleContactDistance(segment, pRight->GetPosition(),
+					static_cast<double>(pRight->GetHitRadiusCm()));
+				return leftCm < rightCm;
+			});
+		if (targets.size() > m_remainingHitCount)
+		{
+			targets.resize(m_remainingHitCount);
+		}
+
+		m_remainingHitCount -= static_cast<uint32>(targets.size());
+		manager.ApplyHits(*m_pSkill, m_requestId, targets);
 	}
 
 	double CProjectile::getMoveSpeedCmPerSecond() const noexcept
