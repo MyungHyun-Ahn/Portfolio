@@ -19,7 +19,7 @@ namespace DummyClient::View
 		void onCorrection(CDummyClient &client, const Interface::SObservedCorrectionEvent &event) noexcept;
 		void onInconsistency(CDummyClient &client, const Interface::SObservedInconsistencyEvent &event) noexcept;
 		[[nodiscard]]
-		SViewStats::EOwner getOwner(const Game::SObservedObject &object) const noexcept;
+		SViewStats::EOwner getOwner(const GameClientLib::SObservedObject &object) const noexcept;
 		void removeVisible(std::uint64_t id) noexcept;
 
 	private:

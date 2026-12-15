@@ -2,7 +2,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 #include "MMOEntryPlayerController.h"
 #include "MMOSelfCharacter.h"
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/LineBatchComponent.h"
 #include "Engine/GameInstance.h"
@@ -27,7 +27,7 @@ FAutoConsoleCommandWithWorld DebugWire(TEXT("MMO.Test.GameplayDebug"), TEXT("Obs
         auto* PC = World ? Cast<AMMOEntryPlayerController>(GI->GetFirstLocalPlayerController(World)) : nullptr;
         auto* Pawn = PC ? PC->GetPawn<AMMOSelfCharacter>() : nullptr;
         if (!Pawn) return true;
-        auto* Login = GI->GetSubsystem<UGameLoginSubsystem>();
+        auto* Login = GI->GetSubsystem<UGameClientSubsystem>();
         auto Key = [&](FKey K, EInputEvent E) {
             PC->InputKey(FInputKeyEventArgs(GI->GetGameViewportClient()->Viewport, INPUTDEVICEID_NONE, K, E, FPlatformTime::Cycles64()));
         };

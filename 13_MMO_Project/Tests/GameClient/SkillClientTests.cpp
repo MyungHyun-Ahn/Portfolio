@@ -36,7 +36,7 @@ namespace
 		using Point = GameCoreLib::Math::SCoord2D;
 		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{};
 		Point origin{}, aim{};
-		void onObservedSpawn(uint64_t id, const Game::SObservedObject&) noexcept override { CHECK(id != 711); }
+		void onObservedSpawn(uint64_t id, const GameClientLib::SObservedObject&) noexcept override { CHECK(id != 711); }
 		void onSelfSkillCast(uint32_t, uint32_t, Point o, Point a) noexcept override { ++starts; origin=o; aim=a; }
 		void onSelfSkill(uint32_t, Point o, Point a) noexcept override { CHECK(starts == fires+1); ++fires; origin=o; aim=a; }
 		void onSelfSkillCastOrigin(uint32_t id, Point o) noexcept override { CHECK(((id==7 && o.m_xCm==12) || (id==6 && o.m_xCm==32)) && o.m_yCm==14); ++origins; }
@@ -71,9 +71,9 @@ namespace
 			CHECK(caster==999 && id==1 && GetObservedObjects().at(target).m_hp==hp);
 			CHECK((target==56 && damage==30 && hp==70) || (target==55 && damage==100 && hp==0)); ++hits;
 		}
-		void onObservedInconsistency(Game::EObservedInconsistency kind,uint64_t id) noexcept override {
-			if (kind==Game::EObservedInconsistency::UnknownSkillCaster && id==999) ++missingCasters;
-			else { CHECK(kind==Game::EObservedInconsistency::UnknownSkillHit && id==777); ++missingHits; }
+		void onObservedInconsistency(GameClientLib::EObservedInconsistency kind,uint64_t id) noexcept override {
+			if (kind==GameClientLib::EObservedInconsistency::UnknownSkillCaster && id==999) ++missingCasters;
+			else { CHECK(kind==GameClientLib::EObservedInconsistency::UnknownSkillHit && id==777); ++missingHits; }
 		}
 	private:
 		bool onConnect() noexcept override { return ReqLogin(L"407"); }
@@ -100,7 +100,7 @@ int main()
 	CHECK(network.Init(settings));
 	CClientFixture client(network);
 	CHECK(client.Connect("127.0.0.1", port, 0x77, 5000));
-	using State = Game::CWorldMoveResponse::EState;
+	using State = GameClientLib::CWorldMoveResponse::EState;
 	auto wait = [&](State state) {
 		const auto deadline = GetTickCount64() + 5000;
 		while (client.GetWorldMove().GetState() != state) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }

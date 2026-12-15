@@ -22,18 +22,18 @@ namespace
 	bool LoadTables(FAutomationTestBase& Test, bool& bAlreadyLoaded)
 	{
 		uint32 Name, CooldownMs, CastMs, ProjectileRadius;
-		bAlreadyLoaded = GameLoginBridge::GetSkill(1, Name, CooldownMs, CastMs, ProjectileRadius);
+		bAlreadyLoaded = GameClientLib::GetSkill(1, Name, CooldownMs, CastMs, ProjectileRadius);
 		const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("GameData"));
-		return Test.TestTrue(TEXT("Client tables loaded"), GameLoginBridge::LoadGameData(*Root));
+		return Test.TestTrue(TEXT("Client tables loaded"), GameClientLib::LoadGameData(*Root));
 	}
 
 	// 스킬의 이펙트 행. 이펙트가 없으면 false다.
-	bool FindSkillEffect(uint32 Skill, bool bWindup, GameLoginBridge::SEffect& OutEffect)
+	bool FindSkillEffect(uint32 Skill, bool bWindup, GameClientLib::SEffect& OutEffect)
 	{
 		uint32 CastEffectId = 0, ActivateEffectId = 0, ObjectEffectId = 0;
 		const char* Material = nullptr;
-		return GameLoginBridge::GetSkillEffects(Skill, CastEffectId, ActivateEffectId, ObjectEffectId, Material) &&
-			GameLoginBridge::GetEffect(bWindup ? CastEffectId : ActivateEffectId, OutEffect);
+		return GameClientLib::GetSkillEffects(Skill, CastEffectId, ActivateEffectId, ObjectEffectId, Material) &&
+			GameClientLib::GetEffect(bWindup ? CastEffectId : ActivateEffectId, OutEffect);
 	}
 
 	bool AssetExists(const char* Path)
@@ -55,15 +55,15 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkillFxScaleTest, "MMO.GameClient.SkillFxScale
 
 bool FSkillFxScaleTest::RunTest(const FString&)
 {
-	GameLoginBridge::SEffect Effect{"/Game/Test.Test", 0.f, 1.f, 1.5f, 2.f, 1.f, 0, 300.f, 0.f, 0.f, nullptr};
-	GameLoginBridge::SSkillArea Area{};
+	GameClientLib::SEffect Effect{"/Game/Test.Test", 0.f, 1.f, 1.5f, 2.f, 1.f, 0, 300.f, 0.f, 0.f, nullptr};
+	GameClientLib::SSkillArea Area{};
 	TestTrue(TEXT("No area keeps the table scale"), SkillFx::GetEffectScale(Effect, nullptr).Equals(FVector(1, 1.5, 2)));
-	Area.shape = GameLoginBridge::EAreaShape::Circle;
+	Area.shape = GameClientLib::EAreaShape::Circle;
 	Area.radius = 450;
 	TestTrue(TEXT("Circle stretches X and Y by the art radius"), SkillFx::GetEffectScale(Effect, &Area).Equals(FVector(1.5, 2.25, 2)));
-	Area.shape = GameLoginBridge::EAreaShape::Cone;
+	Area.shape = GameClientLib::EAreaShape::Cone;
 	TestTrue(TEXT("Cone uses the same radius rule"), SkillFx::GetEffectScale(Effect, &Area).Equals(FVector(1.5, 2.25, 2)));
-	Area.shape = GameLoginBridge::EAreaShape::Rectangle;
+	Area.shape = GameClientLib::EAreaShape::Rectangle;
 	Area.length = 300;
 	Area.halfWidth = 150;
 	TestTrue(TEXT("Rectangle without art size keeps the table scale"), SkillFx::GetEffectScale(Effect, &Area).Equals(FVector(1, 1.5, 2)));
@@ -79,12 +79,12 @@ bool FSkillFxTimingTest::RunTest(const FString&)
 {
 	bool bAlreadyLoaded = false;
 	if (!LoadTables(*this, bAlreadyLoaded)) return false;
-	ON_SCOPE_EXIT { if (!bAlreadyLoaded) GameLoginBridge::UnloadGameData(); };
-	GameLoginBridge::SEffect Sweep, PierceCast;
+	ON_SCOPE_EXIT { if (!bAlreadyLoaded) GameClientLib::UnloadGameData(); };
+	GameClientLib::SEffect Sweep, PierceCast;
 	uint32 Name, CooldownMs, CastMs, ProjectileRadius;
 	if (!TestTrue(TEXT("Sweep activation effect"), FindSkillEffect(2, false, Sweep) && Sweep.displayMs > 0) ||
 		!TestTrue(TEXT("Pierce windup effect"), FindSkillEffect(3, true, PierceCast) && PierceCast.displayMs == 0) ||
-		!TestTrue(TEXT("Pierce has a cast time"), GameLoginBridge::GetSkill(3, Name, CooldownMs, CastMs, ProjectileRadius) && CastMs > 0))
+		!TestTrue(TEXT("Pierce has a cast time"), GameClientLib::GetSkill(3, Name, CooldownMs, CastMs, ProjectileRadius) && CastMs > 0))
 	{
 		return false;
 	}
@@ -106,8 +106,8 @@ bool FSkillFxTimingTest::RunTest(const FString&)
 	auto Meshes = ActorsOf<AStaticMeshActor>(World);
 	if (TestEqual(TEXT("One Sweep"), Meshes.Num(), 1))
 	{
-		GameLoginBridge::SSkillArea Area{};
-		TestTrue(TEXT("Sweep follows the table scale and footprint"), GameLoginBridge::GetSkillArea(2, -10, 20, -10, 100, Area) &&
+		GameClientLib::SSkillArea Area{};
+		TestTrue(TEXT("Sweep follows the table scale and footprint"), GameClientLib::GetSkillArea(2, -10, 20, -10, 100, Area) &&
 			Meshes[0]->GetActorScale3D().Equals(SkillFx::GetEffectScale(Sweep, &Area)));
 		TestTrue(TEXT("Sweep mesh from the table"), FSoftObjectPath(Meshes[0]->GetStaticMeshComponent()->GetStaticMesh()) == FSoftObjectPath(UTF8_TO_TCHAR(Sweep.assetPath)));
 		TestTrue(TEXT("Sweep origin and aim"), Meshes[0]->GetActorLocation().Equals(FVector(-10, 20, Sweep.offsetZCm)) &&
@@ -164,14 +164,14 @@ bool FSkillNiagaraFxTest::RunTest(const FString&)
 {
 	bool bAlreadyLoaded = false;
 	if (!LoadTables(*this, bAlreadyLoaded)) return false;
-	ON_SCOPE_EXIT { if (!bAlreadyLoaded) GameLoginBridge::UnloadGameData(); };
+	ON_SCOPE_EXIT { if (!bAlreadyLoaded) GameClientLib::UnloadGameData(); };
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
 	ON_SCOPE_EXIT { World->DestroyWorld(false); };
 	FNearbyActors Nearby(*World);
 	// 베기(대상 지정, 범위 없음), 꿰뚫기(직사각형, 빔), 회전 베기(시전자 중심 원, 방향 없음).
 	for (const uint32 Skill : {1u, 3u, 5u})
 	{
-		GameLoginBridge::SEffect Effect;
+		GameClientLib::SEffect Effect;
 		if (!TestTrue(TEXT("Activation effect in the table"), FindSkillEffect(Skill, false, Effect))) continue;
 		const FVector2D Origin(-45, 30);
 		const FVector2D Aim = Skill == 5 ? Origin : FVector2D(-45, 230);
@@ -193,8 +193,8 @@ bool FSkillNiagaraFxTest::RunTest(const FString&)
 		auto* Component = Actor->GetNiagaraComponent();
 		auto* System = Component->GetAsset();
 		TestTrue(TEXT("System from the table"), System && FSoftObjectPath(System) == FSoftObjectPath(UTF8_TO_TCHAR(Effect.assetPath)));
-		GameLoginBridge::SSkillArea Area{};
-		const bool bArea = GameLoginBridge::GetSkillArea(Skill, Origin.X, Origin.Y, Aim.X, Aim.Y, Area);
+		GameClientLib::SSkillArea Area{};
+		const bool bArea = GameClientLib::GetSkillArea(Skill, Origin.X, Origin.Y, Aim.X, Aim.Y, Area);
 		TestTrue(TEXT("Origin raised by the table offset"), Actor->GetActorLocation().Equals(FVector(Origin.X, Origin.Y, Effect.offsetZCm)));
 		const FRotator Yaw = Skill == 5 ? FRotator::ZeroRotator : FRotator(0, 90, 0);
 		TestTrue(TEXT("Orientation follows the aim, none for a caster circle"), Actor->GetActorQuat().Equals(Yaw.Quaternion()));
@@ -224,7 +224,7 @@ bool FSkillObjectFxTest::RunTest(const FString&)
 {
 	bool bAlreadyLoaded = false;
 	if (!LoadTables(*this, bAlreadyLoaded)) return false;
-	ON_SCOPE_EXIT { if (!bAlreadyLoaded) GameLoginBridge::UnloadGameData(); };
+	ON_SCOPE_EXIT { if (!bAlreadyLoaded) GameClientLib::UnloadGameData(); };
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
 	ON_SCOPE_EXIT { World->DestroyWorld(false); };
 	FNearbyActors Nearby(*World);
@@ -232,9 +232,9 @@ bool FSkillObjectFxTest::RunTest(const FString&)
 	const char* Material = nullptr;
 
 	// 불기둥: 바닥 재질만 있다.
-	GameLoginBridge::SSkillArea Area{};
-	if (TestTrue(TEXT("Pillar effects"), GameLoginBridge::GetSkillEffects(4, CastEffectId, ActivateEffectId, ObjectEffectId, Material) && Material) &&
-		TestTrue(TEXT("Pillar footprint"), GameLoginBridge::GetSkillArea(4, 0, 0, 200, -280, Area)))
+	GameClientLib::SSkillArea Area{};
+	if (TestTrue(TEXT("Pillar effects"), GameClientLib::GetSkillEffects(4, CastEffectId, ActivateEffectId, ObjectEffectId, Material) && Material) &&
+		TestTrue(TEXT("Pillar footprint"), GameClientLib::GetSkillArea(4, 0, 0, 200, -280, Area)))
 	{
 		Nearby.SpawnAreaEffect(710, 4, Area);
 		const auto Grounds = ActorsOf<AStaticMeshActor>(World);
@@ -252,9 +252,9 @@ bool FSkillObjectFxTest::RunTest(const FString&)
 	}
 
 	// 화염구: 코어 재질과 꼬리 이펙트.
-	GameLoginBridge::SEffect Trail{};
-	if (TestTrue(TEXT("Fireball effects"), GameLoginBridge::GetSkillEffects(6, CastEffectId, ActivateEffectId, ObjectEffectId, Material) && Material &&
-		GameLoginBridge::GetEffect(ObjectEffectId, Trail)))
+	GameClientLib::SEffect Trail{};
+	if (TestTrue(TEXT("Fireball effects"), GameClientLib::GetSkillEffects(6, CastEffectId, ActivateEffectId, ObjectEffectId, Material) && Material &&
+		GameClientLib::GetEffect(ObjectEffectId, Trail)))
 	{
 		Nearby.SpawnProjectile(701, -260, 220, 57, 6);
 		const auto Bodies = ActorsOf<AStaticMeshActor>(World);

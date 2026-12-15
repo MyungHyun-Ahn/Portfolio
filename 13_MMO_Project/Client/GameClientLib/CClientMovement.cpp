@@ -1,6 +1,6 @@
 #include "pch.h"
 
-namespace Game
+namespace GameClientLib
 {
 	CClientMovement::CClientMovement(GameCoreLib::Math::SCoord2D start, double speedCmPerSecond) noexcept
 		: m_position(start)

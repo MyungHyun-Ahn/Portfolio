@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Game
+namespace GameClientLib
 {
 	// 연결마다 하나만 소유한다. 송신 접수 전과 단절 후에는 응답을 채택하지 않는다.
 	class CLoginResponse final
@@ -26,12 +26,12 @@ namespace Game
 		{
 			return m_state;
 		}
-		const SCharacterData& GetData() const noexcept
+		const Game::SCharacterData& GetData() const noexcept
 		{
 			return m_data;
 		}
 
-		bool Apply(const SResLogin& packet) noexcept
+		bool Apply(const Game::SResLogin& packet) noexcept
 		{
 			if (m_state != EState::Waiting)
 			{
@@ -56,6 +56,6 @@ namespace Game
 
 	private:
 		EState m_state = EState::Idle;
-		SCharacterData m_data{};
+		Game::SCharacterData m_data{};
 	};
 }

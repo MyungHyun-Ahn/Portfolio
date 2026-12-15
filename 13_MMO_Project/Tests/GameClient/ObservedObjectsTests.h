@@ -10,9 +10,9 @@ struct SUnsupportedObservedObject final : Game::SObjectData
 
 inline bool TestObservedObjects()
 {
-	Game::CObservedObjects first, second;
-	Game::CWorldMoveResponse world;
-	const Game::SObservedObject* applied = nullptr;
+	GameClientLib::CObservedObjects first, second;
+	GameClientLib::CWorldMoveResponse world;
+	const GameClientLib::SObservedObject* applied = nullptr;
 	Game::SNotiSpawn spawn;
 	if (first.Apply(spawn, world, 100, applied)) return false;
 	spawn.m_upObject = std::make_unique<Game::SCharacterObjectData>();
@@ -28,7 +28,7 @@ inline bool TestObservedObjects()
 	character->m_nickname = L"첫 이름";
 	spawn.m_upObject = std::move(character);
 	// Out-of-phase packets must not even overwrite or erase a pre-existing ID.
-	Game::CWorldMoveResponse active;
+	GameClientLib::CWorldMoveResponse active;
 	active.OnCompletionSubmitted();
 	if (!first.Apply(spawn, active, 100, applied) || !applied) return false;
 	spawn.m_upObject->m_xCm = 999;
@@ -78,10 +78,10 @@ inline bool TestObservedObjects()
 // 몬스터도 캐릭터와 같은 목록에 들어간다. 종류별 값(MonsterId)만 다르고 이동 목록에는 들어가지 않는다.
 inline bool TestObservedMonster()
 {
-	Game::CObservedObjects objects;
-	Game::CWorldMoveResponse world;
+	GameClientLib::CObservedObjects objects;
+	GameClientLib::CWorldMoveResponse world;
 	world.OnCompletionSubmitted();
-	const Game::SObservedObject* applied = nullptr;
+	const GameClientLib::SObservedObject* applied = nullptr;
 	Game::SNotiSpawn spawn;
 	auto monster = std::make_unique<Game::SMonsterObjectData>();
 	constexpr std::uint64_t id = 0x100000003ULL;
@@ -139,10 +139,10 @@ inline bool TestObservedMonster()
 // 긴 프레임(0.5초)은 이전 이동에만 적용되고, 그 뒤 받은 방향 전환은 통지 좌표에 그대로 놓였다가 다음 프레임부터 진행한다.
 inline bool TestObservedLongFrameTurn()
 {
-	Game::CObservedObjects objects;
-	Game::CWorldMoveResponse world;
+	GameClientLib::CObservedObjects objects;
+	GameClientLib::CWorldMoveResponse world;
 	world.OnCompletionSubmitted();
-	const Game::SObservedObject* applied = nullptr;
+	const GameClientLib::SObservedObject* applied = nullptr;
 	Game::SNotiSpawn spawn;
 	auto character = std::make_unique<Game::SCharacterObjectData>();
 	constexpr std::uint64_t id = 0x100000002ULL;

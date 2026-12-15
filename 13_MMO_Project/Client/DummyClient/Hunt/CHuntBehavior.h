@@ -18,7 +18,7 @@ namespace DummyClient::Hunt
 		void onSelfArrived(TClock::time_point now) noexcept;
 		[[nodiscard]]
 		bool pickTarget(CDummyClient &client) noexcept;
-		void useSkill(CDummyClient &client, const Game::SObservedObject &target) noexcept;
+		void useSkill(CDummyClient &client, const GameClientLib::SObservedObject &target) noexcept;
 
 	private:
 		const SHuntBehaviorConfig 	&m_config;

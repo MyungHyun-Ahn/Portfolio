@@ -100,7 +100,7 @@ namespace DummyClient::Interface
 	struct SObservedSpawnEvent final : SDummyEventOf<EDummyEvent::ObservedSpawn>
 	{
 		std::uint64_t m_id;
-		const Game::SObservedObject &m_object;
+		const GameClientLib::SObservedObject &m_object;
 	};
 
 	struct SObservedDespawnEvent final : SDummyEventOf<EDummyEvent::ObservedDespawn>
@@ -123,7 +123,7 @@ namespace DummyClient::Interface
 
 	struct SObservedInconsistencyEvent final : SDummyEventOf<EDummyEvent::ObservedInconsistency>
 	{
-		Game::EObservedInconsistency m_kind;
+		GameClientLib::EObservedInconsistency m_kind;
 		std::uint64_t m_id;
 	};
 

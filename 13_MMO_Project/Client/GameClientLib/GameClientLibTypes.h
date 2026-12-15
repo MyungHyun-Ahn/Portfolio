@@ -1,7 +1,7 @@
 #pragma once
 
 // 클라이언트 공용 코드의 컨테이너 별칭이다. UE 모듈이 이 디렉터리를 include 경로로 쓰므로 흔한 이름 Types.h를 피한다.
-namespace Game
+namespace GameClientLib
 {
 	struct SObservedObject;
 

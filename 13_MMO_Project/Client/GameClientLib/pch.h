@@ -13,7 +13,7 @@
 #include "CLoginResponse.h"
 #include "CWorldMoveResponse.h"
 #include "GameCoreLibPch.h"
-#include "GameLoginTypes.h"
+#include "GameClientLibTypes.h"
 #include "CObservedObjects.h"
 #include "CClientMovement.h"
 #include "CSkillState.h"

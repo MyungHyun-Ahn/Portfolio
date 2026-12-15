@@ -2,7 +2,7 @@
 #include "CharacterLocomotion.h"
 #include "SlashAnimation.h"
 #include "Engine/GameInstance.h"
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/LineBatchComponent.h"
@@ -63,7 +63,7 @@ void AMMOSelfCharacter::UpdateGameplayDebug(const TOptional<FVector2D>& Destinat
 	}
 	FVector Start = GetActorLocation();
 	Start.Z += 2.0 - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	if (auto* Login = GetGameInstance()->GetSubsystem<UGameLoginSubsystem>()) Login->DrawSkillAreas(GetWorld(), *DebugLines, Start.Z);
+	if (auto* Login = GetGameInstance()->GetSubsystem<UGameClientSubsystem>()) Login->DrawSkillAreas(GetWorld(), *DebugLines, Start.Z);
 	if (Destination.IsSet()) DebugLines->DrawLine(Start, FVector(Destination.GetValue(), Start.Z), FLinearColor::Green, SDPG_World, 2.f, -1.f);
 }
 

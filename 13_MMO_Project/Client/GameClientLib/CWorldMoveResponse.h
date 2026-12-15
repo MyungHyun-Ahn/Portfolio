@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Game
+namespace GameClientLib
 {
 	class CWorldMoveResponse final
 	{
@@ -68,7 +68,7 @@ namespace Game
 			m_state = EState::AwaitingCompletion;
 		}
 
-		bool ApplyCompletion(const SResWorldMoveCompletion& packet) noexcept
+		bool ApplyCompletion(const Game::SResWorldMoveCompletion& packet) noexcept
 		{
 			if (m_state == EState::Completed)
 			{
@@ -95,7 +95,7 @@ namespace Game
 			return true;
 		}
 
-		bool Apply(const SResWorldMove& packet) noexcept
+		bool Apply(const Game::SResWorldMove& packet) noexcept
 		{
 			if (IsMovePending())
 			{

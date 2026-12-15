@@ -45,7 +45,7 @@ int main()
 	CHECK(network.Init(settings));
 	CClientFixture client(network);
 	CHECK(client.Connect("127.0.0.1", port, 0x77, 5000));
-	using State = Game::CWorldMoveResponse::EState;
+	using State = GameClientLib::CWorldMoveResponse::EState;
 	auto wait = [&](State state) {
 		const auto deadline = GetTickCount64() + 5000;
 		while (client.GetWorldMove().GetState() != state) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }

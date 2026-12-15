@@ -30,19 +30,19 @@ public:
 	[[nodiscard]] bool GetSkillCooldown(std::uint32_t skillId, double& outRemain, double& outTotal) const noexcept;
 	[[nodiscard]] bool IsMoveLocked() const noexcept { return m_skillState.IsMoveLocked(); }
 	void StepSkills(double deltaSeconds) noexcept;
-	EMovementStep StepSelfMovement(double deltaSeconds) noexcept
+	GameClientLib::EMovementStep StepSelfMovement(double deltaSeconds) noexcept
 	{
-		return m_selfMovement ? m_selfMovement->Step(deltaSeconds) : EMovementStep::Idle;
+		return m_selfMovement ? m_selfMovement->Step(deltaSeconds) : GameClientLib::EMovementStep::Idle;
 	}
 	std::size_t GetPendingMoveCount() const noexcept
 	{
 		return m_pendingMoves;
 	}
-	const std::optional<CClientMovement>& GetSelfMovement() const noexcept
+	const std::optional<GameClientLib::CClientMovement>& GetSelfMovement() const noexcept
 	{
 		return m_selfMovement;
 	}
-	using ELoginState = CLoginResponse::EState;
+	using ELoginState = GameClientLib::CLoginResponse::EState;
 
 	[[nodiscard]]
 	bool ReqLogin(const std::wstring& loginId) noexcept;
@@ -55,11 +55,11 @@ public:
 	// - 거절 응답: 대기만 풀린다(GetWorldMove().IsMovePending()이 false). 이전 맵의 상태는 그대로다.
 	[[nodiscard]]
 	bool RequestWorldMove(std::uint32_t mapId) noexcept;
-	const ObservedObjectUMap& GetObservedObjects() const noexcept
+	const GameClientLib::ObservedObjectUMap& GetObservedObjects() const noexcept
 	{
 		return m_observedObjects.GetObjects();
 	}
-	const CWorldMoveResponse& GetWorldMove() const noexcept
+	const GameClientLib::CWorldMoveResponse& GetWorldMove() const noexcept
 	{
 		return m_worldMove;
 	}
@@ -73,7 +73,7 @@ public:
 	}
 
 protected:
-	CSkillState m_skillState;
+	GameClientLib::CSkillState m_skillState;
 	// 요청 번호(requestId)는 ReqSkill에 실은 값이고 ResSkill이 그대로 돌려준다. 요청과 응답을 1:1로 맞출 때 쓴다.
 	virtual void onSelfSkillCast(std::uint32_t /*requestId*/, std::uint32_t, GameCoreLib::Math::SCoord2D, GameCoreLib::Math::SCoord2D) noexcept {}
 	virtual void onSelfSkill(std::uint32_t, GameCoreLib::Math::SCoord2D, GameCoreLib::Math::SCoord2D) noexcept {}
@@ -93,7 +93,7 @@ protected:
 	virtual void onObservedPosition(std::uint64_t, double, double, bool) noexcept
 	{
 	}
-	virtual void onObservedSpawn(std::uint64_t, const SObservedObject&) noexcept
+	virtual void onObservedSpawn(std::uint64_t, const GameClientLib::SObservedObject&) noexcept
 	{
 	}
 	virtual void onObservedDespawn(std::uint64_t) noexcept
@@ -104,7 +104,7 @@ protected:
 	}
 	// 서버 시야 통지가 보이는 목록과 모순될 때 공통 처리 뒤에 부른다. 처리 결과는 바꾸지 않고 알리기만 한다.
 	// 월드 입장 전(AcceptsNearby가 false)이라 무시하는 통지는 알리지 않는다.
-	virtual void onObservedInconsistency(EObservedInconsistency, std::uint64_t) noexcept
+	virtual void onObservedInconsistency(GameClientLib::EObservedInconsistency, std::uint64_t) noexcept
 	{
 	}
 	// 보이는 객체의 NotiMoveStart·NotiMoveStop을 적용한 뒤 부른다. simulated는 적용 직전까지 시뮬레이션한 좌표,
@@ -146,7 +146,7 @@ private:
 	std::optional<SApproach> m_approach;
 	double m_approachMarginCm{};
 	double m_approachHoldIntervalSeconds{};
-	std::optional<CClientMovement> m_selfMovement;
+	std::optional<GameClientLib::CClientMovement> m_selfMovement;
 	std::optional<GameCoreLib::Math::SCoord2D> m_lastMoveDestination;
 	std::size_t m_pendingMoves{};
 	std::uint32_t m_lastSkillRequestId{};
@@ -155,6 +155,6 @@ private:
 	int m_minYCm{};
 	int m_maxXCm{};
 	int m_maxYCm{};
-	CLoginResponse m_login;
-	CWorldMoveResponse m_worldMove;
-	CObservedObjects m_observedObjects;
+	GameClientLib::CLoginResponse m_login;
+	GameClientLib::CWorldMoveResponse m_worldMove;
+	GameClientLib::CObservedObjects m_observedObjects;

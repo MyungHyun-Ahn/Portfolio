@@ -5,11 +5,11 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Templates/PimplPtr.h"
 #include "MMOUiString.h"
-#include "GameLoginSubsystem.generated.h"
+#include "GameClientSubsystem.generated.h"
 
-namespace GameLoginBridge
+namespace GameClientLib
 {
-	class ILogin;
+	class IGameClient;
 }
 
 enum class EGameLoginPhase : uint8
@@ -19,7 +19,7 @@ enum class EGameLoginPhase : uint8
 
 // 연결은 화면이 아니라 GameInstance에 귀속된다. PIE 인스턴스마다 별도로 정리한다.
 UCLASS()
-class MMOCLIENTNETWORK_API UGameLoginSubsystem final : public UGameInstanceSubsystem
+class MMOCLIENTNETWORK_API UGameClientSubsystem final : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
 
@@ -83,7 +83,7 @@ private:
 	bool bMovementConfigured = false;
 	TPimplPtr<class FNearbyActors> Nearby;
 	bool TickSession(float DeltaSeconds);
-	GameLoginBridge::ILogin* Session = nullptr;
+	GameClientLib::IGameClient* Session = nullptr;
 	uint32 SessionServerId = 0;
 	FTSTicker::FDelegateHandle TickHandle;
 	bool bStartFailed = false;

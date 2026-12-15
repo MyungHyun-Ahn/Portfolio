@@ -2,14 +2,12 @@
 
 #include "MMO_Client.h"
 #include "Private/UI/SGameLogin.h"
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
-#include "Misc/CommandLine.h"
-#include "Misc/Parse.h"
 #include "Modules/ModuleManager.h"
 
 DEFINE_LOG_CATEGORY(LogMMO_Client);
@@ -26,7 +24,7 @@ class FMMOClientModule final : public FDefaultGameModuleImpl
 public:
 	void StartupModule() override
 	{
-		if (IsRunningCommandlet() || IsRunningDedicatedServer() || FParse::Param(FCommandLine::Get(), TEXT("MMOChatLogin"))) return;
+		if (IsRunningCommandlet() || IsRunningDedicatedServer()) return;
 		FWorldDelegates::OnWorldPostActorTick.AddRaw(this, &FMMOClientModule::UpdateScreen);
 		FWorldDelegates::OnWorldCleanup.AddRaw(this, &FMMOClientModule::OnWorldCleanup);
 	}
@@ -53,7 +51,7 @@ private:
 		if (!World || !World->IsGameWorld() || !World->HasBegunPlay() || !FSlateApplication::IsInitialized()) return;
 		auto* Instance = World->GetGameInstance();
 		if (!Instance) return;
-		auto* Session = Instance->GetSubsystem<UGameLoginSubsystem>();
+		auto* Session = Instance->GetSubsystem<UGameClientSubsystem>();
 		if (!Session) return;
 		if (auto* View = Presentations.Find(World))
 		{

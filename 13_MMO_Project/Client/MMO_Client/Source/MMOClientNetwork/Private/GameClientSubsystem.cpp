@@ -1,4 +1,4 @@
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "SWorldTransitionCover.h"
 #include "Engine/GameViewportClient.h"
 #include "Misc/App.h"
@@ -14,16 +14,16 @@
 #include "Misc/Paths.h"
 #include "NiagaraSystem.h"
 #include <string_view>
-#include "GameLoginId.h"
+#include "LoginId.h"
 
 
-bool UGameLoginSubsystem::EnsureGameData()
+bool UGameClientSubsystem::EnsureGameData()
 {
 	// 기본은 Content/GameData다. -MMOGameData=<폴더>로 다른 묶음을 읽는다(에셋이 없을 때의 표시를 보는 시험 등).
 	FString DataRoot = FPaths::ProjectContentDir() / TEXT("GameData");
 	FParse::Value(FCommandLine::Get(), TEXT("MMOGameData="), DataRoot);
 	DataRoot = FPaths::ConvertRelativePathToFull(DataRoot);
-	if (!GameLoginBridge::LoadGameData(*DataRoot))
+	if (!GameClientLib::LoadGameData(*DataRoot))
 	{
 		UE_LOG(LogTemp, Error,
 			TEXT("event=game_data_load_failed data_root=%s | 클라이언트 게임 데이터를 읽지 못했습니다. 서버 목록과 이동이 꺼집니다."), *DataRoot);
@@ -40,13 +40,13 @@ bool UGameLoginSubsystem::EnsureGameData()
 		{
 			GConfig->GetString(TEXT("MMO"), TEXT("Language"), Language, GGameIni);
 		}
-		GameLoginBridge::SetLanguage(Language.Equals(TEXT("en"), ESearchCase::IgnoreCase) ?
-			GameLoginBridge::ELanguage::English : GameLoginBridge::ELanguage::Korean);
+		GameClientLib::SetLanguage(Language.Equals(TEXT("en"), ESearchCase::IgnoreCase) ?
+			GameClientLib::ELanguage::English : GameClientLib::ELanguage::Korean);
 		bUiStringsValid = true;
 		for (uint32 Id = static_cast<uint32>(EMMOUiString::First); Id <= static_cast<uint32>(EMMOUiString::Last); ++Id)
 		{
 			const char* pText = nullptr;
-			if (!GameLoginBridge::GetText(Id, pText))
+			if (!GameClientLib::GetText(Id, pText))
 			{
 				bUiStringsValid = false;
 				UE_LOG(LogTemp, Error, TEXT("event=ui_string_missing string_id=%u | String 표에 화면 문자열이 없습니다."), Id);
@@ -56,36 +56,36 @@ bool UGameLoginSubsystem::EnsureGameData()
 	return bUiStringsValid;
 }
 
-FText UGameLoginSubsystem::GetText(EMMOUiString Key)
+FText UGameClientSubsystem::GetText(EMMOUiString Key)
 {
 	check(IsInGameThread());
 	const char* pText = nullptr;
 	// 화면이 프레임마다 부르므로 이미 로드된 경우를 먼저 본다. 실패하면 로드(와 언어 초기화)를 한 번 시도한다.
-	if (!GameLoginBridge::GetText(static_cast<unsigned int>(Key), pText) &&
-		(!EnsureGameData() || !GameLoginBridge::GetText(static_cast<unsigned int>(Key), pText)))
+	if (!GameClientLib::GetText(static_cast<unsigned int>(Key), pText) &&
+		(!EnsureGameData() || !GameClientLib::GetText(static_cast<unsigned int>(Key), pText)))
 	{
 		return FText::FromString(FString::Printf(TEXT("#%u"), static_cast<uint32>(Key)));
 	}
 	return FText::FromString(UTF8_TO_TCHAR(pText));
 }
 
-EMMOLanguage UGameLoginSubsystem::GetLanguage()
+EMMOLanguage UGameClientSubsystem::GetLanguage()
 {
 	check(IsInGameThread());
 	EnsureGameData();	// 시작 언어(실행 인자, 설정)를 먼저 반영한다.
-	return static_cast<EMMOLanguage>(GameLoginBridge::GetLanguage());
+	return static_cast<EMMOLanguage>(GameClientLib::GetLanguage());
 }
 
-void UGameLoginSubsystem::SetLanguage(EMMOLanguage Language)
+void UGameClientSubsystem::SetLanguage(EMMOLanguage Language)
 {
 	check(IsInGameThread());
 	EnsureGameData();	// 시작 언어 초기화가 이 선택을 덮어쓰지 않게 먼저 끝낸다.
-	GameLoginBridge::SetLanguage(static_cast<GameLoginBridge::ELanguage>(Language));
+	GameClientLib::SetLanguage(static_cast<GameClientLib::ELanguage>(Language));
 	GConfig->SetString(TEXT("MMO"), TEXT("Language"), Language == EMMOLanguage::English ? TEXT("en") : TEXT("ko"), GGameIni);
 	GConfig->Flush(false, GGameIni);
 }
 
-int32 UGameLoginSubsystem::GetServerCount()
+int32 UGameClientSubsystem::GetServerCount()
 {
 	check(IsInGameThread());
 	if (!EnsureGameData())
@@ -97,21 +97,21 @@ int32 UGameLoginSubsystem::GetServerCount()
 	const char* pName = nullptr;
 	const char* pIp = nullptr;
 	unsigned short Port = 0;
-	while (GameLoginBridge::GetServer(static_cast<unsigned int>(Count), ServerId, pName, pIp, Port))
+	while (GameClientLib::GetServer(static_cast<unsigned int>(Count), ServerId, pName, pIp, Port))
 	{
 		++Count;
 	}
 	return Count;
 }
 
-bool UGameLoginSubsystem::GetServer(int32 Index, uint32& OutServerId, FString& OutName)
+bool UGameClientSubsystem::GetServer(int32 Index, uint32& OutServerId, FString& OutName)
 {
 	check(IsInGameThread());
 	unsigned int ServerId = 0;
 	const char* pName = nullptr;
 	const char* pIp = nullptr;
 	unsigned short Port = 0;
-	if (Index < 0 || !EnsureGameData() || !GameLoginBridge::GetServer(static_cast<unsigned int>(Index), ServerId, pName, pIp, Port))
+	if (Index < 0 || !EnsureGameData() || !GameClientLib::GetServer(static_cast<unsigned int>(Index), ServerId, pName, pIp, Port))
 	{
 		return false;
 	}
@@ -120,11 +120,11 @@ bool UGameLoginSubsystem::GetServer(int32 Index, uint32& OutServerId, FString& O
 	return true;
 }
 
-bool UGameLoginSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
+bool UGameClientSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 {
 	check(IsInGameThread());
 	// 서버·네이티브 클라이언트와 같은 규칙(영문 대소문자·숫자·'_' 1~20자)으로 세션을 건드리기 전에 거른다.
-	if (!Game::IsValidLoginId(std::wstring_view(*Id, Id.Len())))
+	if (!GameClientLib::IsValidLoginId(std::wstring_view(*Id, Id.Len())))
 	{
 		return false;
 	}
@@ -155,7 +155,7 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 			const char* pName = nullptr;
 			const char* pIp = nullptr;
 			unsigned short RowPort = 0;
-			for (unsigned int Index = 0; EnsureGameData() && GameLoginBridge::GetServer(Index, RowServerId, pName, pIp, RowPort); ++Index)
+			for (unsigned int Index = 0; EnsureGameData() && GameClientLib::GetServer(Index, RowServerId, pName, pIp, RowPort); ++Index)
 			{
 				if (RowServerId == ServerId)
 				{
@@ -170,7 +170,7 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 				return false;
 			}
 		}
-		Session = GameLoginBridge::Create(TCHAR_TO_ANSI(*Ip), static_cast<uint16>(Port));
+		Session = GameClientLib::Create(TCHAR_TO_ANSI(*Ip), static_cast<uint16>(Port));
 		bStartFailed = !Session;
 		if (!Session)
 		{
@@ -184,7 +184,7 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 			!Session->ConfigureApproach(MarginCm, HoldSeconds))
 		{
 			UE_LOG(LogTemp, Error, TEXT("event=invalid_approach_settings | Invalid approach margin or hold interval"));
-			GameLoginBridge::Destroy(Session);
+			GameClientLib::Destroy(Session);
 			Session = nullptr;
 			bStartFailed = true;
 			return false;
@@ -202,14 +202,14 @@ bool UGameLoginSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 				FailWorldEntry();
 			}
 		});
-		TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UGameLoginSubsystem::TickSession));
+		TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UGameClientSubsystem::TickSession));
 	}
 	if (!Session->Submit(*Id)) return false;
 	CompletionWorld.Reset();
 	return true;
 }
 
-void UGameLoginSubsystem::ShowCover()
+void UGameClientSubsystem::ShowCover()
 {
 	RemoveCover();
 	auto* Viewport = GetGameInstance()->GetGameViewportClient();
@@ -219,7 +219,7 @@ void UGameLoginSubsystem::ShowCover()
 	Viewport->AddViewportWidgetContent(Cover.ToSharedRef(), MAX_int32);
 }
 
-void UGameLoginSubsystem::RemoveCover()
+void UGameClientSubsystem::RemoveCover()
 {
 	if (Cover && CoverViewport.IsValid()) CoverViewport->RemoveViewportWidgetContent(Cover.ToSharedRef());
 	Cover.Reset();
@@ -228,12 +228,12 @@ void UGameLoginSubsystem::RemoveCover()
 	FadeSeconds = 0.f;
 }
 
-bool UGameLoginSubsystem::HasPaintedTravelCover() const
+bool UGameClientSubsystem::HasPaintedTravelCover() const
 {
 	return !bEntryFailed && (Cover ? Cover->HasPainted() : !FApp::CanEverRender());
 }
 
-void UGameLoginSubsystem::FailWorldEntry()
+void UGameClientSubsystem::FailWorldEntry()
 {
 	bEntryFailed = true;
 	bAwaitingCover = false;
@@ -242,7 +242,7 @@ void UGameLoginSubsystem::FailWorldEntry()
 	RemoveCover();
 }
 
-void UGameLoginSubsystem::OnSelfCameraView(const UWorld* World, uint64 EntityId)
+void UGameClientSubsystem::OnSelfCameraView(const UWorld* World, uint64 EntityId)
 {
 	uint64 Id;
 	int32 X, Y;
@@ -253,7 +253,7 @@ void UGameLoginSubsystem::OnSelfCameraView(const UWorld* World, uint64 EntityId)
 	}
 }
 
-bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
+bool UGameClientSubsystem::TickSession(float DeltaSeconds)
 {
 	check(IsInGameThread());
 	UWorld* World = GetGameInstance()->GetWorld();
@@ -267,17 +267,17 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 	if (Nearby) Nearby->StepSkillFlashes(DeltaSeconds);
 	const auto PreviousPhase = Session->GetPhase();
 	Session->Tick(World && World == CompletionWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr, DeltaSeconds);
-	if (Nearby && Session->GetPhase() == GameLoginBridge::EPhase::Failed)
+	if (Nearby && Session->GetPhase() == GameClientLib::EPhase::Failed)
 	{
 		Nearby->Clear();
 		Nearby.Reset();
 		CompletionWorld.Reset();
 	}
-	if (Session->GetPhase() == GameLoginBridge::EPhase::Failed || Session->IsEntryRejected())
+	if (Session->GetPhase() == GameClientLib::EPhase::Failed || Session->IsEntryRejected())
 	{
 		FailWorldEntry();
 	}
-	else if (PreviousPhase != GameLoginBridge::EPhase::Accepted && Session->GetPhase() == GameLoginBridge::EPhase::Accepted)
+	else if (PreviousPhase != GameClientLib::EPhase::Accepted && Session->GetPhase() == GameClientLib::EPhase::Accepted)
 	{
 		ShowCover();
 	}
@@ -310,7 +310,7 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 	}
 	// 승인된 맵의 레벨은 Map 테이블의 LevelAssetPath다. 없으면 Target이 비어 이동도 완료 요청도 하지 않는다.
 	const char* pLevelAssetPath = nullptr;
-	const bool bHasLevel = GameLoginBridge::GetMapLevel(MapId, pLevelAssetPath);
+	const bool bHasLevel = GameClientLib::GetMapLevel(MapId, pLevelAssetPath);
 	const FString Target = bHasLevel ? FString(UTF8_TO_TCHAR(pLevelAssetPath)) : FString();
 	if (bEntryFailed || !World || World->GetGameInstance() != GetGameInstance() || !World->IsGameWorld() || World->bIsTearingDown) return true;
 	if (TravelMapId != MapId || TravelInstanceId != InstanceId)
@@ -372,33 +372,33 @@ bool UGameLoginSubsystem::TickSession(float DeltaSeconds)
 	return true;
 }
 
-bool UGameLoginSubsystem::CanMove(const UWorld* World) const
+bool UGameClientSubsystem::CanMove(const UWorld* World) const
 {
 	return bMovementConfigured && IsEnteredWorld(World);
 }
 
-bool UGameLoginSubsystem::IsEnteredWorld(const UWorld* World) const
+bool UGameClientSubsystem::IsEnteredWorld(const UWorld* World) const
 {
 	return World && World == CompletionWorld.Get() && World == GetGameInstance()->GetWorld() && !World->bIsTearingDown && Session &&
-		Session->GetPhase() == GameLoginBridge::EPhase::Accepted;
+		Session->GetPhase() == GameClientLib::EPhase::Accepted;
 }
 
-bool UGameLoginSubsystem::StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample)
+bool UGameClientSubsystem::StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample)
 {
 	return CanMove(World) && Session->StartSelfMove(X, Y, bHeldSample);
 }
 
-bool UGameLoginSubsystem::RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim)
+bool UGameClientSubsystem::RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim)
 {
 	return CanMove(World) && Session->RequestSkill(Nearby.Get(), SkillId, Target, FMath::RoundToInt32(Aim.X), FMath::RoundToInt32(Aim.Y));
 }
 
-bool UGameLoginSubsystem::RequestSkillOrApproach(const UWorld* World, uint32 SkillId, uint64 Target)
+bool UGameClientSubsystem::RequestSkillOrApproach(const UWorld* World, uint32 SkillId, uint64 Target)
 {
 	return CanMove(World) && Session->RequestSkillOrApproach(Nearby.Get(), SkillId, Target);
 }
 
-void UGameLoginSubsystem::CancelApproach(const UWorld* World)
+void UGameClientSubsystem::CancelApproach(const UWorld* World)
 {
 	if (CanMove(World))
 	{
@@ -406,13 +406,13 @@ void UGameLoginSubsystem::CancelApproach(const UWorld* World)
 	}
 }
 
-ANearbyMonster* UGameLoginSubsystem::FindApproachTarget(const UWorld* World) const
+ANearbyMonster* UGameClientSubsystem::FindApproachTarget(const UWorld* World) const
 {
 	unsigned long long Target{};
 	return CanMove(World) && Nearby && Session->FindApproachTarget(Target) ? Nearby->FindMonster(Target) : nullptr;
 }
 
-TOptional<float> UGameLoginSubsystem::SelfCastProgress(const UWorld* World) const
+TOptional<float> UGameClientSubsystem::SelfCastProgress(const UWorld* World) const
 {
 	double Fraction{};
 	if (IsEnteredWorld(World) && Session->GetSelfCastProgress(Fraction))
@@ -422,7 +422,7 @@ TOptional<float> UGameLoginSubsystem::SelfCastProgress(const UWorld* World) cons
 	return {};
 }
 
-float UGameLoginSubsystem::SkillReadyFraction(const UWorld* World, uint32 SkillId) const
+float UGameClientSubsystem::SkillReadyFraction(const UWorld* World, uint32 SkillId) const
 {
 	double Remain, Total;
 	if (CanMove(World) && Session->GetSkillCooldown(SkillId, Remain, Total) && Total > 0)
@@ -430,12 +430,12 @@ float UGameLoginSubsystem::SkillReadyFraction(const UWorld* World, uint32 SkillI
 	return 1.f;
 }
 
-void UGameLoginSubsystem::StopSelfMove(const UWorld* World)
+void UGameClientSubsystem::StopSelfMove(const UWorld* World)
 {
 	if (CanMove(World)) Session->StopSelfMove();
 }
 
-bool UGameLoginSubsystem::RequestWorldMove(const UWorld* World, uint32 MapId)
+bool UGameClientSubsystem::RequestWorldMove(const UWorld* World, uint32 MapId)
 {
 	// 이동 설정에 실패한 맵에서도 다른 맵으로 나갈 수 있어야 한다. 입장 완료와 중복 요청은 공용 RequestWorldMove가 판정한다.
 	if (!IsEnteredWorld(World) || !Session->RequestWorldMove(MapId))
@@ -447,35 +447,35 @@ bool UGameLoginSubsystem::RequestWorldMove(const UWorld* World, uint32 MapId)
 	return true;
 }
 
-void UGameLoginSubsystem::DrawSkillAreas(const UWorld* World, ULineBatchComponent& Lines, double FloorZ) const
+void UGameClientSubsystem::DrawSkillAreas(const UWorld* World, ULineBatchComponent& Lines, double FloorZ) const
 {
 	if (Nearby && IsEnteredWorld(World)) Nearby->DrawSkillAreas(Lines, FloorZ);
 }
 
-bool UGameLoginSubsystem::GetSelfDestination(const UWorld* World, FVector2D& Destination) const
+bool UGameClientSubsystem::GetSelfDestination(const UWorld* World, FVector2D& Destination) const
 {
 	return CanMove(World) && Session->GetSelfDestination(Destination.X, Destination.Y);
 }
 
-bool UGameLoginSubsystem::GetSelfMotion(const UWorld* World, double& X, double& Y, double& VX, double& VY) const
+bool UGameClientSubsystem::GetSelfMotion(const UWorld* World, double& X, double& Y, double& VX, double& VY) const
 {
 	return CanMove(World) && Session->GetSelfMotion(X, Y, VX, VY);
 }
 
-bool UGameLoginSubsystem::GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const
+bool UGameClientSubsystem::GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const
 {
 	return World && CompletionWorld.Get() == World && GetGameInstance()->GetWorld() == World &&
-		!World->bIsTearingDown && Session && Session->GetPhase() == GameLoginBridge::EPhase::Accepted &&
+		!World->bIsTearingDown && Session && Session->GetPhase() == GameClientLib::EPhase::Accepted &&
 		Session->GetSelfSpawn(Id, X, Y);
 }
 
-EGameLoginPhase UGameLoginSubsystem::GetLoginPhase() const
+EGameLoginPhase UGameClientSubsystem::GetLoginPhase() const
 {
 	if (!Session)
 	{
 		return bStartFailed ? EGameLoginPhase::Failed : EGameLoginPhase::Idle;
 	}
-	using GameLoginBridge::EPhase;
+	using GameClientLib::EPhase;
 	switch (Session->GetPhase())
 	{
 	case EPhase::Idle: return EGameLoginPhase::Idle;
@@ -487,7 +487,7 @@ EGameLoginPhase UGameLoginSubsystem::GetLoginPhase() const
 	}
 }
 
-void UGameLoginSubsystem::CloseSession()
+void UGameClientSubsystem::CloseSession()
 {
 	RemoveCover();
 	DepartureWorld.Reset();
@@ -507,12 +507,12 @@ void UGameLoginSubsystem::CloseSession()
 	TickHandle.Reset();
 	if (Session)
 	{
-		GameLoginBridge::Destroy(Session);
+		GameClientLib::Destroy(Session);
 		Session = nullptr;
 	}
 }
 
-void UGameLoginSubsystem::PreloadSkillAssets()
+void UGameClientSubsystem::PreloadSkillAssets()
 {
 	if (bSkillAssetsPreloaded)
 	{
@@ -520,7 +520,7 @@ void UGameLoginSubsystem::PreloadSkillAssets()
 	}
 	bSkillAssetsPreloaded = true;
 	TSet<FString> Paths;
-	GameLoginBridge::VisitSkillAssetPaths([](const char* AssetPath, void* Context)
+	GameClientLib::VisitSkillAssetPaths([](const char* AssetPath, void* Context)
 	{
 		static_cast<TSet<FString>*>(Context)->Add(UTF8_TO_TCHAR(AssetPath));
 	}, &Paths);
@@ -546,9 +546,9 @@ void UGameLoginSubsystem::PreloadSkillAssets()
 	UE_LOG(LogTemp, Log, TEXT("event=skill_assets_preloaded loaded=%d missing=%d | 스킬 연출 에셋을 미리 읽었습니다."), SkillAssets.Num(), Missing);
 }
 
-void UGameLoginSubsystem::Deinitialize()
+void UGameClientSubsystem::Deinitialize()
 {
 	CloseSession();
-	GameLoginBridge::UnloadGameData();
+	GameClientLib::UnloadGameData();
 	Super::Deinitialize();
 }

@@ -1,6 +1,6 @@
 #include "SMapMoveDebug.h"
 #include "MMOGameFonts.h"
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -25,7 +25,7 @@ void SMapMoveDebug::Construct(const FArguments& Args)
 				SNew(SBox).WidthOverride(90)
 				[
 					SAssignNew(MapIdBox, SEditableTextBox).Font(MMOGameFonts::UI(12))
-					.HintText_Lambda([] { return UGameLoginSubsystem::GetText(EMMOUiString::DebugMapMoveHint); })
+					.HintText_Lambda([] { return UGameClientSubsystem::GetText(EMMOUiString::DebugMapMoveHint); })
 					.OnTextCommitted_Lambda([this](const FText&, ETextCommit::Type Commit)
 					{
 						if (Commit == ETextCommit::OnEnter) Submit();
@@ -36,7 +36,7 @@ void SMapMoveDebug::Construct(const FArguments& Args)
 			[
 				SNew(SButton).OnClicked(this, &SMapMoveDebug::Submit)
 				[
-					SNew(STextBlock).Font(MMOGameFonts::UI(12)).Text_Lambda([] { return UGameLoginSubsystem::GetText(EMMOUiString::DebugMapMoveSubmit); })
+					SNew(STextBlock).Font(MMOGameFonts::UI(12)).Text_Lambda([] { return UGameClientSubsystem::GetText(EMMOUiString::DebugMapMoveSubmit); })
 				]
 			]
 		]

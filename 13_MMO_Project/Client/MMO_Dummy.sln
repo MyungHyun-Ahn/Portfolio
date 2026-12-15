@@ -11,7 +11,7 @@ Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "ClientNetworkLib", "ClientN
 EndProject
 Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "GameCoreLib", "..\Common\GameCoreLib\GameCoreLib.vcxproj", "{89EC0AC8-430A-477B-8E4B-B7A09E54D9A0}"
 EndProject
-Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "GameLogin", "GameLogin\GameLogin.vcxproj", "{C6C0303A-E56E-4B7A-B7BF-409C8EE48883}"
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "GameClientLib", "GameClientLib\GameClientLib.vcxproj", "{C6C0303A-E56E-4B7A-B7BF-409C8EE48883}"
 EndProject
 Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "DummyClient", "DummyClient\DummyClient.vcxproj", "{82693D15-E9EE-4EDB-BD46-706313BD2CFB}"
 EndProject

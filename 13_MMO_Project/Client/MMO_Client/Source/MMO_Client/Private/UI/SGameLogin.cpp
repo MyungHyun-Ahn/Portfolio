@@ -1,6 +1,6 @@
 #include "SGameLogin.h"
 #include "MMOGameFonts.h"
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "Misc/Paths.h"
 #include "Algo/AllOf.h"
 #include "Styling/CoreStyle.h"
@@ -23,7 +23,7 @@ namespace
 	// 화면 글자는 코드에 쓰지 않고 String 표에서 현재 언어로 찾는다. 위젯은 속성으로 물려 두어 언어를 바꾸면 바로 바뀐다.
 	FText Text(EMMOUiString Key)
 	{
-		return UGameLoginSubsystem::GetText(Key);
+		return UGameClientSubsystem::GetText(Key);
 	}
 
 	TSharedRef<STextBlock> Label(EMMOUiString Key, int32 Size, const FLinearColor& Color)
@@ -46,7 +46,7 @@ void SGameLogin::Construct(const FArguments& Args)
 		ServerIndices.Add(MakeShared<int32>(Index));
 	}
 	SelectedServer = ServerIndices.IsEmpty() ? nullptr : ServerIndices[0];
-	const EMMOLanguage CurrentLanguage = UGameLoginSubsystem::GetLanguage();
+	const EMMOLanguage CurrentLanguage = UGameClientSubsystem::GetLanguage();
 	for (const EMMOLanguage Language : { EMMOLanguage::Korean, EMMOLanguage::English })
 	{
 		Languages.Add(MakeShared<EMMOLanguage>(Language));
@@ -81,7 +81,7 @@ void SGameLogin::Construct(const FArguments& Args)
 		{
 			if (!Item) return;
 			SelectedLanguage = Item;
-			UGameLoginSubsystem::SetLanguage(*Item);
+			UGameClientSubsystem::SetLanguage(*Item);
 		})
 		.OnGenerateWidget_Lambda([](TSharedPtr<EMMOLanguage> Item)
 		{

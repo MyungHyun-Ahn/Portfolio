@@ -46,7 +46,7 @@ int main(int argc, char** argv)
 	CHECK(argc == 2 && table.Load(argv[1]));
 	const auto& slash = table.GetRows().at(1);
 	const auto& cone = table.GetRows().at(2);
-	Game::CSkillState a, b;
+	GameClientLib::CSkillState a, b;
 	CHECK(a.CanUse(1) && a.GetCooldown(1) == 0);
 	CHECK(a.Use(slash, 11, {}, {}) && !a.Use(slash, 12, {}, {}));
 	a.Step(0.125);
@@ -61,7 +61,7 @@ int main(int argc, char** argv)
 	a.Step(60);
 	CHECK(a.CanUse(2) && a.GetCooldown(2) == 0);
 	const auto& thrust = table.GetRows().at(3);
-	Game::CSkillState faulted;
+	GameClientLib::CSkillState faulted;
 	failNextAllocation = true;
 	try { CHECK(!faulted.Use(thrust, 30, {}, {})); }
 	catch (const std::bad_alloc&) { CHECK(false && "cooldown allocation escaped Use"); }
@@ -129,7 +129,7 @@ int main(int argc, char** argv)
 	CHECK(a.CanUse(3));
 	for (const unsigned duration : {0u, 249u, 250u, 251u})
 	{
-		Game::CSkillState locks;
+		GameClientLib::CSkillState locks;
 		auto first = slash, next = cone;
 		first.m_moveLockMs = 500;
 		next.m_moveLockMs = duration;
@@ -148,7 +148,7 @@ int main(int argc, char** argv)
 	for (const double invalid : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN(),
 		std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()})
 	{
-		Game::CSkillState timers;
+		GameClientLib::CSkillState timers;
 		CHECK(timers.Use(thrust, 71, {}, {}));
 		timers.SetMoveLockResponse(71, true, thrust.GetMoveLockMs());
 		CHECK(!timers.Step(invalid) && timers.GetCooldown(3) == 5000 && timers.IsMoveLockedBy(71));
@@ -158,7 +158,7 @@ int main(int argc, char** argv)
 	}
 	{
 		// 응답은 보낸 순서대로 온다. 마지막 잠금 요청의 응답에서, 승인된 잠금 중 가장 긴 것을 그때부터 센다.
-		Game::CSkillState order;
+		GameClientLib::CSkillState order;
 		CHECK(order.Use(cone, 81, {}, {}) && order.Use(slash, 82, {}, {}));
 		CHECK(!order.Step(1) && order.IsMoveLockedBy(81));
 		order.SetMoveLockResponse(81, true, cone.GetMoveLockMs());

@@ -1,6 +1,6 @@
 #include "pch.h"
 #include <algorithm>
-#include "GameLoginId.h"
+#include "LoginId.h"
 #include "SClientNetworkSettings.h"
 #include "Move/SMoveBehaviorConfig.h"
 #include "Hunt/SHuntBehaviorConfig.h"
@@ -128,7 +128,7 @@ namespace DummyClient::Config
 			config.m_botPrefix = text;
 		}
 		if (config.m_botPrefix.empty()
-			|| !Game::IsValidLoginId(config.m_botPrefix + std::wstring(kBotNumberDigits, L'0')))
+			|| !GameClientLib::IsValidLoginId(config.m_botPrefix + std::wstring(kBotNumberDigits, L'0')))
 		{
 			return "config_bot_prefix_invalid";
 		}

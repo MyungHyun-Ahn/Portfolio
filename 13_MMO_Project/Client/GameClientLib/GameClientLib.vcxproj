@@ -33,8 +33,8 @@
     <ClCompile Include="GameClientHandlers.cpp" />
     <ClCompile Include="$(Generated)\Client\GameClient.g.cpp" />
     <ClCompile Include="$(Generated)\Client\ClientPacketDispatch.g.cpp" />
-    <ClCompile Include="GameLoginFacade.cpp" /><ClInclude Include="GameLoginFacade.h" />
-    <ClInclude Include="CObservedObjects.h" /><ClInclude Include="GameLoginId.h" /><ClInclude Include="GameLoginTypes.h" /><ClInclude Include="pch.h" /><None Include="GameClientMembers.inc" />
+    <ClCompile Include="GameClientFacade.cpp" /><ClInclude Include="GameClientFacade.h" />
+    <ClInclude Include="CObservedObjects.h" /><ClInclude Include="LoginId.h" /><ClInclude Include="GameClientLibTypes.h" /><ClInclude Include="pch.h" /><None Include="GameClientMembers.inc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

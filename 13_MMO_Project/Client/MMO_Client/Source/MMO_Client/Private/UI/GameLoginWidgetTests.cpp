@@ -2,7 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 #include "Engine/GameInstance.h"
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "Misc/AutomationTest.h"
 #include "Layout/Children.h"
 #include "Widgets/Input/SButton.h"
@@ -37,7 +37,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameLoginFormTest, "MMO.Client.UI.LoginForm",
 bool FGameLoginFormTest::RunTest(const FString& Parameters)
 {
 	auto* Instance = NewObject<UGameInstance>();
-	auto* Session = NewObject<UGameLoginSubsystem>(Instance);
+	auto* Session = NewObject<UGameClientSubsystem>(Instance);
 	auto Screen = SNew(SGameLogin).Session(Session);
 	TArray<TSharedRef<SWidget>> Fields, Buttons, Labels;
 	FindLoginControls(Screen, TEXT("SEditableTextBox"), Fields);
@@ -56,24 +56,24 @@ bool FGameLoginFormTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Rejected before starting a connection"), Session->GetLoginPhase() == EGameLoginPhase::Idle);
 		const bool bShowsError = Labels.ContainsByPredicate([](const TSharedRef<SWidget>& Widget)
 		{
-			return StaticCastSharedRef<STextBlock>(Widget)->GetText().EqualTo(UGameLoginSubsystem::GetText(EMMOUiString::LoginInvalidAccountId));
+			return StaticCastSharedRef<STextBlock>(Widget)->GetText().EqualTo(UGameClientSubsystem::GetText(EMMOUiString::LoginInvalidAccountId));
 		});
 		TestTrue(TEXT("Inline validation explains the error"), bShowsError);
 	}
 	// 언어를 바꾸면 String 표의 그 언어 열을 쓴다. 서버 이름(2001)은 두 언어가 다르다.
-	const EMMOLanguage Original = UGameLoginSubsystem::GetLanguage();
+	const EMMOLanguage Original = UGameClientSubsystem::GetLanguage();
 	uint32 ServerId = 0;
 	FString Name;
-	UGameLoginSubsystem::SetLanguage(EMMOLanguage::English);
+	UGameClientSubsystem::SetLanguage(EMMOLanguage::English);
 	TestTrue(TEXT("English server name"), Session->GetServer(0, ServerId, Name) && Name == TEXT("Local"));
-	TestTrue(TEXT("English language name"), UGameLoginSubsystem::GetText(EMMOUiString::LanguageKorean).ToString() == TEXT("한국어"));
-	TestTrue(TEXT("English label"), UGameLoginSubsystem::GetText(EMMOUiString::LoginLanguageLabel).ToString() == TEXT("LANGUAGE"));
-	UGameLoginSubsystem::SetLanguage(EMMOLanguage::Korean);
+	TestTrue(TEXT("English language name"), UGameClientSubsystem::GetText(EMMOUiString::LanguageKorean).ToString() == TEXT("한국어"));
+	TestTrue(TEXT("English label"), UGameClientSubsystem::GetText(EMMOUiString::LoginLanguageLabel).ToString() == TEXT("LANGUAGE"));
+	UGameClientSubsystem::SetLanguage(EMMOLanguage::Korean);
 	TestTrue(TEXT("Korean server name"), Session->GetServer(0, ServerId, Name) && Name == TEXT("로컬"));
-	TestTrue(TEXT("Korean label"), UGameLoginSubsystem::GetText(EMMOUiString::LoginLanguageLabel).ToString() == TEXT("언어"));
+	TestTrue(TEXT("Korean label"), UGameClientSubsystem::GetText(EMMOUiString::LoginLanguageLabel).ToString() == TEXT("언어"));
 	// 게임 제목은 고유 이름이라 번역하지 않는다.
-	TestTrue(TEXT("Title is not translated"), UGameLoginSubsystem::GetText(EMMOUiString::LoginTitle).ToString() == TEXT("Ashen Gate"));
-	UGameLoginSubsystem::SetLanguage(Original);
+	TestTrue(TEXT("Title is not translated"), UGameClientSubsystem::GetText(EMMOUiString::LoginTitle).ToString() == TEXT("Ashen Gate"));
+	UGameClientSubsystem::SetLanguage(Original);
 	return true;
 }
 #endif

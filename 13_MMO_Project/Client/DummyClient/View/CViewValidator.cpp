@@ -132,7 +132,7 @@ namespace DummyClient::View
 		client.Fail(kReasons[index], 0, event.m_id);
 	}
 
-	SViewStats::EOwner CViewValidator::getOwner(const Game::SObservedObject &object) const noexcept
+	SViewStats::EOwner CViewValidator::getOwner(const GameClientLib::SObservedObject &object) const noexcept
 	{
 		if (object.m_objectType == GameData::EObjectType::Monster)
 		{

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Game
+namespace GameClientLib
 {
 	struct SObservedObject
 	{
@@ -50,7 +50,7 @@ namespace Game
 		}
 
 		// true + nullptr: 유효한 통지지만 현재 단계에서는 표시하지 않는다.
-		bool Apply(const SNotiSpawn& packet, const CWorldMoveResponse& world, double speedCmPerSecond, const SObservedObject*& outApplied) noexcept
+		bool Apply(const Game::SNotiSpawn& packet, const CWorldMoveResponse& world, double speedCmPerSecond, const SObservedObject*& outApplied) noexcept
 		{
 			outApplied = nullptr;
 			const auto& object = packet.m_upObject;
@@ -75,18 +75,18 @@ namespace Game
 				SObservedObject observed{ object->m_objectType, static_cast<double>(object->m_xCm), static_cast<double>(object->m_yCm), speedCmPerSecond };
 				if (objectType == GameData::EObjectType::Character)
 				{
-					observed.m_nickname = static_cast<const SCharacterObjectData&>(*object).m_nickname;
+					observed.m_nickname = static_cast<const Game::SCharacterObjectData&>(*object).m_nickname;
 				}
 				else if (objectType == GameData::EObjectType::Monster)
 				{
-					const auto& monster = static_cast<const SMonsterObjectData&>(*object);
+					const auto& monster = static_cast<const Game::SMonsterObjectData&>(*object);
 					observed.m_monsterId = monster.m_monsterId;
 					observed.m_hp = monster.m_hp;
 					observed.m_maxHp = monster.m_maxHp;
 				}
 				else if (objectType == GameData::EObjectType::AreaEffect)
 				{
-					const auto& areaEffect = static_cast<const SAreaEffectObjectData&>(*object);
+					const auto& areaEffect = static_cast<const Game::SAreaEffectObjectData&>(*object);
 					observed.m_casterId = areaEffect.m_casterId;
 					observed.m_skillId = areaEffect.m_skillId;
 					observed.m_aimXCm = areaEffect.m_aimXCm;
@@ -94,7 +94,7 @@ namespace Game
 				}
 				else
 				{
-					const auto& projectile = static_cast<const SProjectileObjectData&>(*object);
+					const auto& projectile = static_cast<const Game::SProjectileObjectData&>(*object);
 					observed.m_casterId = projectile.m_casterId;
 					observed.m_skillId = projectile.m_skillId;
 				}
@@ -144,7 +144,7 @@ namespace Game
 			Clear();
 			return true;
 		}
-		bool Start(const SNotiMoveStart& packet, const CWorldMoveResponse& world) noexcept
+		bool Start(const Game::SNotiMoveStart& packet, const CWorldMoveResponse& world) noexcept
 		{
 			auto it = m_objects.find(packet.m_netEntityId);
 			if (!world.AcceptsNearby() || it == m_objects.end())
@@ -170,7 +170,7 @@ namespace Game
 			it->second.m_yCm = packet.m_startYCm;
 			return true;
 		}
-		void Stop(const SNotiMoveStop& packet, const CWorldMoveResponse& world) noexcept
+		void Stop(const Game::SNotiMoveStop& packet, const CWorldMoveResponse& world) noexcept
 		{
 			auto it = m_objects.find(packet.m_netEntityId);
 			if (!world.AcceptsNearby() || it == m_objects.end())

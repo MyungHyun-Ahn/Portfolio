@@ -25,7 +25,7 @@ namespace
 		explicit CTestClient(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
 		std::vector<GameData::EResultCode> m_moveStartResults;
 		std::vector<SSyncCall> m_syncCalls;
-		std::vector<std::pair<Game::EObservedInconsistency, std::uint64_t>> m_inconsistencies;
+		std::vector<std::pair<GameClientLib::EObservedInconsistency, std::uint64_t>> m_inconsistencies;
 		std::vector<std::pair<std::uint64_t, SSyncCall>> m_corrections;	// m_isApplied 자리에 isStop을 담는다.
 		std::vector<std::uint64_t> m_spawnedIds;
 		std::vector<std::uint64_t> m_despawnedIds;
@@ -37,9 +37,9 @@ namespace
 		{
 			m_syncCalls.push_back({before, synced, isApplied});
 		}
-		void onObservedSpawn(std::uint64_t id, const Game::SObservedObject&) noexcept override { m_spawnedIds.push_back(id); }
+		void onObservedSpawn(std::uint64_t id, const GameClientLib::SObservedObject&) noexcept override { m_spawnedIds.push_back(id); }
 		void onObservedDespawn(std::uint64_t id) noexcept override { m_despawnedIds.push_back(id); }
-		void onObservedInconsistency(Game::EObservedInconsistency kind, std::uint64_t id) noexcept override
+		void onObservedInconsistency(GameClientLib::EObservedInconsistency kind, std::uint64_t id) noexcept override
 		{
 			m_inconsistencies.emplace_back(kind, id);
 		}
@@ -89,7 +89,7 @@ int main(void)
 	const long port = std::strtol(portText, &end, 10);
 	Check(*end == '\0' && port > 0 && port <= 65535, "invalid TEST_PORT");
 	Check(client.Connect("127.0.0.1", static_cast<USHORT>(port), 0x77, 5000), "connect failed");
-	using State = Game::CWorldMoveResponse::EState;
+	using State = GameClientLib::CWorldMoveResponse::EState;
 	Wait(client, "timed out waiting for Loading", [&]() { return client.GetWorldMove().GetState() == State::Loading; });
 	// 데이터로 설정하는 경로: 테이블을 로드하기 전에는 실패하고, 로드한 뒤에는 현재 맵(7)이 클라이언트 데이터에 없어 실패한다.
 	Check(!client.ConfigureSelfMovement(), "configured from data before the client tables were loaded");
@@ -196,7 +196,7 @@ int main(void)
 	}
 
 	// 시야 훅: 보이는 객체의 이동 통지는 적용 전 시뮬레이션 좌표와 통지 좌표를, 모순 통지는 종류와 ID를 넘긴다.
-	using Game::EObservedInconsistency;
+	using GameClientLib::EObservedInconsistency;
 	const std::vector<std::pair<EObservedInconsistency, std::uint64_t>> expectedInconsistencies{
 		{EObservedInconsistency::UnknownMove, 7}, {EObservedInconsistency::UnknownMove, 7},
 		{EObservedInconsistency::UnknownDespawn, 7}, {EObservedInconsistency::DuplicateSpawn, nearbyId}};

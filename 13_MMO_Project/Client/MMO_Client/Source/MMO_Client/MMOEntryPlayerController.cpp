@@ -1,6 +1,6 @@
 #include "MMOEntryPlayerController.h"
 #include "SkillBarRecipe.h"
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "MMOMovementSettings.h"
 #include "MMOSelfCharacter.h"
 #include "NearbyMonster.h"
@@ -25,9 +25,9 @@ namespace
 		return FMath::Max(0.01f, GetDefault<UMMOMovementSettings>()->HoldIntervalSeconds);
 	}
 
-	UGameLoginSubsystem* FindLogin(UGameInstance* Instance)
+	UGameClientSubsystem* FindLogin(UGameInstance* Instance)
 	{
-		return Instance ? Instance->GetSubsystem<UGameLoginSubsystem>() : nullptr;
+		return Instance ? Instance->GetSubsystem<UGameClientSubsystem>() : nullptr;
 	}
 }
 

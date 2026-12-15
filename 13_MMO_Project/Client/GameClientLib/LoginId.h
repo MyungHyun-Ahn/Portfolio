@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Game
+namespace GameClientLib
 {
 	inline constexpr size_t kMaxLoginIdUnits = 20;
 

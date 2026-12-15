@@ -11,7 +11,7 @@ namespace GameData::Client::Skill
 	struct SSkillRow;
 }
 
-namespace Game
+namespace GameClientLib
 {
 	struct SSkillCast
 	{

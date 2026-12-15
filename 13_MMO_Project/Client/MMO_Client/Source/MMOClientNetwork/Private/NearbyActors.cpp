@@ -2,7 +2,7 @@
 #include "SkillBarRecipe.h"
 #include "SlashAnimation.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
 #include "NearbyCharacter.h"
@@ -30,7 +30,7 @@ AStaticMeshActor* SpawnSkillActor(UWorld& World)
 void FNearbyActors::SkillRejected(uint32 Skill, uint32 MessageId)
 {
 	const char* Message = nullptr;
-	if (!GameLoginBridge::GetText(MessageId, Message)) return;
+	if (!GameClientLib::GetText(MessageId, Message)) return;
 	UE_LOG(LogTemp, Display, TEXT("event=skill_rejected skill=%u message=%u | %s"), Skill, MessageId, UTF8_TO_TCHAR(Message));
 	if (UWorld* Entry = World.Get())
 	{
@@ -67,7 +67,7 @@ void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, 
 	unsigned int NameStringId = 0;
 	unsigned int ScalePercent = 0;
 	const char* pMeshAssetPath = nullptr;
-	if (!GameLoginBridge::GetMonster(MonsterId, NameStringId, pMeshAssetPath, ScalePercent))
+	if (!GameClientLib::GetMonster(MonsterId, NameStringId, pMeshAssetPath, ScalePercent))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("event=nearby_monster_unknown id=%llu monster_id=%u | Monster 표에 없는 몬스터입니다."), Id, MonsterId);
 		return;
@@ -104,7 +104,7 @@ void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, 
 	}
 	else Actor->SetActorLocation(Position);
 	const char* pName = nullptr;
-	const FText Name = GameLoginBridge::GetText(NameStringId, pName) ? FText::FromString(UTF8_TO_TCHAR(pName)) :
+	const FText Name = GameClientLib::GetText(NameStringId, pName) ? FText::FromString(UTF8_TO_TCHAR(pName)) :
 		FText::FromString(FString::Printf(TEXT("#%u"), NameStringId));
 	Actor->SetAppearance(Id, Mesh, ScalePercent / 100.f, Name, Hp, MaxHp);
 	UE_LOG(LogTemp, Log,
@@ -112,15 +112,15 @@ void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, 
 		Id, MonsterId, X, Y, Mesh ? 1 : 0, ScalePercent);
 }
 
-void FNearbyActors::SpawnAreaEffect(uint64 Id, uint32 SkillId, const GameLoginBridge::SSkillArea& Area)
+void FNearbyActors::SpawnAreaEffect(uint64 Id, uint32 SkillId, const GameClientLib::SSkillArea& Area)
 {
 	check(IsInGameThread());
 	UWorld* Entry = World.Get();
 	// 바닥은 원판 메시를 반지름에 맞춰 늘려 그린다. 원이 아닌 지속 범위는 아직 그리지 않는다.
 	uint32 CastEffectId = 0, ActivateEffectId = 0, ObjectEffectId = 0;
 	const char* GroundMaterial = nullptr;
-	if (!Entry || Entry->bIsTearingDown || Area.shape != GameLoginBridge::EAreaShape::Circle || Area.radius <= 0 ||
-		!GameLoginBridge::GetSkillEffects(SkillId, CastEffectId, ActivateEffectId, ObjectEffectId, GroundMaterial))
+	if (!Entry || Entry->bIsTearingDown || Area.shape != GameClientLib::EAreaShape::Circle || Area.radius <= 0 ||
+		!GameClientLib::GetSkillEffects(SkillId, CastEffectId, ActivateEffectId, ObjectEffectId, GroundMaterial))
 	{
 		return;
 	}
@@ -161,7 +161,7 @@ void FNearbyActors::SpawnProjectile(uint64 Id, int32 X, int32 Y, uint64, uint32 
 	check(IsInGameThread());
 	UWorld* Entry = World.Get();
 	uint32 Name, CooldownMs, CastMs, Radius;
-	if (!Entry || Entry->bIsTearingDown || !GameLoginBridge::GetSkill(Skill, Name, CooldownMs, CastMs, Radius) || !Radius) return;
+	if (!Entry || Entry->bIsTearingDown || !GameClientLib::GetSkill(Skill, Name, CooldownMs, CastMs, Radius) || !Radius) return;
 
 	auto* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	if (!Sphere) return;
@@ -190,7 +190,7 @@ void FNearbyActors::SpawnProjectile(uint64 Id, int32 X, int32 Y, uint64, uint32 
 		const char* CoreMaterial = nullptr;
 		bool bTrail = false;
 		bool bCore = false;
-		if (GameLoginBridge::GetSkillEffects(Skill, CastEffectId, ActivateEffectId, ObjectEffectId, CoreMaterial))
+		if (GameClientLib::GetSkillEffects(Skill, CastEffectId, ActivateEffectId, ObjectEffectId, CoreMaterial))
 		{
 			bTrail = AttachObjectEffect(*Actor, ObjectEffectId, true, nullptr);
 			if (auto* Core = CoreMaterial ? Cast<UMaterialInterface>(LoadSkillAsset(CoreMaterial)) : nullptr)
@@ -230,8 +230,8 @@ void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection, double
 void FNearbyActors::SkillCastStarted(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY)
 {
 	RemoveSkillFx(Id, true);
-	GameLoginBridge::SSkillArea Area;
-	if (GameLoginBridge::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
+	GameClientLib::SSkillArea Area;
+	if (GameClientLib::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
 	{
 		Casts.Add(Id, FCastOutline{Skill, {AimX, AimY}, Area});
 	}
@@ -245,8 +245,8 @@ void FNearbyActors::SkillCastOriginChanged(uint64 Id, uint32 Skill, double X, do
 	CorrectSkillFx(Id, Skill, {X, Y});
 	if (Cast && Cast->Skill == Skill)
 	{
-		GameLoginBridge::SSkillArea Area;
-		if (GameLoginBridge::GetSkillArea(Skill, X, Y, Cast->Aim.X, Cast->Aim.Y, Area)) Casts[Id].Area = Area;
+		GameClientLib::SSkillArea Area;
+		if (GameClientLib::GetSkillArea(Skill, X, Y, Cast->Aim.X, Cast->Aim.Y, Area)) Casts[Id].Area = Area;
 		else Casts.Remove(Id);
 	}
 }
@@ -264,7 +264,7 @@ void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, 
 	{
 		AActor* Caster = Actors.FindRef(Id).Get();
 		auto* GI = World->GetGameInstance();
-		auto* Login = GI ? GI->GetSubsystem<UGameLoginSubsystem>() : nullptr;
+		auto* Login = GI ? GI->GetSubsystem<UGameClientSubsystem>() : nullptr;
 		uint64 SelfId;
 		int32 SelfX, SelfY;
 		if (Login && Login->GetSelfSpawn(World.Get(), SelfId, SelfX, SelfY) && SelfId == Id)
@@ -288,8 +288,8 @@ void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, 
 			}
 		}
 	}
-	GameLoginBridge::SSkillArea Area;
-	if (GameLoginBridge::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
+	GameClientLib::SSkillArea Area;
+	if (GameClientLib::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
 	{
 		Activations.Add(FActivationOutline{Id, Area, 0.25});
 	}
@@ -318,9 +318,9 @@ void FNearbyActors::StepSkillFlashes(double Seconds)
 
 void FNearbyActors::DrawSkillAreas(ULineBatchComponent& Lines, double FloorZ) const
 {
-	auto Outline = [&](const GameLoginBridge::SSkillArea& Area)
+	auto Outline = [&](const GameClientLib::SSkillArea& Area)
 	{
-		using GameLoginBridge::EAreaShape;
+		using GameClientLib::EAreaShape;
 		const FVector O(Area.x, Area.y, FloorZ), D(Area.dx, Area.dy, 0), Side(-Area.dy, Area.dx, 0);
 		auto Edge = [&](FVector A, FVector B) { Lines.DrawLine(A, B, FLinearColor::Red, SDPG_World, 2.f, -1.f); };
 		if (Area.shape == EAreaShape::Rectangle)

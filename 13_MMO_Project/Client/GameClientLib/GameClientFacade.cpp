@@ -3,14 +3,14 @@
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
-#include "GameLoginId.h"
+#include "LoginId.h"
 #include "SClientNetworkSettings.h"
-#include "GameLoginFacade.h"
+#include "GameClientFacade.h"
 #include "Client/GameDataAll.g.h"
 #include "Tables/Common/SkillHitArea.h"
 #include "Packet/Game/Custom/GameProtocol.h"
 
-namespace GameLoginBridge
+namespace GameClientLib
 {
 	namespace
 	{
@@ -100,7 +100,7 @@ namespace GameLoginBridge
 				int x, y;
 				if (m_pNearby && GetWorldMove().GetSelfSpawn(id, x, y)) m_pNearby->SkillCastOriginChanged(id, skill, origin.m_xCm, origin.m_yCm);
 			}
-			void onObservedSpawn(std::uint64_t id, const Game::SObservedObject& object) noexcept override
+			void onObservedSpawn(std::uint64_t id, const GameClientLib::SObservedObject& object) noexcept override
 			{
 				if (!m_pNearby)
 				{
@@ -171,7 +171,7 @@ namespace GameLoginBridge
 			}
 		};
 
-		class CLogin final : public ILogin
+		class CLogin final : public IGameClient
 		{
 		public:
 			CLogin(const char* pIp, unsigned short port)
@@ -191,11 +191,11 @@ namespace GameLoginBridge
 					return false;
 				}
 				size_t length = 0;
-				while (length <= Game::kMaxLoginIdUnits && pId[length] != 0)
+				while (length <= GameClientLib::kMaxLoginIdUnits && pId[length] != 0)
 				{
 					++length;
 				}
-				if (!Game::IsValidLoginId({pId, length}))
+				if (!GameClientLib::IsValidLoginId({pId, length}))
 				{
 					return false;
 				}
@@ -283,7 +283,7 @@ namespace GameLoginBridge
 
 			bool IsEntryRejected() const noexcept override
 			{
-				return m_upClient && m_upClient->GetWorldMove().GetState() == Game::CWorldMoveResponse::EState::Rejected;
+				return m_upClient && m_upClient->GetWorldMove().GetState() == GameClientLib::CWorldMoveResponse::EState::Rejected;
 			}
 			bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept override
 			{
@@ -293,7 +293,7 @@ namespace GameLoginBridge
 				}
 				const auto& world = m_upClient->GetWorldMove();
 				// 로딩 응답을 주고받은 뒤에도 거절되거나 정리되기 전까지 승인은 유효하다.
-				using State = Game::CWorldMoveResponse::EState;
+				using State = GameClientLib::CWorldMoveResponse::EState;
 				const State state = world.GetState();
 				if (state != State::Loading && state != State::AwaitingCompletion && state != State::Completed)
 				{
@@ -314,7 +314,7 @@ namespace GameLoginBridge
 					return false;
 				}
 				const auto& world = m_upClient->GetWorldMove();
-				if (world.GetState() != Game::CWorldMoveResponse::EState::Loading || mapId != world.GetMapId())
+				if (world.GetState() != GameClientLib::CWorldMoveResponse::EState::Loading || mapId != world.GetMapId())
 				{
 					return false;
 				}
@@ -669,7 +669,7 @@ namespace GameLoginBridge
 		return true;
 	}
 
-	ILogin* Create(const char* pIp, unsigned short port) noexcept
+	IGameClient* Create(const char* pIp, unsigned short port) noexcept
 	{
 		if (pIp == nullptr || *pIp == 0 || port == 0)
 		{
@@ -685,7 +685,7 @@ namespace GameLoginBridge
 		}
 	}
 
-	void Destroy(ILogin* pLogin) noexcept
+	void Destroy(IGameClient* pLogin) noexcept
 	{
 		delete pLogin;
 	}

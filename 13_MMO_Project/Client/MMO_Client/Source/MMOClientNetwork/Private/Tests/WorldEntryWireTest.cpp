@@ -1,7 +1,7 @@
 #include "CoreMinimal.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "NearbyCharacter.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -39,7 +39,7 @@ namespace
 			int32 Port = 0;
 			if (!World || !World->IsGameWorld() || !FParse::Value(FCommandLine::Get(), TEXT("-MMOGamePort="), Port) || Port <= 0) return;
 			auto* Instance = World->GetGameInstance();
-			if (!Instance || !Instance->GetSubsystem<UGameLoginSubsystem>()->SubmitLoginId(TEXT("407"), 0)) return;
+			if (!Instance || !Instance->GetSubsystem<UGameClientSubsystem>()->SubmitLoginId(TEXT("407"), 0)) return;
 			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(Instance, [Instance, Frames = 0, Previous = FString(), Retried = false](float) mutable
 			{
 				auto* Current = Instance->GetWorld();
@@ -59,7 +59,7 @@ namespace
 				}
 				if (FParse::Param(FCommandLine::Get(), TEXT("NearbyWire")) && Current->HasBegunPlay() && Current->URL.HasOption(TEXT("MMOEntry=")))
 				{
-					auto* Owner = Instance->GetSubsystem<UGameLoginSubsystem>();
+					auto* Owner = Instance->GetSubsystem<UGameClientSubsystem>();
 					auto* PC = Current->GetFirstPlayerController();
 					if (!PC) return true;
 					TArray<FString> Rows;
@@ -94,7 +94,7 @@ namespace
 					APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 					const FVector Position = Pawn ? Pawn->GetActorLocation() : FVector::ZeroVector;
 					UE_LOG(LogTemp, Display, TEXT("event=entry_test_observation ticks=%d accepted=%d controller=%d pawn=%d moveBlocked=%d lookBlocked=%d object=%u x=%.2f y=%.2f"),
-						Frames, Instance->GetSubsystem<UGameLoginSubsystem>()->GetLoginPhase() == EGameLoginPhase::Accepted, PC != nullptr, Pawn != nullptr,
+						Frames, Instance->GetSubsystem<UGameClientSubsystem>()->GetLoginPhase() == EGameLoginPhase::Accepted, PC != nullptr, Pawn != nullptr,
 						PC && PC->IsMoveInputIgnored(), PC && PC->IsLookInputIgnored(), Pawn ? Pawn->GetUniqueID() : 0u, Position.X, Position.Y);
 				}
 				return true;

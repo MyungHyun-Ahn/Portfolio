@@ -1,7 +1,7 @@
 #include "CoreMinimal.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "Containers/Ticker.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -25,7 +25,7 @@ namespace
 			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(Instance, [Instance, bWatchArea, Step = 0, TownId = uint64(0), Area = TWeakObjectPtr<AStaticMeshActor>()](float) mutable
 			{
 				auto* World = Instance->GetWorld();
-				auto* Login = Instance->GetSubsystem<UGameLoginSubsystem>();
+				auto* Login = Instance->GetSubsystem<UGameClientSubsystem>();
 				uint64 Id = 0;
 				int32 X = 0, Y = 0;
 				if (!World || !Login || !Login->GetSelfSpawn(World, Id, X, Y)) return true;

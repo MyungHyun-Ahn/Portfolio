@@ -21,10 +21,9 @@ public class MMOClientNetwork : ModuleRules
 		PublicIncludePaths.Add(Path.Combine(Root, "GameData/Generated/Common"));
 		PrivateIncludePaths.Add(Path.Combine(Root, "Client/ClientNetworkLib"));
 		PrivateIncludePaths.Add(Path.Combine(Root, "Common/NetworkCommon"));
-		PrivateIncludePaths.Add(Path.Combine(Root, "Client/UEChatLogin"));
-		PrivateIncludePaths.Add(Path.Combine(Root, "Client/GameLogin"));
+		PrivateIncludePaths.Add(Path.Combine(Root, "Client/GameClientLib"));
 		PrivateIncludePaths.Add(Path.Combine(Root, "Common/GameCoreLib"));
-		foreach (string Name in new[] { "GameLogin", "GameCoreLib", "UEChatLogin", "ClientNetworkLib", "NetworkCommonLib" })
+		foreach (string Name in new[] { "GameClientLib", "GameCoreLib", "ClientNetworkLib", "NetworkCommonLib" })
 		{
 			PublicPreBuildLibraries.Add(Path.Combine(Root, "Build/Unreal/NativeNetwork", ToolVersion, Name, Name + ".lib"));
 		}

@@ -106,15 +106,15 @@ namespace DummyClient
 				file << static_cast<double>(view.m_visibleSum[owner]) / view.m_visibleSamples;
 			}
 		}
-		const auto getInconsistencies = [&view](Game::EObservedInconsistency kind)
+		const auto getInconsistencies = [&view](GameClientLib::EObservedInconsistency kind)
 		{
 			return view.m_inconsistencies[static_cast<size_t>(kind)];
 		};
-		file << "},\n    \"inconsistencies\": {\"duplicate_spawn\": " << getInconsistencies(Game::EObservedInconsistency::DuplicateSpawn)
-			<< ", \"unknown_despawn\": " << getInconsistencies(Game::EObservedInconsistency::UnknownDespawn)
-			<< ", \"unknown_move\": " << getInconsistencies(Game::EObservedInconsistency::UnknownMove)
-			<< ", \"unknown_skill_caster\": " << getInconsistencies(Game::EObservedInconsistency::UnknownSkillCaster)
-			<< ", \"unknown_skill_hit\": " << getInconsistencies(Game::EObservedInconsistency::UnknownSkillHit)
+		file << "},\n    \"inconsistencies\": {\"duplicate_spawn\": " << getInconsistencies(GameClientLib::EObservedInconsistency::DuplicateSpawn)
+			<< ", \"unknown_despawn\": " << getInconsistencies(GameClientLib::EObservedInconsistency::UnknownDespawn)
+			<< ", \"unknown_move\": " << getInconsistencies(GameClientLib::EObservedInconsistency::UnknownMove)
+			<< ", \"unknown_skill_caster\": " << getInconsistencies(GameClientLib::EObservedInconsistency::UnknownSkillCaster)
+			<< ", \"unknown_skill_hit\": " << getInconsistencies(GameClientLib::EObservedInconsistency::UnknownSkillHit)
 			<< "}, \"duplicate_nickname_visible\": " << view.m_duplicateNicknameVisible;
 		file << ",\n    \"observer_drift_cm\": {\"count\": " << view.m_driftCount << ", \"exceeded\": " << view.m_driftExceeded;
 		if (view.m_driftCount == 0)

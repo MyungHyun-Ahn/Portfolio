@@ -10,7 +10,7 @@ namespace
 	bool CheckPath(GameCoreLib::Math::SCoord2D start, GameCoreLib::Math::SCoord2D target, double speed, double seconds, int expectedTick)
 	{
 		GameCoreLib::Movement::CMovementComponent reference;
-		Game::CClientMovement client(start, speed);
+		GameClientLib::CClientMovement client(start, speed);
 		reference.SetDestination(target);
 		client.SetDestination(target);
 		auto position = start;
@@ -30,9 +30,9 @@ namespace
 				|| (destination && (destination->m_xCm != target.m_xCm || destination->m_yCm != target.m_yCm)))
 				return false;
 			std::printf("tick=%d reference=(%.17g,%.17g) client=(%.17g,%.17g) arrived=%d/%d\n",
-				tick, position.m_xCm, position.m_yCm, actual.m_xCm, actual.m_yCm, arrived, result == Game::EMovementStep::Arrived);
+				tick, position.m_xCm, position.m_yCm, actual.m_xCm, actual.m_yCm, arrived, result == GameClientLib::EMovementStep::Arrived);
 			if (position.m_xCm != actual.m_xCm || position.m_yCm != actual.m_yCm || arrived != (tick == expectedTick)
-				|| arrived != (result == Game::EMovementStep::Arrived) || !next != (result == Game::EMovementStep::Idle))
+				|| arrived != (result == GameClientLib::EMovementStep::Arrived) || !next != (result == GameClientLib::EMovementStep::Idle))
 				return false;
 		}
 		return true;
@@ -42,8 +42,8 @@ namespace
 	// 클라이언트가 서버 틱보다 잘게(렌더 프레임마다) 진행해도 되는 근거다.
 	bool CheckSplitSteps(GameCoreLib::Math::SCoord2D start, GameCoreLib::Math::SCoord2D target, double speed, double seconds, int splits)
 	{
-		Game::CClientMovement coarse(start, speed);
-		Game::CClientMovement fine(start, speed);
+		GameClientLib::CClientMovement coarse(start, speed);
+		GameClientLib::CClientMovement fine(start, speed);
 		coarse.SetDestination(target);
 		fine.SetDestination(target);
 		while (coarse.GetDestination())
@@ -60,7 +60,7 @@ namespace
 			{
 				return false;
 			}
-			if (coarseResult == Game::EMovementStep::Arrived)
+			if (coarseResult == GameClientLib::EMovementStep::Arrived)
 			{
 				return !fine.GetDestination();
 			}

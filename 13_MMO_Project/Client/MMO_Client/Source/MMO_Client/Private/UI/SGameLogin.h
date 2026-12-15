@@ -5,14 +5,14 @@
 #include "MMOUiString.h"
 
 class SEditableTextBox;
-class UGameLoginSubsystem;
+class UGameClientSubsystem;
 template <typename OptionType> class SComboBox;
 
 class SGameLogin final : public SCompoundWidget
 {
 public:
 	SLATE_BEGIN_ARGS(SGameLogin) {}
-		SLATE_ARGUMENT(TWeakObjectPtr<UGameLoginSubsystem>, Session)
+		SLATE_ARGUMENT(TWeakObjectPtr<UGameClientSubsystem>, Session)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& Args);
@@ -29,7 +29,7 @@ private:
 	FText SelectedLanguageLabel() const;
 
 private:
-	TWeakObjectPtr<UGameLoginSubsystem> Session;
+	TWeakObjectPtr<UGameClientSubsystem> Session;
 	TSharedPtr<SEditableTextBox> IdField;
 	// 서버 목록 행 번호. 이름과 ServerId는 세션 서브시스템에서 다시 읽는다.
 	TArray<TSharedPtr<int32>> ServerIndices;

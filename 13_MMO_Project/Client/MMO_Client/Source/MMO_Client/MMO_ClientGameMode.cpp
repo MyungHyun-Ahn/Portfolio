@@ -4,7 +4,7 @@
 #include "MMOSelfCharacter.h"
 
 #include "MMOEntryPlayerController.h"
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/GameInstance.h"
@@ -41,7 +41,7 @@ void AMMOEntryGameMode::Tick(float DeltaSeconds)
 	UGameInstance* Instance = GetGameInstance();
 	if (!Instance || World != Instance->GetWorld() || World->bIsTearingDown) return;
 	auto* PC = Cast<AMMOEntryPlayerController>(Instance->GetFirstLocalPlayerController(World));
-	auto* Login = Instance->GetSubsystem<UGameLoginSubsystem>();
+	auto* Login = Instance->GetSubsystem<UGameClientSubsystem>();
 	uint64 Id = 0;
 	int32 X = 0, Y = 0;
 	if (!Login || !Login->GetSelfSpawn(World, Id, X, Y))

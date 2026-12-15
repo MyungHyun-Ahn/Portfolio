@@ -78,12 +78,12 @@ namespace DummyClient
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
 		void onMoveStopResponse(GameData::EResultCode result) noexcept override;
 		void onSelfMoveSync(GameCoreLib::Math::SCoord2D before, GameCoreLib::Math::SCoord2D synced, bool isApplied) noexcept override;
-		void onObservedSpawn(std::uint64_t id, const Game::SObservedObject &object) noexcept override;
+		void onObservedSpawn(std::uint64_t id, const GameClientLib::SObservedObject &object) noexcept override;
 		void onObservedDespawn(std::uint64_t id) noexcept override;
 		void onObservedClear() noexcept override;
 		void onObservedCorrection(std::uint64_t id, GameCoreLib::Math::SCoord2D simulated, GameCoreLib::Math::SCoord2D notified,
 			bool isStop) noexcept override;
-		void onObservedInconsistency(Game::EObservedInconsistency kind, std::uint64_t id) noexcept override;
+		void onObservedInconsistency(GameClientLib::EObservedInconsistency kind, std::uint64_t id) noexcept override;
 
 		void updatePhase(TClock::time_point now) noexcept;
 		[[nodiscard]]

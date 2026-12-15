@@ -1,4 +1,4 @@
-#include "GameLoginFacade.h"
+#include "GameClientFacade.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -11,7 +11,7 @@
 
 namespace
 {
-	using namespace GameLoginBridge;
+	using namespace GameClientLib;
 	class CNearby final : public INearbyActors
 	{
 	public:
@@ -50,7 +50,7 @@ namespace
 	};
 
 	template<class T>
-	void Pump(ILogin& login, CNearby& nearby, T done)
+	void Pump(IGameClient& login, CNearby& nearby, T done)
 	{
 		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
 		while (!done())
@@ -64,7 +64,7 @@ namespace
 
 int main(void)
 {
-	using namespace GameLoginBridge;
+	using namespace GameClientLib;
 	const std::string_view scenario(std::getenv("TEST_CASE"));
 	CHECK(LoadGameData(std::filesystem::path(std::getenv("TEST_CLIENT_DATA")).c_str()));
 	auto* login = Create("127.0.0.1", static_cast<unsigned short>(std::atoi(std::getenv("TEST_PORT"))));

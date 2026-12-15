@@ -20,14 +20,14 @@ namespace
 	}
 }
 
-FVector SkillFx::GetEffectScale(const GameLoginBridge::SEffect& Effect, const GameLoginBridge::SSkillArea* Area)
+FVector SkillFx::GetEffectScale(const GameClientLib::SEffect& Effect, const GameClientLib::SSkillArea* Area)
 {
 	FVector Scale(Effect.scaleX, Effect.scaleY, Effect.scaleZ);
 	if (!Area)
 	{
 		return Scale;
 	}
-	if (Area->shape == GameLoginBridge::EAreaShape::Rectangle)
+	if (Area->shape == GameClientLib::EAreaShape::Rectangle)
 	{
 		if (Effect.artLengthCm > 0)
 		{
@@ -68,7 +68,7 @@ bool FNearbyActors::ShowSkillEffect(uint64 Id, uint32 Skill, bool bWindup, doubl
 {
 	uint32 CastEffectId = 0, ActivateEffectId = 0, ObjectEffectId = 0;
 	const char* ObjectMaterial = nullptr;
-	if (!GameLoginBridge::GetSkillEffects(Skill, CastEffectId, ActivateEffectId, ObjectEffectId, ObjectMaterial))
+	if (!GameClientLib::GetSkillEffects(Skill, CastEffectId, ActivateEffectId, ObjectEffectId, ObjectMaterial))
 	{
 		return false;
 	}
@@ -82,14 +82,14 @@ bool FNearbyActors::ShowSkillEffect(uint64 Id, uint32 Skill, bool bWindup, doubl
 	if (bWindup)
 	{
 		uint32 Name, CooldownMs, CastMs, ProjectileRadius;
-		if (!GameLoginBridge::GetSkill(Skill, Name, CooldownMs, CastMs, ProjectileRadius) || CastMs == 0)
+		if (!GameClientLib::GetSkill(Skill, Name, CooldownMs, CastMs, ProjectileRadius) || CastMs == 0)
 		{
 			return false;
 		}
 		Seconds = CastMs / 1000.;
 	}
-	GameLoginBridge::SSkillArea Area;
-	if (GameLoginBridge::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
+	GameClientLib::SSkillArea Area;
+	if (GameClientLib::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
 	{
 		return ShowEffect(Id, Skill, EffectId, bWindup, {Area.x, Area.y}, {AimX, AimY}, &Area, Seconds);
 	}
@@ -97,16 +97,16 @@ bool FNearbyActors::ShowSkillEffect(uint64 Id, uint32 Skill, bool bWindup, doubl
 }
 
 bool FNearbyActors::ShowEffect(uint64 Id, uint32 Skill, uint32 EffectId, bool bWindup, FVector2D Origin, FVector2D Aim,
-	const GameLoginBridge::SSkillArea* Area, double DefaultSeconds)
+	const GameClientLib::SSkillArea* Area, double DefaultSeconds)
 {
 	UWorld* Entry = World.Get();
-	GameLoginBridge::SEffect Effect;
-	if (!Entry || Entry->bIsTearingDown || !GameLoginBridge::GetEffect(EffectId, Effect))
+	GameClientLib::SEffect Effect;
+	if (!Entry || Entry->bIsTearingDown || !GameClientLib::GetEffect(EffectId, Effect))
 	{
 		return false;
 	}
 	// 원 범위(시전자 중심 회전 등)는 방향 없이 그린다. 그 밖에는 조준점이 기준점과 같으면 방향을 정할 수 없어 그리지 않는다.
-	const bool bDirectionless = Area && Area->shape == GameLoginBridge::EAreaShape::Circle;
+	const bool bDirectionless = Area && Area->shape == GameClientLib::EAreaShape::Circle;
 	if (!bDirectionless && Origin.Equals(Aim))
 	{
 		return false;
@@ -161,7 +161,7 @@ bool FNearbyActors::ShowEffect(uint64 Id, uint32 Skill, uint32 EffectId, bool bW
 			// 빔 끝은 판정이 닿는 거리(직사각형 길이, 원·부채꼴 반지름, 범위가 없으면 조준점까지)만큼 조준 방향으로 간 점이다.
 			// 이펙트 기준의 지역 좌표로 넘긴다.
 			const double Reach = !Area ? FVector2D::Distance(Origin, Aim) :
-				Area->shape == GameLoginBridge::EAreaShape::Rectangle ? Area->length : Area->radius;
+				Area->shape == GameClientLib::EAreaShape::Rectangle ? Area->length : Area->radius;
 			Component->SetVariableVec3(FName(UTF8_TO_TCHAR(Effect.beamEndParam)),
 				Transform.InverseTransformPosition(Location + Yaw.Vector() * Reach));
 		}
@@ -201,10 +201,10 @@ bool FNearbyActors::ShowEffect(uint64 Id, uint32 Skill, uint32 EffectId, bool bW
 	return true;
 }
 
-bool FNearbyActors::AttachObjectEffect(AStaticMeshActor& Owner, uint32 EffectId, bool bTrail, const GameLoginBridge::SSkillArea* Area)
+bool FNearbyActors::AttachObjectEffect(AStaticMeshActor& Owner, uint32 EffectId, bool bTrail, const GameClientLib::SSkillArea* Area)
 {
-	GameLoginBridge::SEffect Effect;
-	if (EffectId == 0 || !GameLoginBridge::GetEffect(EffectId, Effect))
+	GameClientLib::SEffect Effect;
+	if (EffectId == 0 || !GameClientLib::GetEffect(EffectId, Effect))
 	{
 		return false;
 	}
@@ -246,9 +246,9 @@ void FNearbyActors::CorrectSkillFx(uint64 Id, uint32 Skill, FVector2D Origin)
 			continue;
 		}
 		// ShowEffect와 같은 규칙으로 놓는다. 판정 범위가 있으면 그 기준점이고, 원은 방향이 없다.
-		GameLoginBridge::SSkillArea Area;
-		const bool bArea = GameLoginBridge::GetSkillArea(Skill, Origin.X, Origin.Y, Fx.Aim.X, Fx.Aim.Y, Area);
-		const bool bDirectionless = bArea && Area.shape == GameLoginBridge::EAreaShape::Circle;
+		GameClientLib::SSkillArea Area;
+		const bool bArea = GameClientLib::GetSkillArea(Skill, Origin.X, Origin.Y, Fx.Aim.X, Fx.Aim.Y, Area);
+		const bool bDirectionless = bArea && Area.shape == GameClientLib::EAreaShape::Circle;
 		const FVector2D Anchor = bArea ? FVector2D(Area.x, Area.y) : Origin;
 		if (!bDirectionless && Anchor.Equals(Fx.Aim))
 		{

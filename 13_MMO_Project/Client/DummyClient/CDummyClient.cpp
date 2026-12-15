@@ -289,7 +289,7 @@ namespace DummyClient
 		notifyValidators(Interface::SSelfMoveSyncEvent{{}, before, synced, isApplied});
 	}
 
-	void CDummyClient::onObservedSpawn(std::uint64_t id, const Game::SObservedObject &object) noexcept
+	void CDummyClient::onObservedSpawn(std::uint64_t id, const GameClientLib::SObservedObject &object) noexcept
 	{
 		notifyValidators(Interface::SObservedSpawnEvent{{}, id, object});
 	}
@@ -310,7 +310,7 @@ namespace DummyClient
 		notifyValidators(Interface::SObservedCorrectionEvent{{}, id, simulated, notified, isStop});
 	}
 
-	void CDummyClient::onObservedInconsistency(Game::EObservedInconsistency kind, std::uint64_t id) noexcept
+	void CDummyClient::onObservedInconsistency(GameClientLib::EObservedInconsistency kind, std::uint64_t id) noexcept
 	{
 		notifyValidators(Interface::SObservedInconsistencyEvent{{}, kind, id});
 	}
@@ -325,7 +325,7 @@ namespace DummyClient
 		{
 			m_unsteppedTime -= m_moveTick;
 			StepNearbyMovement(tickSeconds);
-			const bool isArrived = StepSelfMovement(tickSeconds) == Game::EMovementStep::Arrived;
+			const bool isArrived = StepSelfMovement(tickSeconds) == GameClientLib::EMovementStep::Arrived;
 			notifyValidators(Interface::SStepEvent{});
 			if (!isArrived)
 			{
@@ -338,7 +338,7 @@ namespace DummyClient
 	// 응답 핸들러는 공용 코드의 final 함수라서, Tick 직후 공용 상태를 조회해 전이를 판단한다.
 	void CDummyClient::updatePhase(TClock::time_point now) noexcept
 	{
-		using EWorldState = Game::CWorldMoveResponse::EState;
+		using EWorldState = GameClientLib::CWorldMoveResponse::EState;
 		const EWorldState worldState = GetWorldMove().GetState();
 		switch (m_phase)
 		{

@@ -4,7 +4,7 @@
 #include "Common/GameDataEnums.h"
 #include "Client/Skill/Skill.h"
 
-namespace Game
+namespace GameClientLib
 {
 	bool CSkillState::CanUse(std::uint32_t skillId) const noexcept
 	{

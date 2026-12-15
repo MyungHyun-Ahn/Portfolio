@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "GameLoginId.h"
+#include "LoginId.h"
 
 // 소켓이나 UE 없이 실제 응답 정책에 생성 DTO를 전달한다.
 #include "ObservedObjectsTests.h"
@@ -9,7 +9,7 @@ int main(void)
 	if (!TestObservedObjects()) return 80;
 	if (!TestObservedLongFrameTurn()) return 81;
 	if (!TestObservedMonster()) return 82;
-	using Game::CLoginResponse;
+	using GameClientLib::CLoginResponse;
 	using State = CLoginResponse::EState;
 	// 서버의 결과 바이트를 직접 넣어 송신 코덱과 같은 오류를 공유하지 않게 한다.
 	for (const std::uint8_t code : { 1, 2, 3, 255 })
@@ -27,11 +27,11 @@ int main(void)
 	}
 	for (const wchar_t* pValid : {L"00123", L"BOT_00001", L"12a", L"_", L"abcdefghijABCDEFGHIJ"})
 	{
-		if (!Game::IsValidLoginId(pValid)) return 1;
+		if (!GameClientLib::IsValidLoginId(pValid)) return 1;
 	}
 	for (const wchar_t* pInvalid : {L"", L"12-3", L"BOT 1", L"\xFF22OT", L"\x00E91", L"abcdefghijABCDEFGHIJK"})
 	{
-		if (Game::IsValidLoginId(pInvalid)) return 1;
+		if (GameClientLib::IsValidLoginId(pInvalid)) return 1;
 	}
 	CLoginResponse login;
 	Game::SResLogin packet{};
@@ -53,14 +53,14 @@ int main(void)
 	if (!login.Apply(packet) || login.GetState() != State::Accepted || login.CanRequest()) return 7;
 	packet.m_characterData.m_characterId = 99;
 	if (login.Apply(packet) || login.GetData().m_characterId != 23 || login.GetData().m_lastLogoutMap != 7) return 8;
-	Game::CWorldMoveResponse world;
+	GameClientLib::CWorldMoveResponse world;
 	Game::SResWorldMove move{};
 	move.m_result = GameData::EResultCode::Success;
 	move.m_mapId = 7;
 	move.m_instanceId = 9000000001ULL;
 	if (world.Apply(move)) return 15;
 	world.OnSubmitted(7);
-	if (!world.Apply(move) || world.GetState() != Game::CWorldMoveResponse::EState::Loading ||
+	if (!world.Apply(move) || world.GetState() != GameClientLib::CWorldMoveResponse::EState::Loading ||
 		world.GetMapId() != 7 || world.GetInstanceId() != move.m_instanceId) return 16;
 	if (world.Apply(move)) return 17;
 	Game::SResWorldMoveCompletion reply{};
@@ -80,7 +80,7 @@ int main(void)
 	move.m_result = GameData::EResultCode::Rejected;
 	move.m_mapId = 0;
 	move.m_instanceId = 0;
-	if (!world.Apply(move) || world.GetState() != Game::CWorldMoveResponse::EState::Rejected || world.GetMapId() || world.GetInstanceId()) return 19;
+	if (!world.Apply(move) || world.GetState() != GameClientLib::CWorldMoveResponse::EState::Rejected || world.GetMapId() || world.GetInstanceId()) return 19;
 	login = {};
 	return login.GetData().m_characterId == 0 && !login.Apply(packet) ? 0 : 9;
 }

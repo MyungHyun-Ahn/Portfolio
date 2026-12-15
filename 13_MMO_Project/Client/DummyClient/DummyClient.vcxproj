@@ -37,7 +37,7 @@
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName).pch</PrecompiledHeaderOutputFile>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(Root)\Client;$(Root)\Client\GameLogin;$(Root)\Client\ClientNetworkLib;$(Root)\Common;$(Root)\Common\GameCoreLib;$(Root)\Common\NetworkCommon;$(Root)\GameData;$(Root)\GameData\Generated;$(Root)\GameData\Generated\Common;$(Generated)\Client;$(Generated)\Common;$(Root)\Server\MHLib\includes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(Root)\Client;$(Root)\Client\GameClientLib;$(Root)\Client\ClientNetworkLib;$(Root)\Common;$(Root)\Common\GameCoreLib;$(Root)\Common\NetworkCommon;$(Root)\GameData;$(Root)\GameData\Generated;$(Root)\GameData\Generated\Common;$(Generated)\Client;$(Generated)\Common;$(Root)\Server\MHLib\includes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebugDLL</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreadedDLL</RuntimeLibrary>
       <Optimization Condition="'$(Configuration)' == 'Debug'">Disabled</Optimization>
@@ -90,7 +90,7 @@
     <None Include="README.md" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\GameLogin\GameLogin.vcxproj">
+    <ProjectReference Include="..\GameClientLib\GameClientLib.vcxproj">
       <Project>{C6C0303A-E56E-4B7A-B7BF-409C8EE48883}</Project>
     </ProjectReference>
     <ProjectReference Include="..\ClientNetworkLib\ClientNetworkLib.vcxproj">

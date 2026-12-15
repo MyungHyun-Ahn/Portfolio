@@ -2,7 +2,7 @@
 #include "MMOEntryPlayerController.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
-#include "GameLoginSubsystem.h"
+#include "GameClientSubsystem.h"
 #include "MMOSelfCharacter.h"
 #include "Camera/PlayerCameraManager.h"
 
@@ -21,7 +21,7 @@ void UMMOEntryViewportClient::Draw(FViewport* InViewport, FCanvas* SceneCanvas)
 	Super::Draw(InViewport, SceneCanvas);
 	if (bSelfView)
 	{
-		EntryWorld->GetGameInstance()->GetSubsystem<UGameLoginSubsystem>()->OnSelfCameraView(EntryWorld, Self->GetNetEntityId());
+		EntryWorld->GetGameInstance()->GetSubsystem<UGameClientSubsystem>()->OnSelfCameraView(EntryWorld, Self->GetNetEntityId());
 	}
 }
 

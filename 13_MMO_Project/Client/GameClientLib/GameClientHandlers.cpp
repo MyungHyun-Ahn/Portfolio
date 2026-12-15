@@ -2,7 +2,7 @@
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
-#include "GameLoginId.h"
+#include "LoginId.h"
 #include "Client/GameDataAll.g.h"
 #include "Combat/HitArea.h"
 #include "Tables/Common/SkillHitArea.h"
@@ -15,7 +15,7 @@ namespace Game
 	bool GameClient::ReqLogin(const std::wstring& loginId) noexcept
 	{
 		if (!IsConnected() || !m_login.CanRequest() ||
-			!IsValidLoginId(loginId) || !SendReqLogin(loginId))
+			!GameClientLib::IsValidLoginId(loginId) || !SendReqLogin(loginId))
 		{
 			return false;
 		}
@@ -59,7 +59,7 @@ namespace Game
 		{
 			return false;
 		}
-		if (m_worldMove.GetState() == CWorldMoveResponse::EState::Loading)
+		if (m_worldMove.GetState() == GameClientLib::CWorldMoveResponse::EState::Loading)
 		{
 			m_skillState.Clear();
 			resetWorldMovement();
@@ -71,7 +71,7 @@ namespace Game
 
 	bool GameClient::ReqWorldMoveCompletion() noexcept
 	{
-		if (!IsConnected() || m_worldMove.GetState() != CWorldMoveResponse::EState::Loading || !SendReqWorldMoveCompletion())
+		if (!IsConnected() || m_worldMove.GetState() != GameClientLib::CWorldMoveResponse::EState::Loading || !SendReqWorldMoveCompletion())
 		{
 			return false;
 		}
@@ -85,7 +85,7 @@ namespace Game
 		{
 			return false;
 		}
-		if (!m_selfMovement && m_moveSpeedCmPerSecond > 0 && m_worldMove.GetState() == CWorldMoveResponse::EState::Completed)
+		if (!m_selfMovement && m_moveSpeedCmPerSecond > 0 && m_worldMove.GetState() == GameClientLib::CWorldMoveResponse::EState::Completed)
 		{
 			m_selfMovement.emplace(GameCoreLib::Math::SCoord2D{static_cast<double>(packet.m_spawnXCm), static_cast<double>(packet.m_spawnYCm)},
 				m_moveSpeedCmPerSecond);
@@ -101,7 +101,7 @@ namespace Game
 	bool GameClient::HandleNotiSpawn(const SNotiSpawn& packet) noexcept
 	{
 		const bool isVisible = packet.m_upObject && GetObservedObjects().contains(packet.m_upObject->m_netEntityId);
-		const SObservedObject* pApplied = nullptr;
+		const GameClientLib::SObservedObject* pApplied = nullptr;
 		double speed = 0;
 		const auto* object = packet.m_upObject.get();
 		if (object && m_worldMove.AcceptsNearby())
@@ -140,7 +140,7 @@ namespace Game
 			onObservedSpawn(packet.m_upObject->m_netEntityId, *pApplied);
 			if (isVisible)
 			{
-				onObservedInconsistency(EObservedInconsistency::DuplicateSpawn, packet.m_upObject->m_netEntityId);
+				onObservedInconsistency(GameClientLib::EObservedInconsistency::DuplicateSpawn, packet.m_upObject->m_netEntityId);
 			}
 		}
 		return true;
@@ -154,7 +154,7 @@ namespace Game
 			onObservedDespawn(packet.m_netEntityId);
 			if (!isVisible)
 			{
-				onObservedInconsistency(EObservedInconsistency::UnknownDespawn, packet.m_netEntityId);
+				onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownDespawn, packet.m_netEntityId);
 			}
 		}
 		return true;
@@ -162,7 +162,7 @@ namespace Game
 
 	bool GameClient::ConfigureSelfMovement(double speedCmPerSecond, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept
 	{
-		if (m_worldMove.GetState() != CWorldMoveResponse::EState::Loading || !std::isfinite(speedCmPerSecond) || speedCmPerSecond <= 0 ||
+		if (m_worldMove.GetState() != GameClientLib::CWorldMoveResponse::EState::Loading || !std::isfinite(speedCmPerSecond) || speedCmPerSecond <= 0 ||
 			minXCm >= maxXCm || minYCm >= maxYCm)
 		{
 			return false;
@@ -271,7 +271,7 @@ namespace Game
 		}
 		if (!simulated)
 		{
-			onObservedInconsistency(EObservedInconsistency::UnknownMove, packet.m_netEntityId);
+			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownMove, packet.m_netEntityId);
 			return true;
 		}
 		onObservedPosition(packet.m_netEntityId, packet.m_startXCm, packet.m_startYCm, true);
@@ -300,7 +300,7 @@ namespace Game
 		}
 		if (!simulated)
 		{
-			onObservedInconsistency(EObservedInconsistency::UnknownMove, packet.m_netEntityId);
+			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownMove, packet.m_netEntityId);
 			return true;
 		}
 		onObservedPosition(packet.m_netEntityId, packet.m_xCm, packet.m_yCm, true);
@@ -335,7 +335,7 @@ namespace Game
 
 	namespace
 	{
-		bool PredictSkillTargets(const ObservedObjectUMap& objects, const GameCoreLib::Combat::SHitArea& area,
+		bool PredictSkillTargets(const GameClientLib::ObservedObjectUMap& objects, const GameCoreLib::Combat::SHitArea& area,
 			std::uint32_t maxTargetCount, std::vector<std::uint64_t>& outTargetIds) noexcept
 		{
 			try
@@ -372,7 +372,7 @@ namespace Game
 			}
 		}
 
-		bool IsTargetInRange(const SObservedObject& object, GameCoreLib::Math::SCoord2D origin, double range, double marginCm = 0) noexcept
+		bool IsTargetInRange(const GameClientLib::SObservedObject& object, GameCoreLib::Math::SCoord2D origin, double range, double marginCm = 0) noexcept
 		{
 			if (object.m_objectType != GameData::EObjectType::Monster || object.m_hp == 0)
 			{
@@ -514,7 +514,7 @@ namespace Game
 	bool GameClient::RequestSkill(std::uint32_t skillId, std::uint64_t targetId, int aimXCm, int aimYCm) noexcept
 	{
 		CancelApproach();
-		if (m_worldMove.GetState() != CWorldMoveResponse::EState::Completed || m_worldMove.IsMovePending() ||
+		if (m_worldMove.GetState() != GameClientLib::CWorldMoveResponse::EState::Completed || m_worldMove.IsMovePending() ||
 			!m_selfMovement || !m_skillState.CanUse(skillId))
 		{
 			return false;
@@ -644,7 +644,7 @@ namespace Game
 		if (!m_worldMove.AcceptsNearby()) return true;
 		if (!GetObservedObjects().contains(packet.m_casterId))
 		{
-			onObservedInconsistency(EObservedInconsistency::UnknownSkillCaster, packet.m_casterId);
+			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownSkillCaster, packet.m_casterId);
 			return true;
 		}
 		onObservedSkillCast(packet.m_casterId, packet.m_skillId, {double(packet.m_originXCm), double(packet.m_originYCm)},
@@ -657,7 +657,7 @@ namespace Game
 		if (!m_worldMove.AcceptsNearby()) return true;
 		if (!GetObservedObjects().contains(packet.m_casterId))
 		{
-			onObservedInconsistency(EObservedInconsistency::UnknownSkillCaster, packet.m_casterId);
+			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownSkillCaster, packet.m_casterId);
 			return true;
 		}
 		onObservedSkill(packet.m_casterId, packet.m_skillId, {double(packet.m_originXCm), double(packet.m_originYCm)},
@@ -672,7 +672,7 @@ namespace Game
 		{
 			if (!m_observedObjects.SetHp(hit.m_targetId, hit.m_hp))
 			{
-				onObservedInconsistency(EObservedInconsistency::UnknownSkillHit, hit.m_targetId);
+				onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownSkillHit, hit.m_targetId);
 				continue;
 			}
 			onObservedSkillHit(packet.m_casterId, packet.m_skillId, hit.m_targetId, hit.m_damage, hit.m_hp);

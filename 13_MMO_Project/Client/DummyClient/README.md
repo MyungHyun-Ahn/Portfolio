@@ -3,12 +3,12 @@
 GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이동 → 재접속을 반복하며, 기능 검증과 부하 관측 결과를 파일로 남기는 콘솔 프로그램이다. 시험 도구지만 게임에 기능과 패킷이 추가될 때마다 행동을 붙여 계속 키운다.
 
 - 설계와 결정 기록: [017 더미 클라이언트 계획](../../Docs/Plan/Server/017_더미_클라이언트_계획.md)
-- 요청·응답 처리는 UE 클라이언트와 같은 공용 `Game::GameClient`(`Client/GameLogin`)를 상속해 쓴다(규칙 003). 더미 전용 정책만 이 프로젝트에 둔다.
+- 요청·응답 처리는 UE 클라이언트와 같은 공용 `Game::GameClient`(`Client/GameClientLib`)를 상속해 쓴다(규칙 003). 더미 전용 정책만 이 프로젝트에 둔다.
 - 채팅 서버용 더미(`Tests/Chatting/DummyClient`)와는 별개다. 코드를 공유하지 않는다.
 
 ## 빌드
 
-- 솔루션: `Client/MMO_Dummy.sln` (x64 Debug·Release). `DummyClient`, `GameLogin`, `ClientNetworkLib`, `NetworkCommonLib`, `GameCoreLib`, `MHLib`이 들어 있다.
+- 솔루션: `Client/MMO_Dummy.sln` (x64 Debug·Release). `DummyClient`, `GameClientLib`, `ClientNetworkLib`, `NetworkCommonLib`, `GameCoreLib`, `MHLib`이 들어 있다.
 - 출력: `Build/Client/<구성>/DummyClient/`
 - 빌드 후 실행 파일 옆에 다음이 복사된다.
   - `DummyClientConfig.conf`
@@ -228,7 +228,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
    - `Leave`: 남은 요청을 미응답 또는(강제 종료면 `client.IsAbruptClose()`) 버린 요청으로 센다.
    - 실패는 `client.Fail("attack_...")`로 알린다. 연결을 닫고 결과 파일 샘플에 남는다.
 6. **패킷 이벤트 연결** (응답·통지를 써야 할 때)
-   - 공용 `GameClient`(`Client/GameLogin/GameClientMembers.inc`)에 공통 처리 뒤 부르는 가상 훅 `on~()`을 추가한다. 기본 구현은 빈 함수로 두어 UE 동작이 바뀌지 않게 한다(규칙 002).
+   - 공용 `GameClient`(`Client/GameClientLib/GameClientMembers.inc`)에 공통 처리 뒤 부르는 가상 훅 `on~()`을 추가한다. 기본 구현은 빈 함수로 두어 UE 동작이 바뀌지 않게 한다(규칙 002).
    - `Interface/SDummyEvent.h`에 `EDummyEvent` 값과 이벤트 구조체(`SDummyEventOf<종류>` 상속, 값만 둠)를 추가한다. `IDummyValidator`와 이 이벤트를 쓰지 않는 기존 검증기는 고치지 않는다. 행동이 이벤트로 결정을 바꿔야 할 때만(예: 도착 후 대기) 본체가 `notifyBehaviors`로도 보낸다.
    - `CDummyClient`가 그 훅을 재정의해 `notifyValidators(이벤트{{}, 값...})` 한 줄로 모든 검증기에 넘긴다(`onMoveStartResponse`, `onObservedDespawn` 참고).
 7. **봇에 붙이기** `CDummyRunner::addBehaviors`

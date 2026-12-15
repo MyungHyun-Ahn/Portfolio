@@ -3,7 +3,7 @@
 #include <cstdint>
 #include "GameDataEnums.h"
 
-namespace GameLoginBridge
+namespace GameClientLib
 {
 	enum class EPhase
 	{
@@ -65,10 +65,10 @@ namespace GameLoginBridge
 		~INearbyActors() = default;
 	};
 
-	class ILogin
+	class IGameClient
 	{
 	public:
-		virtual ~ILogin() = default;
+		virtual ~IGameClient() = default;
 		virtual bool Submit(const wchar_t* pId) noexcept = 0;
 		virtual void Tick(INearbyActors* pNearby, double deltaSeconds) noexcept = 0;
 		virtual bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept = 0;
@@ -135,6 +135,6 @@ namespace GameLoginBridge
 		unsigned int& outScalePercent) noexcept;
 
 	[[nodiscard]]
-	ILogin* Create(const char* pIp, unsigned short port) noexcept;
-	void Destroy(ILogin* pLogin) noexcept;
+	IGameClient* Create(const char* pIp, unsigned short port) noexcept;
+	void Destroy(IGameClient* pLogin) noexcept;
 }
