@@ -18,17 +18,18 @@ namespace GameServer::Object::Component
 	};
 
 	// 막지 않고 겹침만 알리는 컴포넌트다. 감지하는 객체(지속 범위, 투사체)에만 붙인다.
-	// 감지되는 쪽(몬스터)에는 붙이지 않는다. 위치와 몸 반지름만 있으면 섹터에서 찾을 수 있다.
+	// 감지되는 쪽에는 붙이지 않는다. 위치와 몸 반지름만 있으면 맵의 겹침 질의(CMap::ForEachObjectInArea)가 찾는다.
 	// 갱신마다 겹침을 처음부터 다시 계산하고, 직전 목록과 비교해 끝 → 시작 순으로 알린다.
-	// - 반응하는 객체는 살아 있는 몬스터다. 몸 반지름이 몬스터에만 있다. (몬스터의 인식 범위가 생기면 객체 종류를 인자로 뺀다.)
+	// - 반응하는 객체는 만들 때 정한 종류(targetType) 중 감지될 수 있는 객체(CObject::CanBeDetected)다.
 	// - 모양이 닿는 섹터의 모든 객체를 돌며 종류로 거른다. 부하를 잰 뒤 섹터에 종류별 목록을 둘지 정한다.
+	// - 트리거는 가진 객체가 자기 갱신에서 Update를 부른다. 트리거만 따로 모아 갱신하지 않는다.
 	// 맵 워커에서만 쓴다.
 	class CTriggerComponent
 	{
 	public:
 		// handler는 이 컴포넌트를 가진 객체다. 컴포넌트는 그 객체의 멤버라서 객체보다 오래 살지 않는다.
-		// 처음 갱신하기 전에 SetArea로 모양을 정한다.
-		explicit CTriggerComponent(ITriggerHandler &handler) noexcept;
+		// targetType은 겹침을 알릴 객체 종류다. 처음 갱신하기 전에 SetArea로 모양을 정한다.
+		CTriggerComponent(ITriggerHandler &handler, GameData::EObjectType targetType) noexcept;
 
 		// 가진 객체의 참조를 들고 있으므로 복사하거나 옮기면 다른 객체의 알림을 받게 된다.
 		CTriggerComponent(const CTriggerComponent &) = delete;
@@ -38,7 +39,7 @@ namespace GameServer::Object::Component
 
 		// 겹침을 판정할 모양을 바꾼다. 지속 범위는 만들 때 한 번, 투사체는 갱신마다 그 프레임에 전진한 구간으로 바꾼다.
 		void SetArea(const GameCoreLib::Combat::SHitArea &area) noexcept;
-		// 모양에 몸이 걸치는 몬스터로 겹침 목록을 새로 만들고 달라진 것을 알린다.
+		// 모양에 몸이 걸치는 대상으로 겹침 목록을 새로 만들고 달라진 것을 알린다.
 		// 끝(빠진 대상)을 먼저, 시작(새 대상)을 나중에 알린다. 순서는 섹터 순회 순서이고 거리순이 아니다.
 		// 서버 좌표끼리의 판정이라 허용 오차는 쓰지 않는다.
 		void Update(const Map::CMap &map);
@@ -48,6 +49,7 @@ namespace GameServer::Object::Component
 
 	private:
 		ITriggerHandler 				&m_handler;
+		const GameData::EObjectType		m_targetType;
 		GameCoreLib::Combat::SHitArea	m_area;
 		NetEntityIdVec 					m_overlaps;
 	};

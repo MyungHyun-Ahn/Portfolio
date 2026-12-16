@@ -52,6 +52,7 @@
 #include "GameDataEnums.h"
 #include "Server/GameDataAll.g.h"
 #include "Tables/Common/SkillHitArea.h"
+#include "Tables/Server/ObjectBody.h"
 
 // 프로젝트 공통 타입 이름. 클래스를 추가하거나 이름을 바꿀 때만 변한다.
 #include "Types.h"

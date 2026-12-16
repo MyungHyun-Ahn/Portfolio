@@ -386,38 +386,19 @@ namespace GameServer::Skill
 		const GameCoreLib::Math::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
 		const GameCoreLib::Combat::SHitArea area = *GameData::MakeSkillHitArea(skill, origin, aim);
 
-		// 1. 후보를 찾을 사각형을 정한다. 모양을 감싸는 사각형을 가장 큰 몸 반지름만큼 넓힌다(이유는 CTriggerComponent::Update).
-		GameCoreLib::Math::SCoord2D min;
-		GameCoreLib::Math::SCoord2D max;
-		GameCoreLib::Combat::GetHitAreaBounds(area, min, max);
-		const double marginCm = static_cast<double>(GameData::Server::Monster::CMonsterTable::GetMaxHitRadiusCm());
-		min = {min.m_xCm - marginCm, min.m_yCm - marginCm};
-		max = {max.m_xCm + marginCm, max.m_yCm + marginCm};
-
-		// 2. 사각형이 닿는 섹터를 돌며, 살아 있고 몸이 범위에 걸치는 몬스터를 순회 순서대로 MaxTargetCount까지 모으고 멈춘다.
+		// 1. 범위에 몸이 걸치는 살아 있는 몬스터를 순회 순서대로 MaxTargetCount까지 모으고 멈춘다(CMap::ForEachObjectInArea).
 		//    트리거와 같이 시전자의 시야와 상관없이 범위로만 판정한다. 시야 밖에서 맞은 몬스터의 피해 통지는 그 자리를 보는 플레이어만 받는다.
-		//    서버 좌표만으로 판정하므로 허용 오차는 더하지 않는다. 도는 동안에는 객체를 바꾸지 않고 ID만 모은다.
+		//    도는 동안에는 객체를 바꾸지 않고 ID만 모은다.
 		const size_t maxCount = skill.GetMaxTargetCount();
 		std::vector<NetEntityId> targetIds;
 		targetIds.reserve(maxCount);
-		map.ForEachObjectInBounds(min, max, [&area, maxCount, &targetIds](const Object::CObject &object)
+		map.ForEachObjectInArea(area, GameData::EObjectType::Monster, [maxCount, &targetIds](const Object::CObject &object)
 		{
-			if (object.GetObjectType() != GameData::EObjectType::Monster)
-			{
-				return true;
-			}
-
-			const auto &monster = static_cast<const Object::Monster::CMonster &>(object);
-			if (monster.IsDead() || !GameCoreLib::Combat::IsInHitArea(area, monster.GetPosition(),
-				static_cast<double>(monster.GetBodyRadiusCm())))
-			{
-				return true;
-			}
-			targetIds.push_back(monster.GetNetEntityId());
+			targetIds.push_back(object.GetNetEntityId());
 			return targetIds.size() < maxCount;
 		});
 
-		// 3. 모은 ID를 대상으로 바꾼다. 같은 상태에서 고른 살아 있는 몬스터이므로 모두 찾는다.
+		// 2. 모은 ID를 대상으로 바꾼다. 같은 상태에서 고른 살아 있는 몬스터이므로 모두 찾는다.
 		//    시야 밖 대상도 있으므로 시야를 보는 findTarget이 아니라 맵에서 바로 찾는다.
 		std::vector<Object::Monster::CMonster *> targets;
 		targets.reserve(targetIds.size());

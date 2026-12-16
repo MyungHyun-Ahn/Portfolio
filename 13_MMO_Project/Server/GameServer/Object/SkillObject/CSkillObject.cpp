@@ -15,7 +15,7 @@ namespace GameServer::Object::SkillObject
 		: CObject(objectType, position)
 		, m_pSkill(&skill)
 		, m_requestId(requestId)
-		, m_trigger(*this)
+		, m_trigger(*this, GameData::EObjectType::Monster)
 		, m_casterId(casterId)
 	{
 	}

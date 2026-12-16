@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "Object/CObject.h"
-#include "Object/Monster/CMonster.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
 #include "Contents/CPlayerContents.h"
@@ -9,8 +8,9 @@
 
 namespace GameServer::Object::Component
 {
-	CTriggerComponent::CTriggerComponent(ITriggerHandler &handler) noexcept
+	CTriggerComponent::CTriggerComponent(ITriggerHandler &handler, GameData::EObjectType targetType) noexcept
 		: m_handler(handler)
+		, m_targetType(targetType)
 	{
 	}
 
@@ -21,46 +21,18 @@ namespace GameServer::Object::Component
 
 	void CTriggerComponent::Update(const Map::CMap &map)
 	{
-		// 1. 후보를 찾을 사각형을 정한다. 모양을 감싸는 사각형을 가장 큰 몸 반지름만큼 사방으로 넓힌다.
-		//    - 판정은 몸 기준이다. 몬스터 중심이 모양 밖이어도 몸(반지름 r의 원)이 걸치면 겹친다.
-		//      그래서 겹칠 수 있는 몬스터의 중심은 모양에서 r만큼 바깥까지 있을 수 있다.
-		//    - 섹터 등록은 중심 기준이다. 몸이 두 섹터에 걸쳐도 중심이 있는 섹터 하나에만 들어 있다.
-		//    - 모양이 섹터 경계 가까이 있으면, 몸만 걸친 몬스터의 중심이 옆 섹터에 있을 수 있다.
-		//      모양만 감싼 사각형으로 섹터를 고르면 그 옆 섹터를 돌지 않아 판정해 보지도 못하고 놓친다.
-		//    - 넓힌 사각형은 "중심이 이 안에 있어야 몸이 모양에 닿을 수 있는 영역"이다. 이 사각형이 닿는 섹터만 돌면 빠짐없이 찾는다.
-		//      몬스터마다 몸 크기가 달라서 Monster 표의 가장 큰 값으로 넓힌다. 작은 몬스터에는 조금 넉넉할 뿐 틀리지 않는다.
-		//    - 경계에서 r보다 멀리 있는 모양은 넓혀도 같은 섹터만 돈다. 경계 가까이 있을 때만 옆 섹터가 더해진다.
-		//    즉발 NonTarget(CSkillManager::findAreaTargets)도 같은 사각형으로 같은 섹터를 돈다. 둘 다 시전자의 시야로 자르지 않는다.
-		//    투사체의 굵기는 모양(캡슐)에 이미 들어 있다. 여기서 더하는 것은 대상의 몸 반지름뿐이다.
-		GameCoreLib::Math::SCoord2D min;
-		GameCoreLib::Math::SCoord2D max;
-		GameCoreLib::Combat::GetHitAreaBounds(m_area, min, max);
-		const double marginCm = static_cast<double>(GameData::Server::Monster::CMonsterTable::GetMaxHitRadiusCm());
-		min = {min.m_xCm - marginCm, min.m_yCm - marginCm};
-		max = {max.m_xCm + marginCm, max.m_yCm + marginCm};
-
-		// 2. 사각형이 닿는 섹터에서 살아 있고 몸이 모양에 걸치는 몬스터의 ID를 순회 순서대로 모아 새 목록으로 삼는다.
+		// 1. 모양에 몸이 걸치는 대상의 ID를 순회 순서대로 모아 새 목록으로 삼는다(CMap::ForEachObjectInArea).
 		//    도는 동안에는 알리지 않는다. 알림 안에서 대상을 맵에서 빼면 섹터 순회가 깨진다.
+		//    즉발 NonTarget(CSkillManager::findAreaTargets)도 같은 질의를 쓴다. 둘 다 시전자의 시야로 자르지 않는다.
 		NetEntityIdVec previous = std::move(m_overlaps);
 		m_overlaps.clear();
-		map.ForEachObjectInBounds(min, max, [this](const CObject &object)
+		map.ForEachObjectInArea(m_area, m_targetType, [this](const CObject &object)
 		{
-			if (object.GetObjectType() != GameData::EObjectType::Monster)
-			{
-				return true;
-			}
-
-			const auto &monster = static_cast<const Object::Monster::CMonster &>(object);
-			if (monster.IsDead() || !GameCoreLib::Combat::IsInHitArea(m_area, monster.GetPosition(),
-				static_cast<double>(monster.GetBodyRadiusCm())))
-			{
-				return true;
-			}
-			m_overlaps.push_back(monster.GetNetEntityId());
+			m_overlaps.push_back(object.GetNetEntityId());
 			return true;
 		});
 
-		// 3. 새 목록을 먼저 들고 알린다. 받는 쪽이 GetOverlaps를 읽으면 이번 결과를 본다.
+		// 2. 새 목록을 먼저 들고 알린다. 받는 쪽이 GetOverlaps를 읽으면 이번 결과를 본다.
 		//    목록이 수십 개 이하라 선형으로 찾는다.
 		for (const NetEntityId targetId : previous)
 		{

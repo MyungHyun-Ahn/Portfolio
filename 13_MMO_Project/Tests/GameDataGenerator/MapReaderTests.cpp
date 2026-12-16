@@ -43,6 +43,7 @@ static int CheckAuthored(const std::filesystem::path& data)
 	const auto* stats = Server::Player::CCharacterBaseStatsTable::FindDefault();
 	if (!stats || stats->GetCharacterBaseStatsId() != 1 || stats->GetMaxHp() != 100 || stats->GetAttack() != 10 ||
 		stats->GetDefense() != 5 || stats->GetMoveSpeedCmPerSecond() != 450 || stats->GetBodyRadiusCm() != 42 ||
+		Server::Player::CCharacterBaseStatsTable::GetMaxBodyRadiusCm() != 42 ||
 		Server::Player::CCharacterBaseStatsTable::Find(2))
 	{
 		return 3;

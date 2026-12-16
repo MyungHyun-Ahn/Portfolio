@@ -557,6 +557,39 @@ namespace GameServer::Map
 		m_sectorGrid.ForEachObjectInBounds(min, max, visit);
 	}
 
+	void CMap::ForEachObjectInArea(const GameCoreLib::Combat::SHitArea &area, GameData::EObjectType targetType,
+		const ObjectVisitor &visit) const
+	{
+		// 1. 후보를 찾을 사각형을 정한다. 모양을 감싸는 사각형을 그 종류의 가장 큰 몸 반지름만큼 사방으로 넓힌다.
+		//    - 판정은 몸 기준이다. 대상 중심이 모양 밖이어도 몸(반지름 r의 원)이 걸치면 겹친다.
+		//      그래서 겹칠 수 있는 대상의 중심은 모양에서 r만큼 바깥까지 있을 수 있다.
+		//    - 섹터 등록은 중심 기준이다. 몸이 두 섹터에 걸쳐도 중심이 있는 섹터 하나에만 들어 있다.
+		//    - 모양이 섹터 경계 가까이 있으면, 몸만 걸친 대상의 중심이 옆 섹터에 있을 수 있다.
+		//      모양만 감싼 사각형으로 섹터를 고르면 그 옆 섹터를 돌지 않아 판정해 보지도 못하고 놓친다.
+		//    - 넓힌 사각형은 "중심이 이 안에 있어야 몸이 모양에 닿을 수 있는 영역"이다. 이 사각형이 닿는 섹터만 돌면 빠짐없이 찾는다.
+		//      대상마다 몸 크기가 달라서 그 종류의 가장 큰 값으로 넓힌다. 작은 대상에는 조금 넉넉할 뿐 틀리지 않는다.
+		//    - 경계에서 r보다 멀리 있는 모양은 넓혀도 같은 섹터만 돈다. 경계 가까이 있을 때만 옆 섹터가 더해진다.
+		//    투사체의 굵기는 모양(캡슐)에 이미 들어 있다. 여기서 더하는 것은 대상의 몸 반지름뿐이다.
+		GameCoreLib::Math::SCoord2D min;
+		GameCoreLib::Math::SCoord2D max;
+		GameCoreLib::Combat::GetHitAreaBounds(area, min, max);
+		const double marginCm = static_cast<double>(GameData::Server::GetMaxBodyRadiusCm(targetType));
+		min = {min.m_xCm - marginCm, min.m_yCm - marginCm};
+		max = {max.m_xCm + marginCm, max.m_yCm + marginCm};
+
+		// 2. 사각형이 닿는 섹터에서 종류가 맞고, 감지될 수 있고, 몸이 모양에 걸치는 객체만 visit에 넘긴다.
+		//    서버 좌표끼리의 판정이라 허용 오차는 쓰지 않는다. 시야로 자르지 않는다.
+		m_sectorGrid.ForEachObjectInBounds(min, max, [&area, targetType, &visit](const Object::CObject &object)
+		{
+			if (object.GetObjectType() != targetType || !object.CanBeDetected() ||
+				!GameCoreLib::Combat::IsInHitArea(area, object.GetPosition(), static_cast<double>(object.GetBodyRadiusCm())))
+			{
+				return true;
+			}
+			return visit(object);
+		});
+	}
+
 	bool CMap::SendToPlayer(PlayerId playerId, const ServerNetworkLib::SendPacketPtr &spPacket)
 	{
 		return m_server.SendPacketToPlayer(playerId, spPacket);

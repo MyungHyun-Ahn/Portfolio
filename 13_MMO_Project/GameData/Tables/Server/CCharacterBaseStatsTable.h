@@ -13,9 +13,29 @@ namespace GameData::Server::Player
 			}
 		}
 
+		// 가장 큰 몸 반지름이다. 겹침 질의(CMap::ForEachObjectInArea)가 모양을 감싸는 사각형을 이만큼 넓혀,
+		// 중심은 밖이지만 몸이 걸치는 캐릭터를 놓치지 않는다. 묶음이 없으면 0이다.
+		[[nodiscard]]
+		static std::uint32_t GetMaxBodyRadiusCm() noexcept
+		{
+			const auto* pTable = static_cast<const CCharacterBaseStatsTable*>(GetCurrentTable());
+			if (pTable == nullptr)
+			{
+				return 0;
+			}
+			return pTable->m_maxBodyRadiusCm;
+		}
+
 		[[nodiscard]]
 		bool Init() override
 		{
+			// 지금은 한 행이지만 캐릭터 유형별 행이 생겨도 맞도록 모든 행에서 고른다.
+			m_maxBodyRadiusCm = 0;
+			for (const auto &entry : GetRows())
+			{
+				m_maxBodyRadiusCm = (std::max)(m_maxBodyRadiusCm, entry.second.GetBodyRadiusCm());
+			}
+
 			if (GetRows().size() == 1)
 			{
 				const auto &entry = *GetRows().begin();
@@ -49,6 +69,7 @@ namespace GameData::Server::Player
 
 	private:
 		inline static std::uint32_t sm_defaultId{};
+		std::uint32_t m_maxBodyRadiusCm{};
 		bool m_ownsDefault{};
 	};
 }

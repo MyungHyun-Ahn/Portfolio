@@ -25,6 +25,7 @@ namespace GameServer::Object
 		virtual uint32 	GetBodyRadiusCm() const noexcept;
 		// 트리거와 범위 판정에 걸릴 수 있는 상태다. 기본은 걸리지 않는다.
 		// 감지되는 종류(캐릭터, 몬스터)는 GetBodyRadiusCm과 함께 재정의한다. 잊으면 그 종류가 아예 걸리지 않아 바로 드러난다.
+		// 감지되는 종류를 더하면 그 종류의 가장 큰 몸 반지름도 GameData::Server::GetMaxBodyRadiusCm에 더한다.
 		[[nodiscard]]
 		virtual bool 	CanBeDetected() const noexcept;
 

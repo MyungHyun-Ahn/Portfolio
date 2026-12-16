@@ -5,7 +5,7 @@ namespace GameData::Server::Monster
 	class CMonsterTable final : public CMonsterTableBase
 	{
 	public:
-		// 가장 큰 몸 반지름이다. 트리거가 모양을 감싸는 사각형을 이만큼 넓혀, 중심은 밖이지만 몸이 걸치는 몬스터를 놓치지 않는다.
+		// 가장 큰 몸 반지름이다. 겹침 질의(CMap::ForEachObjectInArea)가 모양을 감싸는 사각형을 이만큼 넓혀, 중심은 밖이지만 몸이 걸치는 몬스터를 놓치지 않는다.
 		// 묶음이 없으면 0이다.
 		[[nodiscard]]
 		static std::uint32_t GetMaxHitRadiusCm() noexcept

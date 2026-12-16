@@ -87,6 +87,10 @@ namespace GameServer::Map
 		// min~max 사각형(양 끝 포함)이 닿는 섹터에 등록된 객체마다 visit을 부른다. 맵 밖으로 나간 부분은 자른다.
 		// 시야가 아니라 범위가 닿는 곳을 돌 때 쓴다(트리거). visit의 조건은 ForEachObjectInView와 같다.
 		void			ForEachObjectInBounds(GameCoreLib::Math::SCoord2D min, GameCoreLib::Math::SCoord2D max, const ObjectVisitor &visit) const;
+		// area에 몸(원)이 걸치는 targetType 객체마다 visit을 부른다. 감지될 수 없는 객체(CanBeDetected가 false)는 뺀다.
+		// 트리거와 즉발 범위 스킬이 쓴다. 순서는 섹터 순회 순서이고 거리순이 아니다. visit의 조건은 ForEachObjectInView와 같다.
+		void			ForEachObjectInArea(const GameCoreLib::Combat::SHitArea &area, GameData::EObjectType targetType,
+							const ObjectVisitor &visit) const;
 
 		// 맵이 송신의 단위다. 맵에 있는 객체와 그 매니저는 서버와 섹터를 모르고 아래 두 함수로 보낸다. 담당 워커에서만 호출한다.
 		// - 플레이어 한 명에게 보낸다. 연결이 없거나 송신 큐가 받지 않으면 false다.
