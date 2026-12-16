@@ -138,7 +138,7 @@ namespace WorldServer
 		std::atomic<int> &m_destroyed;
 	};
 
-	// 실행 중인 콜백과 기접수 완료가 끝나기 전에는 해제할 수 없다.
+	// 실행 중인 콜백과 기접수 완료가 끝나기 전에는 파괴하지 않고, 끝나면 담당 워커가 스스로 파괴한다.
 	int RunLiveRetirementTest(bool shouldDelegate)
 	{
 		constexpr ContentsInstanceId kTargetId = 204;
@@ -163,24 +163,24 @@ namespace WorldServer
 		const bool didDelegate = !shouldDelegate || runtime.RequestDelegate(kTargetId, 1);
 		const bool didRequest = runtime.RequestUnregisterContents(kTargetId);
 		const bool isClosed = !runtime.PostCompletion(handle, NoOpCompletion) && !runtime.RequestUnregisterContents(kTargetId)
-			&& !runtime.TryFinishUnregister(kTargetId) && destroyed == 0;
+			&& destroyed == 0;
 		release.release();
 		if (!didQueue || !didDelegate || !didRequest || !isClosed)
 			return 154;
 		const auto deadline = std::chrono::steady_clock::now() + kWaitTimeout;
-		while (!runtime.TryFinishUnregister(kTargetId))
+		while (destroyed == 0)
 		{
 			if (std::chrono::steady_clock::now() >= deadline)
 				return 155;
 			std::this_thread::sleep_for(1ms);
 		}
 		const bool didFinish = destroyed == 1 && completed == 2 && !runtime.PostCompletion(handle, NoOpCompletion)
-			&& !runtime.TryFinishUnregister(kTargetId);
+			&& !runtime.RequestUnregisterContents(kTargetId);
 		runtime.Stop();
 		return didFinish && destroyed == 1 ? 0 : 156;
 	}
 
-	// 목적지 편입 대기 중이거나 분리 직후인 해제는 Stop에서 한 번만 파괴한다.
+	// 목적지 편입 대기 중에 Stop이 오면 Stop이 한 번만 파괴한다. 편입 뒤라면 목적지 워커가 파괴하고 Stop은 다시 파괴하지 않는다.
 	int RunRetirementStopTest(bool isAfterDetach)
 	{
 		constexpr ContentsInstanceId kTargetId = 205;
@@ -214,7 +214,7 @@ namespace WorldServer
 			{
 				++completed;
 			}) && runtime.RequestUnregisterContents(kTargetId);
-		if (!didRequest || runtime.PostCompletion(handle, NoOpCompletion) || runtime.TryFinishUnregister(kTargetId))
+		if (!didRequest || runtime.PostCompletion(handle, NoOpCompletion) || destroyed != 0)
 		{
 			releaseGate.release();
 			return 158;
@@ -228,14 +228,15 @@ namespace WorldServer
 			while (!isDetached && std::chrono::steady_clock::now() < detachDeadline)
 			{
 				const auto timings = runtime.TakeEntryTimings();
-				isDetached = std::ranges::none_of(timings.m_entries, [](const auto &entry)
+				// 노드는 락 안에서 빠지고 소멸자는 락을 놓은 뒤 돈다. 둘 다 끝날 때까지 기다린다.
+				isDetached = destroyed == 1 && std::ranges::none_of(timings.m_entries, [](const auto &entry)
 					{
 						return entry.m_instanceId == kTargetId;
 					});
 				if (!isDetached)
 					std::this_thread::sleep_for(1ms);
 			}
-			if (!isDetached || completed != 1 || destroyed != 0)
+			if (!isDetached || completed != 1 || destroyed != 1)
 				return 159;
 			runtime.Stop();
 		}
@@ -261,7 +262,7 @@ namespace WorldServer
 			if (!wasClosedBeforeRelease)
 				return 160;
 		}
-		return completed == 1 && destroyed == 1 && !runtime.TryFinishUnregister(kTargetId) ? 0 : 161;
+		return completed == 1 && destroyed == 1 ? 0 : 161;
 	}
 
 	// 같은 ID를 다시 등록해도 이전 런타임의 Handle에는 완료를 접수하지 않는다.

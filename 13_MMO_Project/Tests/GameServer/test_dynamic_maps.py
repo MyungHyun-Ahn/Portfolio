@@ -45,7 +45,8 @@ def wait_retired(server, log_path, instance_ids):
     deadline = time.monotonic() + 5
     while server.poll() is None and time.monotonic() < deadline:
         text = log_path.read_text(encoding='utf-8', errors='replace')
-        retired = list(map(int, re.findall(r'event=map_instance_retired instance_id=(\d+) \|', text)))
+        # 해제 요청(GameServer)이 아니라 런타임이 실제로 파괴한 로그를 기다린다.
+        retired = list(map(int, re.findall(r'event=contents_unregistered instance_id=(\d+) ', text)))
         if set(instance_ids).issubset(retired):
             assert all(retired.count(instance) == 1 for instance in instance_ids), retired
             return

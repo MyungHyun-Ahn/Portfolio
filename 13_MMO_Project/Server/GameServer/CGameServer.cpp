@@ -29,7 +29,7 @@ namespace GameServer
 
 	bool CGameServer::StartContents()
 	{
-		auto upHub = std::make_unique<Contents::CWorldHubContents>(*this, m_mapManager);
+		auto upHub = std::make_unique<Contents::CWorldHubContents>(*this);
 		// 소유권을 런타임에 넘기기 전에 포인터를 잡아 둔다.
 		Contents::CWorldHubContents *const pHub = upHub.get();
 		if (!m_runtime.RegisterContents(std::move(upHub), true))

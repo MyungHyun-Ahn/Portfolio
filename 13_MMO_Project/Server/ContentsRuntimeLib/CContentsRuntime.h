@@ -39,12 +39,10 @@ namespace ContentsRuntimeLib
 		[[nodiscard]]
 		bool RegisterContents(std::unique_ptr<IContents> upContents, bool usesFrame,
 			std::optional<std::size_t> workerIndex = std::nullopt);
-		// 새 완료 접수를 닫고, 실행 목록에서 분리하도록 요청한다.
+		// 새 완료 접수를 닫는다. 담당 워커가 이미 접수된 완료를 모두 처리한 뒤 실행 경계에서 분리하고 파괴한다.
+		// 파괴는 런타임 락을 모두 놓은 뒤 그 워커에서 한다. 앱은 파괴를 따로 마무리하지 않는다.
 		[[nodiscard]]
 		bool RequestUnregisterContents(ContentsInstanceId instanceId);
-		// 실행 목록에서 분리된 뒤에만 파괴한다. 실행 중인 워커를 기다리지 않는다.
-		[[nodiscard]]
-		bool TryFinishUnregister(ContentsInstanceId instanceId);
 
 		// 등록된 인스턴스의 담당 워커를 시작한다. 인계 정책이 있으면 그 스케줄러를 먼저 등록한다.
 		// 잘못된 설정은 false를 반환하고, 워커 생성 예외는 프로세스를 종료한다.
@@ -102,8 +100,5 @@ namespace ContentsRuntimeLib
 		std::unordered_map<ContentsInstanceId, SRoute> 	m_routes;
 		EState 											m_state = EState::Registering;
 		std::vector<std::unique_ptr<SWorker>> 			m_workers;
-		// 기존 워커 인계 경계에서 옮겨진 해제 대기 엔트리를 보관한다. 실행 스레드는 없다.
-		// SRoute와 메일박스의 m_pWorker가 이 값이면 실행 목록에서 분리가 끝난 상태다.
-		std::unique_ptr<SWorker> 						m_upRetiredEntries;
 	};
 }

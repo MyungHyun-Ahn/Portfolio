@@ -36,8 +36,11 @@ namespace ServerNetworkLib
 	using NetworkCommonLib::EPacketMode;
 	using NetworkCommonLib::kSessionIdMask;
 	using NetworkCommonLib::kSessionIndexMask;
+	using NetworkCommonLib::kWsasendMaxBufferCount;
 }
 
+// CServer.h가 수신 방식(ERecvMode)을 쓴다.
+#include "SServerNetworkSettings.h"
 #include "CServer.h"
 #include "MHLib/serialization/ISerializable.h"
 #include "IncludePacketAll.g.h"

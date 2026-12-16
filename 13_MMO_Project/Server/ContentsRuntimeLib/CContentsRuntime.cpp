@@ -34,6 +34,13 @@ namespace ContentsRuntimeLib
 
 	struct CContentsRuntime::SWorker
 	{
+		explicit SWorker(std::size_t index) noexcept
+			: m_index(index)
+		{
+		}
+
+		// m_workers에서의 번호. 로그에 쓴다.
+		const std::size_t 	m_index;
 		// 실행 목록·인계 큐, 인계 요청과 워커 종료 상태, 엔트리 방문 누계를 보호한다.
 		std::mutex 			m_workLock;
 		std::list<SEntry> 	m_entries;
@@ -71,11 +78,10 @@ namespace ContentsRuntimeLib
 		DelegatePolicies::EDelegatePolicy delegatePolicy)
 		: m_frameInterval(frameInterval)
 		, m_delegatePolicy(delegatePolicy)
-		, m_upRetiredEntries(std::make_unique<SWorker>())
 	{
 		m_workers.reserve(workerCount);
 		for (std::size_t i = 0; i < workerCount; ++i)
-			m_workers.push_back(std::make_unique<SWorker>());
+			m_workers.push_back(std::make_unique<SWorker>(i));
 	}
 
 	CContentsRuntime::~CContentsRuntime()
@@ -169,54 +175,12 @@ namespace ContentsRuntimeLib
 
 		auto &mailbox = *route->second.m_pEntry->m_upContents->m_spMailbox;
 		// 2. completionLock
+		// 새 완료 접수를 닫는다. 담당 워커는 이미 접수된 완료를 모두 처리해 큐가 비면 파괴한다.
 		std::lock_guard completionLock(mailbox.m_completionLock);
-		// 큐의 맨 뒤에 콜백을 넣는다.
-		// - 이미 큐에 들어간 작업을 처리하기 위함
-		mailbox.m_completionQueue.emplace_back([this, instanceId]()
-			{
-				// 워커가 작업 락을 놓고 실행하는 완료 콜백이므로 등록 락부터 잡는다.
-				// 1. registrationLock
-				std::lock_guard registrationLock(m_registrationLock);
-				if (m_state != EState::Running)
-					return;
-
-				const auto &route = m_routes.find(instanceId)->second;
-				// 2. workLock
-				std::lock_guard workLock(route.m_pWorker->m_workLock);
-				// 회수용 워커를 지정한다.
-				route.m_pEntry->m_pDelegateWorker = m_upRetiredEntries.get();
-			});
-
 		route->second.m_isRetiring = true;
 		mailbox.m_isRetiring = true;
 		mailbox.m_pWorker->SignalWork();
 		return true;
-	}
-
-	bool CContentsRuntime::TryFinishUnregister(ContentsInstanceId instanceId)
-	{
-		std::unique_ptr<IContents> upRetired;
-		{
-			// 1. registrationLock
-			std::lock_guard registrationLock(m_registrationLock);
-			const auto route = m_routes.find(instanceId);
-			if (m_state != EState::Running || route == m_routes.end() || route->second.m_pWorker != m_upRetiredEntries.get())
-				return false;
-
-			// 인계와 같은 등록 락에서 대기 목록을 읽는다. 이 목록을 순회하는 워커는 없다.
-			auto &retired = m_upRetiredEntries->m_delegateQueue;
-			for (auto entry = retired.begin(); entry != retired.end(); ++entry)
-			{
-				if (&*entry == route->second.m_pEntry)
-				{
-					upRetired = std::move(entry->m_upContents);
-					retired.erase(entry);
-					m_routes.erase(route);
-					break;
-				}
-			}
-		}
-		return upRetired != nullptr;
 	}
 
 	bool CContentsRuntime::Start() noexcept
@@ -290,12 +254,11 @@ namespace ContentsRuntimeLib
 		for (const auto &upWorker : m_workers)
 			upWorker->m_thread.join();
 
-		// 마지막 틱을 전제로 하지 않는다. 아직 마무리되지 않은 해제를 join 뒤 정리한다.
+		// 마지막 틱을 전제로 하지 않는다. 아직 파괴되지 않은 해제를 join 뒤 정리한다.
 		std::list<SEntry> retired;
 		{
 			// 1. m_registrationLock
 			std::lock_guard registrationLock(m_registrationLock);
-			retired.splice(retired.end(), m_upRetiredEntries->m_delegateQueue);
 			for (const auto &upWorker : m_workers)
 			{
 				for (auto next = upWorker->m_entries.begin(); next != upWorker->m_entries.end();)
@@ -408,6 +371,8 @@ namespace ContentsRuntimeLib
 		}
 		runWorker(worker);
 	}
+
+	// 함수의 크기가 커지긴 했지만, 그냥 두는 것이 락 순서 파악에 도움이 되기 때문에 그냥 둔다.
 	void CContentsRuntime::runWorker(SWorker &worker)
 	{
 		using Clock = std::chrono::steady_clock;
@@ -428,6 +393,8 @@ namespace ContentsRuntimeLib
 			{
 				const auto current = next++;
 				auto &entry = *current;
+				// 해제 요청 뒤 접수된 완료를 모두 처리했으면 이 방문의 실행 경계에서 파괴한다.
+				bool isDrainedForRetire = false;
 				{
 					MHLib::utils::CScopedExecutionTimer timer(entry.m_timing);
 					if (entry.m_pDelegateWorker == nullptr && entry.m_usesFrame && !worker.m_isStopping)
@@ -452,10 +419,13 @@ namespace ContentsRuntimeLib
 					{
 						auto &mailbox = *entry.m_upContents->m_spMailbox;
 						std::size_t completionCount;
+						bool isRetiring;
 						{
 							// 이번 프레임에 쌓여 있던 완료만 처리하고 새로 들어온 완료는 남겨 둔다.
 							std::lock_guard completionLock(mailbox.m_completionLock);
 							completionCount = mailbox.m_completionQueue.size();
+							// 해제 요청은 같은 락에서 접수를 닫는다. 이때 해제 중이면 completionCount가 남은 완료의 전부다.
+							isRetiring = mailbox.m_isRetiring;
 						}
 						for (std::size_t i = 0; i < completionCount && entry.m_pDelegateWorker == nullptr; ++i)
 						{
@@ -473,7 +443,48 @@ namespace ContentsRuntimeLib
 							workLock.lock();
 							didWork = true;
 						}
+						// Delegate 대상이 있으면 인계 이후 해제된다.
+						// 인계 없이 반복이 끝났으면 위에서 센 완료를 모두 처리한 것이고, 해제 중이었다면 큐는 비었다.
+						isDrainedForRetire = isRetiring && entry.m_pDelegateWorker == nullptr;
 					}
+				}
+
+				// 종료 중이면 해제하지 않는다. 남은 완료를 처리한 뒤 Stop이 join 뒤에 정리한다.
+				if (isDrainedForRetire && !worker.m_isStopping)
+				{
+					const ContentsInstanceId instanceId = entry.m_upContents->GetInstanceId();
+					std::unique_ptr<IContents> upRetired;
+					// 인계 분기와 같은 순서로 락을 다시 잡는다. 이 노드를 옮기거나 지울 수 있는 것은 현재 워커뿐이다.
+					workLock.unlock();
+					{
+						// 1. m_registrationLock
+						std::lock_guard registrationLock(m_registrationLock);
+						// 2. workLock
+						workLock.lock();
+						// Stop이 걸려있으면 Stop 쪽에서 해제하게 넘긴다.
+						if (m_state == EState::Running)
+						{
+							m_routes.erase(instanceId);
+							upRetired = std::move(entry.m_upContents);
+							worker.m_entries.erase(current);
+						}
+					}
+
+					if (upRetired)
+					{
+						// 콘텐츠 소멸자는 런타임 락 없이 실행한다. 소멸자가 앱 락이나 런타임 API를 써도 락 순서가 뒤집히지 않는다.
+						workLock.unlock();
+						upRetired.reset();
+						if (auto *pLogger = MHLib::utils::g_pLogger)
+						{
+							pLogger->WriteLog(MHLib::utils::ELogLevel::Info, L"ContentsRuntime", 0, std::source_location::current(),
+								L"event=contents_unregistered instance_id=%llu worker=%zu | 콘텐츠를 해제했습니다.", instanceId, worker.m_index);
+						}
+						workLock.lock();
+					}
+					// 락을 놓은 사이에 이미 지나간 다른 엔트리에 완료가 들어왔을 수 있다. 파괴 여부와 상관없이 다시 순회한다.
+					didWork = true;
+					continue;
 				}
 
 				// 넘기기로 결정된 Worker를 다른 스레드로 Entry를 넘긴다.

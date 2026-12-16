@@ -134,30 +134,9 @@ namespace GameServer::Map
 			}
 		}
 		m_mapsByInstanceId.erase(instanceId);
-		m_retiringInstances.push_back(instanceId);
-	}
-
-	void CMapManager::ReapRetiredMaps()
-	{
-		// 허브 워커 하나만 마무리한다. 런타임이 파괴할 때 매니저 락을 잡고 있지 않는다.
-		InstanceIdVec retiringInstances;
-		{
-			std::shared_lock mapsRWLock(m_mapsRWLock);
-			retiringInstances = m_retiringInstances;
-		}
-		for (const auto instanceId : retiringInstances)
-		{
-			if (!m_runtime.TryFinishUnregister(instanceId))
-			{
-				continue;
-			}
-			{
-				std::unique_lock mapsRWLock(m_mapsRWLock);
-				std::erase(m_retiringInstances, instanceId);
-			}
-			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
-				L"event=map_instance_retired instance_id=%llu | 빈 맵 인스턴스를 회수했습니다.", static_cast<uint64>(instanceId));
-		}
+		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+			L"event=map_instance_retire_requested map_id=%u instance_id=%llu | 빈 맵 인스턴스의 해제를 요청했습니다.",
+			mapId, static_cast<uint64>(instanceId));
 	}
 
 	void CMapManager::CloseWorldMoveQueues()

@@ -7,8 +7,8 @@ namespace ServerNetworkLib
 	using namespace NetworkCommonLib;
 }
 
-#include "CServer.h"
 #include "SServerNetworkSettings.h"
+#include "CServer.h"
 
 #include "ClientEvent.h"
 #include "CClientManager.h"

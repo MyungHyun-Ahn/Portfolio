@@ -22,8 +22,6 @@ namespace GameServer::Map
 
 		// 해당 맵의 담당 워커에서만 호출한다. 쓰기 락에서 유휴 여부를 다시 확인한 뒤 해제를 요청한다.
 		void RequestRetireMap(CMap &map);
-		// 허브 워커에서만 호출한다. 실행 목록에서 분리된 맵만 파괴한다.
-		void ReapRetiredMaps();
 		// 서버 종료 시 제어 스레드에서 호출한다. 이후 배정과 회수를 받지 않는다.
 		void CloseWorldMoveQueues();
 		// 지표 수집용. 맵 템플릿 ID별 (인원 합계, 인스턴스 최대 인원)을 채운다. 인원은 입장 예약·로딩 중인 자리를 포함한다.
@@ -42,7 +40,6 @@ namespace GameServer::Map
 		mutable std::shared_mutex 				m_mapsRWLock;
 		MapUMultiMap 																				m_mapsById;
 		MapUMap 																					m_mapsByInstanceId;
-		InstanceIdVec 																				m_retiringInstances;
 		ContentsRuntimeLib::ContentsInstanceId 														m_nextInstanceId;
 
 		bool m_isClosing = false;

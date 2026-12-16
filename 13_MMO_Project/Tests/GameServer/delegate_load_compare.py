@@ -157,7 +157,7 @@ def collect(work, server_dir, policy, layout, window, exit_codes):
         if match:
             submits.append({'after_window_start_s': round(stamp - window[0], 1), 'instance_id': int(match[1]),
                             'to': int(match[2]), 'result': match[3]})
-        match = re.search(r'event=(delegate_submit|map_instance_created|map_instance_retired|contents_registered) ([^|]*)', line)
+        match = re.search(r'event=(delegate_submit|map_instance_created|map_instance_retire_requested|contents_unregistered|contents_registered) ([^|]*)', line)
         if match:
             events.append(f'{stamp - window[0]:+.1f}s {match[1]} {match[2].strip()}')
     moved = {}

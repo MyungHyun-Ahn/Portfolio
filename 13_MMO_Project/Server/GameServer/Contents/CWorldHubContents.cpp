@@ -11,21 +11,12 @@
 
 namespace GameServer::Contents
 {
-	CWorldHubContents::CWorldHubContents(CGameServer &server, Map::CMapManager &mapManager) noexcept
+	CWorldHubContents::CWorldHubContents(CGameServer &server) noexcept
 		: CPlayerContents(kInstanceId, server)
-		, m_mapManager(mapManager)
 	{
 	}
 
 	CWorldHubContents::~CWorldHubContents() = default;
-
-	void CWorldHubContents::OnUpdate(std::chrono::milliseconds frameInterval)
-	{
-		CPlayerContents::OnUpdate(frameInterval);
-
-		// 체크된 맵을 정리한다.
-		m_mapManager.ReapRetiredMaps();
-	}
 
 	void CWorldHubContents::RegisterPlayer(PlayerId playerId)
 	{

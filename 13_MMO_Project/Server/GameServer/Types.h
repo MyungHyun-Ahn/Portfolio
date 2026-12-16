@@ -175,7 +175,6 @@ namespace GameServer
 	// - 맵을 소유하지 않는 목록. 맵의 소유권은 런타임에 있다.
 	using MapUMultiMap = std::unordered_multimap<uint32, Map::CMap *>;
 	using MapUMap = std::unordered_map<ContentsRuntimeLib::ContentsInstanceId, Map::CMap *>;
-	using InstanceIdVec = std::vector<ContentsRuntimeLib::ContentsInstanceId>;
 	using SessionPlayerUMap = std::unordered_map<uint64, PlayerId>;
 	using PlayerSessionUMap = std::unordered_map<PlayerId, uint64>;
 	using PlayerOwnerUMap = std::unordered_map<PlayerId, ContentsRuntimeLib::ContentsInstanceId>;
