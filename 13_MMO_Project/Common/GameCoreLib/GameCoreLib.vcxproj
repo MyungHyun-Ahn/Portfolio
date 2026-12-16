@@ -44,12 +44,12 @@
     <ClInclude Include="Math\SCoord2D.h" />
     <ClInclude Include="Movement\CMovementComponent.h" />
     <ClInclude Include="Math\Random.h" />
-    <ClInclude Include="Combat\HitArea.h" />
+    <ClInclude Include="Geometry\Shape.h" />
     <ClInclude Include="Combat\Damage.h" />
     <ClCompile Include="GameCoreLibPch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClCompile Include="Movement\CMovementComponent.cpp" />
     <ClCompile Include="Math\Random.cpp" />
-    <ClCompile Include="Combat\HitArea.cpp" />
+    <ClCompile Include="Geometry\Shape.cpp" />
     <ClCompile Include="Combat\Damage.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

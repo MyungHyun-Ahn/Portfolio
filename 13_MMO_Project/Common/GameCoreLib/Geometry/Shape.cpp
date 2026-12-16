@@ -1,9 +1,9 @@
 #include "GameCoreLibPch.h"
 #include <algorithm>
 #include <numbers>
-#include "Combat/HitArea.h"
+#include "Geometry/Shape.h"
 
-namespace GameCoreLib::Combat
+namespace GameCoreLib::Geometry
 {
 	namespace
 	{
@@ -32,24 +32,24 @@ namespace GameCoreLib::Combat
 		return dot(offset, offset) <= reach * reach;
 	}
 
-	SHitArea MakeCircleArea(Math::SCoord2D center, double radiusCm) noexcept
+	SShape MakeCircle(Math::SCoord2D center, double radiusCm) noexcept
 	{
-		SHitArea area;
-		area.m_shape = EHitAreaShape::Circle;
+		SShape area;
+		area.m_shape = EShapeType::Circle;
 		area.m_origin = center;
 		area.m_radiusCm = radiusCm;
 		return area;
 	}
 
-	SHitArea MakeConeArea(Math::SCoord2D apex, Math::SCoord2D direction, double radiusCm, double angleDeg) noexcept
+	SShape MakeCone(Math::SCoord2D apex, Math::SCoord2D direction, double radiusCm, double angleDeg) noexcept
 	{
 		// 360도는 원이다. 각도 비교로도 같은 답이 나오지만 계산 오차에 기대지 않도록 원으로 만든다.
 		if (angleDeg >= 360.0)
 		{
-			return MakeCircleArea(apex, radiusCm);
+			return MakeCircle(apex, radiusCm);
 		}
-		SHitArea area;
-		area.m_shape = EHitAreaShape::Cone;
+		SShape area;
+		area.m_shape = EShapeType::Cone;
 		area.m_origin = apex;
 		area.m_direction = direction;
 		area.m_radiusCm = radiusCm;
@@ -69,10 +69,10 @@ namespace GameCoreLib::Combat
 		return area;
 	}
 
-	SHitArea MakeRectangleArea(Math::SCoord2D start, Math::SCoord2D direction, double widthCm, double lengthCm) noexcept
+	SShape MakeRectangle(Math::SCoord2D start, Math::SCoord2D direction, double widthCm, double lengthCm) noexcept
 	{
-		SHitArea area;
-		area.m_shape = EHitAreaShape::Rectangle;
+		SShape area;
+		area.m_shape = EShapeType::Rectangle;
 		area.m_origin = start;
 		area.m_direction = direction;
 		area.m_lengthCm = lengthCm;
@@ -80,16 +80,16 @@ namespace GameCoreLib::Combat
 		return area;
 	}
 
-	SHitArea MakeCapsuleArea(Math::SCoord2D start, Math::SCoord2D end, double radiusCm) noexcept
+	SShape MakeCapsule(Math::SCoord2D start, Math::SCoord2D end, double radiusCm) noexcept
 	{
 		// 두 점이 같으면 방향이 없다. 그때는 원이다.
 		const auto direction = FindDirection(start, end);
 		if (!direction)
 		{
-			return MakeCircleArea(start, radiusCm);
+			return MakeCircle(start, radiusCm);
 		}
-		SHitArea area;
-		area.m_shape = EHitAreaShape::Capsule;
+		SShape area;
+		area.m_shape = EShapeType::Capsule;
 		area.m_origin = start;
 		area.m_direction = *direction;
 		area.m_radiusCm = radiusCm;
@@ -97,9 +97,9 @@ namespace GameCoreLib::Combat
 		return area;
 	}
 
-	bool IsInHitArea(const SHitArea &area, Math::SCoord2D target, double targetRadiusCm) noexcept
+	bool OverlapsCircle(const SShape &area, Math::SCoord2D target, double targetRadiusCm) noexcept
 	{
-		if (area.m_shape == EHitAreaShape::Circle)
+		if (area.m_shape == EShapeType::Circle)
 		{
 			return IsInCircle(area.m_origin, area.m_radiusCm, target, targetRadiusCm);
 		}
@@ -109,7 +109,7 @@ namespace GameCoreLib::Combat
 		const double along = dot(offset, area.m_direction);
 		const double side = area.m_direction.m_xCm * offset.m_yCm - area.m_direction.m_yCm * offset.m_xCm;
 
-		if (area.m_shape == EHitAreaShape::Cone)
+		if (area.m_shape == EShapeType::Cone)
 		{
 			// 부채꼴은 원의 일부라서 원 밖이면 맞지 않는다.
 			const double reach = area.m_radiusCm + targetRadiusCm;
@@ -135,11 +135,11 @@ namespace GameCoreLib::Combat
 		// 캡슐은 폭이 0인 직사각형(선분)에서 굵기만큼 더 닿는 모양이다.
 		const double alongGap = along - std::clamp(along, 0.0, area.m_lengthCm);
 		const double sideGap = side - std::clamp(side, -area.m_halfWidthCm, area.m_halfWidthCm);
-		const double reach = area.m_shape == EHitAreaShape::Capsule ? area.m_radiusCm + targetRadiusCm : targetRadiusCm;
+		const double reach = area.m_shape == EShapeType::Capsule ? area.m_radiusCm + targetRadiusCm : targetRadiusCm;
 		return alongGap * alongGap + sideGap * sideGap <= reach * reach;
 	}
 
-	double GetCapsuleContactDistance(const SHitArea &capsule, Math::SCoord2D target, double targetRadiusCm) noexcept
+	double GetCapsuleContactDistance(const SShape &capsule, Math::SCoord2D target, double targetRadiusCm) noexcept
 	{
 		// 대상의 중심을 구간 기준 좌표(방향으로 along, 옆으로 side)로 옮긴다. 투사체의 중심이 구간을 따라 나아갈 때
 		// 두 중심 사이가 reach(투사체 반지름 + 대상 반지름)가 되는 첫 지점이 처음 닿는 곳이다.
@@ -151,10 +151,10 @@ namespace GameCoreLib::Combat
 		return along - std::sqrt((std::max)(reach * reach - side * side, 0.0));
 	}
 
-	void GetHitAreaBounds(const SHitArea &area, Math::SCoord2D &outMin, Math::SCoord2D &outMax) noexcept
+	void GetShapeBounds(const SShape &area, Math::SCoord2D &outMin, Math::SCoord2D &outMax) noexcept
 	{
 		// 원과 부채꼴은 기준점에서 반지름까지다.
-		if (area.m_shape == EHitAreaShape::Circle || area.m_shape == EHitAreaShape::Cone)
+		if (area.m_shape == EShapeType::Circle || area.m_shape == EShapeType::Cone)
 		{
 			outMin = {area.m_origin.m_xCm - area.m_radiusCm, area.m_origin.m_yCm - area.m_radiusCm};
 			outMax = {area.m_origin.m_xCm + area.m_radiusCm, area.m_origin.m_yCm + area.m_radiusCm};
@@ -168,7 +168,7 @@ namespace GameCoreLib::Combat
 			area.m_origin.m_yCm + area.m_direction.m_yCm * area.m_lengthCm};
 		double marginX = area.m_radiusCm;
 		double marginY = area.m_radiusCm;
-		if (area.m_shape == EHitAreaShape::Rectangle)
+		if (area.m_shape == EShapeType::Rectangle)
 		{
 			marginX = std::abs(area.m_direction.m_yCm) * area.m_halfWidthCm;
 			marginY = std::abs(area.m_direction.m_xCm) * area.m_halfWidthCm;

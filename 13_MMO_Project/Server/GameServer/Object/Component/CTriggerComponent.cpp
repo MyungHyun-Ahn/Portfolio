@@ -14,7 +14,7 @@ namespace GameServer::Object::Component
 	{
 	}
 
-	void CTriggerComponent::SetArea(const GameCoreLib::Combat::SHitArea &area) noexcept
+	void CTriggerComponent::SetArea(const GameCoreLib::Geometry::SShape &area) noexcept
 	{
 		m_area = area;
 	}

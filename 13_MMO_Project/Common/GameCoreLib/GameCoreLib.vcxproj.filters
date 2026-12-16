@@ -4,6 +4,7 @@
     <Filter Include="Math" />
     <Filter Include="Movement" />
     <Filter Include="Combat" />
+    <Filter Include="Geometry" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="GameCoreLibPch.h" />
@@ -16,8 +17,8 @@
     <ClInclude Include="Math\Random.h">
       <Filter>Math</Filter>
     </ClInclude>
-    <ClInclude Include="Combat\HitArea.h">
-      <Filter>Combat</Filter>
+    <ClInclude Include="Geometry\Shape.h">
+      <Filter>Geometry</Filter>
     </ClInclude>
     <ClInclude Include="Combat\Damage.h">
       <Filter>Combat</Filter>
@@ -29,8 +30,8 @@
     <ClCompile Include="Math\Random.cpp">
       <Filter>Math</Filter>
     </ClCompile>
-    <ClCompile Include="Combat\HitArea.cpp">
-      <Filter>Combat</Filter>
+    <ClCompile Include="Geometry\Shape.cpp">
+      <Filter>Geometry</Filter>
     </ClCompile>
     <ClCompile Include="Combat\Damage.cpp">
       <Filter>Combat</Filter>

@@ -522,7 +522,7 @@ namespace GameServer::Map
 	{
 		const GameCoreLib::Math::SCoord2D min{static_cast<double>(m_mapData.GetMinXCm()), static_cast<double>(m_mapData.GetMinYCm())};
 		const GameCoreLib::Math::SCoord2D max{static_cast<double>(m_mapData.GetMaxXCm()), static_cast<double>(m_mapData.GetMaxYCm())};
-		return GameCoreLib::Combat::ClipRayToBounds(start, direction, lengthCm, min, max);
+		return GameCoreLib::Geometry::ClipRayToBounds(start, direction, lengthCm, min, max);
 	}
 
 	Object::Character::CCharacter *CMap::FindCharacter(PlayerId playerId) const
@@ -557,7 +557,7 @@ namespace GameServer::Map
 		m_sectorGrid.ForEachObjectInBounds(min, max, visit);
 	}
 
-	void CMap::ForEachObjectInArea(const GameCoreLib::Combat::SHitArea &area, GameData::EObjectType targetType,
+	void CMap::ForEachObjectInArea(const GameCoreLib::Geometry::SShape &area, GameData::EObjectType targetType,
 		const ObjectVisitor &visit) const
 	{
 		// 1. 후보를 찾을 사각형을 정한다. 모양을 감싸는 사각형을 그 종류의 가장 큰 몸 반지름만큼 사방으로 넓힌다.
@@ -572,7 +572,7 @@ namespace GameServer::Map
 		//    투사체의 굵기는 모양(캡슐)에 이미 들어 있다. 여기서 더하는 것은 대상의 몸 반지름뿐이다.
 		GameCoreLib::Math::SCoord2D min;
 		GameCoreLib::Math::SCoord2D max;
-		GameCoreLib::Combat::GetHitAreaBounds(area, min, max);
+		GameCoreLib::Geometry::GetShapeBounds(area, min, max);
 		const double marginCm = static_cast<double>(GameData::Server::GetMaxBodyRadiusCm(targetType));
 		min = {min.m_xCm - marginCm, min.m_yCm - marginCm};
 		max = {max.m_xCm + marginCm, max.m_yCm + marginCm};
@@ -582,7 +582,7 @@ namespace GameServer::Map
 		m_sectorGrid.ForEachObjectInBounds(min, max, [&area, targetType, &visit](const Object::CObject &object)
 		{
 			if (object.GetObjectType() != targetType || !object.CanBeDetected() ||
-				!GameCoreLib::Combat::IsInHitArea(area, object.GetPosition(), static_cast<double>(object.GetBodyRadiusCm())))
+				!GameCoreLib::Geometry::OverlapsCircle(area, object.GetPosition(), static_cast<double>(object.GetBodyRadiusCm())))
 			{
 				return true;
 			}

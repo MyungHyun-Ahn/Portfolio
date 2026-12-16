@@ -8,5 +8,5 @@
 #include "Math/SCoord2D.h"
 #include "Movement/CMovementComponent.h"
 #include "Math/Random.h"
-#include "Combat/HitArea.h"
+#include "Geometry/Shape.h"
 #include "Combat/Damage.h"

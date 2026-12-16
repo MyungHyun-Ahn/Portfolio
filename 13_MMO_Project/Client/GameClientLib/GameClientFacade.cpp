@@ -599,9 +599,9 @@ namespace GameClientLib
 		EAreaShape shape;
 		switch (area->m_shape)
 		{
-		case GameCoreLib::Combat::EHitAreaShape::Circle: shape = EAreaShape::Circle; break;
-		case GameCoreLib::Combat::EHitAreaShape::Cone: shape = EAreaShape::Cone; break;
-		case GameCoreLib::Combat::EHitAreaShape::Rectangle: shape = EAreaShape::Rectangle; break;
+		case GameCoreLib::Geometry::EShapeType::Circle: shape = EAreaShape::Circle; break;
+		case GameCoreLib::Geometry::EShapeType::Cone: shape = EAreaShape::Cone; break;
+		case GameCoreLib::Geometry::EShapeType::Rectangle: shape = EAreaShape::Rectangle; break;
 		default: return false;
 		}
 		out = {shape, area->m_origin.m_xCm, area->m_origin.m_yCm, area->m_direction.m_xCm, area->m_direction.m_yCm,

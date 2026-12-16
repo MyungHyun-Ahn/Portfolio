@@ -4,7 +4,7 @@
 #include "GameClient.g.h"
 #include "LoginId.h"
 #include "Client/GameDataAll.g.h"
-#include "Combat/HitArea.h"
+#include "Geometry/Shape.h"
 #include "Tables/Common/SkillHitArea.h"
 #include <algorithm>
 #include <cmath>
@@ -335,7 +335,7 @@ namespace Game
 
 	namespace
 	{
-		bool PredictSkillTargets(const GameClientLib::ObservedObjectUMap& objects, const GameCoreLib::Combat::SHitArea& area,
+		bool PredictSkillTargets(const GameClientLib::ObservedObjectUMap& objects, const GameCoreLib::Geometry::SShape& area,
 			std::uint32_t maxTargetCount, std::vector<std::uint64_t>& outTargetIds) noexcept
 		{
 			try
@@ -349,7 +349,7 @@ namespace Game
 						continue;
 					}
 					const auto* pMonster = GameData::Client::Monster::CMonsterTable::Find(object.m_monsterId);
-					if (!pMonster || !GameCoreLib::Combat::IsInHitArea(area, {object.m_xCm, object.m_yCm}, pMonster->GetHitRadiusCm()))
+					if (!pMonster || !GameCoreLib::Geometry::OverlapsCircle(area, {object.m_xCm, object.m_yCm}, pMonster->GetHitRadiusCm()))
 					{
 						continue;
 					}
@@ -379,7 +379,7 @@ namespace Game
 				return false;
 			}
 			const auto* pMonster = GameData::Client::Monster::CMonsterTable::Find(object.m_monsterId);
-			return pMonster && GameCoreLib::Combat::IsInCircle(origin, (std::max)(0., range + pMonster->GetHitRadiusCm() - marginCm),
+			return pMonster && GameCoreLib::Geometry::IsInCircle(origin, (std::max)(0., range + pMonster->GetHitRadiusCm() - marginCm),
 				{object.m_xCm, object.m_yCm}, 0);
 		}
 	}
@@ -567,7 +567,7 @@ namespace Game
 				}
 				if (skill->GetAreaAnchor() == GameData::SkillAreaAnchor::Point)
 				{
-					if (!GameCoreLib::Combat::IsInCircle(origin, skill->GetCastRangeCm(), aim, 0))
+					if (!GameCoreLib::Geometry::IsInCircle(origin, skill->GetCastRangeCm(), aim, 0))
 					{
 						return false;
 					}

@@ -25,19 +25,21 @@ namespace
 	[[nodiscard]]
 	bool InCone(SCoord2D apex, SCoord2D direction, double radiusCm, double angleDeg, SCoord2D target, double targetRadiusCm)
 	{
-		return GameCoreLib::Combat::IsInHitArea(GameCoreLib::Combat::MakeConeArea(apex, direction, radiusCm, angleDeg), target, targetRadiusCm);
+		return GameCoreLib::Geometry::OverlapsCircle(GameCoreLib::Geometry::MakeCone(apex, direction, radiusCm, angleDeg), target,
+			targetRadiusCm);
 	}
 
 	[[nodiscard]]
 	bool InRectangle(SCoord2D start, SCoord2D direction, double widthCm, double lengthCm, SCoord2D target, double targetRadiusCm)
 	{
-		return GameCoreLib::Combat::IsInHitArea(GameCoreLib::Combat::MakeRectangleArea(start, direction, widthCm, lengthCm), target, targetRadiusCm);
+		return GameCoreLib::Geometry::OverlapsCircle(GameCoreLib::Geometry::MakeRectangle(start, direction, widthCm, lengthCm), target,
+			targetRadiusCm);
 	}
 
 	[[nodiscard]]
 	bool InCapsule(SCoord2D start, SCoord2D end, double radiusCm, SCoord2D target, double targetRadiusCm)
 	{
-		return GameCoreLib::Combat::IsInHitArea(GameCoreLib::Combat::MakeCapsuleArea(start, end, radiusCm), target, targetRadiusCm);
+		return GameCoreLib::Geometry::OverlapsCircle(GameCoreLib::Geometry::MakeCapsule(start, end, radiusCm), target, targetRadiusCm);
 	}
 
 	constexpr SCoord2D kOrigin{0.0, 0.0};
@@ -46,26 +48,27 @@ namespace
 
 	void CheckDirection()
 	{
-		const auto east = GameCoreLib::Combat::FindDirection({100.0, 50.0}, {400.0, 50.0});
+		const auto east = GameCoreLib::Geometry::FindDirection({100.0, 50.0}, {400.0, 50.0});
 		Expect(true, east.has_value() && east->m_xCm == 1.0 && east->m_yCm == 0.0, "direction east");
-		const auto diagonal = GameCoreLib::Combat::FindDirection(kOrigin, {-300.0, -400.0});
+		const auto diagonal = GameCoreLib::Geometry::FindDirection(kOrigin, {-300.0, -400.0});
 		Expect(true, diagonal.has_value() && std::abs(diagonal->m_xCm + 0.6) < 1e-12 && std::abs(diagonal->m_yCm + 0.8) < 1e-12,
 			"direction has length one");
-		Expect(false, GameCoreLib::Combat::FindDirection({7.0, -3.0}, {7.0, -3.0}).has_value(), "no direction between equal points");
+		Expect(false, GameCoreLib::Geometry::FindDirection({7.0, -3.0}, {7.0, -3.0}).has_value(), "no direction between equal points");
 	}
 
 	void CheckCircle()
 	{
 		// 반지름 300, 대상 반지름 40이면 중심 거리 340까지 맞는다.
-		Expect(true, GameCoreLib::Combat::IsInCircle(kOrigin, 300.0, {0.0, 0.0}, 40.0), "circle center");
-		Expect(true, GameCoreLib::Combat::IsInCircle(kOrigin, 300.0, {340.0, 0.0}, 40.0), "circle touching");
-		Expect(false, GameCoreLib::Combat::IsInCircle(kOrigin, 300.0, {340.5, 0.0}, 40.0), "circle just outside");
-		Expect(false, GameCoreLib::Combat::IsInCircle(kOrigin, 300.0, {320.0, 0.0}, 0.0), "circle point target outside");
-		Expect(true, GameCoreLib::Combat::IsInCircle(kOrigin, 300.0, {320.0, 0.0}, 20.0), "circle body radius reaches in");
-		Expect(true, GameCoreLib::Combat::IsInCircle({1000.0, -500.0}, 300.0, {1000.0 - 180.0, -500.0 + 240.0}, 0.0), "circle away from origin");
+		Expect(true, GameCoreLib::Geometry::IsInCircle(kOrigin, 300.0, {0.0, 0.0}, 40.0), "circle center");
+		Expect(true, GameCoreLib::Geometry::IsInCircle(kOrigin, 300.0, {340.0, 0.0}, 40.0), "circle touching");
+		Expect(false, GameCoreLib::Geometry::IsInCircle(kOrigin, 300.0, {340.5, 0.0}, 40.0), "circle just outside");
+		Expect(false, GameCoreLib::Geometry::IsInCircle(kOrigin, 300.0, {320.0, 0.0}, 0.0), "circle point target outside");
+		Expect(true, GameCoreLib::Geometry::IsInCircle(kOrigin, 300.0, {320.0, 0.0}, 20.0), "circle body radius reaches in");
+		Expect(true, GameCoreLib::Geometry::IsInCircle({1000.0, -500.0}, 300.0, {1000.0 - 180.0, -500.0 + 240.0}, 0.0),
+			"circle away from origin");
 		// 사거리 검사(Target)도 같은 함수다.
-		Expect(true, GameCoreLib::Combat::IsInCircle(kOrigin, 250.0, {0.0, -290.0}, 40.0), "cast range touching");
-		Expect(false, GameCoreLib::Combat::IsInCircle(kOrigin, 250.0, {0.0, -291.0}, 40.0), "cast range outside");
+		Expect(true, GameCoreLib::Geometry::IsInCircle(kOrigin, 250.0, {0.0, -290.0}, 40.0), "cast range touching");
+		Expect(false, GameCoreLib::Geometry::IsInCircle(kOrigin, 250.0, {0.0, -291.0}, 40.0), "cast range outside");
 	}
 
 	void CheckCone()
@@ -183,7 +186,7 @@ namespace
 	bool Hits(const SRow &row, SCoord2D caster, SCoord2D aim, SCoord2D target, double targetRadiusCm)
 	{
 		const auto area = GameData::MakeSkillHitArea(row, caster, aim);
-		return area.has_value() && GameCoreLib::Combat::IsInHitArea(*area, target, targetRadiusCm);
+		return area.has_value() && GameCoreLib::Geometry::OverlapsCircle(*area, target, targetRadiusCm);
 	}
 
 	// 스킬 행이 모양과 기준점에 맞는 범위를 만드는지 본다.
@@ -233,8 +236,9 @@ namespace
 		Expect(true, GameData::MakeSkillHitArea(circle, caster, caster).has_value(), "circle needs no direction");
 		// 한 번 만든 범위로 여러 대상을 판정한다.
 		const auto area = GameData::MakeSkillHitArea(cone, caster, aimNorth);
-		Expect(true, area.has_value() && GameCoreLib::Combat::IsInHitArea(*area, {1000.0, 1300.0}, 0.0) &&
-			GameCoreLib::Combat::IsInHitArea(*area, {1100.0, 1250.0}, 0.0) && !GameCoreLib::Combat::IsInHitArea(*area, {1300.0, 1000.0}, 0.0),
+		Expect(true, area.has_value() && GameCoreLib::Geometry::OverlapsCircle(*area, {1000.0, 1300.0}, 0.0) &&
+			GameCoreLib::Geometry::OverlapsCircle(*area, {1100.0, 1250.0}, 0.0) &&
+			!GameCoreLib::Geometry::OverlapsCircle(*area, {1300.0, 1000.0}, 0.0),
 			"one area judges many targets");
 	}
 }
@@ -242,11 +246,11 @@ namespace
 namespace
 {
 	[[nodiscard]]
-	bool IsBounds(const GameCoreLib::Combat::SHitArea &area, SCoord2D min, SCoord2D max)
+	bool IsBounds(const GameCoreLib::Geometry::SShape &area, SCoord2D min, SCoord2D max)
 	{
 		SCoord2D outMin;
 		SCoord2D outMax;
-		GameCoreLib::Combat::GetHitAreaBounds(area, outMin, outMax);
+		GameCoreLib::Geometry::GetShapeBounds(area, outMin, outMax);
 		constexpr double kEpsilon = 1e-9;
 		return std::abs(outMin.m_xCm - min.m_xCm) < kEpsilon && std::abs(outMin.m_yCm - min.m_yCm) < kEpsilon &&
 			std::abs(outMax.m_xCm - max.m_xCm) < kEpsilon && std::abs(outMax.m_yCm - max.m_yCm) < kEpsilon;
@@ -254,21 +258,21 @@ namespace
 
 	void CheckBounds()
 	{
-		Expect(true, IsBounds(GameCoreLib::Combat::MakeCircleArea({100.0, -50.0}, 250.0), {-150.0, -300.0}, {350.0, 200.0}), "circle bounds");
+		Expect(true, IsBounds(GameCoreLib::Geometry::MakeCircle({100.0, -50.0}, 250.0), {-150.0, -300.0}, {350.0, 200.0}), "circle bounds");
 		// 부채꼴은 방향과 각도와 무관하게 반지름의 원을 감싼다.
-		Expect(true, IsBounds(GameCoreLib::Combat::MakeConeArea(kOrigin, kNorth, 350.0, 120.0), {-350.0, -350.0}, {350.0, 350.0}),
+		Expect(true, IsBounds(GameCoreLib::Geometry::MakeCone(kOrigin, kNorth, 350.0, 120.0), {-350.0, -350.0}, {350.0, 350.0}),
 			"cone bounds");
 		// 동쪽 직사각형: 길이는 x로, 폭의 절반은 y로 뻗는다.
-		Expect(true, IsBounds(GameCoreLib::Combat::MakeRectangleArea({10.0, 20.0}, kEast, 150.0, 600.0), {10.0, -55.0}, {610.0, 95.0}),
+		Expect(true, IsBounds(GameCoreLib::Geometry::MakeRectangle({10.0, 20.0}, kEast, 150.0, 600.0), {10.0, -55.0}, {610.0, 95.0}),
 			"east rectangle bounds");
 		// 대각선 직사각형(방향 (0.6, 0.8), 길이 500, 폭 100): 끝점 (300, 400), 옆으로 x 40, y 30.
-		Expect(true, IsBounds(GameCoreLib::Combat::MakeRectangleArea(kOrigin, {0.6, 0.8}, 100.0, 500.0), {-40.0, -30.0}, {340.0, 430.0}),
+		Expect(true, IsBounds(GameCoreLib::Geometry::MakeRectangle(kOrigin, {0.6, 0.8}, 100.0, 500.0), {-40.0, -30.0}, {340.0, 430.0}),
 			"diagonal rectangle bounds");
 		// 서쪽으로 가는 캡슐: 끝점이 시작점보다 작아도 최소·최대를 고른다. 굵기는 모든 방향으로 더한다.
-		Expect(true, IsBounds(GameCoreLib::Combat::MakeCapsuleArea({0.0, 0.0}, {-60.0, 0.0}, 60.0), {-120.0, -60.0}, {60.0, 60.0}),
+		Expect(true, IsBounds(GameCoreLib::Geometry::MakeCapsule({0.0, 0.0}, {-60.0, 0.0}, 60.0), {-120.0, -60.0}, {60.0, 60.0}),
 			"capsule bounds");
 		// 길이 0인 캡슐은 원이다.
-		Expect(true, IsBounds(GameCoreLib::Combat::MakeCapsuleArea({5.0, 5.0}, {5.0, 5.0}, 60.0), {-55.0, -55.0}, {65.0, 65.0}),
+		Expect(true, IsBounds(GameCoreLib::Geometry::MakeCapsule({5.0, 5.0}, {5.0, 5.0}, 60.0), {-55.0, -55.0}, {65.0, 65.0}),
 			"zero length capsule bounds");
 	}
 
@@ -285,23 +289,23 @@ namespace
 		const SCoord2D min{-1000.0, -1000.0};
 		const SCoord2D max{1000.0, 1000.0};
 		// 경계 안에서 끝나면 그대로 간다.
-		Expect(true, IsNear(GameCoreLib::Combat::ClipRayToBounds(kOrigin, kEast, 500.0, min, max), {500.0, 0.0}), "ray inside bounds");
+		Expect(true, IsNear(GameCoreLib::Geometry::ClipRayToBounds(kOrigin, kEast, 500.0, min, max), {500.0, 0.0}), "ray inside bounds");
 		// 동쪽으로 1500이면 x 경계에서 자른다.
-		Expect(true, IsNear(GameCoreLib::Combat::ClipRayToBounds(kOrigin, kEast, 1500.0, min, max), {1000.0, 0.0}), "ray clipped east");
+		Expect(true, IsNear(GameCoreLib::Geometry::ClipRayToBounds(kOrigin, kEast, 1500.0, min, max), {1000.0, 0.0}), "ray clipped east");
 		// 대각선 (0.6, 0.8)로 1500: y 경계(1000)가 먼저라 길이 1250, (750, 1000)에서 자른다. x, y를 따로 자르면 (900, 1000)이 된다.
-		Expect(true, IsNear(GameCoreLib::Combat::ClipRayToBounds(kOrigin, {0.6, 0.8}, 1500.0, min, max), {750.0, 1000.0}),
+		Expect(true, IsNear(GameCoreLib::Geometry::ClipRayToBounds(kOrigin, {0.6, 0.8}, 1500.0, min, max), {750.0, 1000.0}),
 			"diagonal ray keeps its direction");
 		// 서남쪽 (-0.8, -0.6)으로 (500, 0)에서 2000: x 경계(-1000)까지 1875, y 경계(-1000)까지 1666.67이라 y에서 자른다.
-		Expect(true, IsNear(GameCoreLib::Combat::ClipRayToBounds({500.0, 0.0}, {-0.8, -0.6}, 2000.0, min, max),
+		Expect(true, IsNear(GameCoreLib::Geometry::ClipRayToBounds({500.0, 0.0}, {-0.8, -0.6}, 2000.0, min, max),
 			{500.0 - 0.8 * (1000.0 / 0.6), -1000.0}), "ray clipped on the nearer negative edge");
 		// 경계 위에서 바깥으로 쏘면 그 자리다.
-		Expect(true, IsNear(GameCoreLib::Combat::ClipRayToBounds({1000.0, 0.0}, kEast, 1500.0, min, max), {1000.0, 0.0}),
+		Expect(true, IsNear(GameCoreLib::Geometry::ClipRayToBounds({1000.0, 0.0}, kEast, 1500.0, min, max), {1000.0, 0.0}),
 			"ray from the edge going out stays");
 		// 경계 교점의 계산 오차: 이 시작점·방향은 x 교점이 5000.000000000001로 나온다. 섹터 격자가 맵 밖으로 보지 않도록
 		// 결과는 경계 안이어야 한다. 시작점과 방향은 오차가 나는 값을 그대로 고정한 것이다.
 		const SCoord2D mapMin{-5000.0, -5000.0};
 		const SCoord2D mapMax{5000.0, 5000.0};
-		const auto edge = GameCoreLib::Combat::ClipRayToBounds({-3536.0086018023458, 59.48586551536209},
+		const auto edge = GameCoreLib::Geometry::ClipRayToBounds({-3536.0086018023458, 59.48586551536209},
 			{0.9723762881484395, 0.23341883867130975}, 10000.0, mapMin, mapMax);
 		Expect(true, edge.m_xCm <= mapMax.m_xCm && std::abs(edge.m_xCm - mapMax.m_xCm) < 1e-9, "edge point rounding stays inside");
 	}
@@ -309,16 +313,16 @@ namespace
 	void CheckContactDistance()
 	{
 		// 동쪽으로 (0, 0)에서 (300, 0)까지, 투사체 반지름 30.
-		const auto capsule = GameCoreLib::Combat::MakeCapsuleArea(kOrigin, {300.0, 0.0}, 30.0);
+		const auto capsule = GameCoreLib::Geometry::MakeCapsule(kOrigin, {300.0, 0.0}, 30.0);
 		// 경로 위의 하이에나(170, 0), 반지름 40: 중심 사이가 70이 되는 x 100에서 닿는다.
-		const double hyena = GameCoreLib::Combat::GetCapsuleContactDistance(capsule, {170.0, 0.0}, 40.0);
+		const double hyena = GameCoreLib::Geometry::GetCapsuleContactDistance(capsule, {170.0, 0.0}, 40.0);
 		Expect(true, std::abs(hyena - 100.0) < 1e-9, "contact on the path");
 		// 옆의 우두머리(150, 75), 반지름 60: 중심 거리는 하이에나보다 가깝지만(167.7 < 170) 몸은 x 100.25에서야 닿는다.
-		const double alpha = GameCoreLib::Combat::GetCapsuleContactDistance(capsule, {150.0, 75.0}, 60.0);
+		const double alpha = GameCoreLib::Geometry::GetCapsuleContactDistance(capsule, {150.0, 75.0}, 60.0);
 		Expect(true, std::abs(alpha - (150.0 - std::sqrt(90.0 * 90.0 - 75.0 * 75.0))) < 1e-9, "contact beside the path");
 		Expect(true, hyena < alpha, "first contact is not the nearest center");
 		// 시작점에서 이미 닿아 있으면 0 이하다.
-		Expect(true, GameCoreLib::Combat::GetCapsuleContactDistance(capsule, {20.0, 0.0}, 40.0) <= 0.0, "already touching at the start");
+		Expect(true, GameCoreLib::Geometry::GetCapsuleContactDistance(capsule, {20.0, 0.0}, 40.0) <= 0.0, "already touching at the start");
 	}
 }
 
@@ -335,7 +339,7 @@ int main(void)
 	CheckContactDistance();
 	if (g_failures == 0)
 	{
-		std::printf("PASS: hit area\n");
+		std::printf("PASS: shape\n");
 	}
 	return g_failures == 0 ? 0 : 1;
 }

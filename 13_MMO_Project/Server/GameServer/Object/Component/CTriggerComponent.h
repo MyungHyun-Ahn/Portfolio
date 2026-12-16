@@ -38,7 +38,7 @@ namespace GameServer::Object::Component
 		CTriggerComponent &operator=(CTriggerComponent &&) = delete;
 
 		// 겹침을 판정할 모양을 바꾼다. 지속 범위는 만들 때 한 번, 투사체는 갱신마다 그 프레임에 전진한 구간으로 바꾼다.
-		void SetArea(const GameCoreLib::Combat::SHitArea &area) noexcept;
+		void SetArea(const GameCoreLib::Geometry::SShape &area) noexcept;
 		// 모양에 몸이 걸치는 대상으로 겹침 목록을 새로 만들고 달라진 것을 알린다.
 		// 끝(빠진 대상)을 먼저, 시작(새 대상)을 나중에 알린다. 순서는 섹터 순회 순서이고 거리순이 아니다.
 		// 서버 좌표끼리의 판정이라 허용 오차는 쓰지 않는다.
@@ -50,7 +50,7 @@ namespace GameServer::Object::Component
 	private:
 		ITriggerHandler 				&m_handler;
 		const GameData::EObjectType		m_targetType;
-		GameCoreLib::Combat::SHitArea	m_area;
+		GameCoreLib::Geometry::SShape	m_area;
 		NetEntityIdVec 					m_overlaps;
 	};
 }

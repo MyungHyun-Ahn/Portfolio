@@ -35,7 +35,7 @@ namespace GameServer::Object::SkillObject
 		// 2. 이번 스텝에 지나간 구간(캡슐)으로 겹침을 갱신하고, 새로 들어온 대상을 맞힌다.
 		//    지금 위치의 원으로 보면 한 프레임에 몸보다 멀리 나가는 빠른 투사체가 대상을 건너뛴다.
 		//    트리거는 몬스터만 찾으므로 투사체가 아직 이전 섹터에 등록돼 있어도 된다.
-		const GameCoreLib::Combat::SHitArea segment = GameCoreLib::Combat::MakeCapsuleArea(oldPosition, GetPosition(),
+		const GameCoreLib::Geometry::SShape segment = GameCoreLib::Geometry::MakeCapsule(oldPosition, GetPosition(),
 			static_cast<double>(m_pSkill->GetProjectileRadiusCm()));
 		m_trigger.SetArea(segment);
 		m_trigger.Update(map);
@@ -63,7 +63,7 @@ namespace GameServer::Object::SkillObject
 		m_enteredIds.push_back(targetId);
 	}
 
-	void CProjectile::hitEnteredTargets(Skill::CSkillManager &manager, const Map::CMap &map, const GameCoreLib::Combat::SHitArea &segment)
+	void CProjectile::hitEnteredTargets(Skill::CSkillManager &manager, const Map::CMap &map, const GameCoreLib::Geometry::SShape &segment)
 	{
 		const NetEntityIdVec enteredIds = std::exchange(m_enteredIds, {});
 		if (enteredIds.empty())
@@ -79,9 +79,9 @@ namespace GameServer::Object::SkillObject
 		std::sort(targets.begin(), targets.end(),
 			[&segment](const Object::Monster::CMonster *pLeft, const Object::Monster::CMonster *pRight)
 			{
-				const double leftCm = GameCoreLib::Combat::GetCapsuleContactDistance(segment, pLeft->GetPosition(),
+				const double leftCm = GameCoreLib::Geometry::GetCapsuleContactDistance(segment, pLeft->GetPosition(),
 					static_cast<double>(pLeft->GetBodyRadiusCm()));
-				const double rightCm = GameCoreLib::Combat::GetCapsuleContactDistance(segment, pRight->GetPosition(),
+				const double rightCm = GameCoreLib::Geometry::GetCapsuleContactDistance(segment, pRight->GetPosition(),
 					static_cast<double>(pRight->GetBodyRadiusCm()));
 				return leftCm < rightCm;
 			});

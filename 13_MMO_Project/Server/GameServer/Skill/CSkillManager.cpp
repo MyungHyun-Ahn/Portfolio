@@ -154,7 +154,8 @@ namespace GameServer::Skill
 			// 투사체는 모양이 없다. 시전자 → 조준점 방향으로 날아가므로 방향만 있으면 된다. 조준점의 거리는 쓰지 않는다.
 			if (pSkill->GetSkillObjectType() == GameData::EObjectType::Projectile)
 			{
-				return GameCoreLib::Combat::FindDirection(m_owner.GetPosition(), aim).has_value() ? EResultCode::Success : EResultCode::Rejected;
+				return GameCoreLib::Geometry::FindDirection(m_owner.GetPosition(), aim).has_value() ? EResultCode::Success
+					: EResultCode::Rejected;
 			}
 
 			if (!GameData::MakeSkillHitArea(*pSkill, m_owner.GetPosition(), aim).has_value())
@@ -164,7 +165,8 @@ namespace GameServer::Skill
 
 			// 조준점에 놓는 범위(Point)는 조준점이 사거리 안이어야 한다. 시전자의 서버 좌표가 클라이언트가 본 위치와 다를 수 있어 허용 오차를 둔다.
 			if (pSkill->GetAreaAnchor() == GameData::SkillAreaAnchor::Point &&
-				!GameCoreLib::Combat::IsInCircle(m_owner.GetPosition(), static_cast<double>(pSkill->GetCastRangeCm()), aim, reachToleranceCm))
+				!GameCoreLib::Geometry::IsInCircle(m_owner.GetPosition(), static_cast<double>(pSkill->GetCastRangeCm()), aim,
+					reachToleranceCm))
 			{
 				return EResultCode::SkillOutOfRange;
 			}
@@ -175,7 +177,7 @@ namespace GameServer::Skill
 		// Target: 대상이 살아 있는 몬스터이면 사거리 안이어야 한다. 몸이 사거리에 걸치면 닿는다.
 		// 대상이 맵에 없으면(방금 죽은 몬스터 등) 거절하지 않는다. 승인하고 빗나간다. 맞을지는 발동할 때 다시 본다.
 		const Object::Monster::CMonster *const pTarget = findTarget(static_cast<NetEntityId>(request.m_targetId));
-		if (pTarget != nullptr && !GameCoreLib::Combat::IsInCircle(m_owner.GetPosition(), static_cast<double>(pSkill->GetCastRangeCm()),
+		if (pTarget != nullptr && !GameCoreLib::Geometry::IsInCircle(m_owner.GetPosition(), static_cast<double>(pSkill->GetCastRangeCm()),
 			pTarget->GetPosition(), static_cast<double>(pTarget->GetBodyRadiusCm()) + reachToleranceCm))
 		{
 			return EResultCode::SkillOutOfRange;
@@ -219,8 +221,8 @@ namespace GameServer::Skill
 			const double reachToleranceCm =
 				static_cast<double>(GameData::Server::GameCheck::CGameCheckKeyTable::GetSkillRangeToleranceCm());
 			pTarget = findTarget(static_cast<NetEntityId>(request.m_targetId));
-			if (pTarget != nullptr && GameCoreLib::Combat::IsInCircle(origin, static_cast<double>(skill.GetCastRangeCm()), pTarget->GetPosition(),
-				static_cast<double>(pTarget->GetBodyRadiusCm()) + reachToleranceCm))
+			if (pTarget != nullptr && GameCoreLib::Geometry::IsInCircle(origin, static_cast<double>(skill.GetCastRangeCm()),
+				pTarget->GetPosition(), static_cast<double>(pTarget->GetBodyRadiusCm()) + reachToleranceCm))
 			{
 				targets.push_back(pTarget);
 			}
@@ -274,7 +276,7 @@ namespace GameServer::Skill
 	{
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
 		const GameCoreLib::Math::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
-		const GameCoreLib::Combat::SHitArea area = *GameData::MakeSkillHitArea(skill, origin, aim);
+		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 		auto spAreaEffect = std::make_shared<Object::SkillObject::CAreaEffect>(skill, area, m_owner.GetNetEntityId(), request.m_requestId,
 			request.m_aimXCm, request.m_aimYCm, std::chrono::steady_clock::now());
 
@@ -288,7 +290,7 @@ namespace GameServer::Skill
 
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 방향이 있는 것을 확인했다.
 		const GameCoreLib::Math::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
-		const GameCoreLib::Math::SCoord2D direction = *GameCoreLib::Combat::FindDirection(origin, aim);
+		const GameCoreLib::Math::SCoord2D direction = *GameCoreLib::Geometry::FindDirection(origin, aim);
 		const GameCoreLib::Math::SCoord2D destination =
 			map.ClipRayToBounds(origin, direction, static_cast<double>(skill.GetProjectileRangeCm()));
 		auto spProjectile = std::make_shared<Object::SkillObject::CProjectile>(skill, origin, m_owner.GetNetEntityId(), request.m_requestId);
@@ -359,7 +361,7 @@ namespace GameServer::Skill
 
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
 		const GameCoreLib::Math::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
-		const GameCoreLib::Combat::SHitArea area = *GameData::MakeSkillHitArea(skill, origin, aim);
+		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 		const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
 
 		std::vector<Object::Monster::CMonster *> targets;
@@ -368,7 +370,7 @@ namespace GameServer::Skill
 		{
 			// 보이지 않거나 죽었거나 범위 밖인 대상은 그 대상만 뺀다. 몸이 범위에 걸치면 맞는다.
 			Object::Monster::CMonster *const pTarget = findTarget(static_cast<NetEntityId>(targetId));
-			if (pTarget != nullptr && GameCoreLib::Combat::IsInHitArea(area, pTarget->GetPosition(),
+			if (pTarget != nullptr && GameCoreLib::Geometry::OverlapsCircle(area, pTarget->GetPosition(),
 				static_cast<double>(pTarget->GetBodyRadiusCm()) + reachToleranceCm))
 			{
 				targets.push_back(pTarget);
@@ -384,7 +386,7 @@ namespace GameServer::Skill
 
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
 		const GameCoreLib::Math::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
-		const GameCoreLib::Combat::SHitArea area = *GameData::MakeSkillHitArea(skill, origin, aim);
+		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 
 		// 1. 범위에 몸이 걸치는 살아 있는 몬스터를 순회 순서대로 MaxTargetCount까지 모으고 멈춘다(CMap::ForEachObjectInArea).
 		//    트리거와 같이 시전자의 시야와 상관없이 범위로만 판정한다. 시야 밖에서 맞은 몬스터의 피해 통지는 그 자리를 보는 플레이어만 받는다.

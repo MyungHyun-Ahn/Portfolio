@@ -34,7 +34,7 @@ namespace GameServer::Object::SkillObject
 		// 겹침에 새로 들어온 몬스터를 이번에 지나간 구간(segment)에서 몸이 먼저 닿은 순으로 남은 관통 수만큼 맞힌다.
 		// 트리거를 갱신한 바로 뒤에 부른다.
 		void 					hitEnteredTargets(Skill::CSkillManager &manager, const Map::CMap &map,
-								const GameCoreLib::Combat::SHitArea &segment);
+								const GameCoreLib::Geometry::SShape &segment);
 		// Skill 표의 투사체 속도다.
 		[[nodiscard]]
 		double 					getMoveSpeedCmPerSecond() const noexcept override;

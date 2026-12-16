@@ -89,7 +89,7 @@ namespace GameServer::Map
 		void			ForEachObjectInBounds(GameCoreLib::Math::SCoord2D min, GameCoreLib::Math::SCoord2D max, const ObjectVisitor &visit) const;
 		// area에 몸(원)이 걸치는 targetType 객체마다 visit을 부른다. 감지될 수 없는 객체(CanBeDetected가 false)는 뺀다.
 		// 트리거와 즉발 범위 스킬이 쓴다. 순서는 섹터 순회 순서이고 거리순이 아니다. visit의 조건은 ForEachObjectInView와 같다.
-		void			ForEachObjectInArea(const GameCoreLib::Combat::SHitArea &area, GameData::EObjectType targetType,
+		void			ForEachObjectInArea(const GameCoreLib::Geometry::SShape &area, GameData::EObjectType targetType,
 							const ObjectVisitor &visit) const;
 
 		// 맵이 송신의 단위다. 맵에 있는 객체와 그 매니저는 서버와 섹터를 모르고 아래 두 함수로 보낸다. 담당 워커에서만 호출한다.
