@@ -12,7 +12,7 @@ namespace GameServer::Map::Sector
 	{
 	}
 
-	bool CSectorGrid::EnterObject(const CObjectPtr &spObject, GameCoreLib::Math::SCoord2D position)
+	bool CSectorGrid::EnterObject(const CObjectPtr &spObject, GameCoreLib::Geometry::SCoord2D position)
 	{
 		const auto cell = FindCell(position);
 		if (!cell)
@@ -75,7 +75,7 @@ namespace GameServer::Map::Sector
 		return object != objects.end() ? object->second.get() : nullptr;
 	}
 
-	bool CSectorGrid::IsInView(GameCoreLib::Math::SCoord2D viewer, GameCoreLib::Math::SCoord2D target) const noexcept
+	bool CSectorGrid::IsInView(GameCoreLib::Geometry::SCoord2D viewer, GameCoreLib::Geometry::SCoord2D target) const noexcept
 	{
 		const auto viewerCell = FindCell(viewer);
 		const auto targetCell = FindCell(target);
@@ -138,7 +138,8 @@ namespace GameServer::Map::Sector
 		}
 	}
 
-	void CSectorGrid::ForEachObjectInBounds(GameCoreLib::Math::SCoord2D min, GameCoreLib::Math::SCoord2D max, const ObjectVisitor &visit) const
+	void CSectorGrid::ForEachObjectInBounds(GameCoreLib::Geometry::SCoord2D min, GameCoreLib::Geometry::SCoord2D max,
+		const ObjectVisitor &visit) const
 	{
 		if (max.m_xCm < m_layout.m_minX || m_layout.m_maxX < min.m_xCm || max.m_yCm < m_layout.m_minY || m_layout.m_maxY < min.m_yCm)
 		{

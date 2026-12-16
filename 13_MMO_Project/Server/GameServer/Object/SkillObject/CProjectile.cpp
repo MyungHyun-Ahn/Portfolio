@@ -12,7 +12,7 @@
 
 namespace GameServer::Object::SkillObject
 {
-	CProjectile::CProjectile(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Math::SCoord2D start, NetEntityId casterId,
+	CProjectile::CProjectile(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Geometry::SCoord2D start, NetEntityId casterId,
 		uint32 requestId)
 		: CSkillObject(GameData::EObjectType::Projectile, start, skill, casterId, requestId)
 		, m_remainingHitCount(skill.GetMaxTargetCount())
@@ -29,7 +29,7 @@ namespace GameServer::Object::SkillObject
 	CSkillObject::EUpdateResult CProjectile::UpdateSkill(Skill::CSkillManager &manager, Map::CMap &map, TimePoint, double tickSeconds)
 	{
 		// 1. 한 스텝 움직인다. 섹터는 맞히기 뒤에 옮긴다.
-		const GameCoreLib::Math::SCoord2D oldPosition = GetPosition();
+		const GameCoreLib::Geometry::SCoord2D oldPosition = GetPosition();
 		OnUpdate(tickSeconds);
 
 		// 2. 이번 스텝에 지나간 구간(캡슐)으로 겹침을 갱신하고, 새로 들어온 대상을 맞힌다.

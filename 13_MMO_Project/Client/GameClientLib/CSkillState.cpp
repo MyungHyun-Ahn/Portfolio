@@ -37,7 +37,7 @@ namespace GameClientLib
 	}
 
 	void CSkillState::commitUse(const GameData::Client::Skill::SSkillRow& skill, std::uint32_t requestId,
-		GameCoreLib::Math::SCoord2D origin, GameCoreLib::Math::SCoord2D aim) noexcept
+		GameCoreLib::Geometry::SCoord2D origin, GameCoreLib::Geometry::SCoord2D aim) noexcept
 	{
 		// 서버는 스킬을 승인한 시각부터 잠근다. 보낸 시각부터 세면 스킬 요청만 늦게 도착했을 때 잠금이 서버보다 먼저 풀려
 		// 이동이 거절되므로, 여기서는 이동만 막고 시간은 승인 응답(SetMoveLockResponse)부터 센다.
@@ -117,7 +117,7 @@ namespace GameClientLib
 		return true;
 	}
 
-	bool CSkillState::SetCastOrigin(std::uint32_t requestId, GameCoreLib::Math::SCoord2D origin) noexcept
+	bool CSkillState::SetCastOrigin(std::uint32_t requestId, GameCoreLib::Geometry::SCoord2D origin) noexcept
 	{
 		if (!m_cast || m_cast->m_requestId != requestId)
 		{

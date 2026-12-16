@@ -14,9 +14,9 @@ namespace GameServer::Object
 		[[nodiscard]]
 		GameData::EObjectType GetObjectType() const noexcept;
 		[[nodiscard]]
-		GameCoreLib::Math::SCoord2D GetPosition() const noexcept;
+		GameCoreLib::Geometry::SCoord2D GetPosition() const noexcept;
 		// 객체를 소유한 콘텐츠의 워커에서만 호출한다.
-		void SetPosition(GameCoreLib::Math::SCoord2D position) noexcept;
+		void SetPosition(GameCoreLib::Geometry::SCoord2D position) noexcept;
 		// 판정에서 이 객체를 이 반지름의 원으로 본다. 객체 종류마다 읽는 곳이 다르다. (캐릭터는 CharacterBaseStats 표, 몬스터는 Monster 표)
 		// 몸은 원으로 한정한다. 판정은 범위 모양 대 원(OverlapsCircle)뿐이다. 원이 아닌 몸(큰 보스, 벽, 투사체끼리 충돌)이 생기면
 		// 반지름 대신 모양을 반환하게 바꾸고 모양 대 모양 판정을 더한다.
@@ -36,12 +36,12 @@ namespace GameServer::Object
 
 		// 아래 이동 함수는 객체를 소유한 콘텐츠의 워커에서만 호출한다. 플레이어와 몬스터가 같이 쓴다.
 		// - 현재 좌표에서 목적지로 이동을 시작한다. 이동 중이면 목적지만 바꾼다.
-		void StartMove(GameCoreLib::Math::SCoord2D destination) noexcept;
+		void StartMove(GameCoreLib::Geometry::SCoord2D destination) noexcept;
 		// - 현재 좌표에서 멈춘다.
 		void StopMove() noexcept;
 		// - 이동 중이면 목적지를, 멈춰 있으면 빈 값을 반환한다.
 		[[nodiscard]]
-		std::optional<GameCoreLib::Math::SCoord2D> GetDestination() const noexcept;
+		std::optional<GameCoreLib::Geometry::SCoord2D> GetDestination() const noexcept;
 
 		// 이 객체가 지금 등록된 맵이다. 어느 맵에도 없으면(입장 대기, 맵 이동 대기) nullptr이다.
 		[[nodiscard]]
@@ -54,7 +54,7 @@ namespace GameServer::Object
 		virtual void OnUpdate(double tickSeconds) noexcept;
 
 	protected:
-		CObject(GameData::EObjectType objectType, GameCoreLib::Math::SCoord2D position) noexcept;
+		CObject(GameData::EObjectType objectType, GameCoreLib::Geometry::SCoord2D position) noexcept;
 
 		// 아래 두 함수는 이 객체의 이동 상태가 바뀐 것을 이 객체를 보는 플레이어들에게 알린다. 맵에 등록된 객체만 부른다.
 		// excludedPlayerId를 주면 그 플레이어는 받지 않는다. 스스로 이동을 바꾼 요청자를 뺄 때 쓴다.
@@ -72,7 +72,7 @@ namespace GameServer::Object
 	private:
 		const NetEntityId m_netEntityId;
 		const GameData::EObjectType m_objectType;
-		GameCoreLib::Math::SCoord2D m_position;
+		GameCoreLib::Geometry::SCoord2D m_position;
 		GameCoreLib::Movement::CMovementComponent m_movement;
 		// 일반 포인터로 드는 이유: 포인터가 있으면 그 맵은 반드시 살아 있다.
 		// - 맵에 등록된 동안에는 맵이 이 객체를 들고 있어서(섹터 목록, 플레이어 목록) 맵이 먼저 사라질 수 없다.

@@ -8,8 +8,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="GameCoreLibPch.h" />
-    <ClInclude Include="Math\SCoord2D.h">
-      <Filter>Math</Filter>
+    <ClInclude Include="Geometry\SCoord2D.h">
+      <Filter>Geometry</Filter>
     </ClInclude>
     <ClInclude Include="Movement\CMovementComponent.h">
       <Filter>Movement</Filter>

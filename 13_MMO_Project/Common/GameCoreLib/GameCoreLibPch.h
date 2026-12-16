@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <optional>
 
-#include "Math/SCoord2D.h"
+#include "Geometry/SCoord2D.h"
 #include "Movement/CMovementComponent.h"
 #include "Math/Random.h"
 #include "Geometry/Shape.h"

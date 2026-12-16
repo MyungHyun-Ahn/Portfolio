@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <optional>
-#include "Math/SCoord2D.h"
+#include "Geometry/SCoord2D.h"
 #include "Movement/CMovementComponent.h"
 
 namespace
@@ -10,9 +10,9 @@ namespace
 	struct SCase
 	{
 		const char *m_pName;
-		GameCoreLib::Math::SCoord2D m_start, m_target;
+		GameCoreLib::Geometry::SCoord2D m_start, m_target;
 		double m_speed, m_seconds;
-		GameCoreLib::Math::SCoord2D m_expected;
+		GameCoreLib::Geometry::SCoord2D m_expected;
 		bool m_arrived;
 	};
 }
@@ -57,8 +57,8 @@ int main(void)
 	}
 
 	GameCoreLib::Movement::CMovementComponent movement;
-	const GameCoreLib::Math::SCoord2D current{1, 2};
-	const GameCoreLib::Math::SCoord2D destination{4, 6};
+	const GameCoreLib::Geometry::SCoord2D current{1, 2};
+	const GameCoreLib::Geometry::SCoord2D destination{4, 6};
 	const auto &movementView = movement;
 	if (movementView.IsAtDestination(destination) || movement.Update(current, 10, 0.5))
 	{
@@ -93,7 +93,7 @@ int main(void)
 		++failures;
 	}
 	// 충돌로 한 축만 목적지에 닿은 확정 좌표는 도착이 아니다.
-	const GameCoreLib::Math::SCoord2D clippedPositions[] = {{4, 5}, {3, 6}};
+	const GameCoreLib::Geometry::SCoord2D clippedPositions[] = {{4, 5}, {3, 6}};
 	for (const auto clipped : clippedPositions)
 	{
 		if (movementView.IsAtDestination(clipped))

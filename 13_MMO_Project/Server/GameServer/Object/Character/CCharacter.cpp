@@ -167,7 +167,7 @@ namespace GameServer::Object::Character
 	{
 		const auto position = GetPosition();
 		return GetMap()->SendToPlayer(m_playerId, Game::MakePacketNotiMoveSync(static_cast<uint64>(GetNetEntityId()),
-			GameCoreLib::Math::RoundToCm(position.m_xCm), GameCoreLib::Math::RoundToCm(position.m_yCm)));
+			GameCoreLib::Geometry::RoundToCm(position.m_xCm), GameCoreLib::Geometry::RoundToCm(position.m_yCm)));
 	}
 
 	Game::SObjectDataUPtr CCharacter::MakeSpawnData() const

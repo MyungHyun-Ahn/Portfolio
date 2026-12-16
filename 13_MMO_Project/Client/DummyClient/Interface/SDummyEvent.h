@@ -92,8 +92,8 @@ namespace DummyClient::Interface
 
 	struct SSelfMoveSyncEvent final : SDummyEventOf<EDummyEvent::SelfMoveSync>
 	{
-		GameCoreLib::Math::SCoord2D m_before;
-		GameCoreLib::Math::SCoord2D m_synced;
+		GameCoreLib::Geometry::SCoord2D m_before;
+		GameCoreLib::Geometry::SCoord2D m_synced;
 		bool m_isApplied;
 	};
 
@@ -116,8 +116,8 @@ namespace DummyClient::Interface
 	struct SObservedCorrectionEvent final : SDummyEventOf<EDummyEvent::ObservedCorrection>
 	{
 		std::uint64_t m_id;
-		GameCoreLib::Math::SCoord2D m_simulated;
-		GameCoreLib::Math::SCoord2D m_notified;
+		GameCoreLib::Geometry::SCoord2D m_simulated;
+		GameCoreLib::Geometry::SCoord2D m_notified;
 		bool m_isStop;
 	};
 

@@ -62,8 +62,8 @@ namespace GameServer::Skill
 
 		// ReqSkill의 응답은 스킬의 승인 여부이다. 기준점은 지금 시전자의 서버 좌표이고 발동까지 고정한다.
 		const auto origin = m_owner.GetPosition();
-		const int32 originXCm = GameCoreLib::Math::RoundToCm(origin.m_xCm);
-		const int32 originYCm = GameCoreLib::Math::RoundToCm(origin.m_yCm);
+		const int32 originXCm = GameCoreLib::Geometry::RoundToCm(origin.m_xCm);
+		const int32 originYCm = GameCoreLib::Geometry::RoundToCm(origin.m_yCm);
 		if (!map.SendToPlayer(m_owner.GetPlayerId(), Game::MakePacketResSkill(GameData::EResultCode::Success, request.m_requestId,
 			request.m_skillId, originXCm, originYCm)))
 		{
@@ -149,7 +149,7 @@ namespace GameServer::Skill
 		// 맞을 대상은 여기서 보지 않는다. 발동할 때 AutoTarget은 목록에서 범위 밖의 대상만 빼고, NonTarget은 범위 안을 찾는다.
 		if (pSkill->GetTargeting() != GameData::SkillTargeting::Target)
 		{
-			const GameCoreLib::Math::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+			const GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
 
 			// 투사체는 모양이 없다. 시전자 → 조준점 방향으로 날아가므로 방향만 있으면 된다. 조준점의 거리는 쓰지 않는다.
 			if (pSkill->GetSkillObjectType() == GameData::EObjectType::Projectile)
@@ -195,7 +195,7 @@ namespace GameServer::Skill
 	}
 
 	void CSkillManager::activate(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
-		GameCoreLib::Math::SCoord2D origin)
+		GameCoreLib::Geometry::SCoord2D origin)
 	{
 		auto &map = *m_owner.GetMap();
 
@@ -235,12 +235,13 @@ namespace GameServer::Skill
 		if (pTarget != nullptr)
 		{
 			const auto targetPosition = pTarget->GetPosition();
-			aimXCm = GameCoreLib::Math::RoundToCm(targetPosition.m_xCm);
-			aimYCm = GameCoreLib::Math::RoundToCm(targetPosition.m_yCm);
+			aimXCm = GameCoreLib::Geometry::RoundToCm(targetPosition.m_xCm);
+			aimYCm = GameCoreLib::Geometry::RoundToCm(targetPosition.m_yCm);
 		}
 
 		map.SendToPlayersInView(m_owner.GetPosition(), Game::MakePacketNotiSkill(static_cast<uint64>(m_owner.GetNetEntityId()),
-			request.m_skillId, GameCoreLib::Math::RoundToCm(origin.m_xCm), GameCoreLib::Math::RoundToCm(origin.m_yCm), aimXCm, aimYCm),
+			request.m_skillId, GameCoreLib::Geometry::RoundToCm(origin.m_xCm), GameCoreLib::Geometry::RoundToCm(origin.m_yCm),
+			aimXCm, aimYCm),
 			m_owner.GetPlayerId());
 
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
@@ -272,10 +273,10 @@ namespace GameServer::Skill
 	}
 
 	void CSkillManager::enterAreaEffect(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
-		GameCoreLib::Math::SCoord2D origin)
+		GameCoreLib::Geometry::SCoord2D origin)
 	{
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
-		const GameCoreLib::Math::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+		const GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
 		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 		auto spAreaEffect = std::make_shared<Object::SkillObject::CAreaEffect>(skill, area, m_owner.GetNetEntityId(), request.m_requestId,
 			request.m_aimXCm, request.m_aimYCm, std::chrono::steady_clock::now());
@@ -284,14 +285,14 @@ namespace GameServer::Skill
 	}
 
 	void CSkillManager::enterProjectile(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
-		GameCoreLib::Math::SCoord2D origin)
+		GameCoreLib::Geometry::SCoord2D origin)
 	{
 		auto &map = *m_owner.GetMap();
 
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 방향이 있는 것을 확인했다.
-		const GameCoreLib::Math::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
-		const GameCoreLib::Math::SCoord2D direction = *GameCoreLib::Geometry::FindDirection(origin, aim);
-		const GameCoreLib::Math::SCoord2D destination =
+		const GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+		const GameCoreLib::Geometry::SCoord2D direction = *GameCoreLib::Geometry::FindDirection(origin, aim);
+		const GameCoreLib::Geometry::SCoord2D destination =
 			map.ClipRayToBounds(origin, direction, static_cast<double>(skill.GetProjectileRangeCm()));
 		auto spProjectile = std::make_shared<Object::SkillObject::CProjectile>(skill, origin, m_owner.GetNetEntityId(), request.m_requestId);
 
@@ -355,12 +356,12 @@ namespace GameServer::Skill
 	}
 
 	std::vector<Object::Monster::CMonster *> CSkillManager::findAutoTargets(const GameData::Server::Skill::SSkillRow &skill,
-		const Game::SReqSkill &request, GameCoreLib::Math::SCoord2D origin) const
+		const Game::SReqSkill &request, GameCoreLib::Geometry::SCoord2D origin) const
 	{
 		using GameData::Server::GameCheck::CGameCheckKeyTable;
 
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
-		const GameCoreLib::Math::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+		const GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
 		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 		const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
 
@@ -380,12 +381,12 @@ namespace GameServer::Skill
 	}
 
 	std::vector<Object::Monster::CMonster *> CSkillManager::findAreaTargets(const GameData::Server::Skill::SSkillRow &skill,
-		const Game::SReqSkill &request, GameCoreLib::Math::SCoord2D origin) const
+		const Game::SReqSkill &request, GameCoreLib::Geometry::SCoord2D origin) const
 	{
 		const auto &map = *m_owner.GetMap();
 
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
-		const GameCoreLib::Math::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+		const GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
 		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 
 		// 1. 범위에 몸이 걸치는 살아 있는 몬스터를 순회 순서대로 MaxTargetCount까지 모으고 멈춘다(CMap::ForEachObjectInArea).

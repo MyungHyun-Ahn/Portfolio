@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <unordered_map>
-#include "Math/SCoord2D.h"
+#include "Geometry/SCoord2D.h"
 
 namespace GameData::Client::Skill
 {
@@ -17,8 +17,8 @@ namespace GameClientLib
 	{
 		std::uint32_t m_skillId{};
 		std::uint32_t m_requestId{};
-		GameCoreLib::Math::SCoord2D m_origin;
-		GameCoreLib::Math::SCoord2D m_aim;
+		GameCoreLib::Geometry::SCoord2D m_origin;
+		GameCoreLib::Geometry::SCoord2D m_aim;
 	};
 
 	class CSkillState
@@ -28,13 +28,13 @@ namespace GameClientLib
 		void SetCastAccepted(std::uint32_t requestId, std::uint32_t skillId, bool accepted) noexcept;
 		[[nodiscard]] bool CanUse(std::uint32_t skillId) const noexcept;
 		[[nodiscard]] bool Use(const GameData::Client::Skill::SSkillRow& skill, std::uint32_t requestId,
-			GameCoreLib::Math::SCoord2D origin, GameCoreLib::Math::SCoord2D aim) noexcept
+			GameCoreLib::Geometry::SCoord2D origin, GameCoreLib::Geometry::SCoord2D aim) noexcept
 		{
 			return UseIfSent(skill, requestId, origin, aim, []() noexcept { return true; });
 		}
 		template<class Send>
 		[[nodiscard]] bool UseIfSent(const GameData::Client::Skill::SSkillRow& skill, std::uint32_t requestId,
-			GameCoreLib::Math::SCoord2D origin, GameCoreLib::Math::SCoord2D aim, Send&& send) noexcept
+			GameCoreLib::Geometry::SCoord2D origin, GameCoreLib::Geometry::SCoord2D aim, Send&& send) noexcept
 		{
 			static_assert(noexcept(send()));
 			if (!prepareCooldown(skill)) return false;
@@ -54,7 +54,7 @@ namespace GameClientLib
 		}
 		// 스킬 응답마다 부른다. moveLockMs는 응답한 스킬의 이동 잠금이다.
 		void SetMoveLockResponse(std::uint32_t requestId, bool accepted, double moveLockMs) noexcept;
-		[[nodiscard]] bool SetCastOrigin(std::uint32_t requestId, GameCoreLib::Math::SCoord2D origin) noexcept;
+		[[nodiscard]] bool SetCastOrigin(std::uint32_t requestId, GameCoreLib::Geometry::SCoord2D origin) noexcept;
 		// 남은 재사용 대기(ms). Step의 입력은 경과 시간(초)이다.
 		[[nodiscard]] double GetCooldown(std::uint32_t skillId) const noexcept;
 		std::optional<SSkillCast> Step(double deltaSeconds) noexcept;
@@ -64,7 +64,7 @@ namespace GameClientLib
 		bool prepareCooldown(const GameData::Client::Skill::SSkillRow& skill) noexcept;
 		void cancelCooldown(const GameData::Client::Skill::SSkillRow& skill) noexcept;
 		void commitUse(const GameData::Client::Skill::SSkillRow& skill, std::uint32_t requestId,
-			GameCoreLib::Math::SCoord2D origin, GameCoreLib::Math::SCoord2D aim) noexcept;
+			GameCoreLib::Geometry::SCoord2D origin, GameCoreLib::Geometry::SCoord2D aim) noexcept;
 		using CooldownUMap = std::unordered_map<std::uint32_t, double>;
 		CooldownUMap m_cooldownsMs;
 		std::optional<SSkillCast> m_cast;

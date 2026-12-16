@@ -24,7 +24,8 @@ namespace GameClientLib
 		// 표시 문자열을 찾을 언어다. 앱 스레드만 읽고 쓴다.
 		GameData::Language g_language = GameData::Language::Korean;
 
-		GameCoreLib::Math::SCoord2D TravelVelocity(double x, double y, const std::optional<GameCoreLib::Math::SCoord2D>& destination,
+		GameCoreLib::Geometry::SCoord2D TravelVelocity(double x, double y,
+			const std::optional<GameCoreLib::Geometry::SCoord2D>& destination,
 			double speedCmPerSecond) noexcept
 		{
 			if (!destination)
@@ -38,7 +39,7 @@ namespace GameClientLib
 			{
 				return {};
 			}
-			return GameCoreLib::Math::SCoord2D{speedCmPerSecond * dx / distance, speedCmPerSecond * dy / distance};
+			return GameCoreLib::Geometry::SCoord2D{speedCmPerSecond * dx / distance, speedCmPerSecond * dy / distance};
 		}
 
 		class CAttempt final : public Game::GameClient
@@ -55,7 +56,7 @@ namespace GameClientLib
 			INearbyActors* m_pNearby = nullptr; // 요청·틱에서 훅을 전달하는 동안만 빌린다.
 
 		private:
-			using Coord = GameCoreLib::Math::SCoord2D;
+			using Coord = GameCoreLib::Geometry::SCoord2D;
 			void onSkillResponse(GameData::EResultCode result, std::uint32_t, std::uint32_t skill) noexcept override
 			{
 				using R = GameData::EResultCode;

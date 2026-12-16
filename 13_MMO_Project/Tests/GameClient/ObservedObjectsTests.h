@@ -98,7 +98,7 @@ inline bool TestObservedMonster()
 		object.m_xCm != 3000 || object.m_yCm != -3000 || !object.m_nickname.empty() || objects.GetDestination(id)) return false;
 	// 움직이지 않으므로 진행해도 좌표가 그대로이고 이동 통지를 부르지 않는다.
 	bool moved = false;
-	objects.Step(1.0, [&moved](std::uint64_t, GameCoreLib::Math::SCoord2D) { moved = true; });
+	objects.Step(1.0, [&moved](std::uint64_t, GameCoreLib::Geometry::SCoord2D) { moved = true; });
 	if (moved || object.m_xCm != 3000) return false;
 	// 캐릭터를 함께 넣어도 서로의 종류별 값이 섞이지 않는다.
 	auto character = std::make_unique<Game::SCharacterObjectData>();
@@ -154,7 +154,7 @@ inline bool TestObservedLongFrameTurn()
 	start.m_destXCm = 1000;
 	if (!objects.Start(start, world)) return false;
 	const auto& object = objects.GetObjects().at(id);
-	auto ignore = [](std::uint64_t, GameCoreLib::Math::SCoord2D) {};
+	auto ignore = [](std::uint64_t, GameCoreLib::Geometry::SCoord2D) {};
 	objects.Step(0.5, ignore); // 긴 프레임: 진행
 	if (object.m_xCm != 50 || object.m_yCm != 0) return false;
 	start.m_startXCm = 60;

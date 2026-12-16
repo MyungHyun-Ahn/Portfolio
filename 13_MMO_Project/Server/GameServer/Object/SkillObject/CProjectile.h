@@ -17,7 +17,8 @@ namespace GameServer::Object::SkillObject
 	public:
 		// start는 시전을 승인할 때 고정한 시전자 좌표다. 만든 뒤 StartMove로 목적지를 주고 맵에 넣는다.
 		// 남은 관통 수는 Skill 표의 MaxTargetCount에서 시작한다.
-		CProjectile(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Math::SCoord2D start, NetEntityId casterId, uint32 requestId);
+		CProjectile(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Geometry::SCoord2D start, NetEntityId casterId,
+			uint32 requestId);
 
 		[[nodiscard]]
 		Game::SObjectDataUPtr 	MakeSpawnData() const override;

@@ -29,7 +29,7 @@ namespace GameServer::Object
 		}
 	}
 
-	CObject::CObject(GameData::EObjectType objectType, GameCoreLib::Math::SCoord2D position) noexcept
+	CObject::CObject(GameData::EObjectType objectType, GameCoreLib::Geometry::SCoord2D position) noexcept
 		: m_netEntityId(IssueNetEntityId())
 		, m_objectType(objectType)
 		, m_position(position)
@@ -52,12 +52,12 @@ namespace GameServer::Object
 		return m_objectType;
 	}
 
-	GameCoreLib::Math::SCoord2D CObject::GetPosition() const noexcept
+	GameCoreLib::Geometry::SCoord2D CObject::GetPosition() const noexcept
 	{
 		return m_position;
 	}
 
-	void CObject::SetPosition(GameCoreLib::Math::SCoord2D position) noexcept
+	void CObject::SetPosition(GameCoreLib::Geometry::SCoord2D position) noexcept
 	{
 		m_position = position;
 	}
@@ -72,7 +72,7 @@ namespace GameServer::Object
 		return false;
 	}
 
-	void CObject::StartMove(GameCoreLib::Math::SCoord2D destination) noexcept
+	void CObject::StartMove(GameCoreLib::Geometry::SCoord2D destination) noexcept
 	{
 		m_movement.SetDestination(destination);
 	}
@@ -82,7 +82,7 @@ namespace GameServer::Object
 		m_movement.ClearDestination();
 	}
 
-	std::optional<GameCoreLib::Math::SCoord2D> CObject::GetDestination() const noexcept
+	std::optional<GameCoreLib::Geometry::SCoord2D> CObject::GetDestination() const noexcept
 	{
 		return m_movement.GetDestination();
 	}
@@ -115,27 +115,27 @@ namespace GameServer::Object
 	{
 		const auto destination = *m_movement.GetDestination();
 		m_pMap->SendToPlayersInView(m_position, Game::MakePacketNotiMoveStart(static_cast<uint64>(m_netEntityId),
-			GameCoreLib::Math::RoundToCm(m_position.m_xCm), GameCoreLib::Math::RoundToCm(m_position.m_yCm),
-			GameCoreLib::Math::RoundToCm(destination.m_xCm), GameCoreLib::Math::RoundToCm(destination.m_yCm)), excludedPlayerId);
+			GameCoreLib::Geometry::RoundToCm(m_position.m_xCm), GameCoreLib::Geometry::RoundToCm(m_position.m_yCm),
+			GameCoreLib::Geometry::RoundToCm(destination.m_xCm), GameCoreLib::Geometry::RoundToCm(destination.m_yCm)), excludedPlayerId);
 	}
 
 	void CObject::notifyMoveStop(std::optional<PlayerId> excludedPlayerId) const
 	{
 		m_pMap->SendToPlayersInView(m_position, Game::MakePacketNotiMoveStop(static_cast<uint64>(m_netEntityId),
-			GameCoreLib::Math::RoundToCm(m_position.m_xCm), GameCoreLib::Math::RoundToCm(m_position.m_yCm)), excludedPlayerId);
+			GameCoreLib::Geometry::RoundToCm(m_position.m_xCm), GameCoreLib::Geometry::RoundToCm(m_position.m_yCm)), excludedPlayerId);
 	}
 
 	void CObject::fillSpawnData(Game::SObjectData &data) const noexcept
 	{
 		data.m_netEntityId = static_cast<uint64>(m_netEntityId);
-		data.m_xCm = GameCoreLib::Math::RoundToCm(m_position.m_xCm);
-		data.m_yCm = GameCoreLib::Math::RoundToCm(m_position.m_yCm);
+		data.m_xCm = GameCoreLib::Geometry::RoundToCm(m_position.m_xCm);
+		data.m_yCm = GameCoreLib::Geometry::RoundToCm(m_position.m_yCm);
 		// 이동 중이면 받는 쪽이 목적지로 이어서 시뮬레이션한다.
 		if (const auto destination = m_movement.GetDestination())
 		{
 			data.m_isMoving = true;
-			data.m_destXCm = GameCoreLib::Math::RoundToCm(destination->m_xCm);
-			data.m_destYCm = GameCoreLib::Math::RoundToCm(destination->m_yCm);
+			data.m_destXCm = GameCoreLib::Geometry::RoundToCm(destination->m_xCm);
+			data.m_destYCm = GameCoreLib::Geometry::RoundToCm(destination->m_yCm);
 		}
 	}
 }

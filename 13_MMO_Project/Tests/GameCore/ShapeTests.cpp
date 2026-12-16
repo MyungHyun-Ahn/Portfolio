@@ -6,7 +6,7 @@
 
 namespace
 {
-	using GameCoreLib::Math::SCoord2D;
+	using GameCoreLib::Geometry::SCoord2D;
 	using GameData::SkillAreaAnchor;
 	using GameData::SkillAreaShape;
 

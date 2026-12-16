@@ -14,8 +14,8 @@ namespace
 {
 	struct SSyncCall
 	{
-		GameCoreLib::Math::SCoord2D m_before;
-		GameCoreLib::Math::SCoord2D m_synced;
+		GameCoreLib::Geometry::SCoord2D m_before;
+		GameCoreLib::Geometry::SCoord2D m_synced;
 		bool m_isApplied;
 	};
 
@@ -33,7 +33,8 @@ namespace
 		bool onConnect() noexcept override { return ReqLogin(L"407"); }
 		void onGameDisconnected(bool, DWORD) noexcept override {}
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override { m_moveStartResults.push_back(result); }
-		void onSelfMoveSync(GameCoreLib::Math::SCoord2D before, GameCoreLib::Math::SCoord2D synced, bool isApplied) noexcept override
+		void onSelfMoveSync(GameCoreLib::Geometry::SCoord2D before, GameCoreLib::Geometry::SCoord2D synced,
+			bool isApplied) noexcept override
 		{
 			m_syncCalls.push_back({before, synced, isApplied});
 		}
@@ -43,7 +44,7 @@ namespace
 		{
 			m_inconsistencies.emplace_back(kind, id);
 		}
-		void onObservedCorrection(std::uint64_t id, GameCoreLib::Math::SCoord2D simulated, GameCoreLib::Math::SCoord2D notified,
+		void onObservedCorrection(std::uint64_t id, GameCoreLib::Geometry::SCoord2D simulated, GameCoreLib::Geometry::SCoord2D notified,
 			bool isStop) noexcept override
 		{
 			m_corrections.push_back({id, {simulated, notified, isStop}});

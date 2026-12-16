@@ -5,7 +5,7 @@
 
 namespace GameServer::Object::Monster
 {
-	CMonster::CMonster(uint32 monsterId, GameCoreLib::Math::SCoord2D position, Map::Spawner::CSpawner *pSpawner) noexcept
+	CMonster::CMonster(uint32 monsterId, GameCoreLib::Geometry::SCoord2D position, Map::Spawner::CSpawner *pSpawner) noexcept
 		: CObject(GameData::EObjectType::Monster, position)
 		, m_pData(GameData::Server::Monster::CMonsterTable::Find(monsterId))
 		, m_pSpawner(pSpawner)

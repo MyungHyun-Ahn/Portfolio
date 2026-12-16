@@ -10,7 +10,7 @@
 
 namespace GameServer::Object::SkillObject
 {
-	CSkillObject::CSkillObject(GameData::EObjectType objectType, GameCoreLib::Math::SCoord2D position,
+	CSkillObject::CSkillObject(GameData::EObjectType objectType, GameCoreLib::Geometry::SCoord2D position,
 		const GameData::Server::Skill::SSkillRow &skill, NetEntityId casterId, uint32 requestId)
 		: CObject(objectType, position)
 		, m_pSkill(&skill)

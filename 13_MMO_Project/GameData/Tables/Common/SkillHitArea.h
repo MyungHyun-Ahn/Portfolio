@@ -10,8 +10,8 @@ namespace GameData
 	// 범위 모양이 없는 스킬(Target, 투사체)이거나, 방향이 필요한데 조준점이 시전자 위치와 같으면 값이 없다.
 	template<typename TRow>
 	[[nodiscard]]
-	std::optional<GameCoreLib::Geometry::SShape> MakeSkillHitArea(const TRow &row, GameCoreLib::Math::SCoord2D caster,
-		GameCoreLib::Math::SCoord2D aim) noexcept
+	std::optional<GameCoreLib::Geometry::SShape> MakeSkillHitArea(const TRow &row, GameCoreLib::Geometry::SCoord2D caster,
+		GameCoreLib::Geometry::SCoord2D aim) noexcept
 	{
 		const auto shape = row.GetAreaShape();
 		if (shape == SkillAreaShape::Circle)

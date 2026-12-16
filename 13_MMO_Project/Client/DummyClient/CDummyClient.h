@@ -71,17 +71,19 @@ namespace DummyClient
 		bool onConnect() noexcept override;
 		void onRecvRejected() noexcept override;
 		void onGameDisconnected(bool wasConnected, DWORD error) noexcept override;
-		void onSelfSkillCast(std::uint32_t requestId, std::uint32_t skillId, GameCoreLib::Math::SCoord2D origin, GameCoreLib::Math::SCoord2D aim) noexcept override;
+		void onSelfSkillCast(std::uint32_t requestId, std::uint32_t skillId, GameCoreLib::Geometry::SCoord2D origin,
+			GameCoreLib::Geometry::SCoord2D aim) noexcept override;
 		void onSkillResponse(GameData::EResultCode result, std::uint32_t requestId, std::uint32_t skill) noexcept override;
 		void onObservedSkillHit(std::uint64_t casterId, std::uint32_t skillId, std::uint64_t targetId, std::uint32_t damage,
 			std::uint32_t hp) noexcept override;
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
 		void onMoveStopResponse(GameData::EResultCode result) noexcept override;
-		void onSelfMoveSync(GameCoreLib::Math::SCoord2D before, GameCoreLib::Math::SCoord2D synced, bool isApplied) noexcept override;
+		void onSelfMoveSync(GameCoreLib::Geometry::SCoord2D before, GameCoreLib::Geometry::SCoord2D synced,
+			bool isApplied) noexcept override;
 		void onObservedSpawn(std::uint64_t id, const GameClientLib::SObservedObject &object) noexcept override;
 		void onObservedDespawn(std::uint64_t id) noexcept override;
 		void onObservedClear() noexcept override;
-		void onObservedCorrection(std::uint64_t id, GameCoreLib::Math::SCoord2D simulated, GameCoreLib::Math::SCoord2D notified,
+		void onObservedCorrection(std::uint64_t id, GameCoreLib::Geometry::SCoord2D simulated, GameCoreLib::Geometry::SCoord2D notified,
 			bool isStop) noexcept override;
 		void onObservedInconsistency(GameClientLib::EObservedInconsistency kind, std::uint64_t id) noexcept override;
 

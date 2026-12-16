@@ -10,7 +10,7 @@ namespace GameServer::Map::Spawner
 	public:
 		// monsterIds는 구성을 펼친 목록이다. (하이에나 3 + 우두머리 1이면 원소 4개)
 		// 구성의 모든 자리를 "나올 시각 = now"로 큐에 넣는다. 처음 스폰도 리스폰과 같은 경로를 탄다.
-		CSpawner(uint32 placementId, GameCoreLib::Math::SCoord2D center, uint32 radiusCm, uint32 respawnSeconds,
+		CSpawner(uint32 placementId, GameCoreLib::Geometry::SCoord2D center, uint32 radiusCm, uint32 respawnSeconds,
 			const std::vector<uint32> &monsterIds, TimePoint now);
 
 		// 맵 프레임마다 부른다. 나올 시각이 지난 몬스터를 모두 만들어 map에 넣는다.
@@ -23,11 +23,11 @@ namespace GameServer::Map::Spawner
 		// 반경 안의 정수 cm 좌표를 고르게 하나 뽑는다. 반경이 0이면 중심이다.
 		// 좌표가 패킷에 싣는 정수 cm와 그대로 같다. 범위가 맵 안에 들어가는 것은 테이블 검증이 확인한다.
 		[[nodiscard]]
-		GameCoreLib::Math::SCoord2D	pickSpawnPosition() const;
+		GameCoreLib::Geometry::SCoord2D	pickSpawnPosition() const;
 
 	private:
 		const uint32 								m_placementId;
-		const GameCoreLib::Math::SCoord2D			m_center;
+		const GameCoreLib::Geometry::SCoord2D			m_center;
 		const uint32 								m_radiusCm;
 		const std::chrono::seconds 					m_respawnInterval;
 		// (나올 시각, MonsterId). 리스폰 시간이 스포너에 하나라 먼저 사라진 몬스터가 먼저 나온다. 맨 앞만 보면 된다.

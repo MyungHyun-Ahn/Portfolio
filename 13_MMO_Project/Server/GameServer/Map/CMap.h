@@ -59,7 +59,7 @@ namespace GameServer::Map
 		// 플레이어가 아닌 객체(투사체, 이후 몬스터)를 움직인 뒤 부른다. 담당 워커에서만 호출한다.
 		// 섹터가 바뀌었으면 섹터를 옮기고, 새로 보게 된 플레이어에게 NotiSpawn, 더 이상 보지 못하는 플레이어에게 NotiDespawn을 보낸다.
 		// oldPosition은 움직이기 전 좌표다. 두 좌표 모두 맵 안이어야 한다(목적지를 맵 안으로 정한 이동).
-		void UpdateObjectSector(const Object::CObject &object, GameCoreLib::Math::SCoord2D oldPosition);
+		void UpdateObjectSector(const Object::CObject &object, GameCoreLib::Geometry::SCoord2D oldPosition);
 		// ID로 이 맵에 등록된 객체를 찾는다. 없으면 nullptr이다. 반환한 포인터는 부른 자리에서만 쓰고 보관하지 않는다.
 		[[nodiscard]]
 		Object::CObject	*FindObject(NetEntityId netEntityId) const;
@@ -70,23 +70,25 @@ namespace GameServer::Map
 		Object::Character::CCharacter	*FindCharacter(PlayerId playerId) const;
 		// 좌표를 이 맵의 경계 안으로 자른다.
 		[[nodiscard]]
-		GameCoreLib::Math::SCoord2D ClampToBounds(GameCoreLib::Math::SCoord2D position) const noexcept;
+		GameCoreLib::Geometry::SCoord2D ClampToBounds(GameCoreLib::Geometry::SCoord2D position) const noexcept;
 		// start에서 direction(길이 1)으로 lengthCm만큼 간 점이다. 맵 경계를 넘으면 그 직선이 경계와 만나는 점에서 자른다.
 		// start는 맵 안이어야 한다. 투사체의 목적지를 정할 때 쓴다.
 		[[nodiscard]]
-		GameCoreLib::Math::SCoord2D ClipRayToBounds(GameCoreLib::Math::SCoord2D start, GameCoreLib::Math::SCoord2D direction, double lengthCm) const noexcept;
+		GameCoreLib::Geometry::SCoord2D ClipRayToBounds(GameCoreLib::Geometry::SCoord2D start, GameCoreLib::Geometry::SCoord2D direction,
+			double lengthCm) const noexcept;
 		// viewer 위치에서 target 위치가 보이는지(target의 섹터가 viewer 섹터의 조회 범위 안인지) 본다. 맵 밖의 좌표는 보이지 않는다.
 		[[nodiscard]]
-		bool			IsInView(GameCoreLib::Math::SCoord2D viewer, GameCoreLib::Math::SCoord2D target) const noexcept;
+		bool			IsInView(GameCoreLib::Geometry::SCoord2D viewer, GameCoreLib::Geometry::SCoord2D target) const noexcept;
 		// 두 좌표가 같은 섹터에 있는지 본다. 맵 밖의 좌표는 어느 섹터에도 없다. 같은 섹터에서 일어난 일을 패킷 하나로 묶어 보낼 때 쓴다.
 		[[nodiscard]]
-		bool			IsSameSector(GameCoreLib::Math::SCoord2D first, GameCoreLib::Math::SCoord2D second) const noexcept;
+		bool			IsSameSector(GameCoreLib::Geometry::SCoord2D first, GameCoreLib::Geometry::SCoord2D second) const noexcept;
 		// position에서 보이는 섹터(조회 범위)에 등록된 객체마다 visit을 부른다. position이 맵 밖이면 아무것도 부르지 않는다.
 		// visit 안에서 이 맵에 객체를 넣거나 빼면 안 된다(EnterObject, LeaveObject). 고른 객체는 돌고 난 뒤에 다룬다.
-		void			ForEachObjectInView(GameCoreLib::Math::SCoord2D position, const ObjectVisitor &visit) const;
+		void			ForEachObjectInView(GameCoreLib::Geometry::SCoord2D position, const ObjectVisitor &visit) const;
 		// min~max 사각형(양 끝 포함)이 닿는 섹터에 등록된 객체마다 visit을 부른다. 맵 밖으로 나간 부분은 자른다.
 		// 시야가 아니라 범위가 닿는 곳을 돌 때 쓴다(트리거). visit의 조건은 ForEachObjectInView와 같다.
-		void			ForEachObjectInBounds(GameCoreLib::Math::SCoord2D min, GameCoreLib::Math::SCoord2D max, const ObjectVisitor &visit) const;
+		void			ForEachObjectInBounds(GameCoreLib::Geometry::SCoord2D min, GameCoreLib::Geometry::SCoord2D max,
+							const ObjectVisitor &visit) const;
 		// area에 몸(원)이 걸치는 targetType 객체마다 visit을 부른다. 감지될 수 없는 객체(CanBeDetected가 false)는 뺀다.
 		// 트리거와 즉발 범위 스킬이 쓴다. 순서는 섹터 순회 순서이고 거리순이 아니다. visit의 조건은 ForEachObjectInView와 같다.
 		void			ForEachObjectInArea(const GameCoreLib::Geometry::SShape &area, GameData::EObjectType targetType,
@@ -98,7 +100,7 @@ namespace GameServer::Map
 		bool SendToPlayer(PlayerId playerId, const ServerNetworkLib::SendPacketPtr &spPacket);
 		// - position이 속한 섹터의 조회 범위에 있는 플레이어들에게 같은 패킷을 보낸다. position이 맵 밖이면 보내지 않는다.
 		//   excludedPlayerId는 받지 않을 플레이어다(없으면 빈 값).
-		void SendToPlayersInView(GameCoreLib::Math::SCoord2D position, const ServerNetworkLib::SendPacketPtr &spPacket,
+		void SendToPlayersInView(GameCoreLib::Geometry::SCoord2D position, const ServerNetworkLib::SendPacketPtr &spPacket,
 			std::optional<PlayerId> excludedPlayerId = std::nullopt);
 
 		void OnPlayerDisconnected(PlayerId playerId) override;
@@ -144,7 +146,7 @@ namespace GameServer::Map
 
 	private:
 		const uint32 							m_mapId;
-		const GameCoreLib::Math::SCoord2D		m_spawnPosition;
+		const GameCoreLib::Geometry::SCoord2D		m_spawnPosition;
 		// 생성할 때 받은 맵 행이다. 게임 데이터 테이블은 서버가 끝날 때까지 유지된다.
 		const GameData::Server::World::SMapRow 	&m_mapData;
 		CMapManager 							&m_mapManager;

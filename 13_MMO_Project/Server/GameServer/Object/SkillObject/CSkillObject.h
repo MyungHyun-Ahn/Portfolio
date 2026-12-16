@@ -37,7 +37,7 @@ namespace GameServer::Object::SkillObject
 
 	protected:
 		// position은 객체의 처음 좌표다(지속 범위는 범위의 기준점, 투사체는 쏜 자리).
-		CSkillObject(GameData::EObjectType objectType, GameCoreLib::Math::SCoord2D position,
+		CSkillObject(GameData::EObjectType objectType, GameCoreLib::Geometry::SCoord2D position,
 			const GameData::Server::Skill::SSkillRow &skill, NetEntityId casterId, uint32 requestId);
 
 		// 스폰 내용의 공통 필드와 시전자·스킬 칸을 채운다. 파생 타입의 MakeSpawnData()에서 호출한다.

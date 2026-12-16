@@ -9,7 +9,7 @@
 
 namespace GameServer::Map::Spawner
 {
-	CSpawner::CSpawner(uint32 placementId, GameCoreLib::Math::SCoord2D center, uint32 radiusCm, uint32 respawnSeconds,
+	CSpawner::CSpawner(uint32 placementId, GameCoreLib::Geometry::SCoord2D center, uint32 radiusCm, uint32 respawnSeconds,
 		const std::vector<uint32> &monsterIds, TimePoint now)
 		: m_placementId(placementId)
 		, m_center(center)
@@ -22,7 +22,7 @@ namespace GameServer::Map::Spawner
 		}
 	}
 
-	GameCoreLib::Math::SCoord2D CSpawner::pickSpawnPosition() const
+	GameCoreLib::Geometry::SCoord2D CSpawner::pickSpawnPosition() const
 	{
 		const auto radius = static_cast<int32>(m_radiusCm);
 		if (radius == 0)
@@ -60,7 +60,7 @@ namespace GameServer::Map::Spawner
 				L"event=monster_spawned entered=%d instance_id=%llu placement_id=%u monster_id=%u net_entity_id=%llu x_cm=%d y_cm=%d"
 				L" | 스포너가 몬스터를 소환했습니다.",
 				entered ? 1 : 0, map.GetInstanceId(), m_placementId, monsterId, static_cast<uint64>(spMonster->GetNetEntityId()),
-				GameCoreLib::Math::RoundToCm(position.m_xCm), GameCoreLib::Math::RoundToCm(position.m_yCm));
+				GameCoreLib::Geometry::RoundToCm(position.m_xCm), GameCoreLib::Geometry::RoundToCm(position.m_yCm));
 		}
 	}
 

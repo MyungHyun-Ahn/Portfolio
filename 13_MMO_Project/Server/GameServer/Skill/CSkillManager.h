@@ -62,7 +62,7 @@ namespace GameServer::Skill
 		// 맞을 대상을 지금 상태로 다시 찾고, 발동 통지(NotiSkill)를 보낸 뒤 피해를 준다.
 		// 소유 객체가 맵에 있을 때만 부른다. 시전은 맵을 떠날 때 끊기므로(CCharacter::OnLeaveMap) 시전 완료도 맵 안에서 일어난다.
 		void 					activate(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
-								GameCoreLib::Math::SCoord2D origin);
+								GameCoreLib::Geometry::SCoord2D origin);
 		// 스킬의 대상 후보를 찾는다. 소유 객체에게 보이는 살아 있는 몬스터가 아니면 nullptr이다. 사거리와 범위는 보지 않는다.
 		[[nodiscard]]
 		Object::Monster::CMonster	*findTarget(NetEntityId targetId) const;
@@ -70,13 +70,13 @@ namespace GameServer::Skill
 		// 범위는 origin(승인할 때 고정한 기준점)에 놓는다. checkSkill이 승인한 요청만 넘긴다(범위를 만들 수 있다).
 		[[nodiscard]]
 		std::vector<Object::Monster::CMonster *>	findAutoTargets(const GameData::Server::Skill::SSkillRow &skill,
-													const Game::SReqSkill &request, GameCoreLib::Math::SCoord2D origin) const;
+													const Game::SReqSkill &request, GameCoreLib::Geometry::SCoord2D origin) const;
 		// NonTarget 즉발 스킬의 대상을 찾는다. 범위를 origin(승인할 때 고정한 기준점)에 놓고, 소유 객체에게 보이는 살아 있는 몬스터 중
 		// 몸이 범위에 걸치는 것을 순회 순서대로 MaxTargetCount까지 고른다. 상한을 넘으면 어느 대상이 맞는지는 정하지 않는다. 허용 오차는 쓰지 않는다.
 		// checkSkill이 승인한 요청만 넘긴다(범위를 만들 수 있다).
 		[[nodiscard]]
 		std::vector<Object::Monster::CMonster *>	findAreaTargets(const GameData::Server::Skill::SSkillRow &skill,
-													const Game::SReqSkill &request, GameCoreLib::Math::SCoord2D origin) const;
+													const Game::SReqSkill &request, GameCoreLib::Geometry::SCoord2D origin) const;
 		// AutoTarget 목록이 MaxTargetCount 이하이고 같은 ID가 두 번 들어 있지 않다.
 		[[nodiscard]]
 		static bool 				isValidTargetIds(const GameData::Server::Skill::SSkillRow &skill,
@@ -84,11 +84,11 @@ namespace GameServer::Skill
 		// 지속 범위를 고정한 범위의 기준점에 놓는다(NotiSpawn, 시전자도 받는다). 피해는 놓은 뒤 장판의 틱(CAreaEffect::UpdateSkill)이 준다.
 		// 기준점이 맵 밖이면(맵 가장자리에서 조준점에 놓는 범위) 놓지 않는다. 빈 곳에 쓴 것과 같다.
 		void 					enterAreaEffect(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
-								GameCoreLib::Math::SCoord2D origin);
+								GameCoreLib::Geometry::SCoord2D origin);
 		// 투사체를 시전자 위치(origin)에서 조준점 방향으로 쏜다(NotiSpawn, 시전자도 받는다). 목적지는 사거리 끝이고 맵 경계를 넘으면 경계에서 자른다.
 		// checkSkill이 승인한 요청만 넘긴다(조준점이 origin과 달라 방향이 있다).
 		void 					enterProjectile(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
-								GameCoreLib::Math::SCoord2D origin);
+								GameCoreLib::Geometry::SCoord2D origin);
 		// 새로 만든 스킬 객체를 맵에 넣고(NotiSpawn, 시전자도 받는다) 목록에 더한다. 맵에 넣지 못하면 버린다.
 		void 					enterSkillObject(CSkillObjectPtr spSkillObject);
 		// 스킬 객체를 만든 순서대로 갱신하고(CSkillObject::UpdateSkill), 끝난 것은 맵에서 빼고(NotiDespawn) 버린다.
@@ -105,7 +105,7 @@ namespace GameServer::Skill
 			const GameData::Server::Skill::SSkillRow 	*m_pSkill;
 			TimePoint 									m_endsAt;
 			// 승인할 때의 시전자 서버 좌표다. 범위와 사거리의 기준점이다.
-			GameCoreLib::Math::SCoord2D					m_origin;
+			GameCoreLib::Geometry::SCoord2D					m_origin;
 		};
 
 	private:
