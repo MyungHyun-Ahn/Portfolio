@@ -25,13 +25,16 @@ namespace GameServer::Object::Monster
 		[[nodiscard]]
 		uint32 		GetDefense() const noexcept;
 		[[nodiscard]]
-		uint32 		GetHitRadiusCm() const noexcept;
+		uint32 		GetBodyRadiusCm() const noexcept override;
 
 		// 피해를 받아 체력을 깎고 남은 체력을 반환한다. 0 아래로 내려가지 않는다. 통지는 부르는 쪽이 보낸다.
 		uint32 		ApplyDamage(uint32 damage) noexcept;
 		// 체력이 0이다.
 		[[nodiscard]]
 		bool 		IsDead() const noexcept;
+		// 죽은 몬스터는 트리거에 걸리지 않는다.
+		[[nodiscard]]
+		bool 		CanBeDetected() const noexcept override;
 		// 체력이 0이 되면 부른다. 스포너가 낸 몬스터면 리스폰을 예약한다. 맵에서 빼는 것(CMap::LeaveObject)은 부르는 쪽이 한다.
 		void 		OnDeath();
 

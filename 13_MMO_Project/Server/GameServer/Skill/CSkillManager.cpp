@@ -176,7 +176,7 @@ namespace GameServer::Skill
 		// 대상이 맵에 없으면(방금 죽은 몬스터 등) 거절하지 않는다. 승인하고 빗나간다. 맞을지는 발동할 때 다시 본다.
 		const Object::Monster::CMonster *const pTarget = findTarget(static_cast<NetEntityId>(request.m_targetId));
 		if (pTarget != nullptr && !GameCoreLib::Combat::IsInCircle(m_owner.GetPosition(), static_cast<double>(pSkill->GetCastRangeCm()),
-			pTarget->GetPosition(), static_cast<double>(pTarget->GetHitRadiusCm()) + reachToleranceCm))
+			pTarget->GetPosition(), static_cast<double>(pTarget->GetBodyRadiusCm()) + reachToleranceCm))
 		{
 			return EResultCode::SkillOutOfRange;
 		}
@@ -220,7 +220,7 @@ namespace GameServer::Skill
 				static_cast<double>(GameData::Server::GameCheck::CGameCheckKeyTable::GetSkillRangeToleranceCm());
 			pTarget = findTarget(static_cast<NetEntityId>(request.m_targetId));
 			if (pTarget != nullptr && GameCoreLib::Combat::IsInCircle(origin, static_cast<double>(skill.GetCastRangeCm()), pTarget->GetPosition(),
-				static_cast<double>(pTarget->GetHitRadiusCm()) + reachToleranceCm))
+				static_cast<double>(pTarget->GetBodyRadiusCm()) + reachToleranceCm))
 			{
 				targets.push_back(pTarget);
 			}
@@ -369,7 +369,7 @@ namespace GameServer::Skill
 			// 보이지 않거나 죽었거나 범위 밖인 대상은 그 대상만 뺀다. 몸이 범위에 걸치면 맞는다.
 			Object::Monster::CMonster *const pTarget = findTarget(static_cast<NetEntityId>(targetId));
 			if (pTarget != nullptr && GameCoreLib::Combat::IsInHitArea(area, pTarget->GetPosition(),
-				static_cast<double>(pTarget->GetHitRadiusCm()) + reachToleranceCm))
+				static_cast<double>(pTarget->GetBodyRadiusCm()) + reachToleranceCm))
 			{
 				targets.push_back(pTarget);
 			}
@@ -408,7 +408,8 @@ namespace GameServer::Skill
 			}
 
 			const auto &monster = static_cast<const Object::Monster::CMonster &>(object);
-			if (monster.IsDead() || !GameCoreLib::Combat::IsInHitArea(area, monster.GetPosition(), static_cast<double>(monster.GetHitRadiusCm())))
+			if (monster.IsDead() || !GameCoreLib::Combat::IsInHitArea(area, monster.GetPosition(),
+				static_cast<double>(monster.GetBodyRadiusCm())))
 			{
 				return true;
 			}

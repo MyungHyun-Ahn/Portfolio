@@ -34,6 +34,16 @@ namespace GameServer::Object::Character
 		return *m_upRecord;
 	}
 
+	uint32 CCharacter::GetBodyRadiusCm() const noexcept
+	{
+		return GameData::Server::Player::CCharacterBaseStatsTable::FindDefault()->GetBodyRadiusCm();
+	}
+
+	bool CCharacter::CanBeDetected() const noexcept
+	{
+		return true;
+	}
+
 	Skill::CSkillManager &CCharacter::GetSkillManager() noexcept
 	{
 		return m_skillManager;

@@ -80,9 +80,9 @@ namespace GameServer::Object::SkillObject
 			[&segment](const Object::Monster::CMonster *pLeft, const Object::Monster::CMonster *pRight)
 			{
 				const double leftCm = GameCoreLib::Combat::GetCapsuleContactDistance(segment, pLeft->GetPosition(),
-					static_cast<double>(pLeft->GetHitRadiusCm()));
+					static_cast<double>(pLeft->GetBodyRadiusCm()));
 				const double rightCm = GameCoreLib::Combat::GetCapsuleContactDistance(segment, pRight->GetPosition(),
-					static_cast<double>(pRight->GetHitRadiusCm()));
+					static_cast<double>(pRight->GetBodyRadiusCm()));
 				return leftCm < rightCm;
 			});
 		if (targets.size() > m_remainingHitCount)

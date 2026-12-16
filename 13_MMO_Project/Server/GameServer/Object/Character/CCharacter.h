@@ -14,6 +14,12 @@ namespace GameServer::Object::Character
 		Game::SCharacterData GetCharacterData() const noexcept;
 		[[nodiscard]]
 		const Database::GameDB::Player::SDbCharacter &GetRecord() const noexcept;
+		// 몸 반지름은 CharacterBaseStats 표의 값이다.
+		[[nodiscard]]
+		uint32 	GetBodyRadiusCm() const noexcept override;
+		// 캐릭터는 늘 걸린다. 죽음이 생기면 몬스터처럼 죽은 동안은 걸리지 않게 한다.
+		[[nodiscard]]
+		bool 	CanBeDetected() const noexcept override;
 
 		[[nodiscard]]
 		Game::SObjectDataUPtr MakeSpawnData() const override;

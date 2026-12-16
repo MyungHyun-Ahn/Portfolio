@@ -51,7 +51,8 @@ namespace GameServer::Object::Component
 			}
 
 			const auto &monster = static_cast<const Object::Monster::CMonster &>(object);
-			if (monster.IsDead() || !GameCoreLib::Combat::IsInHitArea(m_area, monster.GetPosition(), static_cast<double>(monster.GetHitRadiusCm())))
+			if (monster.IsDead() || !GameCoreLib::Combat::IsInHitArea(m_area, monster.GetPosition(),
+				static_cast<double>(monster.GetBodyRadiusCm())))
 			{
 				return true;
 			}

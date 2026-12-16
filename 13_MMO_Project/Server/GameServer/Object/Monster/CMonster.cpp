@@ -30,7 +30,7 @@ namespace GameServer::Object::Monster
 		return m_pData->GetDefense();
 	}
 
-	uint32 CMonster::GetHitRadiusCm() const noexcept
+	uint32 CMonster::GetBodyRadiusCm() const noexcept
 	{
 		return m_pData->GetHitRadiusCm();
 	}
@@ -44,6 +44,11 @@ namespace GameServer::Object::Monster
 	bool CMonster::IsDead() const noexcept
 	{
 		return m_hp == 0;
+	}
+
+	bool CMonster::CanBeDetected() const noexcept
+	{
+		return !IsDead();
 	}
 
 	void CMonster::OnDeath()
