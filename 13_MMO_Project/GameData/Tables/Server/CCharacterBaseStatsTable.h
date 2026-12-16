@@ -37,7 +37,8 @@ namespace GameData::Server::Player
 				return false;
 			}
 			const auto &row = GetRows().begin()->second;
-			return row.GetMaxHp() > 0 && row.GetMoveSpeedCmPerSecond() > 0;
+			// 몸 반지름이 0이면 판정에서 점이 된다.
+			return row.GetMaxHp() > 0 && row.GetMoveSpeedCmPerSecond() > 0 && row.GetBodyRadiusCm() > 0;
 		}
 
 		[[nodiscard]]

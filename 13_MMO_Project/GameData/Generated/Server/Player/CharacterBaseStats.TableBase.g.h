@@ -63,6 +63,10 @@ namespace GameData::Server::Player
 			{
 				return false;
 			}
+			if (!reader.ReadValue(outRow.m_bodyRadiusCm))
+			{
+				return false;
+			}
 			return true;
 		}
 
