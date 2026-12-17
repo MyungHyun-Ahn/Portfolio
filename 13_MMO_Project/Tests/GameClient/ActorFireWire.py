@@ -26,7 +26,7 @@ def run(fallback):
         args.remove('-forcelogflush')
         args += ['-logflushinterval=0.1', '-AllowSoftwareRendering', '-NoAsyncShaderCompile']
         args[args.index('-seconds=8')] = '-seconds=40'
-        args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.Slash'
+        args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.Combat'
         args += ['-windowed', '-ForceRes', '-ResX=1280', '-ResY=720', '-RenderOffscreen', '-d3d12', '-NoLiveCoding', f'-SlashPermit={permit.as_posix()}']
         if fallback:
             # 표의 에셋 경로를 같은 길이의 없는 폴더로 바꾼 게임 데이터 묶음을 읽힌다.

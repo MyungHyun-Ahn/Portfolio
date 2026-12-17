@@ -1,7 +1,7 @@
-#include "MMOEntryPlayerController.h"
-#include "SkillBarRecipe.h"
+#include "MMOGamePlayerController.h"
+#include "SkillBarSlots.h"
 #include "GameClientSubsystem.h"
-#include "MMOMovementSettings.h"
+#include "MMOPlayerControlSettings.h"
 #include "MMOSelfCharacter.h"
 #include "NearbyMonster.h"
 #include "Private/UI/SCombatPanel.h"
@@ -22,20 +22,20 @@ namespace
 {
 	double HoldIntervalSeconds()
 	{
-		return FMath::Max(0.01f, GetDefault<UMMOMovementSettings>()->HoldIntervalSeconds);
+		return FMath::Max(0.01f, GetDefault<UMMOPlayerControlSettings>()->HoldIntervalSeconds);
 	}
 
-	UGameClientSubsystem* FindLogin(UGameInstance* Instance)
+	UGameClientSubsystem* FindGameSession(UGameInstance* Instance)
 	{
 		return Instance ? Instance->GetSubsystem<UGameClientSubsystem>() : nullptr;
 	}
 }
 
-void AMMOEntryPlayerController::BlockEntryInput()
+void AMMOGamePlayerController::DisableGameplayInput()
 {
-	if (auto* Login = FindLogin(GetGameInstance()))
+	if (auto* Session = FindGameSession(GetGameInstance()))
 	{
-		Login->CancelApproach(GetWorld());
+		Session->CancelApproach(GetWorld());
 	}
 	PlayInput = EPlayInput::Blocked;
 	SetHover(nullptr);
@@ -49,10 +49,10 @@ void AMMOEntryPlayerController::BlockEntryInput()
 		SetIgnoreLookInput(true);
 		bEntryInputBlocked = true;
 	}
-	ApplyPlayInput();
+	RefreshInputModeAndHud();
 }
 
-void AMMOEntryPlayerController::BeginPlayInput()
+void AMMOGamePlayerController::EnableGameplayInput()
 {
 	if (!GetPawn<AMMOSelfCharacter>()) return;
 	if (bEntryInputBlocked)
@@ -62,10 +62,10 @@ void AMMOEntryPlayerController::BeginPlayInput()
 		bEntryInputBlocked = false;
 	}
 	PlayInput = EPlayInput::Play;
-	if (bViewportFocused) ApplyPlayInput();
+	if (bViewportFocused) RefreshInputModeAndHud();
 }
 
-void AMMOEntryPlayerController::ViewportFocusChanged(bool bFocused)
+void AMMOGamePlayerController::ViewportFocusChanged(bool bFocused)
 {
 	if (bViewportFocused == bFocused) return;
 	bViewportFocused = bFocused;
@@ -76,10 +76,10 @@ void AMMOEntryPlayerController::ViewportFocusChanged(bool bFocused)
 	bRestoreMode = bFocused;
 }
 
-void AMMOEntryPlayerController::ApplyPlayInput()
+void AMMOGamePlayerController::RefreshInputModeAndHud()
 {
-	UpdateMapMovePanel();
-	UpdateCombatPanel();
+	SyncMapMovePanel();
+	SyncCombatPanel();
 	bShowMouseCursor = true;
 	auto* Local = GetLocalPlayer();
 	auto* EntryWorld = GetWorld();
@@ -118,7 +118,7 @@ void AMMOEntryPlayerController::ApplyPlayInput()
 	}
 }
 
-void AMMOEntryPlayerController::UpdateMapMovePanel()
+void AMMOGamePlayerController::SyncMapMovePanel()
 {
 	auto* Local = GetLocalPlayer();
 	auto* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
@@ -132,21 +132,21 @@ void AMMOEntryPlayerController::UpdateMapMovePanel()
 	MapMovePanel = SNew(SMapMoveDebug).OnRequested_Lambda([this](uint32 MapId)
 	{
 		ReleaseDestination();
-		if (auto* Login = FindLogin(GetGameInstance())) Login->RequestWorldMove(GetWorld(), MapId);
+		if (auto* Session = FindGameSession(GetGameInstance())) Session->RequestWorldMove(GetWorld(), MapId);
 	});
 	Viewport->AddViewportWidgetForPlayer(Local, MapMovePanel.ToSharedRef(), 10);
 }
 
-void AMMOEntryPlayerController::EndPlay(const EEndPlayReason::Type Reason)
+void AMMOGamePlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
 	PlayInput = EPlayInput::Blocked;
 	SetHover(nullptr);
-	UpdateMapMovePanel();
-	UpdateCombatPanel();
+	SyncMapMovePanel();
+	SyncCombatPanel();
 	Super::EndPlay(Reason);
 }
 
-bool AMMOEntryPlayerController::InputKey(const FInputKeyEventArgs& Params)
+bool AMMOGamePlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
 	if (PlayInput != EPlayInput::Blocked && bViewportFocused)
 	{
@@ -164,21 +164,21 @@ bool AMMOEntryPlayerController::InputKey(const FInputKeyEventArgs& Params)
 	return Super::InputKey(Params);
 }
 
-void AMMOEntryPlayerController::SetupInputComponent()
+void AMMOGamePlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
-	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AMMOEntryPlayerController::PressDestination);
-	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &AMMOEntryPlayerController::ReleaseDestination);
-	InputComponent->BindKey(FKey(FName(MMOSkillBar::Slash.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressSlash);
-	InputComponent->BindKey(FKey(FName(MMOSkillBar::Sweep.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressSweep);
-	InputComponent->BindKey(FKey(FName(MMOSkillBar::Pierce.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressPierce);
-	InputComponent->BindKey(FKey(FName(MMOSkillBar::Pillar.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressPillar);
-	InputComponent->BindKey(FKey(FName(MMOSkillBar::Fireball.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressFireball);
-	InputComponent->BindKey(FKey(FName(MMOSkillBar::Whirlwind.Key)), IE_Pressed, this, &AMMOEntryPlayerController::PressWhirlwind);
-	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AMMOEntryPlayerController::PressStop);
+	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AMMOGamePlayerController::PressDestination);
+	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &AMMOGamePlayerController::ReleaseDestination);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Slash.Key)), IE_Pressed, this, &AMMOGamePlayerController::PressSlash);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Sweep.Key)), IE_Pressed, this, &AMMOGamePlayerController::PressSweep);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Pierce.Key)), IE_Pressed, this, &AMMOGamePlayerController::PressPierce);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Pillar.Key)), IE_Pressed, this, &AMMOGamePlayerController::PressPillar);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Fireball.Key)), IE_Pressed, this, &AMMOGamePlayerController::PressFireball);
+	InputComponent->BindKey(FKey(FName(MMOSkillBar::Whirlwind.Key)), IE_Pressed, this, &AMMOGamePlayerController::PressWhirlwind);
+	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AMMOGamePlayerController::PressStop);
 }
 
-void AMMOEntryPlayerController::PressDestination()
+void AMMOGamePlayerController::PressDestination()
 {
 	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || !GetPawn<AMMOSelfCharacter>() || IsMoveInputIgnored()) return;
 	// 대상 표시는 누른 순간에만 바꾼다. 홀드 중에는 바닥 목적지만 다시 읽는다.
@@ -191,30 +191,30 @@ void AMMOEntryPlayerController::PressDestination()
 	SampleDestination(false);
 }
 
-void AMMOEntryPlayerController::ReleaseDestination()
+void AMMOGamePlayerController::ReleaseDestination()
 {
 	bHoldingDestination = false;
 }
 
-void AMMOEntryPlayerController::PressStop()
+void AMMOGamePlayerController::PressStop()
 {
 	ReleaseDestination();
 	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || !GetPawn<AMMOSelfCharacter>() || IsMoveInputIgnored()) return;
-	if (auto* Login = FindLogin(GetGameInstance())) Login->StopSelfMove(GetWorld());
+	if (auto* Session = FindGameSession(GetGameInstance())) Session->StopSelfMove(GetWorld());
 }
 
-void AMMOEntryPlayerController::OnUnPossess()
+void AMMOGamePlayerController::OnUnPossess()
 {
-	if (PlayInput != EPlayInput::Blocked) BlockEntryInput();
+	if (PlayInput != EPlayInput::Blocked) DisableGameplayInput();
 	Super::OnUnPossess();
 }
 
-void AMMOEntryPlayerController::PlayerTick(float DeltaTime)
+void AMMOGamePlayerController::PlayerTick(float DeltaTime)
 {
 	if (bRestoreMode)
 	{
 		bRestoreMode = false;
-		ApplyPlayInput();
+		RefreshInputModeAndHud();
 	}
 	UpdateHover();
 	Super::PlayerTick(DeltaTime);
@@ -233,21 +233,21 @@ void AMMOEntryPlayerController::PlayerTick(float DeltaTime)
 	}
 }
 
-void AMMOEntryPlayerController::SampleDestination(bool bHeldSample)
+void AMMOGamePlayerController::SampleDestination(bool bHeldSample)
 {
 	FHitResult Hit;
 	if (TraceGround(Hit))
-		if (auto* Login = FindLogin(GetGameInstance()))
-			Login->StartSelfMove(GetWorld(), Hit.ImpactPoint.X, Hit.ImpactPoint.Y, bHeldSample);
+		if (auto* Session = FindGameSession(GetGameInstance()))
+			Session->StartSelfMove(GetWorld(), Hit.ImpactPoint.X, Hit.ImpactPoint.Y, bHeldSample);
 }
 
-bool AMMOEntryPlayerController::TraceGround(FHitResult& Hit) const
+bool AMMOGamePlayerController::TraceGround(FHitResult& Hit) const
 {
 	static const TArray<TEnumAsByte<EObjectTypeQuery>> GroundObjects{UEngineTypes::ConvertToObjectType(ECC_WorldStatic)};
 	return GetHitResultUnderCursorForObjects(GroundObjects, false, Hit);
 }
 
-void AMMOEntryPlayerController::SetHover(ANearbyMonster* Monster)
+void AMMOGamePlayerController::SetHover(ANearbyMonster* Monster)
 {
 	if (Hovered.Get() != Monster)
 	{
@@ -264,7 +264,7 @@ void AMMOEntryPlayerController::SetHover(ANearbyMonster* Monster)
 	CurrentMouseCursor = Monster ? EMouseCursor::Crosshairs : EMouseCursor::Default;
 }
 
-bool AMMOEntryPlayerController::IsCursorOverViewport() const
+bool AMMOGamePlayerController::IsCursorOverViewport() const
 {
 	auto* View = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
 	if (!View || !FSlateApplication::IsInitialized()) return false;
@@ -273,7 +273,7 @@ bool AMMOEntryPlayerController::IsCursorOverViewport() const
 	return Path.IsValid() && Path.GetLastWidget() == View->GetGameViewportWidget();
 }
 
-void AMMOEntryPlayerController::UpdateHover()
+void AMMOGamePlayerController::UpdateHover()
 {
 	if (PlayInput == EPlayInput::Play && bViewportFocused && GetPawn<AMMOSelfCharacter>() && IsCursorOverViewport())
 	{
@@ -291,70 +291,70 @@ void AMMOEntryPlayerController::UpdateHover()
 	SetHover(nullptr);
 }
 
-void AMMOEntryPlayerController::PressSlash()
+void AMMOGamePlayerController::PressSlash()
 {
 	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || IsMoveInputIgnored()) return;
-	auto* Login = FindLogin(GetGameInstance());
+	auto* Session = FindGameSession(GetGameInstance());
 	auto* Target = Selected.Get();
-	if (Login && Target && Target->GetHp() > 0)
+	if (Session && Target && Target->GetHp() > 0)
 	{
-		if (Login->RequestSkillOrApproach(GetWorld(), MMOSkillBar::Slash.SkillId, Target->GetEntityId()))
+		if (Session->RequestSkillOrApproach(GetWorld(), MMOSkillBar::Slash.SkillId, Target->GetEntityId()))
 		{
 			ReleaseDestination();
 		}
 	}
 }
 
-void AMMOEntryPlayerController::PressSweep()
+void AMMOGamePlayerController::PressSweep()
 {
 	PressGroundSkill(MMOSkillBar::Sweep.SkillId);
 }
-void AMMOEntryPlayerController::PressPierce()
+void AMMOGamePlayerController::PressPierce()
 {
 	PressGroundSkill(MMOSkillBar::Pierce.SkillId);
 }
-void AMMOEntryPlayerController::PressPillar()
+void AMMOGamePlayerController::PressPillar()
 {
 	PressGroundSkill(MMOSkillBar::Pillar.SkillId);
 }
-void AMMOEntryPlayerController::PressFireball()
+void AMMOGamePlayerController::PressFireball()
 {
 	PressGroundSkill(MMOSkillBar::Fireball.SkillId);
 }
-void AMMOEntryPlayerController::PressWhirlwind()
+void AMMOGamePlayerController::PressWhirlwind()
 {
 	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || IsMoveInputIgnored())
 	{
 		return;
 	}
-	if (auto* Login = FindLogin(GetGameInstance()))
+	if (auto* Session = FindGameSession(GetGameInstance()))
 	{
 		// 시전자 중심 원의 좌표는 공용 세션의 현재 이동 위치로 정한다.
 		// 다른 스킬처럼 보낸 뒤에는 좌클릭 홀드를 끝내 잠금이 풀려도 다시 걷지 않는다.
-		if (Login->RequestSkill(GetWorld(), MMOSkillBar::Whirlwind.SkillId, 0, FVector2D::ZeroVector))
+		if (Session->RequestSkill(GetWorld(), MMOSkillBar::Whirlwind.SkillId, 0, FVector2D::ZeroVector))
 		{
 			ReleaseDestination();
 		}
 	}
 }
-void AMMOEntryPlayerController::PressGroundSkill(uint32 SkillId)
+void AMMOGamePlayerController::PressGroundSkill(uint32 SkillId)
 {
 	if (PlayInput == EPlayInput::Blocked || !bViewportFocused || IsMoveInputIgnored())
 	{
 		return;
 	}
-	auto* Login = FindLogin(GetGameInstance());
+	auto* Session = FindGameSession(GetGameInstance());
 	FHitResult Ground;
-	if (!Login) return;
+	if (!Session) return;
 	if ((SkillId == MMOSkillBar::Fireball.SkillId || SkillId == MMOSkillBar::Pillar.SkillId) && !IsCursorOverViewport()) return;
-	Login->CancelApproach(GetWorld());
-	if (TraceGround(Ground) && Login->RequestSkill(GetWorld(), SkillId, 0, FVector2D(Ground.ImpactPoint)))
+	Session->CancelApproach(GetWorld());
+	if (TraceGround(Ground) && Session->RequestSkill(GetWorld(), SkillId, 0, FVector2D(Ground.ImpactPoint)))
 	{
 		ReleaseDestination();
 	}
 }
 
-void AMMOEntryPlayerController::UpdateCombatPanel()
+void AMMOGamePlayerController::SyncCombatPanel()
 {
 	auto* Local = GetLocalPlayer();
 	auto* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
@@ -370,13 +370,13 @@ void AMMOEntryPlayerController::UpdateCombatPanel()
 		.Target_Lambda([this]() { return Selected.Get(); })
 		.CastProgress_Lambda([this]() -> TOptional<float>
 		{
-			auto* Login = FindLogin(GetGameInstance());
-			return Login ? Login->SelfCastProgress(GetWorld()) : TOptional<float>();
+			auto* Session = FindGameSession(GetGameInstance());
+			return Session ? Session->SelfCastProgress(GetWorld()) : TOptional<float>();
 		})
 		.Ready_Lambda([this](uint32 SkillId)
 		{
-			auto* Login = FindLogin(GetGameInstance());
-			return Login ? Login->SkillReadyFraction(GetWorld(), SkillId) : 1.f;
+			auto* Session = FindGameSession(GetGameInstance());
+			return Session ? Session->SkillReadyFraction(GetWorld(), SkillId) : 1.f;
 		});
 	Viewport->AddViewportWidgetForPlayer(Local, CombatPanel.ToSharedRef(), 1);
 }

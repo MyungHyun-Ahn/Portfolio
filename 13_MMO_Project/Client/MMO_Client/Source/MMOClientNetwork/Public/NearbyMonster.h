@@ -15,13 +15,13 @@ class MMOCLIENTNETWORK_API ANearbyMonster final : public AActor
 public:
 	ANearbyMonster();
 	// Monster 표의 값으로 겉모습을 정한다. Mesh가 nullptr이면 임시 도형으로 표시한다. Scale은 1이 메시 원래 크기다.
-	void SetAppearance(uint64 Id, USkeletalMesh* Mesh, float Scale, const FText& Name, uint32 InitialHp, uint32 MaximumHp);
+	void InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float Scale, const FText& Name, uint32 InitialHp, uint32 MaximumHp);
 	uint64 GetEntityId() const { return EntityId; }
 	uint32 GetHp() const { return Hp; }
 	float GetHealthFraction() const { return MaxHp ? float(Hp) / MaxHp : 0.f; }
 	FText GetHealthLabel() const;
 	void SetHovered(bool bHovered);
-	void FinishDespawn();
+	void BeginDespawn();
 	void ApplyHit(uint32 Damage, uint32 NewHp);
 private:
 	uint64 EntityId = 0;
@@ -60,5 +60,5 @@ private:
 	TObjectPtr<UStaticMeshComponent> Placeholder;
 	// 머리 위 이름표. 화면 공간에 그려 항상 카메라를 향하고, 화면 글꼴을 쓰므로 한글이 나온다.
 	UPROPERTY()
-	TObjectPtr<UWidgetComponent> NameLabel;
+	TObjectPtr<UWidgetComponent> OverheadWidget;
 };

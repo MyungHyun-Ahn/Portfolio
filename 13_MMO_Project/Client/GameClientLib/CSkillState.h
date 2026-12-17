@@ -30,10 +30,10 @@ namespace GameClientLib
 		[[nodiscard]] bool Use(const GameData::Client::Skill::SSkillRow& skill, std::uint32_t requestId,
 			GameCoreLib::Geometry::SCoord2D origin, GameCoreLib::Geometry::SCoord2D aim) noexcept
 		{
-			return UseIfSent(skill, requestId, origin, aim, []() noexcept { return true; });
+			return TryUseAndSend(skill, requestId, origin, aim, []() noexcept { return true; });
 		}
 		template<class Send>
-		[[nodiscard]] bool UseIfSent(const GameData::Client::Skill::SSkillRow& skill, std::uint32_t requestId,
+		[[nodiscard]] bool TryUseAndSend(const GameData::Client::Skill::SSkillRow& skill, std::uint32_t requestId,
 			GameCoreLib::Geometry::SCoord2D origin, GameCoreLib::Geometry::SCoord2D aim, Send&& send) noexcept
 		{
 			static_assert(noexcept(send()));
@@ -53,10 +53,10 @@ namespace GameClientLib
 			return IsMoveLocked() && m_lockRequestId == requestId;
 		}
 		// 스킬 응답마다 부른다. moveLockMs는 응답한 스킬의 이동 잠금이다.
-		void SetMoveLockResponse(std::uint32_t requestId, bool accepted, double moveLockMs) noexcept;
+		void OnSkillResponse(std::uint32_t requestId, bool accepted, double moveLockMs) noexcept;
 		[[nodiscard]] bool SetCastOrigin(std::uint32_t requestId, GameCoreLib::Geometry::SCoord2D origin) noexcept;
 		// 남은 재사용 대기(ms). Step의 입력은 경과 시간(초)이다.
-		[[nodiscard]] double GetCooldown(std::uint32_t skillId) const noexcept;
+		[[nodiscard]] double GetRemainingCooldownMs(std::uint32_t skillId) const noexcept;
 		std::optional<SSkillCast> Step(double deltaSeconds) noexcept;
 		void Clear() noexcept;
 

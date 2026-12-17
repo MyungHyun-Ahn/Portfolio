@@ -59,7 +59,7 @@
     <ClCompile Include="Move\CMoveBehavior.cpp" />
     <ClCompile Include="Hunt\CHuntBehavior.cpp" />
     <ClCompile Include="Move\CMoveValidator.cpp" />
-    <ClCompile Include="Hunt\CSkillValidator.cpp" />
+    <ClCompile Include="Skill\CSkillValidator.cpp" />
     <ClCompile Include="View\CViewValidator.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -80,7 +80,8 @@
     <ClInclude Include="Hunt\SHuntBehaviorConfig.h" />
     <ClInclude Include="Hunt\SHuntStats.h" />
     <ClInclude Include="Move\CMoveValidator.h" />
-    <ClInclude Include="Hunt\CSkillValidator.h" />
+    <ClInclude Include="Skill\CSkillValidator.h" />
+    <ClInclude Include="Skill\SSkillStats.h" />
     <ClInclude Include="View\CViewValidator.h" />
     <ClInclude Include="View\SViewConfig.h" />
     <ClInclude Include="View\SViewStats.h" />

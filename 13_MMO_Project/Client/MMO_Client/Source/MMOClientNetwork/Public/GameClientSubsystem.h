@@ -12,7 +12,7 @@ namespace GameClientLib
 	class IGameClient;
 }
 
-enum class EGameLoginPhase : uint8
+enum class EGameSessionPhase : uint8
 {
 	Idle, Connecting, Waiting, Rejected, Failed, Accepted
 };
@@ -35,11 +35,11 @@ public:
 	int32 GetServerCount();
 	bool GetServer(int32 Index, uint32& OutServerId, FString& OutName);
 	// 시험용 -MMOGamePort=<포트>가 있으면 ServerId 대신 127.0.0.1:<포트>로 접속한다.
-	bool SubmitLoginId(const FString& Id, uint32 ServerId);
-	EGameLoginPhase GetLoginPhase() const;
-	bool NeedsEntryRecovery() const { return bEntryFailed; }
+	bool StartLogin(const FString& Id, uint32 ServerId);
+	EGameSessionPhase GetSessionPhase() const;
+	bool HasWorldEntryFailed() const { return bEntryFailed; }
 	bool HasPaintedTravelCover() const;
-	void OnSelfCameraView(const UWorld* World, uint64 EntityId);
+	void BeginCoverFadeOnSelfView(const UWorld* World, uint64 EntityId);
 	void FailWorldEntry();
 	bool GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const;
 	bool StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample);
@@ -59,7 +59,7 @@ public:
 	virtual void Deinitialize() override;
 
 private:
-	bool CanMove(const UWorld* World) const;
+	bool IsGameplayReady(const UWorld* World) const;
 	// World가 지금 입장해 있는 맵의 월드이고 세션이 살아 있는가. 이동 설정 성공 여부는 보지 않는다.
 	bool IsEnteredWorld(const UWorld* World) const;
 	static bool EnsureGameData();
@@ -92,5 +92,5 @@ private:
 	// 응답을 기다리는 맵 간 이동의 대상 맵. 0이면 대기 중이 아니다.
 	uint32 PendingMoveMapId = 0;
 	FString TravelTicket;
-	TWeakObjectPtr<UWorld> CompletionWorld;
+	TWeakObjectPtr<UWorld> EnteredWorld;
 };

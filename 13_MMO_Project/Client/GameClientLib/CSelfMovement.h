@@ -11,10 +11,10 @@ namespace GameClientLib
 
 	// 좌표와 시간은 각각 cm와 초다. 직선 등속 이동이라 Step의 경과 시간을 잘게 나눠도 같은 시각에는 같은 위치에 있다.
 	// 그래서 서버 틱과 다른 간격(예: 렌더 프레임마다)으로 진행해도 되며, 차이는 도착 시각이 한 스텝 안에서 갈리는 것뿐이다.
-	class CClientMovement
+	class CSelfMovement
 	{
 	public:
-		CClientMovement(GameCoreLib::Geometry::SCoord2D start, double speedCmPerSecond) noexcept;
+		CSelfMovement(GameCoreLib::Geometry::SCoord2D start, double speedCmPerSecond) noexcept;
 		void SetDestination(GameCoreLib::Geometry::SCoord2D destination) noexcept;
 		void StopAt(GameCoreLib::Geometry::SCoord2D position) noexcept
 		{

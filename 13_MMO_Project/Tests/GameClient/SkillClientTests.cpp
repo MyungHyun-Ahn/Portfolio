@@ -76,7 +76,7 @@ namespace
 			else { CHECK(kind==GameClientLib::EObservedInconsistency::UnknownSkillHit && id==777); ++missingHits; }
 		}
 	private:
-		bool onConnect() noexcept override { return ReqLogin(L"407"); }
+		bool onConnect() noexcept override { return RequestLogin(L"407"); }
 		void onGameDisconnected(bool, DWORD) noexcept override {}
 	};
 }
@@ -100,10 +100,10 @@ int main()
 	CHECK(network.Init(settings));
 	CClientFixture client(network);
 	CHECK(client.Connect("127.0.0.1", port, 0x77, 5000));
-	using State = GameClientLib::CWorldMoveResponse::EState;
+	using State = GameClientLib::CWorldEntryState::EState;
 	auto wait = [&](State state) {
 		const auto deadline = GetTickCount64() + 5000;
-		while (client.GetWorldMove().GetState() != state) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }
+		while (client.GetWorldEntry().GetState() != state) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }
 	};
 	auto pump = [&](auto done) {
 		const auto deadline = GetTickCount64()+5000;
@@ -113,8 +113,8 @@ int main()
 	CHECK(tables);
 	wait(State::Loading);
 	CHECK(!client.RequestSkill(1,55,0,0));
-	CHECK(client.ConfigureSelfMovement(100,-1000,-1000,1000,1000));
-	CHECK(client.ReqWorldMoveCompletion());
+	CHECK(client.ConfigureWorldMovement(100,-1000,-1000,1000,1000));
+	CHECK(client.RequestWorldMoveCompletion());
 	wait(State::Completed);
 	if (std::getenv("TEST_BAD_AREA"))
 	{
@@ -144,7 +144,7 @@ int main()
 	CHECK(!client.StartSelfMove(20,5,false) && !client.RequestSkill(1,55,0,0));
 	pump([&]{return client.responses==5;});
 	// 거절 응답이면 서버도 잠그지 않았으므로 잠금이 풀린다. 잠금은 승인 응답부터 센다.
-	CHECK(client.m_skillState.GetCooldown(1)==800 && !client.m_skillState.IsMoveLocked());
+	CHECK(client.m_skillState.GetRemainingCooldownMs(1)==800 && !client.m_skillState.IsMoveLocked());
 	client.StepSkills(1);
 	CHECK(client.StartSelfMove(80,0,false));
 	pump([&]{return client.responses==6;});
@@ -216,12 +216,12 @@ int main()
 	CHECK(client.GetObservedObjects().contains(89) && client.GetObservedObjects().at(80).m_hp == 100);
 	CHECK(client.RequestWorldMove(9));
 	CHECK(!client.RequestSkill(1,55,0,0));
-	pump([&]{return !client.GetWorldMove().IsMovePending();});
+	pump([&]{return !client.GetWorldEntry().IsMovePending();});
 	CHECK(!client.GetObservedObjects().contains(55) && !client.GetObservedObjects().contains(90));
 	CHECK(client.GetObservedObjects().at(80).m_hp == 75 && client.hits == 3);
 	CHECK(client.GetObservedObjects().at(91).m_casterId == 57 && client.GetObservedObjects().at(91).m_xCm == -120);
 	client.Disconnect();
-	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==8 && client.m_skillState.GetCooldown(1)==0);
+	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==8 && client.m_skillState.GetRemainingCooldownMs(1)==0);
 	pump([&]{return !client.IsActive();});
 	CHECK(client.GetObservedObjects().empty() && !client.GetObservedDestination(91));
 	network.Stop();

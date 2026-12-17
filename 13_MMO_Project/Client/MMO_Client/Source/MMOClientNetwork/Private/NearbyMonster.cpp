@@ -49,12 +49,12 @@ ANearbyMonster::ANearbyMonster()
 	Placeholder->SetCustomDepthStencilValue(1);
 	Placeholder->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Placeholder->SetVisibility(false);
-	NameLabel = CreateDefaultSubobject<UWidgetComponent>(TEXT("Name"));
-	NameLabel->SetupAttachment(GetRootComponent());
-	NameLabel->SetWidgetSpace(EWidgetSpace::Screen);
-	NameLabel->SetDrawAtDesiredSize(true);
-	NameLabel->SetPivot(FVector2D(.5f, 1.f));
-	NameLabel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	OverheadWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("Name"));
+	OverheadWidget->SetupAttachment(GetRootComponent());
+	OverheadWidget->SetWidgetSpace(EWidgetSpace::Screen);
+	OverheadWidget->SetDrawAtDesiredSize(true);
+	OverheadWidget->SetPivot(FVector2D(.5f, 1.f));
+	OverheadWidget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
 void ANearbyMonster::SetHovered(bool bHovered)
@@ -112,7 +112,7 @@ FText ANearbyMonster::GetHealthLabel() const
 	return FText::Format(NSLOCTEXT("Combat", "MonsterHp", "{0}  {1}/{2}"), DisplayName, FText::AsNumber(Hp), FText::AsNumber(MaxHp));
 }
 
-void ANearbyMonster::SetAppearance(uint64 Id, USkeletalMesh* Mesh, float Scale, const FText& Name, uint32 InitialHp, uint32 MaximumHp)
+void ANearbyMonster::InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float Scale, const FText& Name, uint32 InitialHp, uint32 MaximumHp)
 {
 	DamageNumbers.Reset();
 	bDeparting = false;
@@ -155,7 +155,7 @@ void ANearbyMonster::SetAppearance(uint64 Id, USkeletalMesh* Mesh, float Scale, 
 		Placeholder->SetRelativeScale3D(FVector(HeightCm / 100.f));
 		Placeholder->SetRelativeLocation(FVector(0, 0, HeightCm / 2));
 	}
-	NameLabel->SetRelativeLocation(FVector(0, 0, HeightCm + LabelGapCm));
+	OverheadWidget->SetRelativeLocation(FVector(0, 0, HeightCm + LabelGapCm));
 	DisplayName = Name;
 	FVector Extent(HeightCm * .5f);
 	FVector Center(0, 0, Extent.Z);
@@ -167,7 +167,7 @@ void ANearbyMonster::SetAppearance(uint64 Id, USkeletalMesh* Mesh, float Scale, 
 	}
 	Selection->SetBoxExtent(Extent);
 	Selection->SetRelativeLocation(Center);
-	NameLabel->SetSlateWidget(SNew(SVerticalBox)
+	OverheadWidget->SetSlateWidget(SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[SAssignNew(DamageRows, SVerticalBox)]
 		+ SVerticalBox::Slot().AutoHeight()[SAssignNew(HealthPanel, SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Tag(TEXT("MonsterHp")).Text_Lambda([this] {
@@ -216,7 +216,7 @@ void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
 	}
 }
 
-void ANearbyMonster::FinishDespawn()
+void ANearbyMonster::BeginDespawn()
 {
 	if (Hp != 0 || DeathEndsAt <= 0.)
 	{

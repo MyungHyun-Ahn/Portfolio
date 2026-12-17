@@ -30,7 +30,7 @@ namespace
 		std::vector<std::uint64_t> m_spawnedIds;
 		std::vector<std::uint64_t> m_despawnedIds;
 	private:
-		bool onConnect() noexcept override { return ReqLogin(L"407"); }
+		bool onConnect() noexcept override { return RequestLogin(L"407"); }
 		void onGameDisconnected(bool, DWORD) noexcept override {}
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override { m_moveStartResults.push_back(result); }
 		void onSelfMoveSync(GameCoreLib::Geometry::SCoord2D before, GameCoreLib::Geometry::SCoord2D synced,
@@ -90,20 +90,20 @@ int main(void)
 	const long port = std::strtol(portText, &end, 10);
 	Check(*end == '\0' && port > 0 && port <= 65535, "invalid TEST_PORT");
 	Check(client.Connect("127.0.0.1", static_cast<USHORT>(port), 0x77, 5000), "connect failed");
-	using State = GameClientLib::CWorldMoveResponse::EState;
-	Wait(client, "timed out waiting for Loading", [&]() { return client.GetWorldMove().GetState() == State::Loading; });
+	using State = GameClientLib::CWorldEntryState::EState;
+	Wait(client, "timed out waiting for Loading", [&]() { return client.GetWorldEntry().GetState() == State::Loading; });
 	// 데이터로 설정하는 경로: 테이블을 로드하기 전에는 실패하고, 로드한 뒤에는 현재 맵(7)이 클라이언트 데이터에 없어 실패한다.
-	Check(!client.ConfigureSelfMovement(), "configured from data before the client tables were loaded");
+	Check(!client.ConfigureWorldMovement(), "configured from data before the client tables were loaded");
 	const auto dataRoot = std::filesystem::path(__FILE__).parent_path() / "../../GameData/Generated/Data/Client";
 	const auto upGameData = GameData::Client::CGameDataTables::Load(dataRoot);
 	Check(upGameData != nullptr, "client game data failed to load");
 	const auto* pStats = GameData::Client::Player::CCharacterBaseStatsTable::FindDefault();
 	Check(pStats != nullptr && pStats->GetMoveSpeedCmPerSecond() > 0, "default character stats row missing");
-	Check(!client.ConfigureSelfMovement(), "configured from data for a map missing in the client data");
-	Check(client.ConfigureSelfMovement(100.0, -100, -100, 100, 100), "self movement configuration failed");
+	Check(!client.ConfigureWorldMovement(), "configured from data for a map missing in the client data");
+	Check(client.ConfigureWorldMovement(100.0, -100, -100, 100, 100), "self movement configuration failed");
 	Check(!client.GetSelfMovement(), "movement exists before world entry completed");
-	Check(client.ReqWorldMoveCompletion(), "world move completion request failed");
-	Wait(client, "timed out waiting for Completed", [&]() { return client.GetWorldMove().GetState() == State::Completed; });
+	Check(client.RequestWorldMoveCompletion(), "world move completion request failed");
+	Wait(client, "timed out waiting for Completed", [&]() { return client.GetWorldEntry().GetState() == State::Completed; });
 	auto position = [&](int x, int y) {
 		Check(client.GetSelfMovement().has_value(), "expected self movement to exist");
 		const auto pos = client.GetSelfMovement()->GetPosition();

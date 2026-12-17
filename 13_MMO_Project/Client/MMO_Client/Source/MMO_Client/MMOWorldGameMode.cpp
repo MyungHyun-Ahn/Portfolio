@@ -1,9 +1,7 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
-#include "MMO_ClientGameMode.h"
+#include "MMOWorldGameMode.h"
 #include "MMOSelfCharacter.h"
 
-#include "MMOEntryPlayerController.h"
+#include "MMOGamePlayerController.h"
 #include "GameClientSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -11,14 +9,9 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 
-AMMO_ClientGameMode::AMMO_ClientGameMode()
+AMMOWorldGameMode::AMMOWorldGameMode()
 {
-	// stub
-}
-
-AMMOEntryGameMode::AMMOEntryGameMode()
-{
-	PlayerControllerClass = AMMOEntryPlayerController::StaticClass();
+	PlayerControllerClass = AMMOGamePlayerController::StaticClass();
 	DefaultPawnClass = nullptr;
 	SpectatorClass = nullptr;
 	bStartPlayersAsSpectators = true;
@@ -28,23 +21,23 @@ AMMOEntryGameMode::AMMOEntryGameMode()
 
 
 
-void AMMOEntryGameMode::PostLogin(APlayerController* NewPlayer)
+void AMMOWorldGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	Super::PostLogin(NewPlayer);
-	if (auto* PC = Cast<AMMOEntryPlayerController>(NewPlayer); PC && PC->IsLocalController()) PC->BlockEntryInput();
+	if (auto* PC = Cast<AMMOGamePlayerController>(NewPlayer); PC && PC->IsLocalController()) PC->DisableGameplayInput();
 }
 
-void AMMOEntryGameMode::Tick(float DeltaSeconds)
+void AMMOWorldGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UWorld* World = GetWorld();
 	UGameInstance* Instance = GetGameInstance();
 	if (!Instance || World != Instance->GetWorld() || World->bIsTearingDown) return;
-	auto* PC = Cast<AMMOEntryPlayerController>(Instance->GetFirstLocalPlayerController(World));
-	auto* Login = Instance->GetSubsystem<UGameClientSubsystem>();
+	auto* PC = Cast<AMMOGamePlayerController>(Instance->GetFirstLocalPlayerController(World));
+	auto* Session = Instance->GetSubsystem<UGameClientSubsystem>();
 	uint64 Id = 0;
 	int32 X = 0, Y = 0;
-	if (!Login || !Login->GetSelfSpawn(World, Id, X, Y))
+	if (!Session || !Session->GetSelfSpawn(World, Id, X, Y))
 	{
 		if (auto* Pawn = Self.Get())
 		{
@@ -59,7 +52,7 @@ void AMMOEntryGameMode::Tick(float DeltaSeconds)
 	if (auto* Pawn = Self.Get())
 	{
 		double PredictedX, PredictedY, VX, VY;
-		if (PC && PC->GetPawn() == Pawn && Login->GetSelfMotion(World, PredictedX, PredictedY, VX, VY))
+		if (PC && PC->GetPawn() == Pawn && Session->GetSelfMotion(World, PredictedX, PredictedY, VX, VY))
 		{
 			Pawn->UpdateLocomotion(VX, VY);
 			Pawn->SetActorLocation(FVector(PredictedX, PredictedY, Pawn->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
@@ -68,7 +61,7 @@ void AMMOEntryGameMode::Tick(float DeltaSeconds)
 		{
 			FVector2D Destination;
 			TOptional<FVector2D> PathEnd;
-			if (PC && PC->GetPawn() == Pawn && Login->GetSelfDestination(World, Destination))
+			if (PC && PC->GetPawn() == Pawn && Session->GetSelfDestination(World, Destination))
 			{
 				PathEnd = Destination;
 			}
@@ -106,6 +99,6 @@ void AMMOEntryGameMode::Tick(float DeltaSeconds)
 		return;
 	}
 	Self = Pawn;
-	PC->BeginPlayInput();
+	PC->EnableGameplayInput();
 	UE_LOG(LogTemp, Log, TEXT("event=self_spawned id=%llu x=%d y=%d"), Id, X, Y);
 }

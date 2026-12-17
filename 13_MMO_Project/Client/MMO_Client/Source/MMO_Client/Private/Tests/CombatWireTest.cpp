@@ -114,7 +114,7 @@ void ObserveSelection(APlayerController& PC, UGameViewportClient& View, int32 St
 			Step, It->GetEntityId(), It->GetHp(), DepthCount, Rect.Min.X, Rect.Min.Y, Rect.Max.X, Rect.Max.Y);
 	}
 	UE_LOG(LogTemp, Display, TEXT("event=selection_view step=%d sword=%d target=[%s]"), Step,
-		PC.CurrentMouseCursor == EMouseCursor::Crosshairs, *ReadLabel(*Window, TEXT("SlashTargetName")));
+		PC.CurrentMouseCursor == EMouseCursor::Crosshairs, *ReadLabel(*Window, TEXT("TargetName")));
 	FScreenshotRequest::RequestScreenshot(Permit + FString::Printf(TEXT("-view-%02d.png"), Step), false, false);
 }
 
@@ -155,7 +155,7 @@ FString Pose(AActor* Actor, const TCHAR* Role)
 	return Asset;
 }
 
-FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입력과 표시 관찰"),
+FAutoConsoleCommandWithWorld CombatWire(TEXT("MMO.Test.Combat"), TEXT("베기 입력과 표시 관찰"),
  FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* Initial)
  {
 	if (!Initial || !Initial->IsGameWorld()) return;
@@ -353,7 +353,7 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 				if (Cmd == TEXT("rmb") && View->GetWindow())
 				{
 					UE_LOG(LogTemp, Display, TEXT("event=rmb_target step=%d label=[%s]"),
-						Step, *ReadLabel(*View->GetWindow(), TEXT("SlashTargetName")));
+						Step, *ReadLabel(*View->GetWindow(), TEXT("TargetName")));
 				}
 				UE_LOG(LogTemp, Display, TEXT("event=slash_command step=%d cmd=%s"), Step, *Cmd);
 				++Step;
@@ -403,7 +403,7 @@ FAutoConsoleCommandWithWorld SlashWire(TEXT("MMO.Test.Slash"), TEXT("베기 입�
 						K.LocalToAbsolute(K.GetLocalSize() * .5f).X - G.LocalToAbsolute(G.GetLocalSize() * .5f).X);
 				}
 			}
-			Target = ReadLabel(*Window, TEXT("SlashTargetName"));
+			Target = ReadLabel(*Window, TEXT("TargetName"));
 			const UMaterialInstanceDynamic* MI = nullptr;
 			for (TObjectIterator<UMaterialInstanceDynamic> It; It; ++It)
 			{

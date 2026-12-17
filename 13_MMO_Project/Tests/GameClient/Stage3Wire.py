@@ -164,7 +164,7 @@ def run(red, ui=False):
         args.remove('-forcelogflush')
         args.append('-logflushinterval=0.1')
         args[args.index('-seconds=8')] = '-seconds=160'
-        args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.Slash'
+        args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.Combat'
         args += ['-ddc=InstalledNoZenLocalFallback', f'-LocalDataCachePath={Path(tempfile.gettempdir()) / "MonsterOutlineDDC"}',
                  f'-ShaderWorkingDir={directory / "Shaders"}', '-NoAsyncShaderCompile',
                  '-NoZenAutoLaunch', '-windowed', '-ForceRes', '-ResX=1280', '-ResY=720', '-RenderOffScreen',

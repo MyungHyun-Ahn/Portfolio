@@ -2,7 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 #include "MMOSelfCharacter.h"
-#include "MMOEntryPlayerController.h"
+#include "MMOGamePlayerController.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/Engine.h"
@@ -48,7 +48,7 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 		auto* Self = PC ? Cast<AMMOSelfCharacter>(PC->GetPawn()) : nullptr;
 		if (FParse::Param(FCommandLine::Get(), TEXT("LoadingFocusTest")) && World && World->URL.HasOption(TEXT("MMOEntry=")))
 		{
-			auto* Entry = Cast<AMMOEntryPlayerController>(PC);
+			auto* Entry = Cast<AMMOGamePlayerController>(PC);
 			if (!Entry) return true;
 			if (!Self && !FocusStep && Entry->IsMoveInputIgnored())
 			{
@@ -235,7 +235,7 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 		else if (Stage == 1 && bRetarget && Probe == 15)
 		{
 			if (!IFileManager::Get().FileExists(*(ClickPermit + TEXT(".blur")))) return true;
-			CastChecked<AMMOEntryPlayerController>(PC)->ViewportFocusChanged(false);
+			CastChecked<AMMOGamePlayerController>(PC)->ViewportFocusChanged(false);
 			// 포커스를 가져간 UI의 입력 모드를 복귀 시 실제로 되돌리는지 확인한다.
 			PC->SetInputMode(FInputModeUIOnly());
 			UE_LOG(LogTemp, Display, TEXT("event=held_blur held=%d"), PC->IsInputKeyDown(EKeys::LeftMouseButton));
@@ -245,7 +245,7 @@ FAutoConsoleCommandWithWorld ClickWire(TEXT("MMO.Test.ClickMovement"), TEXT("Dri
 		else if (Stage == 1 && bRetarget && Probe == 16)
 		{
 			if (!IFileManager::Get().FileExists(*(ClickPermit + TEXT(".restore")))) return true;
-			CastChecked<AMMOEntryPlayerController>(PC)->ViewportFocusChanged(true);
+			CastChecked<AMMOGamePlayerController>(PC)->ViewportFocusChanged(true);
 			++Probe;
 			Since = Now;
 			return true;

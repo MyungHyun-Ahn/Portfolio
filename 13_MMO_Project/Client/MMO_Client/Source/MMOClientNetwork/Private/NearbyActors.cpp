@@ -1,5 +1,5 @@
 #include "NearbyActors.h"
-#include "SkillBarRecipe.h"
+#include "SkillBarSlots.h"
 #include "SlashAnimation.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GameClientSubsystem.h"
@@ -44,7 +44,7 @@ void FNearbyActors::Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname)
 	UWorld* Entry = World.Get();
 	if (!Entry || Entry->bIsTearingDown) return;
 	const FVector Position(X, Y, 0); // Lvl_FlatTest의 평지, 서버 XY는 cm다.
-	ANearbyCharacter* Actor = Actors.FindRef(Id).Get();
+	ANearbyCharacter* Actor = Characters.FindRef(Id).Get();
 	if (!Actor)
 	{
 		Actor = Entry->SpawnActor<ANearbyCharacter>(Position, FRotator::ZeroRotator);
@@ -53,7 +53,7 @@ void FNearbyActors::Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname)
 			UE_LOG(LogTemp, Warning, TEXT("event=nearby_spawn_failed id=%llu | 주변 캐릭터를 표시하지 못했습니다."), Id);
 			return;
 		}
-		Actors.Add(Id, Actor);
+		Characters.Add(Id, Actor);
 	}
 	else Actor->ResetMovement(Position);
 	Actor->SetNickname(Nickname);
@@ -106,7 +106,7 @@ void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, 
 	const char* pName = nullptr;
 	const FText Name = GameClientLib::GetText(NameStringId, pName) ? FText::FromString(UTF8_TO_TCHAR(pName)) :
 		FText::FromString(FString::Printf(TEXT("#%u"), NameStringId));
-	Actor->SetAppearance(Id, Mesh, ScalePercent / 100.f, Name, Hp, MaxHp);
+	Actor->InitializeFromSpawn(Id, Mesh, ScalePercent / 100.f, Name, Hp, MaxHp);
 	UE_LOG(LogTemp, Log,
 		TEXT("event=nearby_monster_spawned id=%llu monster_id=%u x_cm=%d y_cm=%d mesh=%d scale_percent=%u | 주변 몬스터를 표시했습니다."),
 		Id, MonsterId, X, Y, Mesh ? 1 : 0, ScalePercent);
@@ -224,7 +224,7 @@ void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection, double
 		Projectile->SetActorLocation(FVector(X, Y, Projectile->GetActorLocation().Z));
 		if (VX != 0. || VY != 0.) Projectile->SetActorRotation(FVector(VX, VY, 0.).Rotation());
 	}
-	if (auto* Actor = Actors.FindRef(Id).Get()) Actor->ApplyMovement(X, Y, bCorrection, VX, VY);
+	if (auto* Actor = Characters.FindRef(Id).Get()) Actor->ApplyMovement(X, Y, bCorrection, VX, VY);
 }
 
 void FNearbyActors::SkillCastStarted(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY)
@@ -262,12 +262,12 @@ void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, 
 	const bool bEffectShown = ShowSkillEffect(Id, Skill, false, X, Y, AimX, AimY);
 	if (Skill == MMOSkillBar::Slash.SkillId && World.IsValid())
 	{
-		AActor* Caster = Actors.FindRef(Id).Get();
+		AActor* Caster = Characters.FindRef(Id).Get();
 		auto* GI = World->GetGameInstance();
-		auto* Login = GI ? GI->GetSubsystem<UGameClientSubsystem>() : nullptr;
+		auto* Session = GI ? GI->GetSubsystem<UGameClientSubsystem>() : nullptr;
 		uint64 SelfId;
 		int32 SelfX, SelfY;
-		if (Login && Login->GetSelfSpawn(World.Get(), SelfId, SelfX, SelfY) && SelfId == Id)
+		if (Session && Session->GetSelfSpawn(World.Get(), SelfId, SelfX, SelfY) && SelfId == Id)
 			if (auto* PC = GI->GetFirstLocalPlayerController(World.Get())) Caster = PC->GetPawn();
 		const FVector Direction = FVector(AimX - X, AimY - Y, 0).GetSafeNormal();
 		if (Caster)
@@ -295,7 +295,7 @@ void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, 
 	}
 }
 
-void FNearbyActors::StepSkillFlashes(double Seconds)
+void FNearbyActors::StepSkillFx(double Seconds)
 {
 	for (auto It = SkillFxActors.CreateIterator(); It; ++It)
 	{
@@ -373,10 +373,10 @@ void FNearbyActors::Despawn(uint64 Id)
 		Projectile->Destroy();
 		UE_LOG(LogTemp, Log, TEXT("event=actor_fire_despawn role=S id=%llu | 투사체 표시를 제거했습니다."), Id);
 	}
-	if (Actors.RemoveAndCopyValue(Id, Actor) && bAlive && Actor.IsValid()) Actor->Destroy();
+	if (Characters.RemoveAndCopyValue(Id, Actor) && bAlive && Actor.IsValid()) Actor->Destroy();
 	if (Monsters.RemoveAndCopyValue(Id, Monster) && bAlive && Monster.IsValid())
 	{
-		Monster->FinishDespawn();
+		Monster->BeginDespawn();
 		if (Monster.IsValid())
 		{
 			DepartingMonsters.RemoveAll([](const auto& Item) { return !Item.IsValid(); });
@@ -398,7 +398,7 @@ void FNearbyActors::Clear()
 			if (auto* Actor = Entry.Value.Get()) Actor->Destroy();
 		for (auto& Entry : Projectiles)
 			if (auto* Actor = Entry.Value.Get()) Actor->Destroy();
-		for (auto& Entry : Actors)
+		for (auto& Entry : Characters)
 			if (auto* Actor = Entry.Value.Get()) Actor->Destroy();
 		for (auto& Item : DepartingMonsters)
 			if (auto* Monster = Item.Get()) Monster->Destroy();
@@ -408,7 +408,7 @@ void FNearbyActors::Clear()
 	SkillFxActors.Reset();
 	Casts.Reset();
 	Activations.Reset();
-	Actors.Reset();
+	Characters.Reset();
 	AreaEffects.Reset();
 	Projectiles.Reset();
 	Monsters.Reset();

@@ -5,9 +5,9 @@ public:
 	bool RequestSkillOrApproach(std::uint32_t skillId, std::uint64_t targetId) noexcept;
 	void CancelApproach() noexcept;
 	[[nodiscard]]
-	bool FindApproachTarget(std::uint64_t& outTargetId) const noexcept;
+	bool GetApproachTarget(std::uint64_t& outTargetId) const noexcept;
 
-	// 경과 시간(초)만큼 진행한다. 서버 틱과 같을 필요가 없다(CClientMovement 참고).
+	// 경과 시간(초)만큼 진행한다. 서버 틱과 같을 필요가 없다(CSelfMovement 참고).
 	void StepNearbyMovement(double deltaSeconds) noexcept
 	{
 		m_observedObjects.Step(deltaSeconds, [this](std::uint64_t id, GameCoreLib::Geometry::SCoord2D position)
@@ -15,11 +15,11 @@ public:
 				onObservedPosition(id, position.m_xCm, position.m_yCm, false);
 			});
 	}
-	bool ConfigureSelfMovement(double speedCmPerSecond, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept;
+	bool ConfigureWorldMovement(double speedCmPerSecond, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept;
 	// 로드된 클라이언트 테이블에서 이동 속도와 현재 맵의 경계를 읽어 위 함수로 설정한다. 입장 대기(Loading) 중에만 성공한다.
 	// 테이블 묶음(CGameDataTables)은 프로세스에 하나만 둘 수 있으므로 앱이 시작할 때 한 번 로드해 끝까지 들고 있어야 한다.
 	[[nodiscard]]
-	bool ConfigureSelfMovement() noexcept;
+	bool ConfigureWorldMovement() noexcept;
 	// isHeld는 누르고 있는 동안의 주기 전송이다. 이전 이동 요청의 응답이 모두 오기 전에는 보내지 않는다(016).
 	// 클릭 한 번(isHeld가 false)은 응답을 기다리지 않고 보낸다.
 	bool StartSelfMove(double x, double y, bool isHeld) noexcept;
@@ -38,38 +38,38 @@ public:
 	{
 		return m_pendingMoves;
 	}
-	const std::optional<GameClientLib::CClientMovement>& GetSelfMovement() const noexcept
+	const std::optional<GameClientLib::CSelfMovement>& GetSelfMovement() const noexcept
 	{
 		return m_selfMovement;
 	}
-	using ELoginState = GameClientLib::CLoginResponse::EState;
+	using ELoginState = GameClientLib::CLoginState::EState;
 
 	[[nodiscard]]
-	bool ReqLogin(const std::wstring& loginId) noexcept;
+	bool RequestLogin(const std::wstring& loginId) noexcept;
 	[[nodiscard]]
-	bool ReqWorldMoveCompletion() noexcept;
+	bool RequestWorldMoveCompletion() noexcept;
 	// 입장을 마친 맵에서 다른 맵으로 옮기기를 요청한다. 채널은 서버가 정한다. 입장 완료 상태에서 대기 중인 요청이 없을 때만 보낸다.
 	// - 응답 전: 이전 맵의 입장 상태를 유지한다. 주변 통지와 진행 중인 본인 이동은 그대로 처리한다.
 	//   서버가 이 요청 뒤의 패킷을 대상 맵에서 읽어 거절하므로 StartSelfMove·StopSelfMove는 false를 돌려준다.
 	// - 성공 응답: Loading으로 넘어가며 이전 맵의 관찰 목록과 이동 상태를 비운다. 이후는 첫 입장과 같다.
-	// - 거절 응답: 대기만 풀린다(GetWorldMove().IsMovePending()이 false). 이전 맵의 상태는 그대로다.
+	// - 거절 응답: 대기만 풀린다(GetWorldEntry().IsMovePending()이 false). 이전 맵의 상태는 그대로다.
 	[[nodiscard]]
 	bool RequestWorldMove(std::uint32_t mapId) noexcept;
 	const GameClientLib::ObservedObjectUMap& GetObservedObjects() const noexcept
 	{
 		return m_observedObjects.GetObjects();
 	}
-	const GameClientLib::CWorldMoveResponse& GetWorldMove() const noexcept
+	const GameClientLib::CWorldEntryState& GetWorldEntry() const noexcept
 	{
-		return m_worldMove;
+		return m_worldEntry;
 	}
 	ELoginState GetLoginState() const noexcept
 	{
-		return m_login.GetState();
+		return m_loginState.GetState();
 	}
 	const SCharacterData& GetCharacterData() const noexcept
 	{
-		return m_login.GetData();
+		return m_loginState.GetData();
 	}
 
 protected:
@@ -86,7 +86,7 @@ protected:
 	virtual void onObservedSkillHit(std::uint64_t, std::uint32_t, std::uint64_t, std::uint32_t, std::uint32_t) noexcept {}
 	double GetMoveSpeedCmPerSecond() const noexcept
 	{
-		return m_moveSpeedCmPerSecond;
+		return m_characterMoveSpeedCmPerSecond;
 	}
 	std::optional<GameCoreLib::Geometry::SCoord2D> GetObservedDestination(std::uint64_t id) const noexcept
 	{
@@ -131,7 +131,7 @@ protected:
 
 private:
 	void onDisconnect(bool wasConnected, DWORD error) noexcept override final;
-	void resetWorldMovement() noexcept;
+	void resetSelfMovement() noexcept;
 	GameCoreLib::Geometry::SCoord2D clampDestination(double x, double y) const noexcept;
 	bool startSelfMove(double x, double y, bool isHeld) noexcept;
 	bool updateApproach(std::uint32_t skillId, std::uint64_t targetId, bool isStarting) noexcept;
@@ -148,15 +148,15 @@ private:
 	std::optional<SApproach> m_approach;
 	double m_approachMarginCm{};
 	double m_approachHoldIntervalSeconds{};
-	std::optional<GameClientLib::CClientMovement> m_selfMovement;
+	std::optional<GameClientLib::CSelfMovement> m_selfMovement;
 	std::optional<GameCoreLib::Geometry::SCoord2D> m_lastMoveDestination;
 	std::size_t m_pendingMoves{};
 	std::uint32_t m_lastSkillRequestId{};
-	double m_moveSpeedCmPerSecond{};
+	double m_characterMoveSpeedCmPerSecond{};
 	int m_minXCm{};
 	int m_minYCm{};
 	int m_maxXCm{};
 	int m_maxYCm{};
-	GameClientLib::CLoginResponse m_login;
-	GameClientLib::CWorldMoveResponse m_worldMove;
+	GameClientLib::CLoginState m_loginState;
+	GameClientLib::CWorldEntryState m_worldEntry;
 	GameClientLib::CObservedObjects m_observedObjects;

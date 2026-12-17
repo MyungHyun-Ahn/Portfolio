@@ -40,7 +40,7 @@ bool FNearbyActorTest::RunTest(const FString&)
 	auto* Monster = World->SpawnActor<ANearbyMonster>();
 	if (TestNotNull(TEXT("몬스터 임시 도형"), Monster))
 	{
-		Monster->SetAppearance(1, nullptr, .55f, FText::FromString(TEXT("Hyena")), 100, 100);
+		Monster->InitializeFromSpawn(1, nullptr, .55f, FText::FromString(TEXT("Hyena")), 100, 100);
 		auto* Body = Monster->FindComponentByClass<UStaticMeshComponent>();
 		auto* Select = Monster->FindComponentByClass<UBoxComponent>();
 		TestTrue(TEXT("임시 메시 표시"), Body && Body->GetStaticMesh() && Body->IsVisible());

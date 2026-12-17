@@ -2,7 +2,7 @@
 
 namespace GameClientLib
 {
-	class CWorldMoveResponse final
+	class CWorldEntryState final
 	{
 	public:
 		enum class EState
@@ -17,7 +17,7 @@ namespace GameClientLib
 
 		void OnSubmitted(std::uint32_t mapId) noexcept
 		{
-			m_requestedMapId = mapId;
+			m_mapId = mapId;
 			m_state = EState::Waiting;
 		}
 		// 입장을 마친 상태(Completed)에서 다른 맵으로 옮기는 요청이다. 응답이 올 때까지 상태를 Completed에 둔다.
@@ -44,7 +44,7 @@ namespace GameClientLib
 		}
 		std::uint32_t GetMapId() const noexcept
 		{
-			return m_instanceId ? m_requestedMapId : 0;
+			return m_instanceId ? m_mapId : 0;
 		}
 		std::uint64_t GetInstanceId() const noexcept
 		{
@@ -111,7 +111,7 @@ namespace GameClientLib
 					return false;
 				}
 				m_pendingMapId = 0;
-				m_requestedMapId = mapId;
+				m_mapId = mapId;
 				m_instanceId = packet.m_instanceId;
 				m_state = EState::Loading;
 				return true;
@@ -125,7 +125,7 @@ namespace GameClientLib
 				m_state = EState::Rejected;
 				return true;
 			}
-			if (packet.m_result != GameData::EResultCode::Success || packet.m_mapId != m_requestedMapId || !packet.m_instanceId)
+			if (packet.m_result != GameData::EResultCode::Success || packet.m_mapId != m_mapId || !packet.m_instanceId)
 			{
 				return false;
 			}
@@ -136,7 +136,7 @@ namespace GameClientLib
 
 	private:
 		EState m_state = EState::Idle;
-		std::uint32_t m_requestedMapId = 0;
+		std::uint32_t m_mapId = 0;
 		// 응답을 기다리는 맵 간 이동의 대상 맵. 0이면 대기 중이 아니다.
 		std::uint32_t m_pendingMapId = 0;
 		std::uint64_t m_instanceId = 0;

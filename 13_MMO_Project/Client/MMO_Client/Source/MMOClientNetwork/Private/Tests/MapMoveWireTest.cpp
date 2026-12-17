@@ -25,10 +25,10 @@ namespace
 			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(Instance, [Instance, bWatchArea, Step = 0, TownId = uint64(0), Area = TWeakObjectPtr<AStaticMeshActor>()](float) mutable
 			{
 				auto* World = Instance->GetWorld();
-				auto* Login = Instance->GetSubsystem<UGameClientSubsystem>();
+				auto* Session = Instance->GetSubsystem<UGameClientSubsystem>();
 				uint64 Id = 0;
 				int32 X = 0, Y = 0;
-				if (!World || !Login || !Login->GetSelfSpawn(World, Id, X, Y)) return true;
+				if (!World || !Session || !Session->GetSelfSpawn(World, Id, X, Y)) return true;
 				if (bWatchArea && Step == 0 && !Area.IsValid())
 				{
 					for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
@@ -48,7 +48,7 @@ namespace
 					UE_LOG(LogTemp, Display, TEXT("event=map_area_cleared alive=%d"), Area.IsValid());
 					return false;
 				}
-				if (Login->RequestWorldMove(World, Step == 0 ? 9 : 2))
+				if (Session->RequestWorldMove(World, Step == 0 ? 9 : 2))
 				{
 					++Step;
 					UE_LOG(LogTemp, Display, TEXT("event=map_move_wire step=%d area_alive=%d"), Step, Area.IsValid());

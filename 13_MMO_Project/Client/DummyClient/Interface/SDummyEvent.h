@@ -11,18 +11,18 @@ namespace DummyClient::Interface
 		SelfArrived,			// 본체의 고정 스텝에서 자기 이동이 목적지에 도착했을 때
 		Leave,					// Ready에서 벗어날 때 (단절, 재접속, 종료). 강제 종료 여부는 client.IsAbruptClose()
 		Step,					// 본체가 위치를 고정 스텝 하나만큼 진행한 뒤
-		MoveRequested,			// 행동이 RequestMove·RequestStop으로 이동 요청을 보낸 직후
+		MoveRequested,			// 행동이 RequestSelfMove·RequestSelfStop으로 이동 요청을 보낸 직후
 		MoveStartResponse,		// 공용 훅: 이동 시작 응답
 		MoveStopResponse,		// 공용 훅: 이동 정지 응답
 		SelfMoveSync,			// 공용 훅: 내 캐릭터 보정
 		ObservedSpawn,			// 공용 훅: 시야 입장 (월드 입장 처리 중, Ready 전에도 온다)
 		ObservedDespawn,		// 공용 훅: 시야 퇴장
 		ObservedClear,			// 공용 훅: 보이는 목록 비움 (단절·재입장)
-		ObservedCorrection,		// 공용 훅: 보이는 객체의 이동 시작·정지 적용
+		ObservedMove,			// 공용 훅: 보이는 객체의 이동 시작·정지 적용
 		ObservedInconsistency,	// 공용 훅: 보이는 목록과 모순되는 시야 통지
 		SkillRequested,			// 공용 훅: 공용 RequestSkill이 스킬 요청을 보낸 직후
 		SkillResponse,			// 공용 훅: 스킬 응답
-		SkillHit				// 공용 훅: 보이는 대상의 스킬 타격 (시전자 무관)
+		ObservedSkillHit		// 공용 훅: 보이는 대상의 스킬 타격 (시전자 무관)
 	};
 
 	// 모든 이벤트 구조체의 기반. 종류는 구조체를 만들 때 정해지므로 종류와 내용이 어긋나지 않는다.
@@ -113,7 +113,7 @@ namespace DummyClient::Interface
 	};
 
 	// m_simulated는 적용 직전까지 시뮬레이션한 좌표, m_notified는 통지 좌표(출발·정지 좌표)다.
-	struct SObservedCorrectionEvent final : SDummyEventOf<EDummyEvent::ObservedCorrection>
+	struct SObservedMoveEvent final : SDummyEventOf<EDummyEvent::ObservedMove>
 	{
 		std::uint64_t m_id;
 		GameCoreLib::Geometry::SCoord2D m_simulated;
@@ -141,7 +141,7 @@ namespace DummyClient::Interface
 		std::uint32_t m_skillId;
 	};
 
-	struct SSkillHitEvent final : SDummyEventOf<EDummyEvent::SkillHit>
+	struct SObservedSkillHitEvent final : SDummyEventOf<EDummyEvent::ObservedSkillHit>
 	{
 		std::uint64_t m_casterId;
 		std::uint32_t m_skillId;

@@ -10,10 +10,10 @@
 
 #include "MHLib/serialization/ISerializable.h"
 #include "IncludePacketAll.g.h"
-#include "CLoginResponse.h"
-#include "CWorldMoveResponse.h"
+#include "CLoginState.h"
+#include "CWorldEntryState.h"
 #include "GameCoreLibPch.h"
 #include "GameClientLibTypes.h"
 #include "CObservedObjects.h"
-#include "CClientMovement.h"
+#include "CSelfMovement.h"
 #include "CSkillState.h"

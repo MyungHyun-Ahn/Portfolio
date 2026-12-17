@@ -115,19 +115,19 @@ bool FSkillFxTimingTest::RunTest(const FString&)
 		TestFalse(TEXT("Does not receive decals"), !!Meshes[0]->GetStaticMeshComponent()->bReceivesDecals);
 		TestTrue(TEXT("No hit collision"), !Meshes[0]->GetActorEnableCollision());
 		auto* Material = Cast<UMaterialInstanceDynamic>(Meshes[0]->GetStaticMeshComponent()->GetMaterial(0));
-		Nearby.StepSkillFlashes(SweepSeconds * .75);
+		Nearby.StepSkillFx(SweepSeconds * .75);
 		TestTrue(TEXT("Sweep progresses over the table duration"), Material && FMath::IsNearlyEqual(Material->K2_GetScalarParameterValue(TEXT("Phase")), .75f));
 	}
 	Nearby.SkillActivated(Self, 2, -10, 20, -10, 100);
 	TestEqual(TEXT("Identical activations are independent"), ActorsOf<AStaticMeshActor>(World).Num(), 2);
-	Nearby.StepSkillFlashes(SweepSeconds * .3);
+	Nearby.StepSkillFx(SweepSeconds * .3);
 	TestEqual(TEXT("Each activation keeps its own lifetime"), ActorsOf<AStaticMeshActor>(World).Num(), 1);
-	Nearby.StepSkillFlashes(SweepSeconds);
+	Nearby.StepSkillFx(SweepSeconds);
 
 	Nearby.SkillCastStarted(Peer, 3, -10, 0, -10, 100);
-	Nearby.StepSkillFlashes(CastSeconds * .75);
+	Nearby.StepSkillFx(CastSeconds * .75);
 	Nearby.SkillCastStarted(Peer, 3, 10, 0, 10, 100);
-	Nearby.StepSkillFlashes(CastSeconds * .5);
+	Nearby.StepSkillFx(CastSeconds * .5);
 	UMaterialInstanceDynamic* WindupMaterial = nullptr;
 	Meshes = ActorsOf<AStaticMeshActor>(World);
 	if (TestEqual(TEXT("A new cast replaces the windup"), Meshes.Num(), 1))
@@ -141,7 +141,7 @@ bool FSkillFxTimingTest::RunTest(const FString&)
 		TestTrue(TEXT("Correct the windup without restarting"), IsValid(CastActor) && CastActor->GetActorLocation().Equals(FVector(-90, 100, 0)) &&
 			CastActor->GetActorForwardVector().Equals(FVector::ForwardVector));
 	}
-	Nearby.StepSkillFlashes(CastSeconds * .5);
+	Nearby.StepSkillFx(CastSeconds * .5);
 	TestTrue(TEXT("Expiry does not write Phase"), WindupMaterial && FMath::IsNearlyEqual(WindupMaterial->K2_GetScalarParameterValue(TEXT("Phase")), .5f));
 	TestTrue(TEXT("Windup expires without inventing an activation"), ActorsOf<AStaticMeshActor>(World).IsEmpty());
 
@@ -209,9 +209,9 @@ bool FSkillNiagaraFxTest::RunTest(const FString&)
 			TestTrue(TEXT("Beam end reaches the footprint along the aim"), bValid &&
 				Actor->GetActorTransform().TransformPosition(Local).Equals(Actor->GetActorLocation() + FVector::RightVector * Reach, .001));
 		}
-		Nearby.StepSkillFlashes(Effect.displayMs / 1000. * .75);
+		Nearby.StepSkillFx(Effect.displayMs / 1000. * .75);
 		TestTrue(TEXT("Alive before the table duration"), IsValid(Actor));
-		Nearby.StepSkillFlashes(Effect.displayMs / 1000. * .26);
+		Nearby.StepSkillFx(Effect.displayMs / 1000. * .26);
 		TestFalse(TEXT("Retired at the table duration"), IsValid(Actor));
 		Nearby.Clear();
 	}

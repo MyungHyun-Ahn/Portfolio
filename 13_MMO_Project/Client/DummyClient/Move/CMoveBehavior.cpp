@@ -111,7 +111,7 @@ namespace DummyClient::Move
 			position = m_anchor;
 			distanceCm = m_config.m_areaRadiusCm * std::sqrt(pickBetween(0, kAngleSteps) / static_cast<double>(kAngleSteps));
 		}
-		if (!client.RequestMove(position.m_xCm + distanceCm * std::cos(angle), position.m_yCm + distanceCm * std::sin(angle)))
+		if (!client.RequestSelfMove(position.m_xCm + distanceCm * std::cos(angle), position.m_yCm + distanceCm * std::sin(angle)))
 		{
 			client.Fail("move_start_send_failed");
 			return;
@@ -127,7 +127,7 @@ namespace DummyClient::Move
 	// 이동 중 그 자리에서 멈추고 도착과 같이 쉰다.
 	void CMoveBehavior::stopMove(CDummyClient &client, TClock::time_point now) noexcept
 	{
-		if (!client.RequestStop())
+		if (!client.RequestSelfStop())
 		{
 			client.Fail("move_stop_send_failed");
 			return;

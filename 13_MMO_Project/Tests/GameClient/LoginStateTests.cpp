@@ -9,8 +9,8 @@ int main(void)
 	if (!TestObservedObjects()) return 80;
 	if (!TestObservedLongFrameTurn()) return 81;
 	if (!TestObservedMonster()) return 82;
-	using GameClientLib::CLoginResponse;
-	using State = CLoginResponse::EState;
+	using GameClientLib::CLoginState;
+	using State = CLoginState::EState;
 	// 서버의 결과 바이트를 직접 넣어 송신 코덱과 같은 오류를 공유하지 않게 한다.
 	for (const std::uint8_t code : { 1, 2, 3, 255 })
 	{
@@ -21,7 +21,7 @@ int main(void)
 		const bool valid = decoded.Deserialize(*wire);
 		if (code == 255) { if (valid) return 11; continue; }
 		if (!valid || static_cast<std::uint8_t>(decoded.m_result) != code) return 12;
-		CLoginResponse attempt;
+		CLoginState attempt;
 		attempt.OnSubmitted();
 		if (!attempt.Apply(decoded) || attempt.GetState() != State::Rejected || !attempt.CanRequest()) return 13;
 	}
@@ -33,7 +33,7 @@ int main(void)
 	{
 		if (GameClientLib::IsValidLoginId(pInvalid)) return 1;
 	}
-	CLoginResponse login;
+	CLoginState login;
 	Game::SResLogin packet{};
 	packet.m_result = GameData::EResultCode::Success;
 	packet.m_characterData.m_characterId = 23;
@@ -53,14 +53,14 @@ int main(void)
 	if (!login.Apply(packet) || login.GetState() != State::Accepted || login.CanRequest()) return 7;
 	packet.m_characterData.m_characterId = 99;
 	if (login.Apply(packet) || login.GetData().m_characterId != 23 || login.GetData().m_lastLogoutMap != 7) return 8;
-	GameClientLib::CWorldMoveResponse world;
+	GameClientLib::CWorldEntryState world;
 	Game::SResWorldMove move{};
 	move.m_result = GameData::EResultCode::Success;
 	move.m_mapId = 7;
 	move.m_instanceId = 9000000001ULL;
 	if (world.Apply(move)) return 15;
 	world.OnSubmitted(7);
-	if (!world.Apply(move) || world.GetState() != GameClientLib::CWorldMoveResponse::EState::Loading ||
+	if (!world.Apply(move) || world.GetState() != GameClientLib::CWorldEntryState::EState::Loading ||
 		world.GetMapId() != 7 || world.GetInstanceId() != move.m_instanceId) return 16;
 	if (world.Apply(move)) return 17;
 	Game::SResWorldMoveCompletion reply{};
@@ -80,7 +80,8 @@ int main(void)
 	move.m_result = GameData::EResultCode::Rejected;
 	move.m_mapId = 0;
 	move.m_instanceId = 0;
-	if (!world.Apply(move) || world.GetState() != GameClientLib::CWorldMoveResponse::EState::Rejected || world.GetMapId() || world.GetInstanceId()) return 19;
+	if (!world.Apply(move) || world.GetState() != GameClientLib::CWorldEntryState::EState::Rejected || world.GetMapId() ||
+		world.GetInstanceId()) return 19;
 	login = {};
 	return login.GetData().m_characterId == 0 && !login.Apply(packet) ? 0 : 9;
 }

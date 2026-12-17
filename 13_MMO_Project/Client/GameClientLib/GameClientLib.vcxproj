@@ -28,9 +28,9 @@
   <ItemGroup>
     <ClCompile Include="pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClCompile Include="CSkillState.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile><ClInclude Include="CSkillState.h" />
-    <ClCompile Include="CClientMovement.cpp" /><ClInclude Include="CClientMovement.h" />
+    <ClCompile Include="CSelfMovement.cpp" /><ClInclude Include="CSelfMovement.h" />
     <ClCompile Include="$(Root)\Common\GameData\CGameDataReader.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
-    <ClCompile Include="GameClientHandlers.cpp" />
+    <ClCompile Include="GameClient.cpp" />
     <ClCompile Include="$(Generated)\Client\GameClient.g.cpp" />
     <ClCompile Include="$(Generated)\Client\ClientPacketDispatch.g.cpp" />
     <ClCompile Include="GameClientFacade.cpp" /><ClInclude Include="GameClientFacade.h" />

@@ -5,7 +5,7 @@
 
 namespace GameClientLib
 {
-	enum class EPhase
+	enum class ELoginPhase
 	{
 		Idle,
 		Connecting,
@@ -42,7 +42,7 @@ namespace GameClientLib
 	void VisitSkillAssetPaths(void (*visit)(const char* assetPath, void* context), void* context) noexcept;
 
 	// 모든 호출과 해제는 Tick을 소유한 앱 스레드에서 한다.
-	class INearbyActors
+	class IGameClientListener
 	{
 	public:
 		// 주변 캐릭터가 보이기 시작했다.
@@ -62,24 +62,25 @@ namespace GameClientLib
 		virtual void Clear() = 0;
 
 	protected:
-		~INearbyActors() = default;
+		~IGameClientListener() = default;
 	};
 
 	class IGameClient
 	{
 	public:
 		virtual ~IGameClient() = default;
-		virtual bool Submit(const wchar_t* pId) noexcept = 0;
-		virtual void Tick(INearbyActors* pNearby, double deltaSeconds) noexcept = 0;
+		virtual bool SubmitLogin(const wchar_t* pId) noexcept = 0;
+		virtual void Tick(IGameClientListener* pNearby, double deltaSeconds) noexcept = 0;
 		virtual bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept = 0;
 		virtual bool IsEntryRejected() const noexcept = 0;
 		virtual bool ConfigureMovement(unsigned int mapId) noexcept = 0;
 		virtual bool ConfigureApproach(double marginCm, double holdIntervalSeconds) noexcept = 0;
-		virtual bool RequestSkillOrApproach(INearbyActors* nearby, unsigned int skill, unsigned long long target) noexcept = 0;
+		virtual bool RequestSkillOrApproach(IGameClientListener* nearby, unsigned int skill, unsigned long long target) noexcept = 0;
 		virtual void CancelApproach() noexcept = 0;
-		virtual bool FindApproachTarget(unsigned long long& target) const noexcept = 0;
+		virtual bool GetApproachTarget(unsigned long long& target) const noexcept = 0;
 		virtual bool StartSelfMove(double x, double y, bool isHeld) noexcept = 0;
-		virtual bool RequestSkill(INearbyActors* nearby, unsigned int skill, unsigned long long target, int aimX, int aimY) noexcept = 0;
+		virtual bool RequestSkill(IGameClientListener* nearby, unsigned int skill, unsigned long long target, int aimX,
+			int aimY) noexcept = 0;
 		virtual bool FindSkillTarget(unsigned int skill, double x, double y, unsigned long long& target) const noexcept = 0;
 		virtual bool GetSelfCastProgress(double& outFraction) const noexcept = 0;
 		virtual bool GetSkillCooldown(unsigned int skill, double& remain, double& total) const noexcept = 0;
@@ -87,16 +88,16 @@ namespace GameClientLib
 		virtual bool IsMoveLocked() const noexcept = 0;
 		virtual bool StopSelfMove() noexcept = 0;
 		// 경과 시간(초)만큼 본인과 주변 이동을 진행한다. 렌더 프레임마다 불러도 된다. deltaSeconds는 유한한 0 이상 값이어야 한다(호출자 계약).
-		virtual void StepMovement(INearbyActors* pNearby, double deltaSeconds) noexcept = 0;
+		virtual void StepMovement(IGameClientListener* pNearby, double deltaSeconds) noexcept = 0;
 		virtual unsigned long long GetPendingMoveCount() const noexcept = 0;
 		virtual bool GetSelfDestination(double& outX, double& outY) const noexcept = 0;
 		virtual bool GetSelfMotion(double& outX, double& outY, double& outVx, double& outVy) const noexcept = 0;
-		virtual bool RequestCompletion() noexcept = 0;
+		virtual bool RequestWorldMoveCompletion() noexcept = 0;
 		// 입장을 마친 맵에서 mapId 맵으로 옮기기를 요청한다. 성공하면 GetApprovedWorld가 새 맵을 돌려주고 첫 입장과 같은 순서를 밟는다.
 		// 거절되면 대기만 풀리고 지금 맵에 그대로 있는다. 대기 중에는 새 이동·정지 요청이 false다.
 		virtual bool RequestWorldMove(unsigned int mapId) noexcept = 0;
 		virtual bool IsWorldMovePending() const noexcept = 0;
-		virtual EPhase GetPhase() const noexcept = 0;
+		virtual ELoginPhase GetLoginPhase() const noexcept = 0;
 		virtual unsigned long long GetCharacterId() const noexcept = 0;
 		virtual unsigned int GetLastLogoutMap() const noexcept = 0;
 		virtual bool GetSelfSpawn(unsigned long long& outId, int& outX, int& outY) const noexcept = 0;
@@ -135,6 +136,6 @@ namespace GameClientLib
 		unsigned int& outScalePercent) noexcept;
 
 	[[nodiscard]]
-	IGameClient* Create(const char* pIp, unsigned short port) noexcept;
-	void Destroy(IGameClient* pLogin) noexcept;
+	IGameClient* CreateGameClient(const char* pIp, unsigned short port) noexcept;
+	void DestroyGameClient(IGameClient* pClient) noexcept;
 }

@@ -5,13 +5,13 @@
 #include "GameClient.g.h"
 #include "Interface/SDummyEvent.h"
 #include "Interface/IDummyValidator.h"
-#include "Hunt/SHuntStats.h"
+#include "Skill/SSkillStats.h"
 #include "CDummyClient.h"
-#include "Hunt/CSkillValidator.h"
+#include "Skill/CSkillValidator.h"
 
-namespace DummyClient::Hunt
+namespace DummyClient::Skill
 {
-	CSkillValidator::CSkillValidator(SHuntStats &stats)
+	CSkillValidator::CSkillValidator(SSkillStats &stats)
 		: m_stats(stats)
 	{
 	}
@@ -33,8 +33,8 @@ namespace DummyClient::Hunt
 		case Interface::EDummyEvent::SkillResponse:
 			onSkillResponse(client, event.As<Interface::SSkillResponseEvent>());
 			break;
-		case Interface::EDummyEvent::SkillHit:
-			onSkillHit(client, event.As<Interface::SSkillHitEvent>());
+		case Interface::EDummyEvent::ObservedSkillHit:
+			onSkillHit(client, event.As<Interface::SObservedSkillHitEvent>());
 			break;
 		default:
 			break;
@@ -79,7 +79,7 @@ namespace DummyClient::Hunt
 		}
 		const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(TClock::now() - sentTime);
 		m_stats.RecordResponseTime(static_cast<UINT64>(elapsed.count()));
-		SHuntSkillStats &skillStats = m_stats.m_skills[skillId];
+		SPerSkillStats &skillStats = m_stats.m_skills[skillId];
 		if (event.m_result != GameData::EResultCode::Success)
 		{
 			++m_stats.m_rejections[static_cast<size_t>(event.m_result)];
@@ -97,12 +97,12 @@ namespace DummyClient::Hunt
 	// 서버는 대상 자리의 섹터를 보는 플레이어에게만 보내므로, 시야 밖에서 맞은 타격은 빠진다.
 	// 몬스터는 리스폰 때 새 NetEntityId로 나오고 죽으면 바로 빠지므로, 체력 0 항목은 대상이 바뀔 때만 처치로 센다
 	// (서버는 한 대상의 타를 연달아 보내고, 남은 타수도 체력 0으로 온다).
-	void CSkillValidator::onSkillHit(CDummyClient &client, const Interface::SSkillHitEvent &event) noexcept
+	void CSkillValidator::onSkillHit(CDummyClient &client, const Interface::SObservedSkillHitEvent &event) noexcept
 	{
 		std::uint64_t selfId = 0;
 		int x = 0;
 		int y = 0;
-		if (!client.GetWorldMove().GetSelfSpawn(selfId, x, y) || event.m_casterId != selfId)
+		if (!client.GetWorldEntry().GetSelfSpawn(selfId, x, y) || event.m_casterId != selfId)
 		{
 			return;
 		}
@@ -111,7 +111,7 @@ namespace DummyClient::Hunt
 			client.Fail("skill_hit_unapproved", event.m_skillId, event.m_targetId);
 			return;
 		}
-		SHuntSkillStats &skillStats = m_stats.m_skills[event.m_skillId];
+		SPerSkillStats &skillStats = m_stats.m_skills[event.m_skillId];
 		++skillStats.m_hits;
 		skillStats.m_damage += event.m_damage;
 		if (event.m_hp == 0 && event.m_targetId != m_lastKilledTargetId)

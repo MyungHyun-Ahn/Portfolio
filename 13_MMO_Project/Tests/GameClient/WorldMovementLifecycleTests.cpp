@@ -21,7 +21,7 @@ namespace
 		explicit CClientFixture(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
 		using GameClient::m_skillState;
 	private:
-		bool onConnect() noexcept override { return ReqLogin(L"407"); }
+		bool onConnect() noexcept override { return RequestLogin(L"407"); }
 		void onGameDisconnected(bool, DWORD) noexcept override {}
 	};
 }
@@ -45,14 +45,14 @@ int main()
 	CHECK(network.Init(settings));
 	CClientFixture client(network);
 	CHECK(client.Connect("127.0.0.1", port, 0x77, 5000));
-	using State = GameClientLib::CWorldMoveResponse::EState;
+	using State = GameClientLib::CWorldEntryState::EState;
 	auto wait = [&](State state) {
 		const auto deadline = GetTickCount64() + 5000;
-		while (client.GetWorldMove().GetState() != state) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }
+		while (client.GetWorldEntry().GetState() != state) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }
 	};
 	wait(State::Loading);
-	CHECK(client.ConfigureSelfMovement(100, -100, -100, 100, 100));
-	CHECK(client.ReqWorldMoveCompletion());
+	CHECK(client.ConfigureWorldMovement(100, -100, -100, 100, 100));
+	CHECK(client.RequestWorldMoveCompletion());
 	wait(State::Completed);
 	const auto tables = GameData::Client::CGameDataTables::Load(std::getenv("TEST_CLIENT_DATA"));
 	CHECK(tables);
@@ -67,25 +67,25 @@ int main()
 	CHECK(client.m_skillState.Use(*thrust, 10, {}, {}));
 	CHECK(other.m_skillState.Use(*thrust, 10, {}, {}));
 	CHECK(!other.m_skillState.Step(0.250));
-	CHECK(client.m_skillState.GetCooldown(3) == 5000);
+	CHECK(client.m_skillState.GetRemainingCooldownMs(3) == 5000);
 	CHECK(!client.StartSelfMove(90, 20, false));
 	CHECK(client.GetPendingMoveCount() == 1 && client.GetSelfMovement()->GetDestination());
 
 	// 맵 간 이동을 요청하면 응답 전까지 이전 맵의 입장 상태에 머문다. 새 이동·정지와 두 번째 요청은 보내지 않는다.
 	CHECK(!client.RequestWorldMove(0));
 	CHECK(client.RequestWorldMove(9));
-	CHECK(client.GetWorldMove().IsMovePending() && client.GetWorldMove().GetState() == State::Completed);
+	CHECK(client.GetWorldEntry().IsMovePending() && client.GetWorldEntry().GetState() == State::Completed);
 	CHECK(!client.StartSelfMove(1, 2, false) && !client.StopSelfMove() && !client.RequestWorldMove(7));
 	CHECK(client.GetPendingMoveCount() == 1 && client.GetSelfMovement()->GetDestination());
 
 	// 거절: 대기 중에 온 이전 맵의 주변 통지는 반영되고, 거절 뒤에는 이전 맵에서 그대로 움직일 수 있다.
 	{
 		const auto deadline = GetTickCount64() + 5000;
-		while (client.GetWorldMove().IsMovePending()) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }
+		while (client.GetWorldEntry().IsMovePending()) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }
 	}
-	CHECK(client.GetWorldMove().GetState() == State::Completed && client.GetWorldMove().GetMapId() == 7);
+	CHECK(client.GetWorldEntry().GetState() == State::Completed && client.GetWorldEntry().GetMapId() == 7);
 	CHECK(client.m_skillState.IsMoveLockedBy(10) && client.m_skillState.SetCastOrigin(10, {5, 8}));
-	CHECK(client.GetWorldMove().GetInstanceId() == 0x100000001ULL);
+	CHECK(client.GetWorldEntry().GetInstanceId() == 0x100000001ULL);
 	CHECK(client.GetObservedObjects().size() == 2 && client.GetObservedObjects().contains(77));
 	CHECK(client.GetSelfMovement() && client.GetSelfMovement()->GetDestination());
 	CHECK(client.GetObservedObjects().at(88).m_hp == 0);
@@ -95,13 +95,13 @@ int main()
 	CHECK(client.RequestWorldMove(7));
 	wait(State::Loading);
 	CHECK(!client.m_skillState.IsMoveLocked() && !client.m_skillState.SetCastOrigin(10, {}));
-	CHECK(!client.m_skillState.Step(1) && client.m_skillState.GetCooldown(3) == 4000);
-	CHECK(!client.GetWorldMove().IsMovePending() && client.GetObservedObjects().empty());
-	CHECK(client.GetWorldMove().GetInstanceId() == 0x200000001ULL);
+	CHECK(!client.m_skillState.Step(1) && client.m_skillState.GetRemainingCooldownMs(3) == 4000);
+	CHECK(!client.GetWorldEntry().IsMovePending() && client.GetObservedObjects().empty());
+	CHECK(client.GetWorldEntry().GetInstanceId() == 0x200000001ULL);
 	CHECK(!client.GetSelfMovement() && client.GetPendingMoveCount() == 0);
 	CHECK(!client.StartSelfMove(1, 2, false) && !client.StopSelfMove());
 	// No Configure for B: completion must not instantiate A's configuration.
-	CHECK(client.ReqWorldMoveCompletion());
+	CHECK(client.RequestWorldMoveCompletion());
 	wait(State::Completed);
 	CHECK(client.IsConnected() && !client.GetSelfMovement());
 	CHECK(client.m_skillState.Use(*bolt, 11, {}, {}));
@@ -111,6 +111,6 @@ int main()
 	CHECK(client.m_skillState.CanUse(3) && client.m_skillState.CanUse(6));
 	CHECK(!client.m_skillState.IsMoveLocked() && !client.m_skillState.Step(1));
 	CHECK(other.IsConnected() && other.m_skillState.IsMoveLockedBy(10));
-	CHECK(other.m_skillState.GetCooldown(3) == 4750 && other.m_skillState.Step(0.350));
+	CHECK(other.m_skillState.GetRemainingCooldownMs(3) == 4750 && other.m_skillState.Step(0.350));
 	network.Stop();
 }

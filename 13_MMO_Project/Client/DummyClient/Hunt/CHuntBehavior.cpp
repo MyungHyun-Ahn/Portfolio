@@ -76,7 +76,7 @@ namespace DummyClient::Hunt
 			{
 				m_nextSearch = now + TMilliseconds(m_config.m_targetSearchIntervalMilliseconds);
 				m_targetId = 0;
-				m_isChasing = pickTarget(client);
+				m_isChasing = pickAndChaseTarget(client);
 			}
 			return;
 		}
@@ -101,7 +101,7 @@ namespace DummyClient::Hunt
 
 	// 시야 안의 살아 있는 몬스터 하나를 무작위로 골라 그 좌표로 걸어간다.
 	// 이동을 보내지 못하면(앞 스킬의 이동 잠금) 다음 탐색에 다시 고른다.
-	bool CHuntBehavior::pickTarget(CDummyClient &client) noexcept
+	bool CHuntBehavior::pickAndChaseTarget(CDummyClient &client) noexcept
 	{
 		std::vector<std::uint64_t> candidates;
 		for (const auto &[id, object] : client.GetObservedObjects())
@@ -117,7 +117,7 @@ namespace DummyClient::Hunt
 		}
 		const auto targetId = candidates[std::uniform_int_distribution<size_t>(0, candidates.size() - 1)(m_random)];
 		const auto &target = client.GetObservedObjects().at(targetId);
-		if (!client.RequestMove(target.m_xCm, target.m_yCm))
+		if (!client.RequestSelfMove(target.m_xCm, target.m_yCm))
 		{
 			return false;
 		}

@@ -31,10 +31,10 @@ namespace
 	}
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameLoginFormTest, "MMO.Client.UI.LoginForm",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameLoginScreenTest, "MMO.Client.UI.LoginScreen",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
-bool FGameLoginFormTest::RunTest(const FString& Parameters)
+bool FGameLoginScreenTest::RunTest(const FString& Parameters)
 {
 	auto* Instance = NewObject<UGameInstance>();
 	auto* Session = NewObject<UGameClientSubsystem>(Instance);
@@ -53,7 +53,7 @@ bool FGameLoginFormTest::RunTest(const FString& Parameters)
 		Id->SetText(FText::FromString(Value));
 		StaticCastSharedRef<SButton>(Buttons[0])->SimulateClick();
 		Screen->SlatePrepass(1.0f);
-		TestTrue(TEXT("Rejected before starting a connection"), Session->GetLoginPhase() == EGameLoginPhase::Idle);
+		TestTrue(TEXT("Rejected before starting a connection"), Session->GetSessionPhase() == EGameSessionPhase::Idle);
 		const bool bShowsError = Labels.ContainsByPredicate([](const TSharedRef<SWidget>& Widget)
 		{
 			return StaticCastSharedRef<STextBlock>(Widget)->GetText().EqualTo(UGameClientSubsystem::GetText(EMMOUiString::LoginInvalidAccountId));

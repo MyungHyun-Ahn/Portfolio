@@ -113,8 +113,9 @@ TSharedRef<SWidget> SGameLogin::InitialFocus() const
 bool SGameLogin::CanSubmit() const
 {
 	if (!Session.IsValid()) return false;
-	const auto Phase = Session->GetLoginPhase();
-	return Session->NeedsEntryRecovery() || Phase == EGameLoginPhase::Idle || Phase == EGameLoginPhase::Rejected || Phase == EGameLoginPhase::Failed;
+	const auto Phase = Session->GetSessionPhase();
+	return Session->HasWorldEntryFailed() || Phase == EGameSessionPhase::Idle || Phase == EGameSessionPhase::Rejected ||
+		Phase == EGameSessionPhase::Failed;
 }
 
 FText SGameLogin::ServerLabel(int32 Index) const
@@ -154,7 +155,7 @@ FReply SGameLogin::Submit()
 	{
 		InputError = EMMOUiString::LoginChooseServer;
 	}
-	else if (!Session->SubmitLoginId(Id, ServerId))
+	else if (!Session->StartLogin(Id, ServerId))
 	{
 		InputError = EMMOUiString::LoginStartFailed;
 	}
@@ -179,13 +180,13 @@ FText SGameLogin::Status() const
 {
 	if (!Session.IsValid()) return Text(EMMOUiString::LoginServiceUnavailable);
 	if (InputError.IsSet()) return Text(*InputError);
-	if (Session->NeedsEntryRecovery()) return Text(EMMOUiString::LoginNoResponse);
-	switch (Session->GetLoginPhase())
+	if (Session->HasWorldEntryFailed()) return Text(EMMOUiString::LoginNoResponse);
+	switch (Session->GetSessionPhase())
 	{
-	case EGameLoginPhase::Connecting: return Text(EMMOUiString::LoginConnecting);
-	case EGameLoginPhase::Waiting: return Text(EMMOUiString::LoginWaiting);
-	case EGameLoginPhase::Rejected: return Text(EMMOUiString::LoginRejected);
-	case EGameLoginPhase::Failed: return Text(EMMOUiString::LoginNoResponse);
+	case EGameSessionPhase::Connecting: return Text(EMMOUiString::LoginConnecting);
+	case EGameSessionPhase::Waiting: return Text(EMMOUiString::LoginWaiting);
+	case EGameSessionPhase::Rejected: return Text(EMMOUiString::LoginRejected);
+	case EGameSessionPhase::Failed: return Text(EMMOUiString::LoginNoResponse);
 	default: return FText::GetEmpty();
 	}
 }

@@ -15,8 +15,8 @@ namespace DummyClient
 		ConnectRequested,
 		Connected,
 		LoginPending,
-		WorldMovePending,
-		CompletionPending,
+		WorldEntryPending,
+		WorldEntryCompletionPending,
 		Ready,
 		Closing,
 		Terminal

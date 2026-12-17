@@ -1,6 +1,6 @@
 #include "SCombatPanel.h"
 #include "MMOGameFonts.h"
-#include "SkillBarRecipe.h"
+#include "SkillBarSlots.h"
 #include "NearbyMonster.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -99,9 +99,10 @@ void SCombatPanel::Construct(const FArguments& Args)
 		[SNew(SBox).WidthOverride(240).Visibility_Lambda([Target] {
 			auto* M = Target.Get(); return M && M->GetHp() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 		[SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Font(MMOGameFonts::UI(12)).Tag(TEXT("SlashTargetName")).Text_Lambda([Target] {
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Font(MMOGameFonts::UI(12))
+				.Tag(TEXT("TargetName")).Text_Lambda([Target] {
 				auto* M = Target.Get(); return M ? M->GetHealthLabel() : FText::GetEmpty(); })]
-			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(12)[SNew(SProgressBar).Tag(TEXT("SlashTargetHp"))
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(12)[SNew(SProgressBar).Tag(TEXT("TargetHp"))
 				.Percent_Lambda([Target]() -> TOptional<float> {
 					auto* M = Target.Get(); return M ? M->GetHealthFraction() : 0.f; })
 				.FillColorAndOpacity(FLinearColor(.75f,.05f,.025f))]]]]];

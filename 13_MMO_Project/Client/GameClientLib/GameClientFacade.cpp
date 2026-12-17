@@ -42,10 +42,10 @@ namespace GameClientLib
 			return GameCoreLib::Geometry::SCoord2D{speedCmPerSecond * dx / distance, speedCmPerSecond * dy / distance};
 		}
 
-		class CAttempt final : public Game::GameClient
+		class CSessionPacketClient final : public Game::GameClient
 		{
 		public:
-			explicit CAttempt(ClientNetworkLib::CClientManager& network) noexcept
+			explicit CSessionPacketClient(ClientNetworkLib::CClientManager& network) noexcept
 				: GameClient(network)
 			{
 			}
@@ -53,7 +53,7 @@ namespace GameClientLib
 			using GameClient::GetMoveSpeedCmPerSecond;
 			std::wstring m_loginId;
 			bool m_hasFailed = false;
-			INearbyActors* m_pNearby = nullptr; // 요청·틱에서 훅을 전달하는 동안만 빌린다.
+			IGameClientListener* m_pNearby = nullptr; // 요청·틱에서 훅을 전달하는 동안만 빌린다.
 
 		private:
 			using Coord = GameCoreLib::Geometry::SCoord2D;
@@ -79,7 +79,8 @@ namespace GameClientLib
 			{
 				std::uint64_t id;
 				int x, y;
-				if (m_pNearby && GetWorldMove().GetSelfSpawn(id, x, y)) m_pNearby->SkillCastStarted(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
+				if (m_pNearby && GetWorldEntry().GetSelfSpawn(id, x, y))
+					m_pNearby->SkillCastStarted(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
 			}
 			void onObservedSkillCast(std::uint64_t id, std::uint32_t skill, Coord origin, Coord aim) noexcept override
 			{
@@ -89,7 +90,8 @@ namespace GameClientLib
 			{
 				std::uint64_t id;
 				int x, y;
-				if (m_pNearby && GetWorldMove().GetSelfSpawn(id, x, y)) m_pNearby->SkillActivated(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
+				if (m_pNearby && GetWorldEntry().GetSelfSpawn(id, x, y))
+					m_pNearby->SkillActivated(id, skill, origin.m_xCm, origin.m_yCm, aim.m_xCm, aim.m_yCm);
 			}
 			void onObservedSkill(std::uint64_t id, std::uint32_t skill, Coord origin, Coord aim) noexcept override
 			{
@@ -99,7 +101,8 @@ namespace GameClientLib
 			{
 				std::uint64_t id;
 				int x, y;
-				if (m_pNearby && GetWorldMove().GetSelfSpawn(id, x, y)) m_pNearby->SkillCastOriginChanged(id, skill, origin.m_xCm, origin.m_yCm);
+				if (m_pNearby && GetWorldEntry().GetSelfSpawn(id, x, y))
+					m_pNearby->SkillCastOriginChanged(id, skill, origin.m_xCm, origin.m_yCm);
 			}
 			void onObservedSpawn(std::uint64_t id, const GameClientLib::SObservedObject& object) noexcept override
 			{
@@ -159,7 +162,7 @@ namespace GameClientLib
 			}
 			bool onConnect() noexcept override
 			{
-				m_hasFailed = !ReqLogin(m_loginId);
+				m_hasFailed = !RequestLogin(m_loginId);
 				return !m_hasFailed;
 			}
 			void onRecvRejected() noexcept override
@@ -172,22 +175,22 @@ namespace GameClientLib
 			}
 		};
 
-		class CLogin final : public IGameClient
+		class CGameClientSession final : public IGameClient
 		{
 		public:
-			CLogin(const char* pIp, unsigned short port)
+			CGameClientSession(const char* pIp, unsigned short port)
 				: m_ip(pIp)
 				, m_port(port)
 			{
 			}
-			~CLogin() override
+			~CGameClientSession() override
 			{
 				close();
 			}
 
-			bool Submit(const wchar_t* pId) noexcept override
+			bool SubmitLogin(const wchar_t* pId) noexcept override
 			{
-				if (!pId || (m_phase != EPhase::Idle && m_phase != EPhase::Rejected && m_phase != EPhase::Failed))
+				if (!pId || (m_phase != ELoginPhase::Idle && m_phase != ELoginPhase::Rejected && m_phase != ELoginPhase::Failed))
 				{
 					return false;
 				}
@@ -215,7 +218,7 @@ namespace GameClientLib
 						{
 							return fail();
 						}
-						m_upClient = std::make_unique<CAttempt>(m_network);
+						m_upClient = std::make_unique<CSessionPacketClient>(m_network);
 						m_upClient->SetApproach(m_approachMarginCm, m_approachHoldIntervalSeconds);
 					}
 					m_upClient->m_loginId.assign(pId, length);
@@ -224,13 +227,13 @@ namespace GameClientLib
 				{
 					return fail();
 				}
-				if (m_phase == EPhase::Rejected)
+				if (m_phase == ELoginPhase::Rejected)
 				{
-					if (!m_upClient->ReqLogin(m_upClient->m_loginId))
+					if (!m_upClient->RequestLogin(m_upClient->m_loginId))
 					{
 						return fail();
 					}
-					m_phase = EPhase::Waiting;
+					m_phase = ELoginPhase::Waiting;
 				}
 				else
 				{
@@ -238,19 +241,19 @@ namespace GameClientLib
 					{
 						return fail();
 					}
-					m_phase = EPhase::Connecting;
+					m_phase = ELoginPhase::Connecting;
 				}
 				m_deadline = Clock::now() + std::chrono::milliseconds(kTimeoutMilliseconds);
 				return true;
 			}
 
-			void Tick(INearbyActors* pNearby, double deltaSeconds) noexcept override
+			void Tick(IGameClientListener* pNearby, double deltaSeconds) noexcept override
 			{
 				if (!m_upClient)
 				{
 					return;
 				}
-				if ((m_phase == EPhase::Connecting || m_phase == EPhase::Waiting) && Clock::now() >= m_deadline)
+				if ((m_phase == ELoginPhase::Connecting || m_phase == ELoginPhase::Waiting) && Clock::now() >= m_deadline)
 				{
 					fail();
 					return;
@@ -271,20 +274,20 @@ namespace GameClientLib
 				case State::Idle:
 					break;
 				case State::Waiting:
-					m_phase = EPhase::Waiting;
+					m_phase = ELoginPhase::Waiting;
 					break;
 				case State::Rejected:
-					m_phase = EPhase::Rejected;
+					m_phase = ELoginPhase::Rejected;
 					break;
 				case State::Accepted:
-					m_phase = EPhase::Accepted;
+					m_phase = ELoginPhase::Accepted;
 					break;
 				}
 			}
 
 			bool IsEntryRejected() const noexcept override
 			{
-				return m_upClient && m_upClient->GetWorldMove().GetState() == GameClientLib::CWorldMoveResponse::EState::Rejected;
+				return m_upClient && m_upClient->GetWorldEntry().GetState() == GameClientLib::CWorldEntryState::EState::Rejected;
 			}
 			bool GetApprovedWorld(unsigned int& outMapId, unsigned long long& outInstanceId) const noexcept override
 			{
@@ -292,9 +295,9 @@ namespace GameClientLib
 				{
 					return false;
 				}
-				const auto& world = m_upClient->GetWorldMove();
+				const auto& world = m_upClient->GetWorldEntry();
 				// 로딩 응답을 주고받은 뒤에도 거절되거나 정리되기 전까지 승인은 유효하다.
-				using State = GameClientLib::CWorldMoveResponse::EState;
+				using State = GameClientLib::CWorldEntryState::EState;
 				const State state = world.GetState();
 				if (state != State::Loading && state != State::AwaitingCompletion && state != State::Completed)
 				{
@@ -306,7 +309,7 @@ namespace GameClientLib
 			}
 			bool GetSelfSpawn(unsigned long long& outId, int& outX, int& outY) const noexcept override
 			{
-				return m_upClient && m_upClient->GetWorldMove().GetSelfSpawn(outId, outX, outY);
+				return m_upClient && m_upClient->GetWorldEntry().GetSelfSpawn(outId, outX, outY);
 			}
 			bool ConfigureMovement(unsigned int mapId) noexcept override
 			{
@@ -314,12 +317,12 @@ namespace GameClientLib
 				{
 					return false;
 				}
-				const auto& world = m_upClient->GetWorldMove();
-				if (world.GetState() != GameClientLib::CWorldMoveResponse::EState::Loading || mapId != world.GetMapId())
+				const auto& world = m_upClient->GetWorldEntry();
+				if (world.GetState() != GameClientLib::CWorldEntryState::EState::Loading || mapId != world.GetMapId())
 				{
 					return false;
 				}
-				return m_upClient->ConfigureSelfMovement();
+				return m_upClient->ConfigureWorldMovement();
 			}
 			bool ConfigureApproach(double marginCm, double holdIntervalSeconds) noexcept override
 			{
@@ -335,7 +338,7 @@ namespace GameClientLib
 				}
 				return true;
 			}
-			bool RequestSkillOrApproach(INearbyActors* nearby, unsigned int skill, unsigned long long target) noexcept override
+			bool RequestSkillOrApproach(IGameClientListener* nearby, unsigned int skill, unsigned long long target) noexcept override
 			{
 				if (!m_upClient)
 				{
@@ -354,15 +357,16 @@ namespace GameClientLib
 					m_upClient->CancelApproach();
 				}
 			}
-			bool FindApproachTarget(unsigned long long& target) const noexcept override
+			bool GetApproachTarget(unsigned long long& target) const noexcept override
 			{
-				return m_upClient && m_upClient->FindApproachTarget(target);
+				return m_upClient && m_upClient->GetApproachTarget(target);
 			}
 			bool StartSelfMove(double x, double y, bool isHeld) noexcept override
 			{
 				return m_upClient && m_upClient->StartSelfMove(x, y, isHeld);
 			}
-			bool RequestSkill(INearbyActors* nearby, unsigned int skill, unsigned long long target, int aimX, int aimY) noexcept override
+			bool RequestSkill(IGameClientListener* nearby, unsigned int skill, unsigned long long target, int aimX,
+				int aimY) noexcept override
 			{
 				if (!m_upClient) return false;
 				m_upClient->m_pNearby = nearby;
@@ -397,7 +401,7 @@ namespace GameClientLib
 			{
 				return m_upClient && m_upClient->StopSelfMove();
 			}
-			void StepMovement(INearbyActors* pNearby, double deltaSeconds) noexcept override
+			void StepMovement(IGameClientListener* pNearby, double deltaSeconds) noexcept override
 			{
 				if (!m_upClient)
 				{
@@ -442,9 +446,9 @@ namespace GameClientLib
 				outVy = velocity.m_yCm;
 				return true;
 			}
-			bool RequestCompletion() noexcept override
+			bool RequestWorldMoveCompletion() noexcept override
 			{
-				return m_upClient && m_upClient->ReqWorldMoveCompletion();
+				return m_upClient && m_upClient->RequestWorldMoveCompletion();
 			}
 			bool RequestWorldMove(unsigned int mapId) noexcept override
 			{
@@ -452,9 +456,9 @@ namespace GameClientLib
 			}
 			bool IsWorldMovePending() const noexcept override
 			{
-				return m_upClient && m_upClient->GetWorldMove().IsMovePending();
+				return m_upClient && m_upClient->GetWorldEntry().IsMovePending();
 			}
-			EPhase GetPhase() const noexcept override
+			ELoginPhase GetLoginPhase() const noexcept override
 			{
 				return m_phase;
 			}
@@ -486,7 +490,7 @@ namespace GameClientLib
 			bool fail() noexcept
 			{
 				close();
-				m_phase = EPhase::Failed;
+				m_phase = ELoginPhase::Failed;
 				return false;
 			}
 
@@ -494,10 +498,10 @@ namespace GameClientLib
 			ClientNetworkLib::CClientManager m_network;
 			double m_approachMarginCm{};
 			double m_approachHoldIntervalSeconds{};
-			std::unique_ptr<CAttempt> m_upClient;
+			std::unique_ptr<CSessionPacketClient> m_upClient;
 			std::string m_ip;
 			unsigned short m_port;
-			EPhase m_phase = EPhase::Idle;
+			ELoginPhase m_phase = ELoginPhase::Idle;
 			Clock::time_point m_deadline{};
 		};
 	}
@@ -670,7 +674,7 @@ namespace GameClientLib
 		return true;
 	}
 
-	IGameClient* Create(const char* pIp, unsigned short port) noexcept
+	IGameClient* CreateGameClient(const char* pIp, unsigned short port) noexcept
 	{
 		if (pIp == nullptr || *pIp == 0 || port == 0)
 		{
@@ -678,7 +682,7 @@ namespace GameClientLib
 		}
 		try
 		{
-			return new CLogin(pIp, port);
+			return new CGameClientSession(pIp, port);
 		}
 		catch (const std::bad_alloc&)
 		{
@@ -686,8 +690,8 @@ namespace GameClientLib
 		}
 	}
 
-	void Destroy(IGameClient* pLogin) noexcept
+	void DestroyGameClient(IGameClient* pClient) noexcept
 	{
-		delete pLogin;
+		delete pClient;
 	}
 }

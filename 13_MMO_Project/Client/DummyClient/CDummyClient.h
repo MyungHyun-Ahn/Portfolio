@@ -32,7 +32,7 @@ namespace DummyClient
 		void DisconnectForReconnect(bool isAbrupt) noexcept;
 		// 재접속을 위해 끊었고 종료 이벤트까지 처리해 다시 접속할 수 있다.
 		[[nodiscard]]
-		bool IsWaitingToReconnect() const noexcept;
+		bool CanReconnectNow() const noexcept;
 		// 지금 닫는 연결이 강제 종료인가. 검증기가 남은 요청을 미응답과 버린 요청으로 나눌 때 쓴다.
 		[[nodiscard]]
 		bool IsAbruptClose() const noexcept;
@@ -48,10 +48,10 @@ namespace DummyClient
 
 		// 행동이 이동을 보내는 통로. 보냈으면 검증기에 MoveRequested 이벤트를 알린다.
 		[[nodiscard]]
-		bool RequestMove(double targetXCm, double targetYCm) noexcept;
+		bool RequestSelfMove(double targetXCm, double targetYCm) noexcept;
 		// 이동 중 정지를 보낸다. 보냈으면 검증기에 MoveRequested 이벤트를 알린다.
 		[[nodiscard]]
-		bool RequestStop() noexcept;
+		bool RequestSelfStop() noexcept;
 
 		// 실패를 기록하고 연결을 닫는다. 이미 닫는 중이면 무시한다. 행동·검증기도 이 함수로 실패를 알린다.
 		void Fail(const char *pReason, DWORD error = 0, UINT64 detail = 0) noexcept;
@@ -107,16 +107,17 @@ namespace DummyClient
 		const char 													*m_pTimeoutReason = nullptr;
 		bool 														m_isDraining = false;
 		bool 														m_hasBeenReady = false;
-		bool 														m_isLeaving = false;			// 정상 종료로 끊기를 기다리는 중
+		bool 														m_isGracefulDisconnecting = false;			// 정상 종료로 끊기를 기다리는 중
 		bool 														m_isAbruptClose = false;
-		bool 														m_isWaitingToReconnect = false;
+		bool 														m_isReconnectRequested = false;
 		bool 														m_isReconnecting = false;		// 재접속을 시작했고 아직 Ready가 아니다
-		bool 														m_isMovingToField = false;		// FIELD_MAP_ID로의 맵 이동 응답을 기다리는 중
-		TClock::time_point 											m_leaveDeadline{};
+		bool 														m_isFieldTransferPending = false;	// FIELD_MAP_ID로의 맵 이동 응답을 기다리는 중
+		TClock::time_point 											m_gracefulDisconnectDeadline{};
 		const TClock::duration 										m_moveTick;
 		TClock::time_point 											m_lastStepTime{};
 		TClock::time_point 											m_lastSkillStepTime{};
-		size_t 														m_pendingSkills = 0;			// 응답을 기다리는 스킬 요청 (정상 종료 대기용. 짝짓기는 CSkillValidator)
+		// 응답을 기다리는 스킬 요청 (정상 종료 대기용. 짝짓기는 CSkillValidator)
+		size_t 														m_pendingSkillCount = 0;
 		TClock::duration 											m_unsteppedTime{};
 		std::vector<std::unique_ptr<Interface::IDummyBehavior>>		m_behaviors;
 		std::vector<std::unique_ptr<Interface::IDummyValidator>>	m_validators;

@@ -14,6 +14,7 @@
 #include "Move/SMoveStats.h"
 #include "View/SViewStats.h"
 #include "Hunt/SHuntStats.h"
+#include "Skill/SSkillStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyClient.h"
 
@@ -68,16 +69,16 @@ namespace DummyClient
 	{
 		if (!Connect(m_config.m_ip.c_str(), m_config.m_port, kPacketCode, m_config.m_connectTimeoutMilliseconds))
 		{
-			m_stats.Fail("connect_submit_failed", m_botNumber, m_phase);
-			if (m_isWaitingToReconnect)
+			m_stats.RecordFailure("connect_submit_failed", m_botNumber, m_phase);
+			if (m_isReconnectRequested)
 			{
 				++m_stats.m_reconnectFailures;
 			}
 			return false;
 		}
-		if (m_isWaitingToReconnect)
+		if (m_isReconnectRequested)
 		{
-			m_isWaitingToReconnect = false;
+			m_isReconnectRequested = false;
 			m_isReconnecting = true;
 			++m_stats.m_reconnectStarted;
 		}
@@ -115,14 +116,14 @@ namespace DummyClient
 		{
 			return;
 		}
-		if (m_isLeaving)
+		if (m_isGracefulDisconnecting)
 		{
-			if (GetPendingMoveCount() == 0 && m_pendingSkills == 0)
+			if (GetPendingMoveCount() == 0 && m_pendingSkillCount == 0)
 			{
 				Close();
 				return;
 			}
-			if (now >= m_leaveDeadline)
+			if (now >= m_gracefulDisconnectDeadline)
 			{
 				Fail("graceful_disconnect_timeout");
 				return;
@@ -138,12 +139,12 @@ namespace DummyClient
 
 	bool CDummyClient::CanStartAction() const noexcept
 	{
-		return IsReady() && !m_isDraining && !m_isLeaving;
+		return IsReady() && !m_isDraining && !m_isGracefulDisconnecting;
 	}
 
 	void CDummyClient::DisconnectForReconnect(bool isAbrupt) noexcept
 	{
-		m_isWaitingToReconnect = true;
+		m_isReconnectRequested = true;
 		if (isAbrupt)
 		{
 			++m_stats.m_abruptDisconnects;
@@ -152,13 +153,13 @@ namespace DummyClient
 			return;
 		}
 		++m_stats.m_gracefulDisconnects;
-		m_isLeaving = true;
-		m_leaveDeadline = TClock::now() + TMilliseconds(m_config.m_drainTimeoutMilliseconds);
+		m_isGracefulDisconnecting = true;
+		m_gracefulDisconnectDeadline = TClock::now() + TMilliseconds(m_config.m_drainTimeoutMilliseconds);
 	}
 
-	bool CDummyClient::IsWaitingToReconnect() const noexcept
+	bool CDummyClient::CanReconnectNow() const noexcept
 	{
-		return m_isWaitingToReconnect && m_phase == EDummyPhase::Terminal && !IsActive();
+		return m_isReconnectRequested && m_phase == EDummyPhase::Terminal && !IsActive();
 	}
 
 	bool CDummyClient::IsAbruptClose() const noexcept
@@ -168,7 +169,7 @@ namespace DummyClient
 
 	bool CDummyClient::HasPendingWork() const noexcept
 	{
-		return IsEntering() || (IsReady() && (GetPendingMoveCount() != 0 || m_pendingSkills != 0));
+		return IsEntering() || (IsReady() && (GetPendingMoveCount() != 0 || m_pendingSkillCount != 0));
 	}
 
 	bool CDummyClient::IsReady() const noexcept
@@ -191,7 +192,7 @@ namespace DummyClient
 	bool CDummyClient::onConnect() noexcept
 	{
 		setPhase(EDummyPhase::Connected);
-		if (!ReqLogin(m_loginId))
+		if (!RequestLogin(m_loginId))
 		{
 			Fail("login_send_failed");
 			return false;
@@ -216,8 +217,8 @@ namespace DummyClient
 		{
 			const char *pReason = m_phase == EDummyPhase::Closing ? "disconnected_before_close"
 				: wasConnected ? "unexpected_disconnect" : "connect_failed";
-			m_stats.Fail(pReason, m_botNumber, m_phase, error);
-			m_isWaitingToReconnect = false;
+			m_stats.RecordFailure(pReason, m_botNumber, m_phase, error);
+			m_isReconnectRequested = false;
 			if (m_isReconnecting)
 			{
 				++m_stats.m_reconnectFailures;
@@ -225,13 +226,13 @@ namespace DummyClient
 		}
 		leaveReady();
 		setPhase(EDummyPhase::Terminal);
-		m_isMovingToField = false;
-		m_isLeaving = false;
+		m_isFieldTransferPending = false;
+		m_isGracefulDisconnecting = false;
 		m_isAbruptClose = false;
 		m_isReconnecting = false;
 	}
 
-	bool CDummyClient::RequestMove(double targetXCm, double targetYCm) noexcept
+	bool CDummyClient::RequestSelfMove(double targetXCm, double targetYCm) noexcept
 	{
 		if (!StartSelfMove(targetXCm, targetYCm, false))
 		{
@@ -241,7 +242,7 @@ namespace DummyClient
 		return true;
 	}
 
-	bool CDummyClient::RequestStop() noexcept
+	bool CDummyClient::RequestSelfStop() noexcept
 	{
 		if (!StopSelfMove())
 		{
@@ -256,15 +257,15 @@ namespace DummyClient
 	void CDummyClient::onSelfSkillCast(std::uint32_t requestId, std::uint32_t skillId, GameCoreLib::Geometry::SCoord2D,
 		GameCoreLib::Geometry::SCoord2D) noexcept
 	{
-		++m_pendingSkills;
+		++m_pendingSkillCount;
 		notifyValidators(Interface::SSkillRequestedEvent{{}, requestId, skillId, TClock::now()});
 	}
 
 	void CDummyClient::onSkillResponse(GameData::EResultCode result, std::uint32_t requestId, std::uint32_t skill) noexcept
 	{
-		if (m_pendingSkills != 0)
+		if (m_pendingSkillCount != 0)
 		{
-			--m_pendingSkills;
+			--m_pendingSkillCount;
 		}
 		notifyValidators(Interface::SSkillResponseEvent{{}, result, requestId, skill});
 	}
@@ -272,7 +273,7 @@ namespace DummyClient
 	void CDummyClient::onObservedSkillHit(std::uint64_t casterId, std::uint32_t skillId, std::uint64_t targetId, std::uint32_t damage,
 		std::uint32_t hp) noexcept
 	{
-		notifyValidators(Interface::SSkillHitEvent{{}, casterId, skillId, targetId, damage, hp});
+		notifyValidators(Interface::SObservedSkillHitEvent{{}, casterId, skillId, targetId, damage, hp});
 	}
 
 	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept
@@ -310,7 +311,7 @@ namespace DummyClient
 		GameCoreLib::Geometry::SCoord2D notified,
 		bool isStop) noexcept
 	{
-		notifyValidators(Interface::SObservedCorrectionEvent{{}, id, simulated, notified, isStop});
+		notifyValidators(Interface::SObservedMoveEvent{{}, id, simulated, notified, isStop});
 	}
 
 	void CDummyClient::onObservedInconsistency(GameClientLib::EObservedInconsistency kind, std::uint64_t id) noexcept
@@ -341,8 +342,8 @@ namespace DummyClient
 	// 응답 핸들러는 공용 코드의 final 함수라서, Tick 직후 공용 상태를 조회해 전이를 판단한다.
 	void CDummyClient::updatePhase(TClock::time_point now) noexcept
 	{
-		using EWorldState = GameClientLib::CWorldMoveResponse::EState;
-		const EWorldState worldState = GetWorldMove().GetState();
+		using EWorldState = GameClientLib::CWorldEntryState::EState;
+		const EWorldState worldState = GetWorldEntry().GetState();
 		switch (m_phase)
 		{
 		case EDummyPhase::LoginPending:
@@ -357,19 +358,19 @@ namespace DummyClient
 			}
 			// 공용 HandleResLogin은 로그인 성공 시 ReqWorldMove까지 보낸다. 한 번의 Tick에서 이동 응답까지 처리됐을 수 있으므로
 			// 월드 이동 상태(Waiting, Loading, Rejected)는 이어서 바로 확인한다.
-			setPhase(EDummyPhase::WorldMovePending, m_config.m_worldEntryTimeoutMilliseconds);
+			setPhase(EDummyPhase::WorldEntryPending, m_config.m_worldEntryTimeoutMilliseconds);
 			m_pTimeoutReason = "world_entry_timeout";
 			[[fallthrough]];
-		case EDummyPhase::WorldMovePending:
+		case EDummyPhase::WorldEntryPending:
 			if (worldState == EWorldState::Rejected)
 			{
 				Fail("world_move_rejected");
 				return;
 			}
 			// 필드로의 이동은 응답 전까지 마을의 입장 상태(Completed)에 머문다. 대기가 풀렸는데 그대로면 거절된 것이다.
-			if (m_isMovingToField && worldState == EWorldState::Completed)
+			if (m_isFieldTransferPending && worldState == EWorldState::Completed)
 			{
-				if (!GetWorldMove().IsMovePending())
+				if (!GetWorldEntry().IsMovePending())
 				{
 					Fail("field_move_rejected");
 					return;
@@ -384,17 +385,17 @@ namespace DummyClient
 					Fail("self_movement_config_failed");
 					return;
 				}
-				if (!ReqWorldMoveCompletion())
+				if (!RequestWorldMoveCompletion())
 				{
 					Fail("world_completion_send_failed");
 					return;
 				}
-				m_isMovingToField = false;
-				m_phase = EDummyPhase::CompletionPending;
-				++m_stats.m_stages[static_cast<size_t>(m_phase)];
+				m_isFieldTransferPending = false;
+				m_phase = EDummyPhase::WorldEntryCompletionPending;
+				++m_stats.m_phaseEntries[static_cast<size_t>(m_phase)];
 			}
 			break;
-		case EDummyPhase::CompletionPending:
+		case EDummyPhase::WorldEntryCompletionPending:
 			if (worldState == EWorldState::Rejected)
 			{
 				Fail("world_completion_rejected");
@@ -403,15 +404,15 @@ namespace DummyClient
 			if (worldState == EWorldState::Completed)
 			{
 				// FIELD_MAP_ID가 있으면 마을에서는 Ready가 되지 않고 바로 필드로 옮긴다. 입장 기한을 새로 건다.
-				if (m_config.m_fieldMapId != 0 && GetWorldMove().GetMapId() != m_config.m_fieldMapId)
+				if (m_config.m_fieldMapId != 0 && GetWorldEntry().GetMapId() != m_config.m_fieldMapId)
 				{
 					if (!RequestWorldMove(m_config.m_fieldMapId))
 					{
 						Fail("field_move_send_failed");
 						return;
 					}
-					m_isMovingToField = true;
-					setPhase(EDummyPhase::WorldMovePending, m_config.m_worldEntryTimeoutMilliseconds);
+					m_isFieldTransferPending = true;
+					setPhase(EDummyPhase::WorldEntryPending, m_config.m_worldEntryTimeoutMilliseconds);
 					m_pTimeoutReason = "world_entry_timeout";
 					return;
 				}
@@ -435,15 +436,15 @@ namespace DummyClient
 		const DWORD speedPercent = m_config.m_move.m_selfSpeedPercent;
 		if (speedPercent == Move::SMoveBehaviorConfig::kDefaultSelfSpeedPercent)
 		{
-			return ConfigureSelfMovement();
+			return ConfigureWorldMovement();
 		}
 		const auto *pStats = GameData::Client::Player::CCharacterBaseStatsTable::FindDefault();
-		const auto *pMap = GameData::Client::World::CMapTable::Find(GetWorldMove().GetMapId());
+		const auto *pMap = GameData::Client::World::CMapTable::Find(GetWorldEntry().GetMapId());
 		if (pStats == nullptr || pMap == nullptr)
 		{
 			return false;
 		}
-		return ConfigureSelfMovement(pStats->GetMoveSpeedCmPerSecond() * speedPercent / kPercentScale,
+		return ConfigureWorldMovement(pStats->GetMoveSpeedCmPerSecond() * speedPercent / kPercentScale,
 			pMap->GetMinXCm(), pMap->GetMinYCm(), pMap->GetMaxXCm(), pMap->GetMaxYCm());
 	}
 
@@ -475,13 +476,13 @@ namespace DummyClient
 		notifyValidators(leaveEvent);
 		notifyBehaviors(leaveEvent);
 		// 남은 스킬 요청의 미응답·버림은 CSkillValidator가 센다.
-		m_pendingSkills = 0;
+		m_pendingSkillCount = 0;
 	}
 
 	void CDummyClient::setPhase(EDummyPhase phase, DWORD timeoutMilliseconds) noexcept
 	{
 		m_phase = phase;
-		++m_stats.m_stages[static_cast<size_t>(phase)];
+		++m_stats.m_phaseEntries[static_cast<size_t>(phase)];
 		m_deadline = timeoutMilliseconds == 0 ? TClock::time_point{} : TClock::now() + TMilliseconds(timeoutMilliseconds);
 	}
 
@@ -496,7 +497,7 @@ namespace DummyClient
 		{
 			return;
 		}
-		m_stats.Fail(pReason, m_botNumber, m_phase, error, detail);
+		m_stats.RecordFailure(pReason, m_botNumber, m_phase, error, detail);
 		if (m_isReconnecting)
 		{
 			++m_stats.m_reconnectFailures;
@@ -504,7 +505,7 @@ namespace DummyClient
 			m_isReconnecting = false;
 		}
 		// 실패로 닫는 연결은 다시 접속하지 않는다.
-		m_isWaitingToReconnect = false;
+		m_isReconnectRequested = false;
 		Close();
 	}
 }

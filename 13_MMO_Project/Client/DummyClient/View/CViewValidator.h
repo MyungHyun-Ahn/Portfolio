@@ -17,10 +17,10 @@ namespace DummyClient::View
 		void onSpawn(CDummyClient &client, const Interface::SObservedSpawnEvent &event) noexcept;
 		void onDespawn(const Interface::SObservedDespawnEvent &event) noexcept;
 		void onClear() noexcept;
-		void onCorrection(CDummyClient &client, const Interface::SObservedCorrectionEvent &event) noexcept;
+		void onObservedMove(CDummyClient &client, const Interface::SObservedMoveEvent &event) noexcept;
 		void onInconsistency(CDummyClient &client, const Interface::SObservedInconsistencyEvent &event) noexcept;
 		[[nodiscard]]
-		SViewStats::EOwner getOwner(const GameClientLib::SObservedObject &object) const noexcept;
+		SViewStats::EObservedKind getObservedKind(const GameClientLib::SObservedObject &object) const noexcept;
 		void removeVisible(std::uint64_t id) noexcept;
 
 	private:
@@ -28,9 +28,9 @@ namespace DummyClient::View
 		const Config::SDummyClientConfig 					&m_config;
 		SViewStats 											&m_stats;
 		// 공용 퇴장 훅은 객체를 지운 뒤에 불리므로 종류와 닉네임을 입장 때 기록해 둔다. 닉네임은 캐릭터만 넣는다.
-		std::unordered_map<std::uint64_t, SViewStats::EOwner> 	m_visibleOwners;
+		std::unordered_map<std::uint64_t, SViewStats::EObservedKind> 	m_visibleKinds;
 		std::unordered_map<std::uint64_t, std::wstring> 	m_visibleNicknames;
 		std::unordered_map<std::wstring, std::uint32_t> 	m_visibleCountByNickname;
-		SViewStats::TOwnerCounts 							m_visibleCounts{};
+		SViewStats::TKindCounts 							m_visibleCounts{};
 	};
 }

@@ -38,8 +38,8 @@ namespace DummyClient::View
 		case Interface::EDummyEvent::ObservedClear:
 			onClear();
 			break;
-		case Interface::EDummyEvent::ObservedCorrection:
-			onCorrection(client, event.As<Interface::SObservedCorrectionEvent>());
+		case Interface::EDummyEvent::ObservedMove:
+			onObservedMove(client, event.As<Interface::SObservedMoveEvent>());
 			break;
 		case Interface::EDummyEvent::ObservedInconsistency:
 			onInconsistency(client, event.As<Interface::SObservedInconsistencyEvent>());
@@ -60,10 +60,10 @@ namespace DummyClient::View
 		}
 		// 이미 보이던 객체의 재입장은 일관성 오류로 따로 알려 오므로, 여기서는 이전 기록을 바꿔 끼워 두 번 세지 않는다.
 		removeVisible(id);
-		const auto owner = getOwner(object);
+		const auto owner = getObservedKind(object);
 		++m_stats.m_spawns[owner];
 		++m_visibleCounts[owner];
-		m_visibleOwners.emplace(id, owner);
+		m_visibleKinds.emplace(id, owner);
 		if (owner == SViewStats::Monster)
 		{
 			// 몬스터는 닉네임이 없다. 닉네임 중복 검사는 캐릭터만 한다.
@@ -81,8 +81,8 @@ namespace DummyClient::View
 
 	void CViewValidator::onDespawn(const Interface::SObservedDespawnEvent &event) noexcept
 	{
-		const auto it = m_visibleOwners.find(event.m_id);
-		if (it == m_visibleOwners.end())
+		const auto it = m_visibleKinds.find(event.m_id);
+		if (it == m_visibleKinds.end())
 		{
 			// 보이지 않던 객체의 퇴장은 일관성 오류로 따로 알려 온다.
 			return;
@@ -93,17 +93,17 @@ namespace DummyClient::View
 
 	void CViewValidator::onClear() noexcept
 	{
-		m_visibleOwners.clear();
+		m_visibleKinds.clear();
 		m_visibleNicknames.clear();
 		m_visibleCountByNickname.clear();
 		m_visibleCounts = {};
 	}
 
 	// 사람 캐릭터는 입력 방식이 달라 기준선을 흐리므로 화면 오차는 봇만 잰다(사람은 수신 수만 센다).
-	void CViewValidator::onCorrection(CDummyClient &client, const Interface::SObservedCorrectionEvent &event) noexcept
+	void CViewValidator::onObservedMove(CDummyClient &client, const Interface::SObservedMoveEvent &event) noexcept
 	{
-		const auto it = m_visibleOwners.find(event.m_id);
-		if (it == m_visibleOwners.end())
+		const auto it = m_visibleKinds.find(event.m_id);
+		if (it == m_visibleKinds.end())
 		{
 			return;
 		}
@@ -140,7 +140,7 @@ namespace DummyClient::View
 		client.Fail(kReasons[index], 0, event.m_id);
 	}
 
-	SViewStats::EOwner CViewValidator::getOwner(const GameClientLib::SObservedObject &object) const noexcept
+	SViewStats::EObservedKind CViewValidator::getObservedKind(const GameClientLib::SObservedObject &object) const noexcept
 	{
 		if (object.m_objectType == GameData::EObjectType::Monster)
 		{
@@ -151,13 +151,13 @@ namespace DummyClient::View
 
 	void CViewValidator::removeVisible(std::uint64_t id) noexcept
 	{
-		const auto ownerIt = m_visibleOwners.find(id);
-		if (ownerIt == m_visibleOwners.end())
+		const auto ownerIt = m_visibleKinds.find(id);
+		if (ownerIt == m_visibleKinds.end())
 		{
 			return;
 		}
 		--m_visibleCounts[ownerIt->second];
-		m_visibleOwners.erase(ownerIt);
+		m_visibleKinds.erase(ownerIt);
 		const auto it = m_visibleNicknames.find(id);
 		if (it == m_visibleNicknames.end())
 		{

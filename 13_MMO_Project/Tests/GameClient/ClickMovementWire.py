@@ -72,7 +72,7 @@ def verify_view(log):
     angles = tuple(map(float, rows[0][7:10]))
     config = configparser.ConfigParser(strict=False, interpolation=None)
     config.read(ROOT / 'Client/MMO_Client/Config/DefaultGame.ini', encoding='utf-8-sig')
-    camera = config['/Script/MMO_Client.MMOMovementSettings']
+    camera = config['/Script/MMO_Client.MMOPlayerControlSettings']
     expected = (camera.getfloat('CameraYaw'), camera.getfloat('CameraPitch'), 0)
     assert all(angle_error(a, b) < .05 for a, b in zip(angles, expected)), (angles, expected)
     assert abs(math.hypot(*offset) - camera.getfloat('CameraDistanceCm')) <= 2, offset

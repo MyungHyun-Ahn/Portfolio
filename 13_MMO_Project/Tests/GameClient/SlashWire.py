@@ -25,7 +25,7 @@ def run():
         listener.listen(1)
         listener.settimeout(120)
         args = command(listener, log)
-        args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.Slash'
+        args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.Combat'
         args.remove('-nullrhi')
         args.remove('-forcelogflush')
         strict_fx = os.environ.get('REQUIRE_WHIRLWIND_FX') == '1'

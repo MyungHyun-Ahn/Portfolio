@@ -27,7 +27,7 @@ def run(label):
         args.remove('-nullrhi')
         args.remove('-forcelogflush')
         args[args.index('-seconds=8')] = '-seconds=120'
-        args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.Slash'
+        args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.Combat'
         args += ['-ddc=InstalledNoZenLocalFallback',
                  f'-LocalDataCachePath={Path(tempfile.gettempdir()) / "MonsterOutlineDDC"}',
                  '-NoZenAutoLaunch', '-NoAsyncShaderCompile', f'-ShaderWorkingDir={directory / "Shaders"}',

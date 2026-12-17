@@ -2,15 +2,15 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
-#include "MMOEntryPlayerController.generated.h"
+#include "MMOGamePlayerController.generated.h"
 
 UCLASS()
-class AMMOEntryPlayerController final : public APlayerController
+class AMMOGamePlayerController final : public APlayerController
 {
 	GENERATED_BODY()
 public:
-	void BlockEntryInput();
-	void BeginPlayInput();
+	void DisableGameplayInput();
+	void EnableGameplayInput();
 	void ViewportFocusChanged(bool bFocused);
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 protected:
@@ -25,9 +25,9 @@ private:
 	bool bViewportFocused = true;
 	bool bDebugKeyDown = false;
 	bool bRestoreMode = false;
-	void ApplyPlayInput();
+	void RefreshInputModeAndHud();
 	// 개발용 맵 이동 패널. 플레이 입력이 열려 있는 동안 화면 오른쪽 아래에 둔다.
-	void UpdateMapMovePanel();
+	void SyncMapMovePanel();
 	TSharedPtr<SWidget> MapMovePanel;
 	void PressDestination();
 	void ReleaseDestination();
@@ -40,7 +40,7 @@ private:
 	void PressFireball();
 	void PressGroundSkill(uint32 SkillId);
 	bool TraceGround(FHitResult& Hit) const;
-	void UpdateCombatPanel();
+	void SyncCombatPanel();
 	TSharedPtr<SWidget> CombatPanel;
 	bool IsCursorOverViewport() const;
 	void UpdateHover();

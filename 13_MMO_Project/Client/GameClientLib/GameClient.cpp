@@ -12,88 +12,89 @@
 
 namespace Game
 {
-	bool GameClient::ReqLogin(const std::wstring& loginId) noexcept
+	bool GameClient::RequestLogin(const std::wstring& loginId) noexcept
 	{
-		if (!IsConnected() || !m_login.CanRequest() ||
+		if (!IsConnected() || !m_loginState.CanRequest() ||
 			!GameClientLib::IsValidLoginId(loginId) || !SendReqLogin(loginId))
 		{
 			return false;
 		}
-		m_login.OnSubmitted();
+		m_loginState.OnSubmitted();
 		return true;
 	}
 
 	bool GameClient::HandleResLogin(const SResLogin& packet) noexcept
 	{
-		if (!m_login.Apply(packet))
+		if (!m_loginState.Apply(packet))
 		{
 			return false;
 		}
-		if (m_login.GetState() != ELoginState::Accepted)
+		if (m_loginState.GetState() != ELoginState::Accepted)
 		{
 			return true;
 		}
-		const auto mapId = m_login.GetData().m_lastLogoutMap;
+		const auto mapId = m_loginState.GetData().m_lastLogoutMap;
 		if (!SendReqWorldMove(mapId, 0))
 		{
 			return false;
 		}
-		m_worldMove.OnSubmitted(mapId);
+		m_worldEntry.OnSubmitted(mapId);
 		return true;
 	}
 
 	bool GameClient::RequestWorldMove(std::uint32_t mapId) noexcept
 	{
-		if (!IsConnected() || mapId == 0 || !m_worldMove.CanRequestMove() || !SendReqWorldMove(mapId, 0))
+		if (!IsConnected() || mapId == 0 || !m_worldEntry.CanRequestMove() || !SendReqWorldMove(mapId, 0))
 		{
 			return false;
 		}
 		CancelApproach();
-		m_worldMove.OnMoveSubmitted(mapId);
+		m_worldEntry.OnMoveSubmitted(mapId);
 		return true;
 	}
 
 	bool GameClient::HandleResWorldMove(const SResWorldMove& packet) noexcept
 	{
-		if (!m_worldMove.Apply(packet))
+		if (!m_worldEntry.Apply(packet))
 		{
 			return false;
 		}
-		if (m_worldMove.GetState() == GameClientLib::CWorldMoveResponse::EState::Loading)
+		if (m_worldEntry.GetState() == GameClientLib::CWorldEntryState::EState::Loading)
 		{
 			m_skillState.Clear();
-			resetWorldMovement();
+			resetSelfMovement();
 			m_observedObjects.Clear();
 			onObservedClear();
 		}
 		return true;
 	}
 
-	bool GameClient::ReqWorldMoveCompletion() noexcept
+	bool GameClient::RequestWorldMoveCompletion() noexcept
 	{
-		if (!IsConnected() || m_worldMove.GetState() != GameClientLib::CWorldMoveResponse::EState::Loading || !SendReqWorldMoveCompletion())
+		if (!IsConnected() || m_worldEntry.GetState() != GameClientLib::CWorldEntryState::EState::Loading || !SendReqWorldMoveCompletion())
 		{
 			return false;
 		}
-		m_worldMove.OnCompletionSubmitted();
+		m_worldEntry.OnCompletionSubmitted();
 		return true;
 	}
 
 	bool GameClient::HandleResWorldMoveCompletion(const SResWorldMoveCompletion& packet) noexcept
 	{
-		if (!m_worldMove.ApplyCompletion(packet))
+		if (!m_worldEntry.ApplyCompletion(packet))
 		{
 			return false;
 		}
-		if (!m_selfMovement && m_moveSpeedCmPerSecond > 0 && m_worldMove.GetState() == GameClientLib::CWorldMoveResponse::EState::Completed)
+		if (!m_selfMovement && m_characterMoveSpeedCmPerSecond > 0 &&
+			m_worldEntry.GetState() == GameClientLib::CWorldEntryState::EState::Completed)
 		{
 			m_selfMovement.emplace(GameCoreLib::Geometry::SCoord2D{static_cast<double>(packet.m_spawnXCm),
 				static_cast<double>(packet.m_spawnYCm)},
-				m_moveSpeedCmPerSecond);
+				m_characterMoveSpeedCmPerSecond);
 		}
-		if (m_observedObjects.ClearIfRejected(m_worldMove))
+		if (m_observedObjects.ClearIfRejected(m_worldEntry))
 		{
-			resetWorldMovement();
+			resetSelfMovement();
 			onObservedClear();
 		}
 		return true;
@@ -105,11 +106,11 @@ namespace Game
 		const GameClientLib::SObservedObject* pApplied = nullptr;
 		double speed = 0;
 		const auto* object = packet.m_upObject.get();
-		if (object && m_worldMove.AcceptsNearby())
+		if (object && m_worldEntry.AcceptsNearby())
 		{
 			if (object->m_objectType == GameData::EObjectType::Character || object->m_objectType == GameData::EObjectType::Monster)
 			{
-				speed = m_moveSpeedCmPerSecond;
+				speed = m_characterMoveSpeedCmPerSecond;
 			}
 			else if (object->m_objectType == GameData::EObjectType::AreaEffect)
 			{
@@ -132,7 +133,7 @@ namespace Game
 				speed = skill->GetProjectileSpeedCmPerSec();
 			}
 		}
-		if (!m_observedObjects.Apply(packet, m_worldMove, speed, pApplied))
+		if (!m_observedObjects.ApplySpawn(packet, m_worldEntry, speed, pApplied))
 		{
 			return false;
 		}
@@ -150,7 +151,7 @@ namespace Game
 	bool GameClient::HandleNotiDespawn(const SNotiDespawn& packet) noexcept
 	{
 		const bool isVisible = GetObservedObjects().contains(packet.m_netEntityId);
-		if (m_observedObjects.Remove(packet.m_netEntityId, m_worldMove))
+		if (m_observedObjects.Remove(packet.m_netEntityId, m_worldEntry))
 		{
 			onObservedDespawn(packet.m_netEntityId);
 			if (!isVisible)
@@ -161,14 +162,14 @@ namespace Game
 		return true;
 	}
 
-	bool GameClient::ConfigureSelfMovement(double speedCmPerSecond, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept
+	bool GameClient::ConfigureWorldMovement(double speedCmPerSecond, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept
 	{
-		if (m_worldMove.GetState() != GameClientLib::CWorldMoveResponse::EState::Loading || !std::isfinite(speedCmPerSecond) || speedCmPerSecond <= 0 ||
-			minXCm >= maxXCm || minYCm >= maxYCm)
+		if (m_worldEntry.GetState() != GameClientLib::CWorldEntryState::EState::Loading || !std::isfinite(speedCmPerSecond) ||
+			speedCmPerSecond <= 0 || minXCm >= maxXCm || minYCm >= maxYCm)
 		{
 			return false;
 		}
-		m_moveSpeedCmPerSecond = speedCmPerSecond;
+		m_characterMoveSpeedCmPerSecond = speedCmPerSecond;
 		m_minXCm = minXCm;
 		m_minYCm = minYCm;
 		m_maxXCm = maxXCm;
@@ -176,17 +177,17 @@ namespace Game
 		return true;
 	}
 
-	bool GameClient::ConfigureSelfMovement() noexcept
+	bool GameClient::ConfigureWorldMovement() noexcept
 	{
 		namespace Data = GameData::Client;
 		const auto *pStats = Data::Player::CCharacterBaseStatsTable::FindDefault();
-		const auto *pMap = Data::World::CMapTable::Find(m_worldMove.GetMapId());
+		const auto *pMap = Data::World::CMapTable::Find(m_worldEntry.GetMapId());
 		if (pStats == nullptr || pMap == nullptr)
 		{
 			return false;
 		}
 
-		return ConfigureSelfMovement(pStats->GetMoveSpeedCmPerSecond(),
+		return ConfigureWorldMovement(pStats->GetMoveSpeedCmPerSecond(),
 			pMap->GetMinXCm(), pMap->GetMinYCm(), pMap->GetMaxXCm(), pMap->GetMaxYCm());
 	}
 
@@ -206,7 +207,7 @@ namespace Game
 		{
 			return false;
 		}
-		if (!m_selfMovement || !IsConnected() || m_worldMove.IsMovePending() || !std::isfinite(x) || !std::isfinite(y))
+		if (!m_selfMovement || !IsConnected() || m_worldEntry.IsMovePending() || !std::isfinite(x) || !std::isfinite(y))
 		{
 			return false;
 		}
@@ -226,7 +227,7 @@ namespace Game
 	bool GameClient::StopSelfMove() noexcept
 	{
 		CancelApproach();
-		if (!m_selfMovement || !IsConnected() || m_worldMove.IsMovePending())
+		if (!m_selfMovement || !IsConnected() || m_worldEntry.IsMovePending())
 		{
 			return false;
 		}
@@ -262,11 +263,11 @@ namespace Game
 	bool GameClient::HandleNotiMoveStart(const SNotiMoveStart& packet) noexcept
 	{
 		const auto simulated = findObservedPosition(packet.m_netEntityId);
-		if (!m_observedObjects.Start(packet, m_worldMove))
+		if (!m_observedObjects.ApplyMoveStart(packet, m_worldEntry))
 		{
 			return false;
 		}
-		if (!m_worldMove.AcceptsNearby())
+		if (!m_worldEntry.AcceptsNearby())
 		{
 			return true;
 		}
@@ -294,8 +295,8 @@ namespace Game
 	bool GameClient::HandleNotiMoveStop(const SNotiMoveStop& packet) noexcept
 	{
 		const auto simulated = findObservedPosition(packet.m_netEntityId);
-		m_observedObjects.Stop(packet, m_worldMove);
-		if (!m_worldMove.AcceptsNearby())
+		m_observedObjects.ApplyMoveStop(packet, m_worldEntry);
+		if (!m_worldEntry.AcceptsNearby())
 		{
 			return true;
 		}
@@ -315,7 +316,7 @@ namespace Game
 		std::uint64_t id{};
 		int x{};
 		int y{};
-		if (!m_selfMovement || !m_worldMove.GetSelfSpawn(id, x, y) || packet.m_netEntityId != id)
+		if (!m_selfMovement || !m_worldEntry.GetSelfSpawn(id, x, y) || packet.m_netEntityId != id)
 		{
 			return true;
 		}
@@ -336,7 +337,7 @@ namespace Game
 
 	namespace
 	{
-		bool PredictSkillTargets(const GameClientLib::ObservedObjectUMap& objects, const GameCoreLib::Geometry::SShape& area,
+		bool SelectAutoTargets(const GameClientLib::ObservedObjectUMap& objects, const GameCoreLib::Geometry::SShape& area,
 			std::uint32_t maxTargetCount, std::vector<std::uint64_t>& outTargetIds) noexcept
 		{
 			try
@@ -373,7 +374,7 @@ namespace Game
 			}
 		}
 
-		bool IsTargetInRange(const GameClientLib::SObservedObject& object, GameCoreLib::Geometry::SCoord2D origin, double range,
+		bool IsLiveMonsterInRange(const GameClientLib::SObservedObject& object, GameCoreLib::Geometry::SCoord2D origin, double range,
 			double marginCm = 0) noexcept
 		{
 			if (object.m_objectType != GameData::EObjectType::Monster || object.m_hp == 0)
@@ -398,7 +399,7 @@ namespace Game
 		outTargetId = 0;
 		for (const auto& [id, object] : GetObservedObjects())
 		{
-			if (!IsTargetInRange(object, origin, pSkill->GetCastRangeCm()))
+			if (!IsLiveMonsterInRange(object, origin, pSkill->GetCastRangeCm()))
 			{
 				continue;
 			}
@@ -419,7 +420,7 @@ namespace Game
 		{
 			return false;
 		}
-		outRemain = m_skillState.GetCooldown(skillId) / 1000.;
+		outRemain = m_skillState.GetRemainingCooldownMs(skillId) / 1000.;
 		outTotal = pSkill->GetCooldownMs() / 1000.;
 		return true;
 	}
@@ -433,7 +434,7 @@ namespace Game
 	{
 		m_approach.reset();
 	}
-	bool GameClient::FindApproachTarget(std::uint64_t& outTargetId) const noexcept
+	bool GameClient::GetApproachTarget(std::uint64_t& outTargetId) const noexcept
 	{
 		if (!m_approach || !IsConnected())
 		{
@@ -462,7 +463,7 @@ namespace Game
 	bool GameClient::updateApproach(std::uint32_t skillId, std::uint64_t targetId, bool isStarting) noexcept
 	{
 		const auto* pSkill = GameData::Client::Skill::CSkillTable::Find(skillId);
-		if (!IsConnected() || !m_selfMovement || m_worldMove.IsMovePending() ||
+		if (!IsConnected() || !m_selfMovement || m_worldEntry.IsMovePending() ||
 			!pSkill || pSkill->GetTargeting() != GameData::SkillTargeting::Target || !m_skillState.CanUse(skillId))
 		{
 			CancelApproach();
@@ -486,7 +487,7 @@ namespace Game
 			return true;
 		}
 		const auto& target = it->second;
-		if (IsTargetInRange(target, m_selfMovement->GetPosition(), pSkill->GetCastRangeCm(), m_approachMarginCm))
+		if (IsLiveMonsterInRange(target, m_selfMovement->GetPosition(), pSkill->GetCastRangeCm(), m_approachMarginCm))
 		{
 			// 접근 중 정지 송신이 실패하면 서버에서 계속 이동할 수 있으므로 스킬 요청도 보내지 않는다.
 			return (isStarting || StopSelfMove()) && RequestSkill(skillId, targetId, 0, 0);
@@ -516,7 +517,7 @@ namespace Game
 	bool GameClient::RequestSkill(std::uint32_t skillId, std::uint64_t targetId, int aimXCm, int aimYCm) noexcept
 	{
 		CancelApproach();
-		if (m_worldMove.GetState() != GameClientLib::CWorldMoveResponse::EState::Completed || m_worldMove.IsMovePending() ||
+		if (m_worldEntry.GetState() != GameClientLib::CWorldEntryState::EState::Completed || m_worldEntry.IsMovePending() ||
 			!m_selfMovement || !m_skillState.CanUse(skillId))
 		{
 			return false;
@@ -535,7 +536,7 @@ namespace Game
 		case GameData::SkillTargeting::Target:
 		{
 			const auto it = objects.find(targetId);
-			if (it == objects.end() || !IsTargetInRange(it->second, origin, skill->GetCastRangeCm()))
+			if (it == objects.end() || !IsLiveMonsterInRange(it->second, origin, skill->GetCastRangeCm()))
 			{
 				return false;
 			}
@@ -545,7 +546,7 @@ namespace Game
 		case GameData::SkillTargeting::AutoTarget:
 		{
 			const auto area = GameData::MakeSkillHitArea(*skill, origin, aim);
-			if (!area || !PredictSkillTargets(objects, *area, skill->GetMaxTargetCount(), targetIds))
+			if (!area || !SelectAutoTargets(objects, *area, skill->GetMaxTargetCount(), targetIds))
 			{
 				return false;
 			}
@@ -587,7 +588,7 @@ namespace Game
 		}
 
 		const auto requestId = m_lastSkillRequestId + 1u;
-		if (!m_skillState.UseIfSent(*skill, requestId, origin, aim, [&]() noexcept {
+		if (!m_skillState.TryUseAndSend(*skill, requestId, origin, aim, [&]() noexcept {
 			return SendReqSkill(requestId, skillId, targetId, static_cast<int>(std::round(aim.m_xCm)),
 				static_cast<int>(std::round(aim.m_yCm)), targetIds);
 		})) return false;
@@ -614,10 +615,10 @@ namespace Game
 
 	bool GameClient::HandleResSkill(const SResSkill& packet) noexcept
 	{
-		if (!m_worldMove.AcceptsNearby()) return true;
+		if (!m_worldEntry.AcceptsNearby()) return true;
 		m_skillState.SetCastAccepted(packet.m_requestId, packet.m_skillId, packet.m_result == GameData::EResultCode::Success);
 		const auto* pSkill = GameData::Client::Skill::CSkillTable::Find(packet.m_skillId);
-		m_skillState.SetMoveLockResponse(packet.m_requestId, packet.m_result == GameData::EResultCode::Success,
+		m_skillState.OnSkillResponse(packet.m_requestId, packet.m_result == GameData::EResultCode::Success,
 			pSkill != nullptr ? pSkill->GetMoveLockMs() : 0);
 		if (packet.m_result == GameData::EResultCode::Success)
 		{
@@ -643,7 +644,7 @@ namespace Game
 
 	bool GameClient::HandleNotiSkillCast(const SNotiSkillCast& packet) noexcept
 	{
-		if (!m_worldMove.AcceptsNearby()) return true;
+		if (!m_worldEntry.AcceptsNearby()) return true;
 		if (!GetObservedObjects().contains(packet.m_casterId))
 		{
 			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownSkillCaster, packet.m_casterId);
@@ -656,7 +657,7 @@ namespace Game
 
 	bool GameClient::HandleNotiSkill(const SNotiSkill& packet) noexcept
 	{
-		if (!m_worldMove.AcceptsNearby()) return true;
+		if (!m_worldEntry.AcceptsNearby()) return true;
 		if (!GetObservedObjects().contains(packet.m_casterId))
 		{
 			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownSkillCaster, packet.m_casterId);
@@ -669,7 +670,7 @@ namespace Game
 
 	bool GameClient::HandleNotiSkillHit(const SNotiSkillHit& packet) noexcept
 	{
-		if (!m_worldMove.AcceptsNearby()) return true;
+		if (!m_worldEntry.AcceptsNearby()) return true;
 		for (const auto& hit : packet.m_hits)
 		{
 			if (!m_observedObjects.SetHp(hit.m_targetId, hit.m_hp))
@@ -694,13 +695,13 @@ namespace Game
 		return GameCoreLib::Geometry::SCoord2D{it->second.m_xCm, it->second.m_yCm};
 	}
 
-	void GameClient::resetWorldMovement() noexcept
+	void GameClient::resetSelfMovement() noexcept
 	{
 		CancelApproach();
 		m_selfMovement.reset();
 		m_pendingMoves = 0;
 		m_lastMoveDestination.reset();
-		m_moveSpeedCmPerSecond = 0;
+		m_characterMoveSpeedCmPerSecond = 0;
 		m_minXCm = 0;
 		m_minYCm = 0;
 		m_maxXCm = 0;
@@ -709,11 +710,11 @@ namespace Game
 
 	void GameClient::onDisconnect(bool wasConnected, DWORD error) noexcept
 	{
-		resetWorldMovement();
+		resetSelfMovement();
 		m_skillState = {};
 		m_lastSkillRequestId = 0;
-		m_login = {};
-		m_worldMove = {};
+		m_loginState = {};
+		m_worldEntry = {};
 		m_observedObjects.Clear();
 		onObservedClear();
 		onGameDisconnected(wasConnected, error);

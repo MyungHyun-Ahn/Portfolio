@@ -50,7 +50,8 @@ namespace GameClientLib
 		}
 
 		// true + nullptr: 유효한 통지지만 현재 단계에서는 표시하지 않는다.
-		bool Apply(const Game::SNotiSpawn& packet, const CWorldMoveResponse& world, double speedCmPerSecond, const SObservedObject*& outApplied) noexcept
+		bool ApplySpawn(const Game::SNotiSpawn& packet, const CWorldEntryState& world, double speedCmPerSecond,
+			const SObservedObject*& outApplied) noexcept
 		{
 			outApplied = nullptr;
 			const auto& object = packet.m_upObject;
@@ -125,7 +126,7 @@ namespace GameClientLib
 			return true;
 		}
 
-		bool Remove(std::uint64_t netEntityId, const CWorldMoveResponse& world) noexcept
+		bool Remove(std::uint64_t netEntityId, const CWorldEntryState& world) noexcept
 		{
 			if (!world.AcceptsNearby())
 			{
@@ -135,16 +136,16 @@ namespace GameClientLib
 			m_moving.erase(netEntityId);
 			return true;
 		}
-		bool ClearIfRejected(const CWorldMoveResponse& world) noexcept
+		bool ClearIfRejected(const CWorldEntryState& world) noexcept
 		{
-			if (world.GetState() != CWorldMoveResponse::EState::Rejected)
+			if (world.GetState() != CWorldEntryState::EState::Rejected)
 			{
 				return false;
 			}
 			Clear();
 			return true;
 		}
-		bool Start(const Game::SNotiMoveStart& packet, const CWorldMoveResponse& world) noexcept
+		bool ApplyMoveStart(const Game::SNotiMoveStart& packet, const CWorldEntryState& world) noexcept
 		{
 			auto it = m_objects.find(packet.m_netEntityId);
 			if (!world.AcceptsNearby() || it == m_objects.end())
@@ -170,7 +171,7 @@ namespace GameClientLib
 			it->second.m_yCm = packet.m_startYCm;
 			return true;
 		}
-		void Stop(const Game::SNotiMoveStop& packet, const CWorldMoveResponse& world) noexcept
+		void ApplyMoveStop(const Game::SNotiMoveStop& packet, const CWorldEntryState& world) noexcept
 		{
 			auto it = m_objects.find(packet.m_netEntityId);
 			if (!world.AcceptsNearby() || it == m_objects.end())

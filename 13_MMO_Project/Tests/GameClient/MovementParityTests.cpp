@@ -3,7 +3,7 @@
 #include "GameCoreLibPch.h"
 #include "Geometry/SCoord2D.h"
 #include "Movement/CMovementComponent.h"
-#include "CClientMovement.h"
+#include "CSelfMovement.h"
 
 namespace
 {
@@ -11,7 +11,7 @@ namespace
 		int expectedTick)
 	{
 		GameCoreLib::Movement::CMovementComponent reference;
-		GameClientLib::CClientMovement client(start, speed);
+		GameClientLib::CSelfMovement client(start, speed);
 		reference.SetDestination(target);
 		client.SetDestination(target);
 		auto position = start;
@@ -44,8 +44,8 @@ namespace
 	bool CheckSplitSteps(GameCoreLib::Geometry::SCoord2D start, GameCoreLib::Geometry::SCoord2D target, double speed, double seconds,
 		int splits)
 	{
-		GameClientLib::CClientMovement coarse(start, speed);
-		GameClientLib::CClientMovement fine(start, speed);
+		GameClientLib::CSelfMovement coarse(start, speed);
+		GameClientLib::CSelfMovement fine(start, speed);
 		coarse.SetDestination(target);
 		fine.SetDestination(target);
 		while (coarse.GetDestination())

@@ -16,13 +16,14 @@
 #include "Config/SDummyClientConfig.h"
 #include "Move/SMoveStats.h"
 #include "Hunt/SHuntStats.h"
+#include "Skill/SSkillStats.h"
 #include "View/SViewStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyClient.h"
 #include "Move/CMoveBehavior.h"
 #include "Hunt/CHuntBehavior.h"
 #include "Move/CMoveValidator.h"
-#include "Hunt/CSkillValidator.h"
+#include "Skill/CSkillValidator.h"
 #include "View/CViewValidator.h"
 #include "CDummyRunner.h"
 
@@ -55,7 +56,7 @@ namespace DummyClient
 		}
 	}
 
-	void CDummyRunner::addBehaviors(CDummyClient &client, SDummyRunStats &stats) const
+	void CDummyRunner::attachFeatures(CDummyClient &client, SDummyRunStats &stats) const
 	{
 		if (m_config.m_move.m_isEnabled)
 		{
@@ -71,30 +72,30 @@ namespace DummyClient
 			client.AddValidator(std::make_unique<Move::CMoveValidator>(stats.m_move));
 		}
 		// 스킬을 쓰지 않는 봇도 요청하지 않은 스킬 응답은 실패로 잡도록 항상 붙인다.
-		client.AddValidator(std::make_unique<Hunt::CSkillValidator>(stats.m_hunt));
+		client.AddValidator(std::make_unique<Skill::CSkillValidator>(stats.m_skill));
 		if (m_config.m_view.m_isEnabled)
 		{
 			client.AddValidator(std::make_unique<View::CViewValidator>(m_config, stats.m_view));
 		}
 	}
 
-	void CDummyRunner::saveViewSummary(std::ostream &file) const
+	void CDummyRunner::writeViewSection(std::ostream &file) const
 	{
 		const auto &view = m_stats.m_view;
-		const auto writeOwnerCounts = [&file](const char *pName, const View::SViewStats::TOwnerCounts &counts)
+		const auto writeKindCounts = [&file](const char *pName, const View::SViewStats::TKindCounts &counts)
 		{
 			file << ", \"" << pName << "\": {\"bot\": " << counts[View::SViewStats::Bot] << ", \"human\": " << counts[View::SViewStats::Human]
 				<< ", \"monster\": " << counts[View::SViewStats::Monster] << '}';
 		};
 		file << ",\n  \"view\": {\"visible_samples\": " << view.m_visibleSamples;
-		writeOwnerCounts("spawns", view.m_spawns);
-		writeOwnerCounts("despawns", view.m_despawns);
-		writeOwnerCounts("move_starts", view.m_moveStarts);
-		writeOwnerCounts("move_stops", view.m_moveStops);
-		writeOwnerCounts("visible_max", view.m_visibleMax);
+		writeKindCounts("spawns", view.m_spawns);
+		writeKindCounts("despawns", view.m_despawns);
+		writeKindCounts("move_starts", view.m_moveStarts);
+		writeKindCounts("move_stops", view.m_moveStops);
+		writeKindCounts("visible_max", view.m_visibleMax);
 		file << ", \"visible_mean\": {";
 		const char *const ownerNames[]{"bot", "human", "monster"};
-		for (size_t owner = 0; owner < View::SViewStats::OwnerCount; ++owner)
+		for (size_t owner = 0; owner < View::SViewStats::KindCount; ++owner)
 		{
 			file << (owner == 0 ? "" : ", ") << '"' << ownerNames[owner] << "\": ";
 			if (view.m_visibleSamples == 0)
@@ -169,19 +170,19 @@ namespace DummyClient
 				auto &batch = work[index % appWorkerCount];
 				const DWORD botNumber = m_config.m_accountBase + static_cast<DWORD>(index);
 				batch.m_clients.push_back(std::make_unique<CDummyClient>(network, m_config, batch.m_stats, botNumber));
-				addBehaviors(*batch.m_clients.back(), batch.m_stats);
+				attachFeatures(*batch.m_clients.back(), batch.m_stats);
 			}
 		}
 		catch (const std::exception &)
 		{
 			m_appWorkers.clear();
-			m_stats.Fail("client_storage_failed");
+			m_stats.RecordFailure("client_storage_failed");
 			return;
 		}
 		if (!network.Init(networkSettings))
 		{
 			m_appWorkers.clear();
-			m_stats.Fail("network_init_failed");
+			m_stats.RecordFailure("network_init_failed");
 			return;
 		}
 
@@ -193,7 +194,7 @@ namespace DummyClient
 		};
 		std::atomic<ELaunch> launch{ELaunch::Preparing};
 		std::atomic<bool> hasFailed{false};
-		std::mutex connectScheduleLock;
+		std::mutex scheduleLock;
 		TClock::time_point nextConnectInterval{};
 		DWORD remainingConnectAttempts = 0;
 		TClock::time_point nextDisconnectInterval{};
@@ -210,7 +211,7 @@ namespace DummyClient
 		// 모든 앱 워커가 주기마다 같은 접속 시도 한도를 나눠 쓴다.
 		const auto tryStartConnection = [&](CDummyClient &client)
 			{
-				std::lock_guard scheduleLock(connectScheduleLock);
+				std::lock_guard lock(scheduleLock);
 				const auto now = TClock::now();
 				if (hasFailed || now >= deadline)
 				{
@@ -237,7 +238,7 @@ namespace DummyClient
 		// 모든 앱 워커가 주기마다 같은 끊기 한도를 나눠 쓴다. 한도를 얻으면 끊는 방식(강제 종료 여부)을 정해 돌려준다.
 		const auto tryTakeDisconnect = [&](bool &outIsAbrupt)
 			{
-				std::lock_guard scheduleLock(connectScheduleLock);
+				std::lock_guard lock(scheduleLock);
 				const auto now = TClock::now();
 				if (hasFailed || now >= deadline)
 				{
@@ -312,7 +313,7 @@ namespace DummyClient
 					{
 						for (auto &upClient : clients)
 						{
-							if (upClient->IsWaitingToReconnect() && !tryStartConnection(*upClient))
+							if (upClient->CanReconnectNow() && !tryStartConnection(*upClient))
 							{
 								return;
 							}
@@ -375,7 +376,7 @@ namespace DummyClient
 				}
 				if (!hasFailed && hasPendingWork())
 				{
-					stats.Fail("drain_timeout");
+					stats.RecordFailure("drain_timeout");
 					hasFailed = true;
 				}
 
@@ -391,10 +392,10 @@ namespace DummyClient
 				}
 				if (hasActiveClients())
 				{
-					stats.Fail("terminal_timeout");
+					stats.RecordFailure("terminal_timeout");
 				}
 				result.m_readyCount = stats.m_firstReady;
-				result.m_terminalCount = stats.m_stages[static_cast<size_t>(EDummyPhase::Terminal)];
+				result.m_terminalCount = stats.m_phaseEntries[static_cast<size_t>(EDummyPhase::Terminal)];
 			};
 
 		try
@@ -407,7 +408,7 @@ namespace DummyClient
 		}
 		catch (const std::exception &)
 		{
-			m_stats.Fail("app_worker_start_failed");
+			m_stats.RecordFailure("app_worker_start_failed");
 			m_appWorkers.clear();
 			launch.store(ELaunch::Abort);
 		}
@@ -423,7 +424,7 @@ namespace DummyClient
 		network.Stop();
 	}
 
-	bool CDummyRunner::saveSummary(const std::filesystem::path &path, const std::string &runId,
+	bool CDummyRunner::writeRunSummary(const std::filesystem::path &path, const std::string &runId,
 		const ClientNetworkLib::SClientNetworkSettings &networkSettings, long long startUnixMilliseconds, int exitCode) const
 	{
 		const auto endUnixMilliseconds = std::chrono::duration_cast<TMilliseconds>(
@@ -474,7 +475,7 @@ namespace DummyClient
 		const size_t phaseCount = kDummyPhaseNames.size();
 		for (size_t index = 1; index < phaseCount; ++index)
 		{
-			file << (index == 1 ? "" : ", ") << '"' << kDummyPhaseNames[index] << "\": " << m_stats.m_stages[index];
+			file << (index == 1 ? "" : ", ") << '"' << kDummyPhaseNames[index] << "\": " << m_stats.m_phaseEntries[index];
 		}
 		const auto &move = m_stats.m_move;
 		constexpr double kPerThousand = 1000.0;
@@ -536,10 +537,11 @@ namespace DummyClient
 			<< ", \"abrupt_disconnects\": " << m_stats.m_abruptDisconnects
 			<< ", \"started\": " << m_stats.m_reconnectStarted << ", \"ready\": " << m_stats.m_reconnectReady
 			<< ", \"failures\": " << m_stats.m_reconnectFailures << "}";
-		saveViewSummary(file);
+		writeViewSection(file);
 		const auto &hunt = m_stats.m_hunt;
-		Hunt::SHuntSkillStats total;
-		for (const auto &[skillId, skill] : hunt.m_skills)
+		const auto &skillStats = m_stats.m_skill;
+		Skill::SPerSkillStats total;
+		for (const auto &[skillId, skill] : skillStats.m_skills)
 		{
 			total.m_requested += skill.m_requested;
 			total.m_approved += skill.m_approved;
@@ -549,23 +551,23 @@ namespace DummyClient
 		}
 		const UINT64 responded = total.m_approved + total.m_rejected;
 		file << ",\n  \"hunt\": {\"targets\": " << hunt.m_targets << ", \"skill_requested\": " << total.m_requested
-			<< ", \"skill_approved\": " << total.m_approved << ", \"unanswered\": " << hunt.m_unanswered
-			<< ", \"abandoned\": " << hunt.m_abandoned << ", \"hits\": " << total.m_hits << ", \"damage\": " << total.m_damage
-			<< ", \"kills\": " << hunt.m_kills << ", \"unexpected\": " << hunt.m_unexpectedResponses
-			<< ", \"response_time_us\": {\"avg\": " << (responded == 0 ? 0 : hunt.m_responseTimeSumMicroseconds / responded)
-			<< ", \"max\": " << hunt.m_responseTimeMaxMicroseconds << "}, \"skills\": {";
+			<< ", \"skill_approved\": " << total.m_approved << ", \"unanswered\": " << skillStats.m_unanswered
+			<< ", \"abandoned\": " << skillStats.m_abandoned << ", \"hits\": " << total.m_hits << ", \"damage\": " << total.m_damage
+			<< ", \"kills\": " << skillStats.m_kills << ", \"unexpected\": " << skillStats.m_unexpectedResponses
+			<< ", \"response_time_us\": {\"avg\": " << (responded == 0 ? 0 : skillStats.m_responseTimeSumMicroseconds / responded)
+			<< ", \"max\": " << skillStats.m_responseTimeMaxMicroseconds << "}, \"skills\": {";
 		// 설정 목록 순서로 쓴다. 한 번도 쓰지 못한 스킬도 0으로 남긴다.
 		for (size_t index = 0; index < m_config.m_hunt.m_skillIds.size(); ++index)
 		{
 			const std::uint32_t skillId = m_config.m_hunt.m_skillIds[index];
-			const auto found = hunt.m_skills.find(skillId);
-			const Hunt::SHuntSkillStats skill = found != hunt.m_skills.end() ? found->second : Hunt::SHuntSkillStats{};
+			const auto found = skillStats.m_skills.find(skillId);
+			const Skill::SPerSkillStats skill = found != skillStats.m_skills.end() ? found->second : Skill::SPerSkillStats{};
 			file << (index == 0 ? "" : ", ") << "\"" << skillId << "\": {\"requested\": " << skill.m_requested
 				<< ", \"approved\": " << skill.m_approved << ", \"rejected\": " << skill.m_rejected
 				<< ", \"hits\": " << skill.m_hits << ", \"damage\": " << skill.m_damage << "}";
 		}
 		file << "}}";
-		const auto count = [this](GameData::EResultCode result) { return m_stats.m_hunt.m_rejections[static_cast<size_t>(result)]; };
+		const auto count = [this](GameData::EResultCode result) { return m_stats.m_skill.m_rejections[static_cast<size_t>(result)]; };
 		file << ",\n  \"skill_rejections\": {"
 			<< "\"Rejected\": " << count(GameData::EResultCode::Rejected)
 			<< ", \"UnknownSkill\": " << count(GameData::EResultCode::UnknownSkill)
@@ -620,7 +622,7 @@ namespace DummyClient
 		std::unique_ptr<GameData::Client::CGameDataTables> upGameData;
 		if (const char *pError = Config::SDummyClientConfig::Load(directory / L"DummyClientConfig.conf", networkSettings, m_config))
 		{
-			m_stats.Fail(pError);
+			m_stats.RecordFailure(pError);
 			exitCode = 2;
 		}
 		else
@@ -636,7 +638,7 @@ namespace DummyClient
 			}
 			if (!upGameData)
 			{
-				m_stats.Fail("game_data_load_failed");
+				m_stats.RecordFailure("game_data_load_failed");
 				exitCode = 2;
 			}
 			else if (std::any_of(m_config.m_hunt.m_skillIds.begin(), m_config.m_hunt.m_skillIds.end(), [](std::uint32_t skillId)
@@ -644,7 +646,7 @@ namespace DummyClient
 					return GameData::Client::Skill::CSkillTable::Find(skillId) == nullptr;
 				}))
 			{
-				m_stats.Fail("config_hunt_skill_unknown");
+				m_stats.RecordFailure("config_hunt_skill_unknown");
 				exitCode = 2;
 			}
 		}
@@ -654,21 +656,21 @@ namespace DummyClient
 			// 완료 기준은 전원 Ready다. 실행 기한 안에 접속하지 못한 봇도 미도달로 실패 처리한다.
 			if (m_stats.m_firstReady < m_config.m_clientCount)
 			{
-				m_stats.Fail("ready_count_short");
+				m_stats.RecordFailure("ready_count_short");
 			}
 			// 정리 후에도 응답을 받지 못한 이동 요청이 남았으면 실패다.
 			if (m_stats.m_move.m_unanswered != 0)
 			{
-				m_stats.Fail("move_response_missing");
+				m_stats.RecordFailure("move_response_missing");
 			}
 			// 스킬 거절은 실패가 아니지만, 응답이 없는 요청은 실패다.
-			if (m_stats.m_hunt.m_unanswered != 0)
+			if (m_stats.m_skill.m_unanswered != 0)
 			{
-				m_stats.Fail("skill_response_missing");
+				m_stats.RecordFailure("skill_response_missing");
 			}
 			exitCode = m_stats.m_failureCount == 0 ? 0 : 1;
 		}
-		if (!saveSummary(report, runId, networkSettings, start, exitCode))
+		if (!writeRunSummary(report, runId, networkSettings, start, exitCode))
 		{
 			g_pLogger->WriteLogConsole(ELogLevel::Error, L"event=report_write_failed | 결과 파일을 저장하지 못했습니다: %ls",
 				report.c_str());
@@ -676,7 +678,7 @@ namespace DummyClient
 		}
 		g_pLogger->WriteLogConsole(exitCode == 0 ? ELogLevel::Info : ELogLevel::Error,
 			L"event=dummy_finished exit_code=%d ready=%llu clients=%lu failures=%llu | 더미 실행을 종료했습니다.", exitCode,
-			m_stats.m_stages[static_cast<size_t>(EDummyPhase::Ready)], m_config.m_clientCount, m_stats.m_failureCount);
+			m_stats.m_phaseEntries[static_cast<size_t>(EDummyPhase::Ready)], m_config.m_clientCount, m_stats.m_failureCount);
 		return exitCode;
 	}
 }

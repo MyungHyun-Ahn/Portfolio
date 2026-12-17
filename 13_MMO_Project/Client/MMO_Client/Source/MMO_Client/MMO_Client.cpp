@@ -14,7 +14,7 @@ DEFINE_LOG_CATEGORY(LogMMO_Client);
 
 class FMMOClientModule final : public FDefaultGameModuleImpl
 {
-	struct FPresentation
+	struct FLoginScreenView
 	{
 		TSharedPtr<SGameLogin> Screen;
 		TWeakObjectPtr<UGameViewportClient> Viewport;
@@ -25,7 +25,7 @@ public:
 	void StartupModule() override
 	{
 		if (IsRunningCommandlet() || IsRunningDedicatedServer()) return;
-		FWorldDelegates::OnWorldPostActorTick.AddRaw(this, &FMMOClientModule::UpdateScreen);
+		FWorldDelegates::OnWorldPostActorTick.AddRaw(this, &FMMOClientModule::UpdateLoginScreen);
 		FWorldDelegates::OnWorldCleanup.AddRaw(this, &FMMOClientModule::OnWorldCleanup);
 	}
 
@@ -38,7 +38,7 @@ public:
 	}
 
 private:
-	static void RemoveScreen(FPresentation& View)
+	static void RemoveScreen(FLoginScreenView& View)
 	{
 		if (!View.Screen) return;
 		if (View.Viewport.IsValid()) View.Viewport->RemoveViewportWidgetContent(View.Screen.ToSharedRef());
@@ -46,7 +46,7 @@ private:
 		View.Screen.Reset();
 	}
 
-	void UpdateScreen(UWorld* World, ELevelTick, float)
+	void UpdateLoginScreen(UWorld* World, ELevelTick, float)
 	{
 		if (!World || !World->IsGameWorld() || !World->HasBegunPlay() || !FSlateApplication::IsInitialized()) return;
 		auto* Instance = World->GetGameInstance();
@@ -56,18 +56,19 @@ private:
 		if (auto* View = Presentations.Find(World))
 		{
 			// 화면을 제거한 이후에도 월드가 정리될 때까지 항목을 유지해 재전환을 막는다.
-			if (View->Screen && Session->GetLoginPhase() == EGameLoginPhase::Accepted && Session->HasPaintedTravelCover())
+			if (View->Screen && Session->GetSessionPhase() == EGameSessionPhase::Accepted && Session->HasPaintedTravelCover())
 			{
 				RemoveScreen(*View);
 				UE_LOG(LogMMO_Client, Log, TEXT("event=game_screen_entered | 로그인 화면을 닫았습니다."));
 			}
-			if (!Session->NeedsEntryRecovery() || View->Screen) return;
+			if (!Session->HasWorldEntryFailed() || View->Screen) return;
 		}
 		auto* Controller = Instance->GetFirstLocalPlayerController(World);
 		auto* Viewport = Instance->GetGameViewportClient();
 		if (!Controller || !Viewport || !Session || !Viewport->GetGameViewportWidget().IsValid()) return;
 		auto& View = Presentations.FindOrAdd(World);
-		if (!Session->NeedsEntryRecovery() && (World->URL.HasOption(TEXT("MMOEntry")) || Session->GetLoginPhase() == EGameLoginPhase::Accepted))
+		if (!Session->HasWorldEntryFailed() &&
+			(World->URL.HasOption(TEXT("MMOEntry")) || Session->GetSessionPhase() == EGameSessionPhase::Accepted))
 		{
 			// The entry game mode owns input across completion and disconnect.
 			if (!World->URL.HasOption(TEXT("MMOEntry"))) Controller->SetInputMode(FInputModeUIOnly());
@@ -91,7 +92,7 @@ private:
 	}
 
 private:
-	TMap<TWeakObjectPtr<UWorld>, FPresentation> Presentations;
+	TMap<TWeakObjectPtr<UWorld>, FLoginScreenView> Presentations;
 };
 
 IMPLEMENT_PRIMARY_GAME_MODULE(FMMOClientModule, MMO_Client, "MMO_Client");

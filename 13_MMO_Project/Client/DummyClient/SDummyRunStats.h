@@ -15,9 +15,10 @@ namespace DummyClient
 	// 기능별 집계는 하위 구조로 둔다.
 	struct SDummyRunStats
 	{
-		std::array<UINT64, kDummyPhaseNames.size()> m_stages{};
+		std::array<UINT64, kDummyPhaseNames.size()> m_phaseEntries{};
 		Move::SMoveStats m_move;
 		Hunt::SHuntStats m_hunt;
+		Skill::SSkillStats m_skill;
 		View::SViewStats m_view;
 		UINT64 m_firstReady = 0;			// 처음 Ready가 된 봇 수 (재입장 제외)
 		UINT64 m_gracefulDisconnects = 0;	// 재접속을 위해 정상 종료로 끊은 수
@@ -31,10 +32,10 @@ namespace DummyClient
 		// 샘플을 자르더라도 전체 실패 건수는 유지한다.
 		void Merge(const SDummyRunStats &stats) noexcept
 		{
-			const size_t stageCount = m_stages.size();
+			const size_t stageCount = m_phaseEntries.size();
 			for (size_t index = 0; index < stageCount; ++index)
 			{
-				m_stages[index] += stats.m_stages[index];
+				m_phaseEntries[index] += stats.m_phaseEntries[index];
 			}
 			for (size_t index = 0; m_failureCount + index < m_failures.size() && index < stats.m_failureCount; ++index)
 			{
@@ -43,6 +44,7 @@ namespace DummyClient
 			m_failureCount += stats.m_failureCount;
 			m_move.Merge(stats.m_move);
 			m_hunt.Merge(stats.m_hunt);
+			m_skill.Merge(stats.m_skill);
 			m_view.Merge(stats.m_view);
 			m_firstReady += stats.m_firstReady;
 			m_gracefulDisconnects += stats.m_gracefulDisconnects;
@@ -52,7 +54,7 @@ namespace DummyClient
 			m_reconnectFailures += stats.m_reconnectFailures;
 		}
 
-		void Fail(const char *pReason, DWORD botNumber = 0, EDummyPhase phase = EDummyPhase::Idle, DWORD error = 0,
+		void RecordFailure(const char *pReason, DWORD botNumber = 0, EDummyPhase phase = EDummyPhase::Idle, DWORD error = 0,
 			UINT64 detail = 0) noexcept
 		{
 			if (m_failureCount < m_failures.size())

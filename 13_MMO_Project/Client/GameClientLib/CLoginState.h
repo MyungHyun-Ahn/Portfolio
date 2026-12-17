@@ -3,7 +3,7 @@
 namespace GameClientLib
 {
 	// 연결마다 하나만 소유한다. 송신 접수 전과 단절 후에는 응답을 채택하지 않는다.
-	class CLoginResponse final
+	class CLoginState final
 	{
 	public:
 		enum class EState

@@ -21,7 +21,7 @@ private:
 	bool bGameplayDebug = false;
 	UPROPERTY(Transient)
 	TObjectPtr<class ULineBatchComponent> DebugLines;
-	friend class AMMOEntryGameMode;
+	friend class AMMOWorldGameMode;
 	UPROPERTY(VisibleInstanceOnly, Category="MMO")
 	uint64 NetEntityId = 0;
 };

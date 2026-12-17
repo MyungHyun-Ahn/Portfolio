@@ -1,6 +1,6 @@
 #include "CoreMinimal.h"
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
-#include "MMOEntryPlayerController.h"
+#include "MMOGamePlayerController.h"
 #include "MMOSelfCharacter.h"
 #include "GameClientSubsystem.h"
 #include "Components/CapsuleComponent.h"
@@ -24,7 +24,7 @@ FAutoConsoleCommandWithWorld DebugWire(TEXT("MMO.Test.GameplayDebug"), TEXT("Obs
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(GI, [GI, Stage = 0](float) mutable
     {
         auto* World = GI->GetWorld();
-        auto* PC = World ? Cast<AMMOEntryPlayerController>(GI->GetFirstLocalPlayerController(World)) : nullptr;
+        auto* PC = World ? Cast<AMMOGamePlayerController>(GI->GetFirstLocalPlayerController(World)) : nullptr;
         auto* Pawn = PC ? PC->GetPawn<AMMOSelfCharacter>() : nullptr;
         if (!Pawn) return true;
         auto* Login = GI->GetSubsystem<UGameClientSubsystem>();

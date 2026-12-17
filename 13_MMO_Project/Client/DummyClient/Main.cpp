@@ -7,6 +7,7 @@
 #include "Config/SDummyClientConfig.h"
 #include "Move/SMoveStats.h"
 #include "Hunt/SHuntStats.h"
+#include "Skill/SSkillStats.h"
 #include "View/SViewStats.h"
 #include "SDummyRunStats.h"
 #include "CDummyRunner.h"

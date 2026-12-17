@@ -11,7 +11,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Materials/MaterialInterface.h"
-#include "MMOMovementSettings.h"
+#include "MMOPlayerControlSettings.h"
 #include "UObject/ConstructorHelpers.h"
 
 AMMOSelfCharacter::AMMOSelfCharacter()
@@ -28,14 +28,14 @@ AMMOSelfCharacter::AMMOSelfCharacter()
 	AutoPossessAI = EAutoPossessAI::Disabled;
 	bUseControllerRotationYaw = false;
 
-	const auto* Settings = GetDefault<UMMOMovementSettings>();
+	const auto* Settings = GetDefault<UMMOPlayerControlSettings>();
 	USpringArmComponent* Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
 	Arm->SetupAttachment(GetRootComponent());
 	Arm->SetUsingAbsoluteRotation(true);
 	Arm->SetRelativeRotation(FRotator(Settings->CameraPitch, Settings->CameraYaw, 0));
 	Arm->TargetArmLength = Settings->CameraDistanceCm;
 	Arm->bDoCollisionTest = false;
-	auto* Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("EntryCamera"));
+	auto* Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("PlayerCamera"));
 	Camera->SetupAttachment(Arm, USpringArmComponent::SocketName);
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Outline(
 		TEXT("/Game/Art/Outline/M_MonsterHoverOutline.M_MonsterHoverOutline"));
@@ -63,7 +63,7 @@ void AMMOSelfCharacter::UpdateGameplayDebug(const TOptional<FVector2D>& Destinat
 	}
 	FVector Start = GetActorLocation();
 	Start.Z += 2.0 - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	if (auto* Login = GetGameInstance()->GetSubsystem<UGameClientSubsystem>()) Login->DrawSkillAreas(GetWorld(), *DebugLines, Start.Z);
+	if (auto* Session = GetGameInstance()->GetSubsystem<UGameClientSubsystem>()) Session->DrawSkillAreas(GetWorld(), *DebugLines, Start.Z);
 	if (Destination.IsSet()) DebugLines->DrawLine(Start, FVector(Destination.GetValue(), Start.Z), FLinearColor::Green, SDPG_World, 2.f, -1.f);
 }
 

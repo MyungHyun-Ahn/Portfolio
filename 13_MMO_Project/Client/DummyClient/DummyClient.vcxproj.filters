@@ -5,6 +5,7 @@
     <Filter Include="Interface" />
     <Filter Include="Move" />
     <Filter Include="Hunt" />
+    <Filter Include="Skill" />
     <Filter Include="View" />
   </ItemGroup>
   <ItemGroup>
@@ -24,8 +25,8 @@
     <ClCompile Include="Move\CMoveValidator.cpp">
       <Filter>Move</Filter>
     </ClCompile>
-    <ClCompile Include="Hunt\CSkillValidator.cpp">
-      <Filter>Hunt</Filter>
+    <ClCompile Include="Skill\CSkillValidator.cpp">
+      <Filter>Skill</Filter>
     </ClCompile>
     <ClCompile Include="View\CViewValidator.cpp">
       <Filter>View</Filter>
@@ -73,8 +74,11 @@
     <ClInclude Include="Move\CMoveValidator.h">
       <Filter>Move</Filter>
     </ClInclude>
-    <ClInclude Include="Hunt\CSkillValidator.h">
-      <Filter>Hunt</Filter>
+    <ClInclude Include="Skill\CSkillValidator.h">
+      <Filter>Skill</Filter>
+    </ClInclude>
+    <ClInclude Include="Skill\SSkillStats.h">
+      <Filter>Skill</Filter>
     </ClInclude>
     <ClInclude Include="View\CViewValidator.h">
       <Filter>View</Filter>

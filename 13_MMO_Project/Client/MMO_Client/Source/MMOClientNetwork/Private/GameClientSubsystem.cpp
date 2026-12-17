@@ -120,7 +120,7 @@ bool UGameClientSubsystem::GetServer(int32 Index, uint32& OutServerId, FString& 
 	return true;
 }
 
-bool UGameClientSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
+bool UGameClientSubsystem::StartLogin(const FString& Id, uint32 ServerId)
 {
 	check(IsInGameThread());
 	// 서버·네이티브 클라이언트와 같은 규칙(영문 대소문자·숫자·'_' 1~20자)으로 세션을 건드리기 전에 거른다.
@@ -170,21 +170,21 @@ bool UGameClientSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 				return false;
 			}
 		}
-		Session = GameClientLib::Create(TCHAR_TO_ANSI(*Ip), static_cast<uint16>(Port));
+		Session = GameClientLib::CreateGameClient(TCHAR_TO_ANSI(*Ip), static_cast<uint16>(Port));
 		bStartFailed = !Session;
 		if (!Session)
 		{
 			return false;
 		}
-		// UE 입력과 같은 MMOMovementSettings 섹션을 읽되, 네트워크 모듈은 게임 모듈에 의존하지 않는다.
-		const TCHAR* MovementSection = TEXT("/Script/MMO_Client.MMOMovementSettings");
+		// UE 입력과 같은 MMOPlayerControlSettings 섹션을 읽되, 네트워크 모듈은 게임 모듈에 의존하지 않는다.
+		const TCHAR* MovementSection = TEXT("/Script/MMO_Client.MMOPlayerControlSettings");
 		double MarginCm, HoldSeconds;
 		if (!GConfig->GetDouble(MovementSection, TEXT("ApproachMarginCm"), MarginCm, GGameIni) ||
 			!GConfig->GetDouble(MovementSection, TEXT("HoldIntervalSeconds"), HoldSeconds, GGameIni) ||
 			!Session->ConfigureApproach(MarginCm, HoldSeconds))
 		{
 			UE_LOG(LogTemp, Error, TEXT("event=invalid_approach_settings | Invalid approach margin or hold interval"));
-			GameClientLib::Destroy(Session);
+			GameClientLib::DestroyGameClient(Session);
 			Session = nullptr;
 			bStartFailed = true;
 			return false;
@@ -193,7 +193,7 @@ bool UGameClientSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 		FWorldDelegates::OnWorldCleanup.AddWeakLambda(this, [this](UWorld* World, bool, bool)
 		{
 			// 출발 월드의 여행은 연결을 유지하고 입장 월드의 종료만 정리한다.
-			if (CompletionWorld.Get() == World) CloseSession();
+			if (EnteredWorld.Get() == World) CloseSession();
 		});
 		GEngine->OnTravelFailure().AddWeakLambda(this, [this](UWorld* FailedWorld, ETravelFailure::Type, const FString&)
 		{
@@ -204,8 +204,8 @@ bool UGameClientSubsystem::SubmitLoginId(const FString& Id, uint32 ServerId)
 		});
 		TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UGameClientSubsystem::TickSession));
 	}
-	if (!Session->Submit(*Id)) return false;
-	CompletionWorld.Reset();
+	if (!Session->SubmitLogin(*Id)) return false;
+	EnteredWorld.Reset();
 	return true;
 }
 
@@ -242,7 +242,7 @@ void UGameClientSubsystem::FailWorldEntry()
 	RemoveCover();
 }
 
-void UGameClientSubsystem::OnSelfCameraView(const UWorld* World, uint64 EntityId)
+void UGameClientSubsystem::BeginCoverFadeOnSelfView(const UWorld* World, uint64 EntityId)
 {
 	uint64 Id;
 	int32 X, Y;
@@ -260,24 +260,24 @@ bool UGameClientSubsystem::TickSession(float DeltaSeconds)
 	// 진행 → 수신 순서다. 지난 프레임까지의 이동만 이번 경과 시간만큼 진행하고, 이번에 받은 통지·보정은 받은 좌표에 둔 채
 	// 다음 프레임부터 진행한다. 긴 프레임 직후에도 새 통지를 그 시간만큼 앞질러 보내지 않는다.
 	// 서버 틱과 맞추지 않는다. 직선 등속 이동이라 경과 시간을 나눠 진행해도 같은 시각의 위치는 같다.
-	if (CanMove(World))
+	if (IsGameplayReady(World))
 	{
 		Session->StepMovement(Nearby.Get(), DeltaSeconds);
 	}
-	if (Nearby) Nearby->StepSkillFlashes(DeltaSeconds);
-	const auto PreviousPhase = Session->GetPhase();
-	Session->Tick(World && World == CompletionWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr, DeltaSeconds);
-	if (Nearby && Session->GetPhase() == GameClientLib::EPhase::Failed)
+	if (Nearby) Nearby->StepSkillFx(DeltaSeconds);
+	const auto PreviousPhase = Session->GetLoginPhase();
+	Session->Tick(World && World == EnteredWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr, DeltaSeconds);
+	if (Nearby && Session->GetLoginPhase() == GameClientLib::ELoginPhase::Failed)
 	{
 		Nearby->Clear();
 		Nearby.Reset();
-		CompletionWorld.Reset();
+		EnteredWorld.Reset();
 	}
-	if (Session->GetPhase() == GameClientLib::EPhase::Failed || Session->IsEntryRejected())
+	if (Session->GetLoginPhase() == GameClientLib::ELoginPhase::Failed || Session->IsEntryRejected())
 	{
 		FailWorldEntry();
 	}
-	else if (PreviousPhase != GameClientLib::EPhase::Accepted && Session->GetPhase() == GameClientLib::EPhase::Accepted)
+	else if (PreviousPhase != GameClientLib::ELoginPhase::Accepted && Session->GetLoginPhase() == GameClientLib::ELoginPhase::Accepted)
 	{
 		ShowCover();
 	}
@@ -319,7 +319,7 @@ bool UGameClientSubsystem::TickSession(float DeltaSeconds)
 		bAwaitingCover = true;
 		TravelMapId = MapId;
 		TravelInstanceId = InstanceId;
-		CompletionWorld.Reset();
+		EnteredWorld.Reset();
 		TravelTicket.Reset();
 			}
 			if (bAwaitingCover)
@@ -348,7 +348,7 @@ bool UGameClientSubsystem::TickSession(float DeltaSeconds)
 		DepartureWorld = World;
 		TravelTicket = FGuid::NewGuid().ToString();
 		UE_LOG(LogTemp, Log, TEXT("event=world_travel_requested map=%u instance=%llu package=%s"), MapId, InstanceId, *Target);
-		UGameplayStatics::OpenLevel(World, FName(*Target), true, TEXT("game=/Script/MMO_Client.MMOEntryGameMode?MMOEntry=") + TravelTicket);
+		UGameplayStatics::OpenLevel(World, FName(*Target), true, TEXT("game=/Script/MMO_Client.MMOWorldGameMode?MMOEntry=") + TravelTicket);
 	}
 	else if (!TravelTicket.IsEmpty() && DepartureWorld.Get() != World && World->HasBegunPlay())
 		{
@@ -359,10 +359,10 @@ bool UGameClientSubsystem::TickSession(float DeltaSeconds)
 				return true;
 			}
 		TravelTicket.Reset(); // 접수 실패도 자동 재시도하지 않는다.
-		const bool bSubmitted = Session->RequestCompletion();
+		const bool bSubmitted = Session->RequestWorldMoveCompletion();
 		if (bSubmitted)
 		{
-			CompletionWorld = World;
+			EnteredWorld = World;
 			PreloadSkillAssets();
 			Nearby = MakePimpl<FNearbyActors>(*World);
 		}
@@ -372,35 +372,36 @@ bool UGameClientSubsystem::TickSession(float DeltaSeconds)
 	return true;
 }
 
-bool UGameClientSubsystem::CanMove(const UWorld* World) const
+bool UGameClientSubsystem::IsGameplayReady(const UWorld* World) const
 {
 	return bMovementConfigured && IsEnteredWorld(World);
 }
 
 bool UGameClientSubsystem::IsEnteredWorld(const UWorld* World) const
 {
-	return World && World == CompletionWorld.Get() && World == GetGameInstance()->GetWorld() && !World->bIsTearingDown && Session &&
-		Session->GetPhase() == GameClientLib::EPhase::Accepted;
+	return World && World == EnteredWorld.Get() && World == GetGameInstance()->GetWorld() && !World->bIsTearingDown && Session &&
+		Session->GetLoginPhase() == GameClientLib::ELoginPhase::Accepted;
 }
 
 bool UGameClientSubsystem::StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample)
 {
-	return CanMove(World) && Session->StartSelfMove(X, Y, bHeldSample);
+	return IsGameplayReady(World) && Session->StartSelfMove(X, Y, bHeldSample);
 }
 
 bool UGameClientSubsystem::RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim)
 {
-	return CanMove(World) && Session->RequestSkill(Nearby.Get(), SkillId, Target, FMath::RoundToInt32(Aim.X), FMath::RoundToInt32(Aim.Y));
+	return IsGameplayReady(World) && Session->RequestSkill(Nearby.Get(), SkillId, Target, FMath::RoundToInt32(Aim.X),
+		FMath::RoundToInt32(Aim.Y));
 }
 
 bool UGameClientSubsystem::RequestSkillOrApproach(const UWorld* World, uint32 SkillId, uint64 Target)
 {
-	return CanMove(World) && Session->RequestSkillOrApproach(Nearby.Get(), SkillId, Target);
+	return IsGameplayReady(World) && Session->RequestSkillOrApproach(Nearby.Get(), SkillId, Target);
 }
 
 void UGameClientSubsystem::CancelApproach(const UWorld* World)
 {
-	if (CanMove(World))
+	if (IsGameplayReady(World))
 	{
 		Session->CancelApproach();
 	}
@@ -409,7 +410,7 @@ void UGameClientSubsystem::CancelApproach(const UWorld* World)
 ANearbyMonster* UGameClientSubsystem::FindApproachTarget(const UWorld* World) const
 {
 	unsigned long long Target{};
-	return CanMove(World) && Nearby && Session->FindApproachTarget(Target) ? Nearby->FindMonster(Target) : nullptr;
+	return IsGameplayReady(World) && Nearby && Session->GetApproachTarget(Target) ? Nearby->FindMonster(Target) : nullptr;
 }
 
 TOptional<float> UGameClientSubsystem::SelfCastProgress(const UWorld* World) const
@@ -425,14 +426,14 @@ TOptional<float> UGameClientSubsystem::SelfCastProgress(const UWorld* World) con
 float UGameClientSubsystem::SkillReadyFraction(const UWorld* World, uint32 SkillId) const
 {
 	double Remain, Total;
-	if (CanMove(World) && Session->GetSkillCooldown(SkillId, Remain, Total) && Total > 0)
+	if (IsGameplayReady(World) && Session->GetSkillCooldown(SkillId, Remain, Total) && Total > 0)
 		return FMath::Clamp(1. - Remain / Total, 0., 1.);
 	return 1.f;
 }
 
 void UGameClientSubsystem::StopSelfMove(const UWorld* World)
 {
-	if (CanMove(World)) Session->StopSelfMove();
+	if (IsGameplayReady(World)) Session->StopSelfMove();
 }
 
 bool UGameClientSubsystem::RequestWorldMove(const UWorld* World, uint32 MapId)
@@ -454,36 +455,36 @@ void UGameClientSubsystem::DrawSkillAreas(const UWorld* World, ULineBatchCompone
 
 bool UGameClientSubsystem::GetSelfDestination(const UWorld* World, FVector2D& Destination) const
 {
-	return CanMove(World) && Session->GetSelfDestination(Destination.X, Destination.Y);
+	return IsGameplayReady(World) && Session->GetSelfDestination(Destination.X, Destination.Y);
 }
 
 bool UGameClientSubsystem::GetSelfMotion(const UWorld* World, double& X, double& Y, double& VX, double& VY) const
 {
-	return CanMove(World) && Session->GetSelfMotion(X, Y, VX, VY);
+	return IsGameplayReady(World) && Session->GetSelfMotion(X, Y, VX, VY);
 }
 
 bool UGameClientSubsystem::GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const
 {
-	return World && CompletionWorld.Get() == World && GetGameInstance()->GetWorld() == World &&
-		!World->bIsTearingDown && Session && Session->GetPhase() == GameClientLib::EPhase::Accepted &&
+	return World && EnteredWorld.Get() == World && GetGameInstance()->GetWorld() == World &&
+		!World->bIsTearingDown && Session && Session->GetLoginPhase() == GameClientLib::ELoginPhase::Accepted &&
 		Session->GetSelfSpawn(Id, X, Y);
 }
 
-EGameLoginPhase UGameClientSubsystem::GetLoginPhase() const
+EGameSessionPhase UGameClientSubsystem::GetSessionPhase() const
 {
 	if (!Session)
 	{
-		return bStartFailed ? EGameLoginPhase::Failed : EGameLoginPhase::Idle;
+		return bStartFailed ? EGameSessionPhase::Failed : EGameSessionPhase::Idle;
 	}
-	using GameClientLib::EPhase;
-	switch (Session->GetPhase())
+	using GameClientLib::ELoginPhase;
+	switch (Session->GetLoginPhase())
 	{
-	case EPhase::Idle: return EGameLoginPhase::Idle;
-	case EPhase::Connecting: return EGameLoginPhase::Connecting;
-	case EPhase::Waiting: return EGameLoginPhase::Waiting;
-	case EPhase::Rejected: return EGameLoginPhase::Rejected;
-	case EPhase::Accepted: return EGameLoginPhase::Accepted;
-	default: return EGameLoginPhase::Failed;
+	case ELoginPhase::Idle: return EGameSessionPhase::Idle;
+	case ELoginPhase::Connecting: return EGameSessionPhase::Connecting;
+	case ELoginPhase::Waiting: return EGameSessionPhase::Waiting;
+	case ELoginPhase::Rejected: return EGameSessionPhase::Rejected;
+	case ELoginPhase::Accepted: return EGameSessionPhase::Accepted;
+	default: return EGameSessionPhase::Failed;
 	}
 }
 
@@ -496,7 +497,7 @@ void UGameClientSubsystem::CloseSession()
 	bMovementConfigured = false;
 	if (Nearby) Nearby->Clear();
 	Nearby.Reset();
-	CompletionWorld.Reset();
+	EnteredWorld.Reset();
 	TravelMapId = 0;
 	TravelInstanceId = 0;
 	PendingMoveMapId = 0;
@@ -507,7 +508,7 @@ void UGameClientSubsystem::CloseSession()
 	TickHandle.Reset();
 	if (Session)
 	{
-		GameClientLib::Destroy(Session);
+		GameClientLib::DestroyGameClient(Session);
 		Session = nullptr;
 	}
 }

@@ -21,13 +21,13 @@ namespace DummyClient
 
 		void runClients(const ClientNetworkLib::SClientNetworkSettings &networkSettings, TClock::time_point deadline);
 		// 설정에서 켠 기능별 행동과 검증기를 봇에 붙인다.
-		void addBehaviors(CDummyClient &client, SDummyRunStats &stats) const;
+		void attachFeatures(CDummyClient &client, SDummyRunStats &stats) const;
 
 		[[nodiscard]]
-		bool saveSummary(const std::filesystem::path &path, const std::string &runId,
+		bool writeRunSummary(const std::filesystem::path &path, const std::string &runId,
 			const ClientNetworkLib::SClientNetworkSettings &networkSettings, long long startUnixMilliseconds, int exitCode) const;
 		// 결과 파일의 "view" 항목
-		void saveViewSummary(std::ostream &file) const;
+		void writeViewSection(std::ostream &file) const;
 
 	private:
 		std::vector<SAppWorkerResult> 	m_appWorkers;

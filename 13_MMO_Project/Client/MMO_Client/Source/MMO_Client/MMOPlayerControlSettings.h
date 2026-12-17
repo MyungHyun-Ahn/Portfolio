@@ -1,10 +1,10 @@
 #pragma once
 
 #include "Engine/DeveloperSettings.h"
-#include "MMOMovementSettings.generated.h"
+#include "MMOPlayerControlSettings.generated.h"
 
 UCLASS(Config=Game, DefaultConfig, meta=(DisplayName="MMO Movement"))
-class UMMOMovementSettings final : public UDeveloperSettings
+class UMMOPlayerControlSettings final : public UDeveloperSettings
 {
 	GENERATED_BODY()
 public:

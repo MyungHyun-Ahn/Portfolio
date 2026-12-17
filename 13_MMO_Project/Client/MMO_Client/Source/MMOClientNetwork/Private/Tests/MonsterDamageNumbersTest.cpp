@@ -53,7 +53,7 @@ bool FMonsterDamageNumbersTest::RunTest(const FString&)
 	World->BeginPlay();
 	auto Spawn = [&](uint64 Id) {
 		auto* Actor = World->SpawnActor<ANearbyMonster>();
-		Actor->SetAppearance(Id, nullptr, 1.f, FText::FromString(TEXT("Monster")), 100, 100);
+		Actor->InitializeFromSpawn(Id, nullptr, 1.f, FText::FromString(TEXT("Monster")), 100, 100);
 		if (!Actor->HasActorBegunPlay()) Actor->DispatchBeginPlay();
 		return Actor;
 	};
@@ -103,7 +103,7 @@ bool FMonsterDamageNumbersTest::RunTest(const FString&)
 	Step(2);
 	TestEqual(TEXT("Only first expires"), RowsOn(*A).Num(), 2);
 	A->ApplyHit(34, 0);
-	A->FinishDespawn();
+	A->BeginDespawn();
 	// 늦게 뜬 33도 자기 수명이 지나면 사라진다.
 	Step(50);
 	TestEqual(TEXT("Other target expired"), RowsOn(*B).Num(), 0);
