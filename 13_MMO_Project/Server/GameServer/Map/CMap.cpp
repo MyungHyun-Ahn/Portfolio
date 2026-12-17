@@ -165,9 +165,10 @@ namespace GameServer::Map
 	{
 		for (const auto &[playerId, spCharacter] : m_players)
 		{
-			// 입장 대기 중인 플레이어는 이동 요청이 거절되어 목적지가 없으므로 움직이지 않는다.
-			const bool wasMoving = spCharacter && spCharacter->GetDestination().has_value();
-			if (!wasMoving)
+			// 입장 대기 중이거나, 목적지가 없으면 이동하지 않는다.
+			// - 현재 Character의 OnUpdate는 이동만 하므로 목적지가 없으면 거른다.
+			// - 나중에 다른 행동이 추가되면 조건 체크 변경 필요
+			if (!spCharacter || IsWorldMovePending(playerId) || !spCharacter->GetDestination())
 			{
 				continue;
 			}

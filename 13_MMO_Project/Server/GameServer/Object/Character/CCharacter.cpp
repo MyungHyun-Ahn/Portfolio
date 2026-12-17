@@ -147,6 +147,14 @@ namespace GameServer::Object::Character
 		// 캐스팅 중인 스킬이 있다면 취소한다. 놓은 스킬 객체(지속 범위)는 시전자가 없으면 피해를 계산할 수 없으므로 뺀다.
 		m_skillManager.CancelCast();
 		m_skillManager.RemoveSkillObjects();
+
+		// 맵 이동 시 목적지를 지운다.
+		StopMove();
+
+		// 접수가 거절되면, 캐릭터가 이 맵에 남는다.
+		// - 이때 지운 목적지/스킬은 되돌리지 않는다.
+		// - 발생 가능한 경로 : 대상 맵이 닫히는 경우
+		// - 매우 드문 경우기 때문에 주변에 정리 통지를 보내지 않는다.
 	}
 
 	bool CCharacter::sendMoveSyncIfNeeded(int32 clientXCm, int32 clientYCm) const
