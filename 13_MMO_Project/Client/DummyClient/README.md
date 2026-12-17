@@ -127,6 +127,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `hunt` | 대상을 골라 걸어가기 시작한 수(`targets`), 보낸 스킬 요청(`skill_requested`), 승인(`skill_approved`), Ready에서 벗어날 때 응답이 없던 요청(`unanswered`)과 강제 종료로 버린 요청(`abandoned`), 내가 시전자인 타격 항목(`hits`, 타수마다 하나)과 피해 합(`damage`), 내 타격으로 체력이 0이 된 몬스터(`kills`), 대기 중인 요청이 없는데 온 응답(`unexpected`), 짝지은 응답의 평균·최대 시간(`response_time_us`, 앱 워커 Tick 간격만큼 늦게 잡힐 수 있음), 스킬 ID별 요청·승인·거절·타격·피해(`skills`, 설정 목록 순서로 쓰고 쓰지 못한 스킬도 0으로 남김). 타격은 받은 통지 기준이라 지속 범위·투사체의 타격도 들어가지만, 대상 자리가 내 시야 밖이면 빠진다 |
 | `skill_rejections` | 스킬 거절 사유별 수(`Rejected`, `UnknownSkill`, `SkillCooldown`, `SkillOutOfRange`) |
 | `reconnect` | 처음 `Ready`가 된 봇 수(`first_ready`), 정상·강제로 끊은 수, 재접속 시작 수, 다시 `Ready`가 된 수, 재접속 중 실패 수 |
+| `max_tick_events` | 봇 `Tick()` 한 번에 처리한 최대 이벤트 수. `Tick()`은 시작할 때 쌓여 있던 만큼 처리하므로, 수신이 처리 속도보다 앞선 정도를 보여 준다 |
 | `failure_count`, `failures` | 실패 건수와 샘플(사유, 봇 로그인 ID, 단계, 오류 코드, 사유별 추가 값 `detail`) |
 | `app_workers` | 워커별 스레드 ID, 봇 수, 처음 `Ready`가 된 수, 종료 이벤트 수 |
 

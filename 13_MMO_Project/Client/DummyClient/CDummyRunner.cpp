@@ -573,6 +573,7 @@ namespace DummyClient
 			<< ", \"UnknownSkill\": " << count(GameData::EResultCode::UnknownSkill)
 			<< ", \"SkillCooldown\": " << count(GameData::EResultCode::SkillCooldown)
 			<< ", \"SkillOutOfRange\": " << count(GameData::EResultCode::SkillOutOfRange) << "}";
+		file << ",\n  \"max_tick_events\": " << m_stats.m_maxTickEvents;
 		file << ",\n  \"failure_count\": " << m_stats.m_failureCount << ",\n  \"failures\": [";
 		for (size_t index = 0; index < m_stats.m_failureCount && index < m_stats.m_failures.size(); ++index)
 		{

@@ -26,15 +26,16 @@ namespace ClientNetworkLib
 	}
 
 	// 클라이언트는 Tick을 가지고 매 프레임마다 이 함수를 호출한다.
-	void CClient::Tick() noexcept
+	size_t CClient::Tick() noexcept
 	{
 		if (!IsActive())
-			return;
+			return 0;
 
-		// 매 Tick() 호출마다 kMaxEventsPerTick의 개수만큼 메일박스 이벤트를 꺼내서 처리한다.
-		constexpr int kMaxEventsPerTick = 64;
+		// 시작할 때 쌓여 있던 수만큼만 꺼낸다. 처리 중에 들어온 이벤트로 Tick이 끝나지 않는 일을 막는다.
+		const size_t eventCount = m_network.GetQueuedEventCount(m_sessionId);
 		SClientEvent event;
-		for (int count = 0; count < kMaxEventsPerTick && m_network.TryPopEvent(m_sessionId, event); ++count)
+		size_t count = 0;
+		for (; count < eventCount && m_network.TryPopEvent(m_sessionId, event); ++count)
 		{
 			switch (event.m_kind)
 			{
@@ -67,6 +68,7 @@ namespace ClientNetworkLib
 			}
 			}
 		}
+		return count;
 	}
 
 	bool CClient::IsActive() const noexcept

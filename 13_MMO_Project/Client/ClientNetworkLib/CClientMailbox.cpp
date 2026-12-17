@@ -27,6 +27,12 @@ namespace ClientNetworkLib
 		return true;
 	}
 
+	size_t CClientMailbox::getQueuedEventCount() noexcept
+	{
+		std::lock_guard mailboxLock(m_mailboxLock);
+		return (m_hasConnected ? 1 : 0) + m_packets.size() + (m_terminal ? 1 : 0);
+	}
+
 	bool CClientMailbox::pushPacket(std::shared_ptr<CSerializableBuffer> spPacket) noexcept
 	{
 		std::lock_guard mailboxLock(m_mailboxLock);

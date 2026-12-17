@@ -13,7 +13,8 @@ namespace ClientNetworkLib
 		void Disconnect() noexcept;
 
 		// 연결 상태와 콜백은 Tick()을 호출하는 앱 스레드에서 처리한다.
-		void Tick() noexcept;
+		// 시작할 때 메일박스에 쌓여 있던 이벤트만 처리하고, 그 수를 돌려준다. 처리 중에 들어온 것은 다음 Tick에서 처리한다.
+		size_t Tick() noexcept;
 
 		[[nodiscard]]
 		bool IsActive() const noexcept;

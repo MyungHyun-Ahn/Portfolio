@@ -110,7 +110,8 @@ namespace DummyClient
 		{
 			stepMovement(now);
 		}
-		Tick();
+		const size_t eventCount = Tick();
+		m_stats.m_maxTickEvents = (std::max)(m_stats.m_maxTickEvents, static_cast<UINT64>(eventCount));
 		updatePhase(now);
 		if (m_phase != EDummyPhase::Ready)
 		{

@@ -28,6 +28,9 @@ namespace ClientNetworkLib
 		// Stop 이후에도 읽을 수 있다. 종료 이벤트를 읽으면 해당 ID의 Mailbox가 제거된다.
 		[[nodiscard]]
 		bool TryPopEvent(SessionId sessionId, SClientEvent &outEvent) noexcept;
+		// 지금 메일박스에 쌓여 있는 이벤트 수. 메일박스가 없으면 0이다.
+		[[nodiscard]]
+		size_t GetQueuedEventCount(SessionId sessionId) noexcept;
 
 		// MakeShared()으로 만든 새 패킷을 한 번만 넘긴다. 송신 접수 후에는 내용이나 커서를 변경하지 않는다.
 		[[nodiscard]]

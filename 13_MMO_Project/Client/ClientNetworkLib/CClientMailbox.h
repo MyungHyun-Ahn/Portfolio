@@ -18,6 +18,8 @@ namespace ClientNetworkLib
 
 		[[nodiscard]]
 		bool tryPop(SClientEvent &outEvent) noexcept;
+		[[nodiscard]]
+		size_t getQueuedEventCount() noexcept;
 
 		[[nodiscard]]
 		bool pushPacket(std::shared_ptr<NetworkCommonLib::CSerializableBuffer> spPacket) noexcept;

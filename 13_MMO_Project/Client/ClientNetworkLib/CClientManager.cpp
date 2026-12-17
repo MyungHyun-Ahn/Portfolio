@@ -143,6 +143,13 @@ namespace ClientNetworkLib
 		return true;
 	}
 
+	size_t CClientManager::GetQueuedEventCount(SessionId sessionId) noexcept
+	{
+		std::lock_guard sessionTableLock(m_sessionTableLock);
+		const auto found = m_mailboxes.find(sessionId);
+		return found == m_mailboxes.end() ? 0 : found->second->getQueuedEventCount();
+	}
+
 	bool CClientManager::SendPacket(SessionId sessionId, std::shared_ptr<CSerializableBuffer> spMessage) noexcept
 	{
 		if (spMessage == nullptr || !spMessage->IsHeapAllocated())
