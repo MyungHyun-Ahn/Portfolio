@@ -138,8 +138,10 @@ namespace GameServer::Object::Character
 
 	void CCharacter::OnEnterMap() noexcept
 	{
-		// 이동 잠금 상태를 초기화한다.
+		// 이전 맵에서 걸린 이동 잠금과 이전 맵의 목적지를 지운다.
+		// - 인수한 뒤 입장을 마칠 때까지는 맵이 갱신하지 않으므로(IsWorldMovePending) 이전 목적지로 걷지 않는다.
 		m_moveLockedUntil = {};
+		StopMove();
 	}
 
 	void CCharacter::OnLeaveMap() noexcept
@@ -148,13 +150,10 @@ namespace GameServer::Object::Character
 		m_skillManager.CancelCast();
 		m_skillManager.RemoveSkillObjects();
 
-		// 맵 이동 시 목적지를 지운다.
-		StopMove();
-
 		// 접수가 거절되면, 캐릭터가 이 맵에 남는다.
-		// - 이때 지운 목적지/스킬은 되돌리지 않는다.
+		// - 이때 지운 스킬은 되돌리지 않는다.
 		// - 발생 가능한 경로 : 대상 맵이 닫히는 경우
-		// - 매우 드문 경우기 때문에 주변에 정리 통지를 보내지 않는다.
+		// - 취소한 시전에 대한 별도 통지는 보내지 않는다.
 	}
 
 	bool CCharacter::sendMoveSyncIfNeeded(int32 clientXCm, int32 clientYCm) const

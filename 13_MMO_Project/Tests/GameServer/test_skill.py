@@ -67,6 +67,8 @@ SWEEP_COOLDOWN_SECONDS = 3
 # - 옆: 섹터 (17, 17), 45도 방향이라 부채꼴 안
 # - 뒤: 섹터 (15, 16), 보이지만 꼭짓점에서 300 cm 뒤라 몸 반지름과 허용 오차(190)를 더해도 닿지 않는다
 SWEEP_SECTOR_SIZE_CM = 300
+# 지속 범위 시험만 쓰는 섹터 크기. 맵 끝(-5000)부터 세면 y = 150이 경계라 옆 무리(y = 150)만 다른 섹터에 있다.
+EFFECT_SECTOR_SIZE_CM = 515
 SWEEP_AIM = (100, 0)
 SWEEP_FRONT = (200301, 150, 0, 0)
 SWEEP_SIDE = (200302, 150, 150, 0)
@@ -1093,7 +1095,10 @@ def run_area_effect(executable, workspace, data):
                 # 범위 밖 제외: 상한이 넉넉한 장판을 앞 무리 위에 놓는다. 옆 무리(150 cm 떨어짐)는 몸이 큰 우두머리(반지름 60)만
                 # 원(반지름 100)에 걸치고 하이에나(반지름 40)는 완전히 밖이다. 앞 무리 넷과 옆 우두머리만 맞는다.
                 # 두 무리는 다른 섹터라 피해 통지가 섹터마다 하나씩 오고, 한 틱 뒤 사라진다.
-                effect, _ = place(caster, caster_entity, 3, WIDE, front_aim, (observer,))
+                # 중심을 y = -10에 두면 원의 끝(y = 90)과 섹터 경계(y = 150) 사이가 정확히 몬스터 최대 몸 반지름(60)이다.
+                # 사각형을 그만큼 넓혀야 옆 섹터를 돌아 우두머리를 맞힌다. 덜 넓히면(예: 42) 놓친다.
+                wide_aim = (front_aim[0], front_aim[1] - 10)
+                effect, _ = place(caster, caster_entity, 3, WIDE, wide_aim, (observer,))
                 packets = []
                 while not packets or packets[-1] != ('despawn', effect):
                     packets.append(read_packet(caster))
@@ -1425,7 +1430,7 @@ if __name__ == '__main__':
                                    skills=[CAPPED_ROW, AIMED_ROW, NUKE_ROW, MULTI_ROW])
         cast_data = create_fixture(workspace / 'cast-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
                                    skills=[CHANT_ROW, NUKE_ROW, WALK_CAST_ROW], check_values={5: CAST_TOLERANCE_MS})
-        effect_data = create_fixture(workspace / 'effect-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[POOL_ROW, WIDE_ROW])
+        effect_data = create_fixture(workspace / 'effect-fixture', SWEEP_SPAWNERS, EFFECT_SECTOR_SIZE_CM, skills=[POOL_ROW, WIDE_ROW])
         projectile_data = create_fixture(workspace / 'projectile-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
                                          skills=[ARROW_ROW, LANCE_ROW, SLOW_ROW])
         projectile_hit_data = create_fixture(workspace / 'projectile-hit-fixture', HIT_SPAWNERS, SWEEP_SECTOR_SIZE_CM,

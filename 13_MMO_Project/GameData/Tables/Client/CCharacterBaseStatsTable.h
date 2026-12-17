@@ -30,7 +30,7 @@ namespace GameData::Client::Player
 			return true;
 		}
 
-		// 클라이언트는 이동 속도만 받는다. 서버와 같이 단일 행이고 속도가 0보다 커야 한다.
+		// 클라이언트는 Shared 열(이동 속도, 몸 반지름)만 받는다. 서버와 같이 단일 행이고 두 값 모두 0보다 커야 한다.
 		[[nodiscard]]
 		bool Validate() const override
 		{
@@ -38,7 +38,8 @@ namespace GameData::Client::Player
 			{
 				return false;
 			}
-			return GetRows().begin()->second.GetMoveSpeedCmPerSecond() > 0;
+			const auto &row = GetRows().begin()->second;
+			return row.GetMoveSpeedCmPerSecond() > 0 && row.GetBodyRadiusCm() > 0;
 		}
 
 		[[nodiscard]]

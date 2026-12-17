@@ -71,7 +71,7 @@ namespace GameServer::Skill
 		[[nodiscard]]
 		std::vector<Object::Monster::CMonster *>	findAutoTargets(const GameData::Server::Skill::SSkillRow &skill,
 													const Game::SReqSkill &request, GameCoreLib::Geometry::SCoord2D origin) const;
-		// NonTarget 즉발 스킬의 대상을 찾는다. 범위를 origin(승인할 때 고정한 기준점)에 놓고, 소유 객체에게 보이는 살아 있는 몬스터 중
+		// NonTarget 즉발 스킬의 대상을 찾는다. 범위를 origin(승인할 때 고정한 기준점)에 놓고, 시야와 상관없이 살아 있는 몬스터 중
 		// 몸이 범위에 걸치는 것을 순회 순서대로 MaxTargetCount까지 고른다. 상한을 넘으면 어느 대상이 맞는지는 정하지 않는다. 허용 오차는 쓰지 않는다.
 		// checkSkill이 승인한 요청만 넘긴다(범위를 만들 수 있다).
 		[[nodiscard]]

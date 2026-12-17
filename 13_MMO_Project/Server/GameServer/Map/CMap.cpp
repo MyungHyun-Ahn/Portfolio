@@ -335,10 +335,8 @@ namespace GameServer::Map
 			return nullptr;
 		}
 
-		// 이동 중에 다른 맵에서 넘어왔다면 이전 맵의 목적지로 걷지 않도록 멈춘 뒤 스폰 좌표에 놓는다.
-		// 이전 맵에서 걸린 이동 잠금도 여기서 지운다. 인계가 끝난 뒤라 출발 맵에 남는 경우가 없다.
+		// 이전 맵의 목적지와 이동 잠금을 지운 뒤 스폰 좌표에 놓는다. 인계가 끝난 뒤라 출발 맵에 남는 경우가 없다.
 		player->second->OnEnterMap();
-		player->second->StopMove();
 		player->second->SetPosition(m_spawnPosition);
 		return player->second;
 	}
@@ -552,12 +550,6 @@ namespace GameServer::Map
 		{
 			m_sectorGrid.ForEachObjectInView(*cell, visit);
 		}
-	}
-
-	void CMap::ForEachObjectInBounds(GameCoreLib::Geometry::SCoord2D min, GameCoreLib::Geometry::SCoord2D max,
-		const ObjectVisitor &visit) const
-	{
-		m_sectorGrid.ForEachObjectInBounds(min, max, visit);
 	}
 
 	void CMap::ForEachObjectInArea(const GameCoreLib::Geometry::SShape &area, GameData::EObjectType targetType,
