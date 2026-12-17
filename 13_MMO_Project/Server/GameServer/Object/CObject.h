@@ -34,7 +34,7 @@ namespace GameServer::Object
 		[[nodiscard]]
 		virtual Game::SObjectDataUPtr MakeSpawnData() const = 0;
 
-		// 아래 이동 함수는 객체를 소유한 콘텐츠의 워커에서만 호출한다. 플레이어와 몬스터가 같이 쓴다.
+		// 아래 이동 함수는 객체를 소유한 콘텐츠의 워커에서만 호출한다. 움직이는 객체(지금은 캐릭터와 투사체)가 쓴다.
 		// - 현재 좌표에서 목적지로 이동을 시작한다. 이동 중이면 목적지만 바꾼다.
 		void StartMove(GameCoreLib::Geometry::SCoord2D destination) noexcept;
 		// - 현재 좌표에서 멈춘다.
@@ -63,7 +63,7 @@ namespace GameServer::Object
 		// - 현재 좌표에서 멈췄다(NotiMoveStop).
 		void notifyMoveStop(std::optional<PlayerId> excludedPlayerId = std::nullopt) const;
 
-		// 객체 종류마다 이동 속도를 읽는 곳이 다르다. (캐릭터는 기록, 몬스터는 몬스터 데이터)
+		// 객체 종류마다 이동 속도를 읽는 곳이 다르다. (캐릭터는 기록, 투사체는 Skill 표, 움직이지 않는 객체는 0)
 		[[nodiscard]]
 		virtual double getMoveSpeedCmPerSecond() const noexcept = 0;
 		// 스폰 내용의 공통 필드(ID, 좌표, 이동 상태)를 채운다. 파생 타입의 MakeSpawnData()에서 호출한다.

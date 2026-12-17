@@ -42,7 +42,7 @@ namespace GameServer::Object::Character
 		// 이동 중이었으면 주변 플레이어에게 정지를 알린다. 본인은 뺀다. 본인은 잠근 쪽의 응답(ResSkill의 기준점)으로 멈춘 자리를 안다.
 		void LockMove(TimePoint until);
 
-		// 지금은 Enter, Leave 함수를 부르는 쪽이 Character 밖에 없으므로, 가상함수로 만들지 않았다.
+		// 지금은 CCharacter만 OnEnterMap과 OnLeaveMap을 구현하므로 가상 함수로 만들지 않았다.
 		// 새 맵에 들어올 때 그 맵이 부른다.
 		void OnEnterMap() noexcept;
 		// 맵을 떠날 때(맵 이동, 연결 끊김) 그 맵이 부른다. 그 맵에서 하던 시전을 끊는다.

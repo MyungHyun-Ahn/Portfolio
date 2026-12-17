@@ -147,6 +147,9 @@ namespace GameServer
 		}
 
 		constexpr int32 kMaxPacketsPerSession = 64;
+		// 설정에서 정해지는 값이다. 0이면 느린 처리 로그를 남기지 않는다.
+		const auto slowHandlerThreshold = m_config.m_profile.m_slowHandlerThreshold;
+		const bool isSlowHandlerLogEnabled = slowHandlerThreshold.count() != 0;
 		const auto recvSession = AcquireRecvSession(*sessionId);
 		for (int32 count = 0; count < kMaxPacketsPerSession; ++count)
 		{
@@ -164,8 +167,7 @@ namespace GameServer
 				Disconnect(*sessionId);
 				return;
 			}
-			const auto slowHandlerThreshold = m_config.m_profile.m_slowHandlerThreshold;
-			if (slowHandlerThreshold.count() != 0 && elapsed > slowHandlerThreshold)
+			if (isSlowHandlerLogEnabled && elapsed > slowHandlerThreshold)
 			{
 				const char *pPacketName = Game::ToString(static_cast<Game::EPacketType>(opcode));
 				g_pLogger->WriteLog(ELogLevel::Error, L"GameServer", 0, std::source_location::current(),
@@ -213,11 +215,6 @@ namespace GameServer
 
 	void CGameServer::SendPacketToPlayers(const PlayerIdVec &playerIds, const ServerNetworkLib::SendPacketPtr &spPacket)
 	{
-		if (playerIds.empty())
-		{
-			return;
-		}
-
 		// 락을 잡은 채로 보내지 않도록 세션 ID를 먼저 모은다.
 		SessionIdVec sessionIds;
 		m_playerSessions.GetSessionIds(playerIds, sessionIds);
@@ -508,7 +505,7 @@ namespace GameServer
 	void CGameServer::OnServerReady(uint16 port) noexcept
 	{
 		g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
-			L"event=game_server_ready port=%u | 루프백 게임 로그인 서버가 준비됐습니다.", static_cast<uint32>(port));
+			L"event=game_server_ready port=%u | 게임 서버가 준비됐습니다.", static_cast<uint32>(port));
 		m_startupState.store(EStartupState::Ready);
 		m_startupState.notify_one();
 	}

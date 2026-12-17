@@ -11,7 +11,6 @@
 #include "Map/Sector/CSectorGrid.h"
 #include "Contents/CPlayerContents.h"
 #include "Map/CMap.h"
-#include "Metrics/GameServerMetrics.h"
 
 namespace GameServer::Map
 {

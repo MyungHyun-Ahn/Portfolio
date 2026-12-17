@@ -77,6 +77,14 @@ namespace GameServer::Skill
 		[[nodiscard]]
 		std::vector<Object::Monster::CMonster *>	findAreaTargets(const GameData::Server::Skill::SSkillRow &skill,
 													const Game::SReqSkill &request, GameCoreLib::Geometry::SCoord2D origin) const;
+		// Target 대상의 몸이 origin에서 사거리 안에 걸친다. 시전자 좌표가 클라이언트가 본 위치와 다를 수 있어 허용 오차를 둔다.
+		// 승인(시전자의 지금 좌표)과 발동(승인할 때 고정한 기준점)이 같이 쓴다.
+		[[nodiscard]]
+		static bool 				isInCastRange(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Geometry::SCoord2D origin,
+								const Object::Monster::CMonster &target) noexcept;
+		// 요청에 실린 조준점이다.
+		[[nodiscard]]
+		static GameCoreLib::Geometry::SCoord2D 	getAim(const Game::SReqSkill &request) noexcept;
 		// AutoTarget 목록이 MaxTargetCount 이하이고 같은 ID가 두 번 들어 있지 않다.
 		[[nodiscard]]
 		static bool 				isValidTargetIds(const GameData::Server::Skill::SSkillRow &skill,

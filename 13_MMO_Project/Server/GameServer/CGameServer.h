@@ -57,7 +57,7 @@ namespace GameServer
 		[[nodiscard]]
 		bool releaseSession(uint64 sessionId);
 
-		// Handle 코드를 작성합니다.
+		// 생성된 디스패처(Game::DispatchServerPacket)가 부르는 패킷 핸들러다. 플레이어를 가진 콘텐츠의 워커에서 실행된다.
 		bool HandleReqLogin(uint64 sessionId, const Game::SReqLogin &packet) noexcept override;
 		bool HandleReqWorldMove(uint64 sessionId, const Game::SReqWorldMove &packet) noexcept override;
 		bool HandleReqWorldMoveCompletion(uint64 sessionId, const Game::SReqWorldMoveCompletion &packet) noexcept override;

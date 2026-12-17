@@ -70,11 +70,8 @@ namespace GameServer::Metrics
 		}
 
 		// 패킷: 생성 dispatch와 송신 함수가 센 값. 0인 조합은 내보내지 않는다.
+		// 카운터는 Main이 지표 수집을 시작하기 전에 설정한다.
 		const Game::SPacketCounters *pCounters = Game::g_pPacketCounters;
-		if (pCounters == nullptr)
-		{
-			return;
-		}
 		for (uint16 opcode = 1; opcode <= Game::kMaxPacketType; ++opcode)
 		{
 			const char *pPacketName = Game::ToString(static_cast<Game::EPacketType>(opcode));

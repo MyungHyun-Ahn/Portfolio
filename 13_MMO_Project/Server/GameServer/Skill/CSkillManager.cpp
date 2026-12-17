@@ -149,7 +149,7 @@ namespace GameServer::Skill
 		// 맞을 대상은 여기서 보지 않는다. 발동할 때 AutoTarget은 목록에서 범위 밖의 대상만 빼고, NonTarget은 범위 안을 찾는다.
 		if (pSkill->GetTargeting() != GameData::SkillTargeting::Target)
 		{
-			const GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+			const GameCoreLib::Geometry::SCoord2D aim = getAim(request);
 
 			// 투사체는 모양이 없다. 시전자 → 조준점 방향으로 날아가므로 방향만 있으면 된다. 조준점의 거리는 쓰지 않는다.
 			if (pSkill->GetSkillObjectType() == GameData::EObjectType::Projectile)
@@ -177,8 +177,7 @@ namespace GameServer::Skill
 		// Target: 대상이 살아 있는 몬스터이면 사거리 안이어야 한다. 몸이 사거리에 걸치면 닿는다.
 		// 대상이 맵에 없으면(방금 죽은 몬스터 등) 거절하지 않는다. 승인하고 빗나간다. 맞을지는 발동할 때 다시 본다.
 		const Object::Monster::CMonster *const pTarget = findTarget(static_cast<NetEntityId>(request.m_targetId));
-		if (pTarget != nullptr && !GameCoreLib::Geometry::IsInCircle(m_owner.GetPosition(), static_cast<double>(pSkill->GetCastRangeCm()),
-			pTarget->GetPosition(), static_cast<double>(pTarget->GetBodyRadiusCm()) + reachToleranceCm))
+		if (pTarget != nullptr && !isInCastRange(*pSkill, m_owner.GetPosition(), *pTarget))
 		{
 			return EResultCode::SkillOutOfRange;
 		}
@@ -218,11 +217,8 @@ namespace GameServer::Skill
 		}
 		else
 		{
-			const double reachToleranceCm =
-				static_cast<double>(GameData::Server::GameCheck::CGameCheckKeyTable::GetSkillRangeToleranceCm());
 			pTarget = findTarget(static_cast<NetEntityId>(request.m_targetId));
-			if (pTarget != nullptr && GameCoreLib::Geometry::IsInCircle(origin, static_cast<double>(skill.GetCastRangeCm()),
-				pTarget->GetPosition(), static_cast<double>(pTarget->GetBodyRadiusCm()) + reachToleranceCm))
+			if (pTarget != nullptr && isInCastRange(skill, origin, *pTarget))
 			{
 				targets.push_back(pTarget);
 			}
@@ -273,7 +269,7 @@ namespace GameServer::Skill
 		GameCoreLib::Geometry::SCoord2D origin)
 	{
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
-		const GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+		const GameCoreLib::Geometry::SCoord2D aim = getAim(request);
 		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 		auto spAreaEffect = std::make_shared<Object::SkillObject::CAreaEffect>(skill, area, m_owner.GetNetEntityId(), request.m_requestId,
 			request.m_aimXCm, request.m_aimYCm);
@@ -287,7 +283,7 @@ namespace GameServer::Skill
 		auto &map = *m_owner.GetMap();
 
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 방향이 있는 것을 확인했다.
-		const GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+		const GameCoreLib::Geometry::SCoord2D aim = getAim(request);
 		const GameCoreLib::Geometry::SCoord2D direction = *GameCoreLib::Geometry::FindDirection(origin, aim);
 		const GameCoreLib::Geometry::SCoord2D destination =
 			map.ClipRayToBounds(origin, direction, static_cast<double>(skill.GetProjectileRangeCm()));
@@ -357,7 +353,7 @@ namespace GameServer::Skill
 		using GameData::Server::GameCheck::CGameCheckKeyTable;
 
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
-		const GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+		const GameCoreLib::Geometry::SCoord2D aim = getAim(request);
 		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 		const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
 
@@ -382,7 +378,7 @@ namespace GameServer::Skill
 		const auto &map = *m_owner.GetMap();
 
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
-		const GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+		const GameCoreLib::Geometry::SCoord2D aim = getAim(request);
 		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 
 		// 1. 범위에 몸이 걸치는 살아 있는 몬스터를 순회 순서대로 MaxTargetCount까지 모으고 멈춘다(CMap::ForEachObjectInArea).
@@ -407,6 +403,20 @@ namespace GameServer::Skill
 		}
 		
 		return targets;
+	}
+
+	bool CSkillManager::isInCastRange(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Geometry::SCoord2D origin,
+		const Object::Monster::CMonster &target) noexcept
+	{
+		const double reachToleranceCm =
+			static_cast<double>(GameData::Server::GameCheck::CGameCheckKeyTable::GetSkillRangeToleranceCm());
+		return GameCoreLib::Geometry::IsInCircle(origin, static_cast<double>(skill.GetCastRangeCm()), target.GetPosition(),
+			static_cast<double>(target.GetBodyRadiusCm()) + reachToleranceCm);
+	}
+
+	GameCoreLib::Geometry::SCoord2D CSkillManager::getAim(const Game::SReqSkill &request) noexcept
+	{
+		return {static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
 	}
 
 	bool CSkillManager::isValidTargetIds(const GameData::Server::Skill::SSkillRow &skill, const std::vector<uint64> &targetIds) noexcept
