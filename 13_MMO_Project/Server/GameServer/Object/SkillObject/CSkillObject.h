@@ -26,10 +26,9 @@ namespace GameServer::Object::SkillObject
 
 		// 매니저의 스킬 갱신 단계에서 프레임마다 부른다. 이번 프레임의 일(이동, 겹침 갱신, 피해)을 하고 결과를 반환한다.
 		// 피해는 manager.ApplyHits로 준다. 맵에서 빼는 것은 매니저가 한다(Finished를 반환한 뒤).
-		// now는 이번 갱신의 시각, tickSeconds는 이번 프레임에 움직일 시간이다.
+		// tickSeconds는 이번 프레임에 움직일 시간이다.
 		[[nodiscard]]
-		virtual EUpdateResult 						UpdateSkill(Skill::CSkillManager &manager, Map::CMap &map, TimePoint now,
-													double tickSeconds) = 0;
+		virtual EUpdateResult 						UpdateSkill(Skill::CSkillManager &manager, Map::CMap &map, double tickSeconds) = 0;
 
 		// 겹침의 시작과 끝에는 기본으로 하는 일이 없다. 할 일이 있는 파생 타입만 재정의한다.
 		void OnTriggerEnter(NetEntityId targetId) override;

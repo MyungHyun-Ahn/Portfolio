@@ -48,7 +48,7 @@ namespace GameServer::Object::Monster
 
 	bool CMonster::CanBeDetected() const noexcept
 	{
-		return !IsDead();
+		return true;
 	}
 
 	void CMonster::OnDeath()

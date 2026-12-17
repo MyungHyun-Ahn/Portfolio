@@ -32,7 +32,7 @@ namespace GameServer::Object::Monster
 		// 체력이 0이다.
 		[[nodiscard]]
 		bool 		IsDead() const noexcept;
-		// 죽은 몬스터는 트리거에 걸리지 않는다.
+		// 늘 걸린다. 체력이 0이 된 몬스터는 같은 피해 처리(CSkillManager::ApplyHits) 안에서 맵에서 빠지므로 맵에 있는 몬스터는 살아 있다.
 		[[nodiscard]]
 		bool 		CanBeDetected() const noexcept override;
 		// 체력이 0이 되면 부른다. 스포너가 낸 몬스터면 리스폰을 예약한다. 맵에서 빼는 것(CMap::LeaveObject)은 부르는 쪽이 한다.

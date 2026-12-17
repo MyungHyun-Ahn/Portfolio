@@ -26,7 +26,7 @@ namespace GameServer::Object::SkillObject
 		return upData;
 	}
 
-	CSkillObject::EUpdateResult CProjectile::UpdateSkill(Skill::CSkillManager &manager, Map::CMap &map, TimePoint, double tickSeconds)
+	CSkillObject::EUpdateResult CProjectile::UpdateSkill(Skill::CSkillManager &manager, Map::CMap &map, double tickSeconds)
 	{
 		// 1. 한 스텝 움직인다. 섹터는 맞히기 뒤에 옮긴다.
 		const GameCoreLib::Geometry::SCoord2D oldPosition = GetPosition();

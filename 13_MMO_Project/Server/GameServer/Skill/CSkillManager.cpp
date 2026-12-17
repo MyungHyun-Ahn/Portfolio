@@ -266,10 +266,7 @@ namespace GameServer::Skill
 			return;
 		}
 
-		if (!targets.empty())
-		{
-			ApplyHits(skill, request.m_requestId, targets);
-		}
+		ApplyHits(skill, request.m_requestId, targets);
 	}
 
 	void CSkillManager::enterAreaEffect(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
@@ -279,7 +276,7 @@ namespace GameServer::Skill
 		const GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
 		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 		auto spAreaEffect = std::make_shared<Object::SkillObject::CAreaEffect>(skill, area, m_owner.GetNetEntityId(), request.m_requestId,
-			request.m_aimXCm, request.m_aimYCm, std::chrono::steady_clock::now());
+			request.m_aimXCm, request.m_aimYCm);
 
 		enterSkillObject(std::move(spAreaEffect));
 	}
@@ -320,11 +317,10 @@ namespace GameServer::Skill
 		}
 
 		auto &map = *m_owner.GetMap();
-		const TimePoint now = std::chrono::steady_clock::now();
 		for (size_t index = 0; index < m_skillObjects.size();)
 		{
 			Object::SkillObject::CSkillObject &skillObject = *m_skillObjects[index];
-			if (skillObject.UpdateSkill(*this, map, now, tickSeconds) == Object::SkillObject::CSkillObject::EUpdateResult::Finished)
+			if (skillObject.UpdateSkill(*this, map, tickSeconds) == Object::SkillObject::CSkillObject::EUpdateResult::Finished)
 			{
 				map.LeaveObject(skillObject.GetNetEntityId());
 				m_skillObjects.erase(m_skillObjects.begin() + static_cast<std::ptrdiff_t>(index));
@@ -347,7 +343,7 @@ namespace GameServer::Skill
 
 		// 보이지 않는 객체는 때릴 수 없다. 시전자에게는 맵에 없는 대상과 같다.
 		Object::Monster::CMonster *const pMonster = static_cast<Object::Monster::CMonster *>(pObject);
-		if (pMonster->IsDead() || !map.IsInView(m_owner.GetPosition(), pMonster->GetPosition()))
+		if (!map.IsInView(m_owner.GetPosition(), pMonster->GetPosition()))
 		{
 			return nullptr;
 		}
@@ -488,7 +484,7 @@ namespace GameServer::Skill
 		//    뺀 뒤에는 대상이 소멸할 수 있으므로 더 쓰지 않는다.
 		for (size_t index = 0; index < targets.size(); ++index)
 		{
-			if (hits[hitRanges[index].second - 1].m_hp == 0)
+			if (targets[index]->IsDead())
 			{
 				targets[index]->OnDeath();
 				map.LeaveObject(targets[index]->GetNetEntityId());

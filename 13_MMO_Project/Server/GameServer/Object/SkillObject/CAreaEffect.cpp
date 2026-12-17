@@ -8,12 +8,12 @@
 namespace GameServer::Object::SkillObject
 {
 	CAreaEffect::CAreaEffect(const GameData::Server::Skill::SSkillRow &skill, const GameCoreLib::Geometry::SShape &area,
-		NetEntityId casterId, uint32 requestId, int32 aimXCm, int32 aimYCm, TimePoint createdAt)
+		NetEntityId casterId, uint32 requestId, int32 aimXCm, int32 aimYCm)
 		: CSkillObject(GameData::EObjectType::AreaEffect, area.m_origin, skill, casterId, requestId)
 		, m_aimXCm(aimXCm)
 		, m_aimYCm(aimYCm)
-		, m_endsAt(createdAt + std::chrono::milliseconds{skill.GetDurationMs()})
-		, m_nextTickAt(createdAt)
+		, m_nextTickAt(std::chrono::steady_clock::now())
+		, m_endsAt(m_nextTickAt + std::chrono::milliseconds{skill.GetDurationMs()})
 	{
 		m_trigger.SetArea(area);
 	}
@@ -27,8 +27,10 @@ namespace GameServer::Object::SkillObject
 		return upData;
 	}
 
-	CSkillObject::EUpdateResult CAreaEffect::UpdateSkill(Skill::CSkillManager &manager, Map::CMap &map, TimePoint now, double)
+	CSkillObject::EUpdateResult CAreaEffect::UpdateSkill(Skill::CSkillManager &manager, Map::CMap &map, double)
 	{
+		const TimePoint now = std::chrono::steady_clock::now();
+
 		// 1. 끝난 장판은 틱보다 먼저 본다. 끝나는 시각에는 피해 없이 사라진다.
 		if (m_endsAt <= now)
 		{
@@ -40,12 +42,7 @@ namespace GameServer::Object::SkillObject
 		m_trigger.Update(map);
 		if (consumeTick(now))
 		{
-			const std::vector<Object::Monster::CMonster *> targets =
-				collectTargets(map, m_trigger.GetOverlaps(), m_pSkill->GetMaxTargetCount());
-			if (!targets.empty())
-			{
-				manager.ApplyHits(*m_pSkill, m_requestId, targets);
-			}
+			manager.ApplyHits(*m_pSkill, m_requestId, collectTargets(map, m_trigger.GetOverlaps(), m_pSkill->GetMaxTargetCount()));
 		}
 		return EUpdateResult::Continue;
 	}

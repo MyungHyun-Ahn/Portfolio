@@ -26,7 +26,7 @@ namespace GameServer::Object::SkillObject
 		// 한 스텝 움직이고, 지나간 구간에 새로 들어온 몬스터를 맞힌다. 관통 수를 다 썼으면 섹터를 옮기지 않고 Finished다.
 		// 아니면 섹터가 바뀌었을 때 옮기고, 목적지에 닿았으면 Finished다.
 		[[nodiscard]]
-		EUpdateResult 			UpdateSkill(Skill::CSkillManager &manager, Map::CMap &map, TimePoint now, double tickSeconds) override;
+		EUpdateResult 			UpdateSkill(Skill::CSkillManager &manager, Map::CMap &map, double tickSeconds) override;
 
 		// 새로 들어온 대상을 모아 둔다.
 		void OnTriggerEnter(NetEntityId targetId) override;
