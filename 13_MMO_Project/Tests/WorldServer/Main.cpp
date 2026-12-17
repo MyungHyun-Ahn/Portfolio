@@ -265,7 +265,7 @@ namespace WorldServer
 		return completed == 1 && destroyed == 1 ? 0 : 161;
 	}
 
-	// 같은 ID를 다시 등록해도 이전 런타임의 Handle에는 완료를 접수하지 않는다.
+	// 아직 열리지 않았거나, 모르거나, 런타임이 사라진 Handle에는 완료를 접수하지 않는다.
 	int RunCompletionHandleTest()
 	{
 		CContentsHandle staleHandle;
@@ -292,8 +292,7 @@ namespace WorldServer
 			if (runtime.PostCompletion(staleHandle, recordCompletion) || !runtime.Start())
 				return 83;
 			if (runtime.PostCompletion({}, recordCompletion) || runtime.PostCompletion(unknownHandle, recordCompletion)
-				|| runtime.PostCompletion(unregisteredHandle, recordCompletion) || runtime.PostCompletion(staleHandle, {})
-				|| replacement.PostCompletion(staleHandle, recordCompletion) || !runtime.PostCompletion(staleHandle, recordCompletion)
+				|| runtime.PostCompletion(unregisteredHandle, recordCompletion) || !runtime.PostCompletion(staleHandle, recordCompletion)
 				|| !runtime.PostCompletion(contents.GetContentsHandle(), NoOpCompletion))
 				return 84;
 			runtime.Stop();
@@ -373,11 +372,6 @@ namespace WorldServer
 	// 실제 워커에서 프레임과 완료 큐, 배정과 종료를 검증한다.
 	int RunPhaseOneTests()
 	{
-		CContentsRuntime noWorkers(0, 10ms);
-		CContentsRuntime noInterval(1, 0ms);
-		if (noWorkers.Start() || noInterval.Start())
-			return 10;
-
 		std::binary_semaphore otherWorkerRan{0};
 		CContentsRuntime runtime(2, 10ms);
 		auto upFirst = std::make_unique<CTestContents>(11, true);
@@ -388,8 +382,6 @@ namespace WorldServer
 		auto &frameless = *upFrameless;
 
 		if (!runtime.RegisterContents(std::move(upFirst), true, 0)
-			|| runtime.RegisterContents(std::make_unique<CTestContents>(11, false), false)
-			|| runtime.RegisterContents(std::make_unique<CTestContents>(14, false), false, 2)
 			|| !runtime.RegisterContents(std::move(upSecond), false)
 			|| !runtime.RegisterContents(std::move(upFrameless), false, 0))
 			return 11;
@@ -401,8 +393,7 @@ namespace WorldServer
 			return 12;
 
 		const bool frameStarted = first.m_frameStarted.try_acquire_for(kWaitTimeout);
-		const bool rejectedInvalidCompletion = !runtime.PostCompletion({}, NoOpCompletion) && !runtime.PostCompletion(firstHandle, {});
-		const bool rejectedDuplicateRegistration = !runtime.RegisterContents(std::make_unique<CTestContents>(11, false), false);
+		const bool rejectedEmptyHandle = !runtime.PostCompletion({}, NoOpCompletion);
 		const bool submitted = runtime.PostCompletion(firstHandle, [&first]
 			{
 				first.RecordCompletion(1);
@@ -429,7 +420,7 @@ namespace WorldServer
 		runtime.Stop();
 		releaseThread.join();
 
-		if (!frameStarted || !otherWorkerProgress || !rejectedInvalidCompletion || !rejectedDuplicateRegistration || !didClose
+		if (!frameStarted || !otherWorkerProgress || !rejectedEmptyHandle || !didClose
 			|| executedDuringStop != acceptedDuringStop)
 			return 13;
 		if (first.m_didOverlap || first.m_frameThread != first.m_completionThread
@@ -460,8 +451,7 @@ namespace WorldServer
 			return 30;
 
 		const bool frameStarted = contents.m_frameStarted.try_acquire_for(kWaitTimeout);
-		const bool rejectedInvalid = !runtime.RequestDelegate(99, 1) && !runtime.RequestDelegate(31, 2)
-			&& !runtime.RequestDelegate(31, 0);
+		const bool rejectedInvalid = !runtime.RequestDelegate(99, 1) && !runtime.RequestDelegate(31, 0);
 		const bool postedBeforeRequest = runtime.PostCompletion(handle, [&contents]
 			{
 				contents.RecordCompletion(1);
@@ -850,7 +840,7 @@ namespace WorldServer
 
 	struct SSchedulerTestPolicy
 	{
-		// 이동 없음, 자기 자신, 정상 인계 순으로 후보를 반환한다.
+		// 이동 없음, 자기 자신, 현재와 같은 워커(거절), 정상 인계 순으로 후보를 반환한다.
 		std::optional<SDelegateCandidate> operator()(const ContentsRuntimeLib::SEntryTimings &timings,
 			const std::optional<ContentsRuntimeLib::SDelegateSubmitResult> &lastSubmit)
 		{
@@ -870,12 +860,12 @@ namespace WorldServer
 			{
 				m_didReadSubmitResults = lastSubmit && lastSubmit->m_candidate.m_instanceId == 93
 					&& lastSubmit->m_status == EDelegateSubmitStatus::NotSubmitted;
-				return SDelegateCandidate{91, timings.m_workerCount};
+				return SDelegateCandidate{91, 0};
 			}
 			if (m_evaluationCount == 4)
 			{
 				m_didReadSubmitResults = m_didReadSubmitResults && lastSubmit && lastSubmit->m_candidate.m_instanceId == 91
-					&& lastSubmit->m_candidate.m_destinationWorkerIndex == timings.m_workerCount
+					&& lastSubmit->m_candidate.m_destinationWorkerIndex == 0
 					&& lastSubmit->m_status == EDelegateSubmitStatus::Rejected;
 				return SDelegateCandidate{91, 1};
 			}

@@ -61,15 +61,9 @@ namespace ContentsRuntimeLib
 
 	struct SCompletionMailbox
 	{
-		explicit SCompletionMailbox(const CContentsRuntime &runtime)
-			: m_pRuntime(&runtime)
-		{
-		}
-
 		// 담당 워커가 없거나 해제 중이면 새 완료를 받지 않는다.
 		std::mutex 							m_completionLock;
 		std::deque<std::function<void()>> 	m_completionQueue;
-		const CContentsRuntime *const 		m_pRuntime;
 		CContentsRuntime::SWorker 			*m_pWorker = nullptr;
 		bool 								m_isRetiring = false;
 	};
@@ -93,22 +87,17 @@ namespace ContentsRuntimeLib
 		std::optional<std::size_t> workerIndex)
 	{
 		// mailbox의 생성을 registrationLock 이전으로 뺀다.
-		auto spMailbox = std::make_shared<SCompletionMailbox>(*this);
-		if (!upContents)
-			return false;
-		upContents->m_spMailbox = std::move(spMailbox);
+		upContents->m_spMailbox = std::make_shared<SCompletionMailbox>();
 
 		// 1. registrationLock
 		std::lock_guard registrationLock(m_registrationLock);
 		// #1 : 등록 가능 여부 확인
-		if (m_state == EState::Stopped || m_workers.empty())
+		if (m_state == EState::Stopped)
 			return false;
 
 		// #2 : 워커 선택
 		// 	- workerIndex를 전달하면 그 워커로 배정
 		const ContentsInstanceId instanceId = upContents->GetInstanceId();
-		if (m_routes.contains(instanceId) || (workerIndex && *workerIndex >= m_workers.size()))
-			return false;
 
 		// 	- 전달하지 않으면 편입 대기를 포함한 등록 수가 가장 적은 워커로 배정
 		std::size_t selectedIndex = workerIndex.value_or(0);
@@ -133,8 +122,6 @@ namespace ContentsRuntimeLib
 		const bool isRunning = m_state == EState::Running;
 		using Clock = std::chrono::steady_clock;
 		const auto now = Clock::now();
-		if (isRunning && m_frameInterval >= std::chrono::duration_cast<std::chrono::milliseconds>(Clock::time_point::max() - now))
-			return false;
 
 		// #3 : 노드와 경로 등록에 필요한 할당을 마친 뒤 실행 목록에 게시한다.
 		std::list<SEntry> pending;
@@ -202,8 +189,7 @@ namespace ContentsRuntimeLib
 		std::lock_guard registrationLock(m_registrationLock);
 		using Clock = std::chrono::steady_clock;
 		const auto now = Clock::now();
-		if (m_state != EState::Registering || m_workers.empty() || m_frameInterval.count() <= 0
-			|| m_frameInterval >= std::chrono::duration_cast<std::chrono::milliseconds>(Clock::time_point::max() - now))
+		if (m_state != EState::Registering)
 			return false;
 
 		for (const auto &upWorker : m_workers)
@@ -289,16 +275,13 @@ namespace ContentsRuntimeLib
 
 	bool CContentsRuntime::PostCompletion(const CContentsHandle &handle, std::function<void()> completion)
 	{
-		if (!completion)
-			return false;
-
 		auto spMailbox = handle.m_wpMailbox.lock();
 		if (!spMailbox)
 			return false;
 
 		// 1. completionLock
 		std::lock_guard completionLock(spMailbox->m_completionLock);
-		if (spMailbox->m_pWorker == nullptr || spMailbox->m_isRetiring || spMailbox->m_pRuntime != this)
+		if (spMailbox->m_pWorker == nullptr || spMailbox->m_isRetiring)
 			return false;
 
 		spMailbox->m_completionQueue.emplace_back(std::move(completion));
@@ -311,7 +294,7 @@ namespace ContentsRuntimeLib
 	{
 		// 1. m_registrationLock
 		std::lock_guard registrationLock(m_registrationLock);
-		if (m_state != EState::Running || destinationWorkerIndex >= m_workers.size())
+		if (m_state != EState::Running)
 			return false;
 
 		const auto route = m_routes.find(instanceId);

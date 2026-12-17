@@ -30,11 +30,8 @@ namespace ContentsRuntimeLib::DelegatePolicies
 	std::optional<SDelegateCandidate> CPersistentOverloadDelegatePolicy::EvaluateAt(const SEntryTimings &snapshot, Clock::time_point now,
 		const std::optional<SDelegateSubmitResult> &lastSubmit)
 	{
-		// 1. 정책 설정과 평가 시각을 확인하고 첫 호출에서는 기준 시각만 잡는다.
+		// 1. 평가 시각을 확인하고 첫 호출에서는 기준 시각만 잡는다.
 		const auto &timings = snapshot.m_entries;
-		if (m_settings.m_observationPeriod.count() <= 0 || m_settings.m_minimumWindows == 0)
-			return std::nullopt;
-
 		if (m_previousEvaluation && now <= *m_previousEvaluation)
 			return std::nullopt;
 
@@ -63,7 +60,7 @@ namespace ContentsRuntimeLib::DelegatePolicies
 			auto &worker = m_workerLoads.at(timing.m_workerIndex);
 			// 완료 표본이 없어도 엔트리가 있으면 빈 워커가 아니다.
 			worker.m_hasEntry = true;
-			if (timing.m_visitCount == 0 || timing.m_totalTime < Clock::duration::zero())
+			if (timing.m_visitCount == 0)
 				continue;
 
 			worker.m_latest = 0.0;
@@ -175,15 +172,8 @@ namespace ContentsRuntimeLib::DelegatePolicies
 				return false;
 			}
 		}
-		// 2. 실제 워커 범위를 벗어난 행이 있으면 표본을 사용하지 않는다.
 		const auto &timings = snapshot.m_entries;
-		for (const auto &timing : timings)
-		{
-			if (timing.m_workerIndex >= snapshot.m_workerCount)
-				return false;
-		}
-
-		// 3. 편입을 기다리고 목적지 실행 목록에 들어간 뒤에만 검증 단계로 바꾼다.
+		// 2. 편입을 기다리고 목적지 실행 목록에 들어간 뒤에만 검증 단계로 바꾼다.
 		if (m_move && m_move->m_stage == EDelegateStage::Accepted)
 		{
 			const auto entry = std::ranges::find(timings, m_move->m_candidate.m_instanceId, &SEntryTimingSnapshot::m_instanceId);
@@ -207,7 +197,7 @@ namespace ContentsRuntimeLib::DelegatePolicies
 				m_move.reset();
 			return false;
 		}
-		// 4. 인계 전후 배정이 섞일 수 있는 평가 구간은 제외한다.
+		// 3. 인계 전후 배정이 섞일 수 있는 평가 구간은 제외한다.
 		for (const auto &timing : timings)
 		{
 			if (timing.m_didRequestDelegate || timing.m_isDelegating)

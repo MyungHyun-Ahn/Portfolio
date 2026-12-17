@@ -31,7 +31,7 @@ namespace ContentsRuntimeLib
 		using SelectCandidate = std::function<std::optional<SDelegateCandidate>(const SEntryTimings &,
 			const std::optional<SDelegateSubmitResult> &)>;
 
-		// 기존 워커에서 평가할 주기와 후보 선택 정책을 지정한다.
+		// 기존 워커에서 평가할 주기와 후보 선택 정책을 지정한다. 주기는 0보다 크고 정책은 비어 있지 않아야 한다.
 		CContentsScheduler(ContentsInstanceId instanceId, CContentsRuntime &runtime,
 			std::chrono::milliseconds evaluationInterval, SelectCandidate selectCandidate);
 

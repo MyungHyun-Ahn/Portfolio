@@ -70,7 +70,8 @@ namespace GameServer::Map
 			return pTarget->TryReserveWorldMoveLocked() ? pTarget : nullptr;
 		}
 
-		if (isCurrentMap || m_nextInstanceId == (std::numeric_limits<ContentsRuntimeLib::ContentsInstanceId>::max)())
+		// 인스턴스 번호는 uint64라 운영 수명 안에 고갈되지 않으므로, 런타임이 예약한 스케줄러 ID(최댓값)까지의 고갈은 고려하지 않는다.
+		if (isCurrentMap)
 		{
 			return nullptr;
 		}

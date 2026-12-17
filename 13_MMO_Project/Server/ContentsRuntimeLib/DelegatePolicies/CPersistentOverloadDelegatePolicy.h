@@ -10,6 +10,7 @@ namespace ContentsRuntimeLib
 	// 여기에 스케줄링 정책을 펑터 형식으로 정의합니다.
 	namespace DelegatePolicies
 	{
+		// 관찰 시간은 0보다 크고 최소 관찰 구간 수는 1 이상이어야 한다.
 		struct SPersistentOverloadSettings
 		{
 			// 관찰 시간
