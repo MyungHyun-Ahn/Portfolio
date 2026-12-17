@@ -110,17 +110,8 @@ namespace GameServer
 
 	void CGameServer::admitSession(uint64 sessionId)
 	{
-		// 접속 등록과 허브 명단 등록은 같은 허브 워커에서 실행한다.
-		if (m_playerSessions.GetPlayerId(sessionId))
-		{
-			return;
-		}
+		// 접속 등록과 허브 명단 등록은 같은 허브 워커에서 실행한다. 접속마다 한 번만 게시된다.
 		const auto playerId = m_playerSessions.RegisterSession(sessionId, Contents::CWorldHubContents::kInstanceId);
-		if (playerId == PlayerId::Invalid)
-		{
-			Disconnect(sessionId);
-			return;
-		}
 		m_pHub->RegisterPlayer(playerId);
 		g_pLogger->WriteLog(ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
 			L"event=player_admitted player_id=%llu session_id=%llu | 접속을 플레이어로 등록했습니다.",
@@ -332,12 +323,12 @@ namespace GameServer
 			}
 
 			if (pSource->MovePlayerTo(*playerId, *pTarget
-				, [this, playerId = *playerId, sourceId = *sourceId](
+				, [this, playerId = *playerId](
 					uint32 mapId, ContentsRuntimeLib::ContentsInstanceId instanceId) noexcept
 				{
 					// 이 콜백은 이동 타켓 콘텐츠의 워커에서 이동 성공 후 호출된다.
 					const auto replySessionId = m_playerSessions.GetSessionId(playerId);
-					if (!replySessionId || !m_playerSessions.ChangeOwner(playerId, sourceId, instanceId))
+					if (!replySessionId || !m_playerSessions.ChangeOwner(playerId, instanceId))
 					{
 						return false;
 					}

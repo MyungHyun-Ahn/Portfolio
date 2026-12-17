@@ -5,10 +5,7 @@ namespace GameServer::Session
 {
 	PlayerId CSequentialPlayerIdGenerator::operator()() noexcept
 	{
-		if (m_lastPlayerId == (std::numeric_limits<uint64>::max)())
-		{
-			return PlayerId::Invalid;
-		}
+		// uint64라 운영 수명 안에 고갈되지 않으므로 고갈은 고려하지 않는다.
 		return static_cast<PlayerId>(++m_lastPlayerId);
 	}
 
@@ -63,18 +60,7 @@ namespace GameServer::Session
 		ContentsRuntimeLib::ContentsInstanceId ownerInstanceId) noexcept
 	{
 		std::unique_lock playerSessionsLock(m_playerSessionsRWLock);
-		const auto connection = m_playerBySession.find(sessionId);
-		if (connection != m_playerBySession.end())
-		{
-			return connection->second;
-		}
-
 		const auto playerId = m_playerIdGenerator();
-		if (playerId == PlayerId::Invalid)
-		{
-			return PlayerId::Invalid;
-		}
-
 		m_playerBySession.emplace(sessionId, playerId);
 		m_sessionByPlayer.emplace(playerId, sessionId);
 		m_ownerByPlayer.emplace(playerId, ownerInstanceId);
@@ -98,12 +84,11 @@ namespace GameServer::Session
 		return true;
 	}
 
-	bool CPlayerSessionRegistry::ChangeOwner(PlayerId playerId, ContentsRuntimeLib::ContentsInstanceId expectedOwnerInstanceId,
-		ContentsRuntimeLib::ContentsInstanceId nextOwnerInstanceId) noexcept
+	bool CPlayerSessionRegistry::ChangeOwner(PlayerId playerId, ContentsRuntimeLib::ContentsInstanceId nextOwnerInstanceId) noexcept
 	{
 		std::unique_lock playerSessionsLock(m_playerSessionsRWLock);
 		const auto owner = m_ownerByPlayer.find(playerId);
-		if (owner == m_ownerByPlayer.end() || owner->second != expectedOwnerInstanceId)
+		if (owner == m_ownerByPlayer.end())
 		{
 			return false;
 		}

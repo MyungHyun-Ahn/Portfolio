@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <ProjectGuid>{8C5ACA13-3F90-4CF9-A9E8-202D57EBAFED}</ProjectGuid>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <MmoRoot>$(ProjectDir)..\..\</MmoRoot>
+    <GameServerDir>$(MmoRoot)Server\GameServer\</GameServerDir>
+    <GamePackets>$(MmoRoot)Common\Packet\Game\Generated\</GamePackets>
+    <OutDir>$(ProjectDir)..\..\Build\Tests\$(Configuration)\$(ProjectName)\</OutDir>
+    <IntDir>$(OutDir)obj\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <ExternalWarningLevel>Level3</ExternalWarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <AdditionalOptions>/utf-8 /external:I"$(ProjectDir)..\..\Server\MHLib\includes" %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(GameServerDir);$(MmoRoot)Server\NetworkLib;$(MmoRoot)Server\ContentsRuntimeLib;$(MmoRoot)Server\MetricsLib;$(MmoRoot)Server\ServerMetrics;$(MmoRoot)Server\MHLib\includes;$(MmoRoot)Common\NetworkCommon;$(MmoRoot)Common\GameCoreLib;$(GamePackets)Common;$(GamePackets)Server;$(MmoRoot)GameData\Generated\Common;$(MmoRoot)GameData\Generated;$(MmoRoot)GameData;$(MmoRoot)Common;$(MmoRoot)Database\Generated\Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link><SubSystem>Console</SubSystem></Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <!-- 등록부는 다른 GameServer 소스에 의존하지 않으므로 등록부 소스만 GameServer PCH로 컴파일한다. -->
+    <ClCompile Include="$(GameServerDir)pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(GameServerDir)Session\CPlayerSessionRegistry.cpp" />
+    <ClCompile Include="PlayerSessionRegistryTests.cpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="RunTests" DependsOnTargets="Build">
+    <Exec Command="&quot;$(TargetPath)&quot;" WorkingDirectory="$(OutDir)" Timeout="30000" />
+  </Target>
+</Project>

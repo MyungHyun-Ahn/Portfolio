@@ -26,7 +26,7 @@ namespace GameServer::Session
 		[[nodiscard]]
 		std::optional<ContentsRuntimeLib::ContentsInstanceId> GetOwner(PlayerId playerId) const noexcept;
 
-		// 이미 등록한 연결이면 기존 ID를 반환하고 소유자는 바꾸지 않는다.
+		// 접속마다 한 번만 호출한다. 같은 연결을 두 번 등록하는 것은 호출자 버그라 검사하지 않는다.
 		// 할당 예외가 나면 부분 등록 상태에서 계속하지 않고 서버를 종료한다.
 		[[nodiscard]]
 		PlayerId RegisterSession(uint64 sessionId, ContentsRuntimeLib::ContentsInstanceId ownerInstanceId) noexcept;
@@ -35,9 +35,9 @@ namespace GameServer::Session
 		bool RemoveSession(uint64 sessionId, PlayerId &outPlayerId,
 			ContentsRuntimeLib::ContentsInstanceId &outOwnerInstanceId) noexcept;
 		// 새 소유자의 정리 경로를 갖춘 뒤 호출한다. 캐릭터와 수신권은 콘텐츠 워커가 인계한다.
+		// 연결이 이미 끊겨 등록이 없으면 false를 반환한다.
 		[[nodiscard]]
-		bool ChangeOwner(PlayerId playerId, ContentsRuntimeLib::ContentsInstanceId expectedOwnerInstanceId,
-			ContentsRuntimeLib::ContentsInstanceId nextOwnerInstanceId) noexcept;
+		bool ChangeOwner(PlayerId playerId, ContentsRuntimeLib::ContentsInstanceId nextOwnerInstanceId) noexcept;
 			
 		void Clear() noexcept;
 

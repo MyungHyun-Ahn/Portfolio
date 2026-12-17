@@ -1,13 +1,7 @@
+#include "pch.h"
 #include <barrier>
 #include <cassert>
-#include <cstdint>
-#include <memory>
-#include <optional>
-#include <shared_mutex>
 #include <thread>
-#include <unordered_map>
-#include "IContents.h"
-#include "Types.h"
 #include "Session/CPlayerSessionRegistry.h"
 
 #ifdef NDEBUG
@@ -24,11 +18,10 @@ constexpr ContentsInstanceId kMapId = 2;
 
 void CheckRegistration()
 {
-	Session::CPlayerSessionRegistry sessions;
+	CPlayerSessionRegistry sessions;
 	static_assert(noexcept(sessions.RegisterSession(kSessionId, kHubId)));
 	const auto first = sessions.RegisterSession(kSessionId, kHubId);
 	assert(first != PlayerId::Invalid);
-	assert(sessions.RegisterSession(kSessionId, kMapId) == first);
 	assert(sessions.GetPlayerId(kSessionId) == first);
 	assert(sessions.GetSessionId(first) == kSessionId);
 
@@ -47,30 +40,29 @@ void CheckRegistration()
 	assert(sessions.GetPlayerId(kReconnectedSessionId) == second);
 	sessions.Clear();
 	assert(!sessions.GetPlayerId(kReconnectedSessionId) && !sessions.GetSessionId(second));
-	assert(!sessions.ChangeOwner(second, kHubId, kMapId));
+	assert(!sessions.ChangeOwner(second, kMapId));
 	assert(sessions.RegisterSession(kSessionId + 2, kHubId) > second);
 }
 
 void CheckOwnerChange()
 {
-	Session::CPlayerSessionRegistry sessions;
+	CPlayerSessionRegistry sessions;
 	PlayerId removed;
 	ContentsInstanceId owner;
 	const auto moved = sessions.RegisterSession(kSessionId, kHubId);
-	assert(sessions.ChangeOwner(moved, kHubId, kMapId));
-	assert(!sessions.ChangeOwner(moved, kHubId, kHubId));
+	assert(sessions.ChangeOwner(moved, kMapId));
 	assert(sessions.RemoveSession(kSessionId, removed, owner));
 	assert(removed == moved && owner == kMapId);
 
 	const auto disconnected = sessions.RegisterSession(kSessionId + 1, kHubId);
 	assert(sessions.RemoveSession(kSessionId + 1, removed, owner));
 	assert(removed == disconnected && owner == kHubId);
-	assert(!sessions.ChangeOwner(disconnected, kHubId, kMapId));
+	assert(!sessions.ChangeOwner(disconnected, kMapId));
 }
 
 void CheckConcurrentOwnerChange()
 {
-	Session::CPlayerSessionRegistry sessions;
+	CPlayerSessionRegistry sessions;
 	for (int i = 0; i < 64; ++i)
 	{
 		const auto sessionId = kSessionId + static_cast<std::uint64_t>(i);
@@ -80,7 +72,7 @@ void CheckConcurrentOwnerChange()
 		std::thread changeOwner([&]()
 			{
 				start.arrive_and_wait();
-				changed = sessions.ChangeOwner(playerId, kHubId, kMapId);
+				changed = sessions.ChangeOwner(playerId, kMapId);
 			});
 
 		start.arrive_and_wait();
