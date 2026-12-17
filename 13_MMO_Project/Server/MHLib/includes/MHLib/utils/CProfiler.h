@@ -59,7 +59,7 @@ namespace MHLib::utils
 		std::array<UINT64, kMaxProfileCount> 									m_reportedTotalNanoseconds{};
 	};
 
-	// 측정 자리. 직접 쓰지 않고 PROFILE_SCOPE 매크로가 함수 안 정적 객체로 만든다.
+	// 측정 자리. 직접 쓰지 않고 PROFILE_SCOPE·PROFILE_RECORD 매크로가 함수 안 정적 객체로 만든다.
 	// 처음 지날 때 한 번 번호를 받고, 모든 스레드가 같은 번호의 칸에 기록한다. 이름은 문자열 상수여야 한다.
 	class CProfilePoint final : public IExecutionTimeSink
 	{
@@ -404,6 +404,16 @@ namespace MHLib::utils
 	static MHLib::utils::CProfilePoint MHLIB_PROFILE_CONCAT(s_profilePoint, __LINE__)(name);                      \
 	MHLib::utils::CScopedExecutionTimer MHLIB_PROFILE_CONCAT(profileTimer, __LINE__)(                             \
 		MHLIB_PROFILE_CONCAT(s_profilePoint, __LINE__), ##__VA_ARGS__)
+
+// 블록 실행 시간이 아니라 따로 구한 시간(예정 시각 대비 지연 등)을 측정 자리 name에 기록한다.
+//   PROFILE_RECORD("Contents.FrameDelay", now - scheduledTime);
+// 측정 자리는 PROFILE_SCOPE와 같이 처음 지날 때의 name으로 한 번 정해진다.
+#define PROFILE_RECORD(name, elapsed)                                                                             \
+	do                                                                                                            \
+	{                                                                                                             \
+		static MHLib::utils::CProfilePoint s_profilePoint(name);                                                  \
+		s_profilePoint.Record(elapsed);                                                                            \
+	} while (false)
 
 // enum 값별 측정 자리 표(정적 CProfilePointTable)를 만든다. count는 표 크기(enum 최댓값 + 1),
 // nameOf는 enum 값을 정적 수명 문자열로 바꾸는 함수다(생성기의 ToString 등). 이름이 nullptr인 값은 측정하지 않는다.

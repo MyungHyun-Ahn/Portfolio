@@ -54,6 +54,65 @@ namespace DummyClient
 			outDirectory = std::filesystem::path(path).parent_path();
 			return true;
 		}
+		// 결과 파일의 구간 통계 주기
+		constexpr std::chrono::seconds kIntervalPeriod{60};
+
+		Skill::SPerSkillStats SumSkills(const Skill::SSkillStats &stats) noexcept
+		{
+			Skill::SPerSkillStats total;
+			for (const auto &[skillId, skill] : stats.m_skills)
+			{
+				total.m_requested += skill.m_requested;
+				total.m_approved += skill.m_approved;
+				total.m_rejected += skill.m_rejected;
+				total.m_hits += skill.m_hits;
+				total.m_damage += skill.m_damage;
+			}
+			return total;
+		}
+
+		// 두 누적 히스토그램의 차이에서 백분위가 든 구간의 상한(ms)을 쓴다. 표본이 없으면 null이다.
+		// 상한을 넘은 칸이면 overflowMicroseconds(관측 최댓값)를 쓰고, 0이면(구간 최댓값을 모름) 문자열 "over"를 쓴다.
+		template <size_t BoundCount>
+		void WriteIntervalPercentile(std::ostream &file, const std::array<UINT64, BoundCount> &boundsMicroseconds,
+			const std::array<UINT64, BoundCount + 1> &current, const std::array<UINT64, BoundCount + 1> &previous, UINT64 percentile,
+			UINT64 overflowMicroseconds)
+		{
+			UINT64 total = 0;
+			for (size_t index = 0; index <= BoundCount; ++index)
+			{
+				total += current[index] - previous[index];
+			}
+			if (total == 0)
+			{
+				file << "null";
+				return;
+			}
+			const UINT64 rank = (total * percentile + 99) / 100;
+			UINT64 count = 0;
+			size_t index = 0;
+			for (; index < BoundCount; ++index)
+			{
+				count += current[index] - previous[index];
+				if (count >= rank)
+				{
+					break;
+				}
+			}
+			constexpr double kMicrosecondsPerMillisecond = 1000.0;
+			if (index < BoundCount)
+			{
+				file << boundsMicroseconds[index] / kMicrosecondsPerMillisecond;
+			}
+			else if (overflowMicroseconds != 0)
+			{
+				file << overflowMicroseconds / kMicrosecondsPerMillisecond;
+			}
+			else
+			{
+				file << "\"over\"";
+			}
+		}
 	}
 
 	void CDummyRunner::attachFeatures(CDummyClient &client, SDummyRunStats &stats) const
@@ -152,6 +211,7 @@ namespace DummyClient
 		{
 			SDummyRunStats m_stats;
 			std::vector<std::unique_ptr<CDummyClient>> m_clients;
+			std::vector<SDummyRunStats> m_intervalSnapshots;	// 구간 경계마다 복사한 이 워커의 누적 통계
 		};
 
 		// 봇이 network를 참조하므로 network를 먼저 선언해 나중에 해제한다.
@@ -193,6 +253,8 @@ namespace DummyClient
 			Abort
 		};
 		std::atomic<ELaunch> launch{ELaunch::Preparing};
+		// 구간 통계의 시작 시각. 워커를 깨우기 전에 정하고 워커는 깨어난 뒤에 읽는다.
+		TClock::time_point intervalStart{};
 		std::atomic<bool> hasFailed{false};
 		std::mutex scheduleLock;
 		TClock::time_point nextConnectInterval{};
@@ -277,7 +339,7 @@ namespace DummyClient
 				{
 					return;
 				}
-				auto &[stats, clients] = work[workerIndex];
+				auto &[stats, clients, intervalSnapshots] = work[workerIndex];
 				auto &result = m_appWorkers[workerIndex];
 				result.m_threadId = GetCurrentThreadId();
 				result.m_clientCount = clients.size();
@@ -347,9 +409,15 @@ namespace DummyClient
 					};
 
 				size_t nextConnect = 0;
+				auto nextIntervalTime = intervalStart + kIntervalPeriod;
 				while (!hasFailed && TClock::now() < deadline)
 				{
 					pump();
+					if (TClock::now() >= nextIntervalTime)
+					{
+						intervalSnapshots.push_back(stats);
+						nextIntervalTime += kIntervalPeriod;
+					}
 					while (nextConnect < clients.size() && tryStartConnection(*clients[nextConnect]))
 					{
 						++nextConnect;
@@ -404,6 +472,7 @@ namespace DummyClient
 			{
 				workers.emplace_back(runWorker, workerIndex);
 			}
+			intervalStart = TClock::now();
 			launch.store(ELaunch::Start);
 		}
 		catch (const std::exception &)
@@ -421,7 +490,87 @@ namespace DummyClient
 		{
 			m_stats.Merge(batch.m_stats);
 		}
+		// 경계를 덜 지난 워커(먼저 끝난 워커)는 최종 통계로 채운다.
+		size_t intervalCount = 0;
+		for (const auto &batch : work)
+		{
+			intervalCount = (std::max)(intervalCount, batch.m_intervalSnapshots.size());
+		}
+		m_intervalTotals.resize(intervalCount);
+		for (size_t index = 0; index < intervalCount; ++index)
+		{
+			for (const auto &batch : work)
+			{
+				const bool hasSnapshot = index < batch.m_intervalSnapshots.size();
+				m_intervalTotals[index].Merge(hasSnapshot ? batch.m_intervalSnapshots[index] : batch.m_stats);
+			}
+		}
 		network.Stop();
+	}
+
+	void CDummyRunner::writeIntervalsSection(std::ostream &file) const
+	{
+		file << ",\n  \"interval_seconds\": " << kIntervalPeriod.count() << ",\n  \"intervals\": [";
+		const SDummyRunStats empty;
+		const size_t intervalCount = m_intervalTotals.size() + 1;
+		for (size_t index = 0; index < intervalCount; ++index)
+		{
+			const SDummyRunStats &previous = index == 0 ? empty : m_intervalTotals[index - 1];
+			const bool isLast = index == m_intervalTotals.size();
+			const SDummyRunStats &current = isLast ? m_stats : m_intervalTotals[index];
+			const Skill::SPerSkillStats skill = SumSkills(current.m_skill);
+			const Skill::SPerSkillStats previousSkill = SumSkills(previous.m_skill);
+			const UINT64 skillResponded = skill.m_approved + skill.m_rejected - previousSkill.m_approved - previousSkill.m_rejected;
+			const UINT64 skillTime = current.m_skill.m_responseTimeSumMicroseconds - previous.m_skill.m_responseTimeSumMicroseconds;
+			const UINT64 moveResponded = current.m_move.m_responded - previous.m_move.m_responded;
+			const UINT64 moveTime = current.m_move.m_responseTimeSumMicroseconds - previous.m_move.m_responseTimeSumMicroseconds;
+			const UINT64 visibleSamples = current.m_view.m_visibleSamples - previous.m_view.m_visibleSamples;
+			const auto visibleMean = [&](size_t kind)
+				{
+					const UINT64 sum = current.m_view.m_visibleSum[kind] - previous.m_view.m_visibleSum[kind];
+					return visibleSamples == 0 ? 0.0 : static_cast<double>(sum) / static_cast<double>(visibleSamples);
+				};
+			const auto meanMilliseconds = [](UINT64 sumMicroseconds, UINT64 count)
+				{
+					constexpr double kMicrosecondsPerMillisecond = 1000.0;
+					return count == 0 ? 0.0
+						: static_cast<double>(sumMicroseconds) / kMicrosecondsPerMillisecond / static_cast<double>(count);
+				};
+			const size_t ready = static_cast<size_t>(EDummyPhase::Ready);
+			// end_s는 실행 시작부터 구간 끝까지의 초다. 마지막 구간은 경계가 아니라 실행 끝이라 null이다.
+			file << (index == 0 ? "\n    " : ",\n    ") << "{\"end_s\": ";
+			if (isLast)
+			{
+				file << "null";
+			}
+			else
+			{
+				file << (index + 1) * static_cast<size_t>(kIntervalPeriod.count());
+			}
+			file << ", \"ready_entries\": " << current.m_phaseEntries[ready] - previous.m_phaseEntries[ready]
+				<< ", \"skill_requested\": " << skill.m_requested - previousSkill.m_requested
+				<< ", \"skill_responded\": " << skillResponded
+				<< ", \"skill_resp_mean_ms\": " << meanMilliseconds(skillTime, skillResponded) << ", \"skill_resp_p99_ms\": ";
+			WriteIntervalPercentile(file, Skill::SSkillStats::kResponseTimeBucketUpperMicroseconds,
+				current.m_skill.m_responseTimeBuckets, previous.m_skill.m_responseTimeBuckets, 99, 0);
+			file << ", \"kills\": " << current.m_skill.m_kills - previous.m_skill.m_kills
+				<< ", \"move_requested\": " << current.m_move.m_requested - previous.m_move.m_requested
+				<< ", \"move_responded\": " << moveResponded
+				<< ", \"move_resp_mean_ms\": " << meanMilliseconds(moveTime, moveResponded) << ", \"move_resp_p99_ms\": ";
+			WriteIntervalPercentile(file, Move::SMoveStats::kResponseTimeBucketUpperMicroseconds,
+				current.m_move.m_responseTimeBuckets, previous.m_move.m_responseTimeBuckets, 99, 0);
+			file << ", \"visible_bot_mean\": " << visibleMean(View::SViewStats::Bot)
+				<< ", \"visible_monster_mean\": " << visibleMean(View::SViewStats::Monster)
+				<< ", \"drift_count\": " << current.m_view.m_driftCount - previous.m_view.m_driftCount
+				<< ", \"drift_exceeded\": " << current.m_view.m_driftExceeded - previous.m_view.m_driftExceeded
+				<< ", \"reconnect_started\": " << current.m_reconnectStarted - previous.m_reconnectStarted
+				<< ", \"reconnect_ready\": " << current.m_reconnectReady - previous.m_reconnectReady
+				<< ", \"reconnect_failures\": " << current.m_reconnectFailures - previous.m_reconnectFailures
+				<< ", \"abandoned\": " << current.m_move.m_abandoned + current.m_skill.m_abandoned
+					- previous.m_move.m_abandoned - previous.m_skill.m_abandoned
+				<< ", \"failures\": " << current.m_failureCount - previous.m_failureCount << '}';
+		}
+		file << "]";
 	}
 
 	bool CDummyRunner::writeRunSummary(const std::filesystem::path &path, const std::string &runId,
@@ -540,22 +689,18 @@ namespace DummyClient
 		writeViewSection(file);
 		const auto &hunt = m_stats.m_hunt;
 		const auto &skillStats = m_stats.m_skill;
-		Skill::SPerSkillStats total;
-		for (const auto &[skillId, skill] : skillStats.m_skills)
-		{
-			total.m_requested += skill.m_requested;
-			total.m_approved += skill.m_approved;
-			total.m_rejected += skill.m_rejected;
-			total.m_hits += skill.m_hits;
-			total.m_damage += skill.m_damage;
-		}
+		const Skill::SPerSkillStats total = SumSkills(skillStats);
 		const UINT64 responded = total.m_approved + total.m_rejected;
 		file << ",\n  \"hunt\": {\"targets\": " << hunt.m_targets << ", \"skill_requested\": " << total.m_requested
 			<< ", \"skill_approved\": " << total.m_approved << ", \"unanswered\": " << skillStats.m_unanswered
 			<< ", \"abandoned\": " << skillStats.m_abandoned << ", \"hits\": " << total.m_hits << ", \"damage\": " << total.m_damage
 			<< ", \"kills\": " << skillStats.m_kills << ", \"unexpected\": " << skillStats.m_unexpectedResponses
 			<< ", \"response_time_us\": {\"avg\": " << (responded == 0 ? 0 : skillStats.m_responseTimeSumMicroseconds / responded)
-			<< ", \"max\": " << skillStats.m_responseTimeMaxMicroseconds << "}, \"skills\": {";
+			<< ", \"max\": " << skillStats.m_responseTimeMaxMicroseconds << ", \"p99_ms\": ";
+		const Skill::SSkillStats noSkill;
+		WriteIntervalPercentile(file, Skill::SSkillStats::kResponseTimeBucketUpperMicroseconds, skillStats.m_responseTimeBuckets,
+			noSkill.m_responseTimeBuckets, 99, skillStats.m_responseTimeMaxMicroseconds);
+		file << "}, \"skills\": {";
 		// 설정 목록 순서로 쓴다. 한 번도 쓰지 못한 스킬도 0으로 남긴다.
 		for (size_t index = 0; index < m_config.m_hunt.m_skillIds.size(); ++index)
 		{
@@ -573,6 +718,7 @@ namespace DummyClient
 			<< ", \"UnknownSkill\": " << count(GameData::EResultCode::UnknownSkill)
 			<< ", \"SkillCooldown\": " << count(GameData::EResultCode::SkillCooldown)
 			<< ", \"SkillOutOfRange\": " << count(GameData::EResultCode::SkillOutOfRange) << "}";
+		writeIntervalsSection(file);
 		file << ",\n  \"max_tick_events\": " << m_stats.m_maxTickEvents;
 		file << ",\n  \"failure_count\": " << m_stats.m_failureCount << ",\n  \"failures\": [";
 		for (size_t index = 0; index < m_stats.m_failureCount && index < m_stats.m_failures.size(); ++index)

@@ -28,10 +28,14 @@ namespace DummyClient
 			const ClientNetworkLib::SClientNetworkSettings &networkSettings, long long startUnixMilliseconds, int exitCode) const;
 		// 결과 파일의 "view" 항목
 		void writeViewSection(std::ostream &file) const;
+		// 결과 파일의 "intervals" 항목. 구간마다 그 구간에 생긴 값만 쓴다.
+		void writeIntervalsSection(std::ostream &file) const;
 
 	private:
 		std::vector<SAppWorkerResult> 	m_appWorkers;
 		Config::SDummyClientConfig		m_config;
 		SDummyRunStats 					m_stats;
+		// 실행 시작부터 구간 경계마다 모든 앱 워커를 합친 누적 통계. 마지막 경계 뒤는 m_stats와의 차이다.
+		std::vector<SDummyRunStats> 	m_intervalTotals;
 	};
 }

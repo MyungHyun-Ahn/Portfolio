@@ -385,6 +385,9 @@ namespace ContentsRuntimeLib
 						const auto now = Clock::now();
 						if (entry.m_nextFrameTime <= now)
 						{
+							// 프레임 예정 시각부터 실제로 시작한 시각까지. 워커가 밀리면 커진다.
+							PROFILE_RECORD("Contents.FrameDelay", now - entry.m_nextFrameTime);
+
 							// 예정 시각을 한 주기만 전진시키고, 남은 프레임은 다음 순회에서 처리한다.
 							entry.m_nextFrameTime += frameInterval;
 							workLock.unlock();
