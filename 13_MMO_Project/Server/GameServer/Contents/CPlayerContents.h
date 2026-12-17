@@ -13,7 +13,7 @@ namespace GameServer::Contents
 		virtual void OnPlayerDisconnected(PlayerId playerId) = 0;
 		[[nodiscard]]
 		bool CanMovePlayer(PlayerId playerId) const noexcept;
-		// true는 큐 접수 성공이다. 승인은 인수한 대상 워커에서 실행한다.
+		// CanMovePlayer가 true인 플레이어만 넘긴다. true는 큐 접수 성공이다. 승인은 인수한 대상 워커에서 실행한다.
 		[[nodiscard]]
 		virtual bool MovePlayerTo(PlayerId playerId, Map::CMap &target, WorldMoveApproval &&approve);
 

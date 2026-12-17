@@ -84,7 +84,7 @@ namespace GameServer::Map
 	bool CMap::QueueWorldMove(PlayerId playerId, CCharacterPtr &&spCharacter, WorldMoveApproval &&approve)
 	{
 		std::lock_guard worldMoveQueueLock(m_worldMoveQueueLock);
-		if (m_isWorldMoveQueueClosed || !approve)
+		if (m_isWorldMoveQueueClosed)
 		{
 			return false;
 		}
@@ -168,18 +168,18 @@ namespace GameServer::Map
 			// 입장 대기 중이거나, 목적지가 없으면 이동하지 않는다.
 			// - 현재 Character의 OnUpdate는 이동만 하므로 목적지가 없으면 거른다.
 			// - 나중에 다른 행동이 추가되면 조건 체크 변경 필요
-			if (!spCharacter || IsWorldMovePending(playerId) || !spCharacter->GetDestination())
+			if (IsWorldMovePending(playerId) || !spCharacter->GetDestination())
 			{
 				continue;
 			}
 
 			// 목적지가 맵 경계로 잘려 있으므로 스텝 전후 좌표 모두 맵 안이다.
-			const auto oldCell = m_sectorGrid.FindCell(spCharacter->GetPosition());
+			const auto oldCell = *m_sectorGrid.FindCell(spCharacter->GetPosition());
 			spCharacter->OnUpdate(tickSeconds);
-			const auto newCell = m_sectorGrid.FindCell(spCharacter->GetPosition());
-			if (oldCell && newCell && (oldCell->m_x != newCell->m_x || oldCell->m_y != newCell->m_y))
+			const auto newCell = *m_sectorGrid.FindCell(spCharacter->GetPosition());
+			if (oldCell.m_x != newCell.m_x || oldCell.m_y != newCell.m_y)
 			{
-				movePlayerSector(playerId, *spCharacter, *oldCell, *newCell);
+				movePlayerSector(playerId, *spCharacter, oldCell, newCell);
 			}
 
 			// 도착은 통지하지 않는다. 받는 쪽도 시작점·목적지·속도로 같은 곳에서 멈춘다.
@@ -199,10 +199,7 @@ namespace GameServer::Map
 		for (const auto &[playerId, spCharacter] : m_players)
 		{
 			// 입장 대기 중인 플레이어는 스킬을 쓸 수 없으므로 시전 중이 아니다.
-			if (spCharacter)
-			{
-				spCharacter->GetSkillManager().OnUpdate(tickSeconds);
-			}
+			spCharacter->GetSkillManager().OnUpdate(tickSeconds);
 		}
 	}
 
@@ -329,35 +326,24 @@ namespace GameServer::Map
 			return nullptr;
 		}
 
-		const auto player = m_players.find(playerId);
-		if (player == m_players.end() || !player->second)
-		{
-			return nullptr;
-		}
+		// 대기 명단에 있는 플레이어는 맵 명단에도 있다(명단에 넣은 뒤에만 대기에 넣고, 명단에서 뺄 때 대기도 지운다).
+		const auto &spCharacter = m_players.find(playerId)->second;
 
 		// 이전 맵의 목적지와 이동 잠금을 지운 뒤 스폰 좌표에 놓는다. 인계가 끝난 뒤라 출발 맵에 남는 경우가 없다.
-		player->second->OnEnterMap();
-		player->second->SetPosition(m_spawnPosition);
-		return player->second;
+		spCharacter->OnEnterMap();
+		spCharacter->SetPosition(m_spawnPosition);
+		return spCharacter;
 	}
 
-	bool CMap::SendObjectsInViewTo(PlayerId playerId)
+	bool CMap::SendObjectsInViewTo(const Object::Character::CCharacter &character)
 	{
-		const auto player = m_players.find(playerId);
-		if (player == m_players.end() || !player->second)
-		{
-			return false;
-		}
-
-		const auto cell = m_sectorGrid.FindCell(player->second->GetPosition());
-		if (!cell)
-		{
-			return false;
-		}
+		// 스폰 좌표가 맵 안인 것은 맵 표 검증이 확인했다.
+		const auto cell = *m_sectorGrid.FindCell(character.GetPosition());
+		const auto playerId = character.GetPlayerId();
 
 		// 한 번 실패하면 남은 객체는 보내지 않는다. 호출부가 이 연결을 끊는다.
 		bool isAllSent = true;
-		m_sectorGrid.ForEachObjectInView(*cell, [this, playerId, &isAllSent](const Object::CObject &object)
+		m_sectorGrid.ForEachObjectInView(cell, [this, playerId, &isAllSent](const Object::CObject &object)
 		{
 			isAllSent = m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiSpawn(object.MakeSpawnData()));
 			return isAllSent;
@@ -365,16 +351,11 @@ namespace GameServer::Map
 		return isAllSent;
 	}
 
-	bool CMap::ActivatePlayer(PlayerId playerId)
+	bool CMap::ActivatePlayer(const CCharacterPtr &spCharacter)
 	{
-		const auto player = m_players.find(playerId);
-		if (player == m_players.end() || !player->second || !m_pendingPlayers.contains(playerId))
-		{
-			return false;
-		}
-
 		// 본인은 완료 응답으로 자기 값을 받으므로 스폰 통지에서 뺀다.
-		if (!EnterObject(player->second, playerId))
+		const auto playerId = spCharacter->GetPlayerId();
+		if (!EnterObject(spCharacter, playerId))
 		{
 			return false;
 		}
@@ -621,7 +602,7 @@ namespace GameServer::Map
 	void CMap::OnPlayerDisconnected(PlayerId playerId)
 	{
 		const auto player = m_players.find(playerId);
-		if (player != m_players.end() && player->second)
+		if (player != m_players.end())
 		{
 			// 입장 대기 중이었다면 섹터에 등록된 적이 없어 빈 값이 정상이고, 공개된 적이 없으므로 퇴장도 알리지 않는다.
 			player->second->OnLeaveMap();
@@ -643,20 +624,14 @@ namespace GameServer::Map
 	{
 		// 접수 뒤에는 캐릭터가 대상 워커의 것이다. 섹터에서 지울 ID를 접수 전에 잡아 두고, 캐릭터가 가리키는 맵도 접수 전에 지운다.
 		// 접수가 거절되면 캐릭터가 이 맵에 남으므로 다시 가리키게 한다.
-		const auto player = m_players.find(playerId);
-		Object::Character::CCharacter *const pCharacter = player != m_players.end() ? player->second.get() : nullptr;
-		const auto netEntityId = pCharacter != nullptr ? pCharacter->GetNetEntityId() : NetEntityId{};
-		if (pCharacter != nullptr)
-		{
-			pCharacter->OnLeaveMap();
-			pCharacter->SetMap(nullptr);
-		}
+		// 호출자가 CanMovePlayer로 확인했으므로 명단에 캐릭터가 있다.
+		Object::Character::CCharacter &character = *m_players.find(playerId)->second;
+		const auto netEntityId = character.GetNetEntityId();
+		character.OnLeaveMap();
+		character.SetMap(nullptr);
 		if (!Contents::CPlayerContents::MovePlayerTo(playerId, target, std::move(approve)))
 		{
-			if (pCharacter != nullptr)
-			{
-				pCharacter->SetMap(this);
-			}
+			character.SetMap(this);
 			return false;
 		}
 

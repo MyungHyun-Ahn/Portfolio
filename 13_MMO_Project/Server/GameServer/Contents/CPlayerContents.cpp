@@ -43,13 +43,8 @@ namespace GameServer::Contents
 
 	bool CPlayerContents::MovePlayerTo(PlayerId playerId, Map::CMap &target, WorldMoveApproval &&approve)
 	{
+		// 호출자가 같은 워커에서 CanMovePlayer로 확인한 플레이어다. 명단에 있고 캐릭터가 있으며 입장 대기 중이 아니다.
 		const auto player = m_players.find(playerId);
-		if (player == m_players.end() || !player->second || IsWorldMovePending(playerId))
-		{
-			target.CancelWorldMoveReservation();
-			return false;
-		}
-
 		if (!target.QueueWorldMove(playerId, std::move(player->second), std::move(approve)))
 		{
 			target.CancelWorldMoveReservation();

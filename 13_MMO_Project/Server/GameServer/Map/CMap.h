@@ -36,14 +36,15 @@ namespace GameServer::Map
 		// - 입장 대기 중인 플레이어를 스폰 좌표에 놓고 그 캐릭터를 반환한다. 대기 중이 아니면 빈 값을 반환한다.
 		[[nodiscard]]
 		CCharacterPtr SpawnPendingPlayer(PlayerId playerId);
+		// - SpawnPendingPlayer가 반환한 캐릭터를 넘긴다.
 		// - 스폰한 플레이어에게 주변에 있는 객체를 하나씩 알린다(NotiSpawn). 아직 섹터에 등록하기 전이라 본인은 들어가지 않는다.
 		//   하나라도 송신 큐에 접수되지 않으면 false를 반환한다.
 		[[nodiscard]]
-		bool SendObjectsInViewTo(PlayerId playerId);
+		bool SendObjectsInViewTo(const Object::Character::CCharacter &character);
 		// - 완료 응답이 송신 큐에 접수된 뒤 호출한다. 스폰 좌표의 섹터에 등록하고 입장 대기를 끝낸 다음,
 		//   주변 플레이어에게 이 플레이어의 입장을 알린다(NotiSpawn).
 		[[nodiscard]]
-		bool ActivatePlayer(PlayerId playerId);
+		bool ActivatePlayer(const CCharacterPtr &spCharacter);
 
 		// 이 맵에 객체를 소환하는 쪽(스포너, 이후 스킬 소환 등)이 부른다. 담당 워커에서만 호출한다.
 		// - 객체를 현재 좌표의 섹터에 등록하고 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiSpawn). 객체 종류와 무관하다.

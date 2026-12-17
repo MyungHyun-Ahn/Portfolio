@@ -54,15 +54,13 @@ def check_login_packet_boundary():
     assert 'CLoginPacketSender' not in adapter and 'WasQueued' not in adapter, 'do not retain a login adapter'
     assert 'CGameServer::sendPacket(' not in adapter and not re.search(r'\bbool sendPacket\(', header), (
         'the generated sender must call the network server without a GameServer hook')
-    lookup = re.search(r'const auto (\w+) = m_playerSessions\.GetSessionId\(\*playerId\);', body)
-    assert lookup, 'resolve PlayerId to a network session in the handler'
-    send_check = re.search(rf'if\s*\(!SendResLogin\(\*{lookup[1]},[^\n]*\)\)\s*\{{\s*return false;\s*\}}', body)
+    send_check = re.search(r'if\s*\(!SendResLogin\(sessionId,[^\n]*\)\)\s*\{\s*return false;\s*\}', body)
     assert send_check, 'check the generated send result in the handler'
     assert 'AttachCharacter(' not in body[:send_check.end()], 'attach only after queue admission'
     for condition, code in ((r'hub\.HasCharacter\(\*playerId\)', 'DuplicateLogin'),
                             (r'id\.empty\(\) \|\| [^\n]+', 'InvalidLoginId')):
         assert re.search(rf'if \({condition}\)\s*\{{\s*'
-                         rf'\(void\)SendResLogin\(\*{lookup[1]}, GameData::EResultCode::{code}, \{{\}}\);\s*'
+                         rf'\(void\)SendResLogin\(sessionId, GameData::EResultCode::{code}, \{{\}}\);\s*'
                          r'return false;', body), f'wrong response in the {code} branch'
 
 
@@ -127,11 +125,11 @@ def check_world_move_routing_boundary():
     destination = source_file(source, 'CMap.cpp').read_text(encoding='utf-8')
     map_transfer = re.search(r'bool CMap::MovePlayerTo\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert map_transfer and re.fullmatch(
-        r'\s*const auto player = m_players\.find\(playerId\);\s*Object::Character::CCharacter \*const pCharacter = [^\n]+;\s*'
-        r'const auto netEntityId = [^\n]+;\s*'
-        r'if \(pCharacter != nullptr\)\s*\{\s*pCharacter->OnLeaveMap\(\);\s*pCharacter->SetMap\(nullptr\);\s*\}\s*'
+        r'\s*Object::Character::CCharacter &character = \*m_players\.find\(playerId\)->second;\s*'
+        r'const auto netEntityId = character\.GetNetEntityId\(\);\s*'
+        r'character\.OnLeaveMap\(\);\s*character\.SetMap\(nullptr\);\s*'
         r'if \(!Contents::CPlayerContents::MovePlayerTo\([^\n]+\)\)\s*\{\s*'
-        r'if \(pCharacter != nullptr\)\s*\{\s*pCharacter->SetMap\(this\);\s*\}\s*return false;\s*\}\s*'
+        r'character\.SetMap\(this\);\s*return false;\s*\}\s*'
         r'LeaveObject\(netEntityId\);\s*'
         r'm_occupancy\.fetch_sub\(1\);\s*return true;\s*',
         re.sub(r'//[^\n]*', '', map_transfer[1])), (

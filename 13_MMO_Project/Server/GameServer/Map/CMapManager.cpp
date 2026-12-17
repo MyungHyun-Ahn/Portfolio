@@ -86,8 +86,10 @@ namespace GameServer::Map
 		auto upMap = std::make_unique<CMap>(instanceId, *pMapData, m_server, *this);
 
 		// 소유권을 런타임에 넘기기 전에 포인터를 잡아 둔다.
+		// 새 맵은 비어 있고 정원은 1 이상(맵 표 검증)이라 예약은 실패하지 않는다.
 		CMap *const pMap = upMap.get();
-		if (!pMap->TryReserveWorldMoveLocked() || !m_runtime.RegisterContents(std::move(upMap), true))
+		(void)pMap->TryReserveWorldMoveLocked();
+		if (!m_runtime.RegisterContents(std::move(upMap), true))
 		{
 			return nullptr;
 		}
@@ -117,8 +119,8 @@ namespace GameServer::Map
 		const auto mapId = map.GetMapId();
 		std::unique_lock mapsRWLock(m_mapsRWLock);
 		// 빈 맵 알림 뒤 예약이 들어왔으면 폐쇄하지 않는다.
-		if (m_isClosing || !m_mapsByInstanceId.contains(instanceId) || !map.IsIdle()
-			|| !m_runtime.RequestUnregisterContents(instanceId))
+		// 서버 종료와 이미 회수한 맵은 큐를 닫은 뒤라 IsIdle이 false다.
+		if (!map.IsIdle() || !m_runtime.RequestUnregisterContents(instanceId))
 		{
 			return;
 		}

@@ -241,22 +241,17 @@ namespace GameServer
 		{
 			return false;
 		}
-		const auto replySessionId = m_playerSessions.GetSessionId(*playerId);
-		if (!replySessionId)
-		{
-			return false;
-		}
 
 		// 입장 대기 중에는 허브 상태에 접근하지 않는다.
 		if (m_playerSessions.GetOwner(*playerId) != Contents::CWorldHubContents::kInstanceId)
 		{
-			return SendResLogin(*replySessionId, GameData::EResultCode::Rejected, {});
+			return SendResLogin(sessionId, GameData::EResultCode::Rejected, {});
 		}
 
 		auto &hub = *m_pHub;
 		if (hub.HasCharacter(*playerId))
 		{
-			(void)SendResLogin(*replySessionId, GameData::EResultCode::DuplicateLogin, {});
+			(void)SendResLogin(sessionId, GameData::EResultCode::DuplicateLogin, {});
 			return false;
 		}
 
@@ -266,27 +261,23 @@ namespace GameServer
 		const auto &id = packet.m_loginId;
 		if (id.empty() || id.size() > kMaxLoginIdUnits || id.find_first_not_of(kLoginIdCharacters) != std::wstring::npos)
 		{
-			(void)SendResLogin(*replySessionId, GameData::EResultCode::InvalidLoginId, {});
+			(void)SendResLogin(sessionId, GameData::EResultCode::InvalidLoginId, {});
 			return false;
 		}
 
 		// 임시 기본 스텟 등록
 		// - TODO : DB 연결 후에는 저장 행을 읽어와서 캐릭터를 만든다.
-		const auto *pBaseStats = GameData::Server::Player::CCharacterBaseStatsTable::FindDefault();
-		if (pBaseStats == nullptr)
-		{
-			(void)SendResLogin(*replySessionId, GameData::EResultCode::Rejected, {});
-			return false;
-		}
+		// 기본 행이 하나 있는 것은 표 검증이 확인했다.
+		const auto &baseStats = *GameData::Server::Player::CCharacterBaseStatsTable::FindDefault();
 
 		// 루프백에서만 임시 저장 행을 새로 만든다. DB에서 조회한 행은 초기 스탯으로 덮어쓰지 않는다.
 		auto upRecord = std::make_unique<Database::GameDB::Player::SDbCharacter>();
 		upRecord->m_characterId = static_cast<uint64>(*playerId);
-		upRecord->m_maxHp = pBaseStats->GetMaxHp();
+		upRecord->m_maxHp = baseStats.GetMaxHp();
 		upRecord->m_currentHp = upRecord->m_maxHp;
-		upRecord->m_attack = pBaseStats->GetAttack();
-		upRecord->m_defense = pBaseStats->GetDefense();
-		upRecord->m_moveSpeedCmPerSecond = pBaseStats->GetMoveSpeedCmPerSecond();
+		upRecord->m_attack = baseStats.GetAttack();
+		upRecord->m_defense = baseStats.GetDefense();
+		upRecord->m_moveSpeedCmPerSecond = baseStats.GetMoveSpeedCmPerSecond();
 		// 캐릭터 생성 기능이 생기기 전까지 로그인 ID를 닉네임으로 쓴다. 시각은 DB가 채우는 값이라 루프백에서만 직접 넣는다.
 		upRecord->m_nickname = id;
 		const auto now = std::chrono::floor<std::chrono::milliseconds>(std::chrono::system_clock::now());
@@ -301,11 +292,12 @@ namespace GameServer
 			characterData.m_lastLogoutMap = GameData::Server::Global::CGlobalKeyTable::GetDefaultTownMapId();
 		}
 
-		if (!SendResLogin(*replySessionId, GameData::EResultCode::Success, characterData))
+		if (!SendResLogin(sessionId, GameData::EResultCode::Success, characterData))
 		{
 			return false;
 		}
-		return hub.AttachCharacter(*playerId, std::move(spCharacter));
+		hub.AttachCharacter(*playerId, std::move(spCharacter));
+		return true;
 	}
 
 	bool CGameServer::HandleReqWorldMove(uint64 sessionId, const Game::SReqWorldMove &packet) noexcept
@@ -322,11 +314,8 @@ namespace GameServer
 			return false;
 		}
 
+		// 이 패킷은 소유 콘텐츠가 꺼내므로 소유 콘텐츠가 있다.
 		Contents::CPlayerContents *const pSource = findPlayerContentsOnOwnerWorker(*sourceId);
-		if (pSource == nullptr)
-		{
-			return false;
-		}
 
 		// 월드 이동 요청 처리. 실패 시 공통 실패 응답을 전송한다.
 		do
@@ -409,7 +398,7 @@ namespace GameServer
 		const auto spawnYCm = static_cast<int32>(position.m_yCm);
 
 		// 1. 주변에 있는 다른 객체의 정보를 나에게 보낸다.
-		if (!map.SendObjectsInViewTo(*playerId))
+		if (!map.SendObjectsInViewTo(*spCharacter))
 		{
 			return false;
 		}
@@ -421,7 +410,7 @@ namespace GameServer
 		}
 
 		// 3. 응답이 송신 큐에 접수된 뒤에만 섹터에 등록하고 일반 요청을 허용한다. 내가 입장했음을 주변의 다른 유저에게 보낸다.
-		if (!map.ActivatePlayer(*playerId))
+		if (!map.ActivatePlayer(spCharacter))
 		{
 			return false;
 		}
@@ -456,14 +445,11 @@ namespace GameServer
 			return SendResMoveStart(sessionId, GameData::EResultCode::Rejected);
 		}
 
-		Object::Character::CCharacter *const pCharacter = pOwnerMap->FindCharacter(*playerId);
-		if (pCharacter == nullptr)
-		{
-			return false;
-		}
+		// 소유 맵이 꺼낸 패킷이므로 맵 명단에 있다(입장 대기 중일 수 있다).
+		Object::Character::CCharacter &character = *pOwnerMap->FindCharacter(*playerId);
 
 		// 검사와 처리는 캐릭터가 한다. 응답과 통지는 송신 순서를 지키도록 캐릭터가 맵의 송신 함수로 보낸다.
-		return pCharacter->HandleReqMoveStart(packet);
+		return character.HandleReqMoveStart(packet);
 	}
 
 	bool CGameServer::HandleReqMoveStop(uint64 sessionId, const Game::SReqMoveStop &packet) noexcept
@@ -487,14 +473,11 @@ namespace GameServer
 			return SendResMoveStop(sessionId, GameData::EResultCode::Rejected);
 		}
 
-		Object::Character::CCharacter *const pCharacter = pOwnerMap->FindCharacter(*playerId);
-		if (pCharacter == nullptr)
-		{
-			return false;
-		}
+		// 소유 맵이 꺼낸 패킷이므로 맵 명단에 있다(입장 대기 중일 수 있다).
+		Object::Character::CCharacter &character = *pOwnerMap->FindCharacter(*playerId);
 
 		// 검사와 처리는 캐릭터가 한다. 응답과 통지는 송신 순서를 지키도록 캐릭터가 맵의 송신 함수로 보낸다.
-		return pCharacter->HandleReqMoveStop(packet);
+		return character.HandleReqMoveStop(packet);
 	}
 
 	bool CGameServer::HandleReqSkill(uint64 sessionId, const Game::SReqSkill &packet) noexcept
@@ -518,14 +501,11 @@ namespace GameServer
 			return SendResSkill(sessionId, GameData::EResultCode::Rejected, packet.m_requestId, packet.m_skillId, 0, 0);
 		}
 
-		Object::Character::CCharacter *const pCharacter = pOwnerMap->FindCharacter(*playerId);
-		if (pCharacter == nullptr)
-		{
-			return false;
-		}
+		// 소유 맵이 꺼낸 패킷이므로 맵 명단에 있다(입장 대기 중일 수 있다).
+		Object::Character::CCharacter &character = *pOwnerMap->FindCharacter(*playerId);
 
 		// 검사와 처리는 캐릭터의 스킬 매니저가 한다. 응답과 통지는 매니저가 맵의 송신 함수로 보낸다.
-		return pCharacter->GetSkillManager().UseSkill(packet);
+		return character.GetSkillManager().UseSkill(packet);
 	}
 
 	void CGameServer::OnError(int32 errorCode, WCHAR *) noexcept
