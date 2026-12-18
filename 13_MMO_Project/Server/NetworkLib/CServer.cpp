@@ -594,6 +594,19 @@ CServer *g_pServer = nullptr;
 				{
 					oper = g_overlappedAllocator.CalOperation((ULONG_PTR)pLpOverlapped);
 				}
+
+				// 걸어 둔 수신·송신이 실패로 끝난 경우. 정리는 아래 분기가 하고 여기서는 원인만 남긴다.
+				// 리셋·우리 쪽 중단·취소는 WSASend/WSARecv 실패와 같이 남기지 않는다.
+				if (retVal == FALSE && (oper == EIoOperation::Recv || oper == EIoOperation::Send))
+				{
+					const DWORD errorCode = GetLastError();
+					if (errorCode != ERROR_NETNAME_DELETED && errorCode != ERROR_CONNECTION_ABORTED && errorCode != ERROR_OPERATION_ABORTED)
+					{
+						g_pLogger->WriteLog(ELogLevel::Error, L"NetworkLib", pSession->m_sessionId, std::source_location::current(),
+							L"event=io_completion_failed operation=%s error_code=%lu | 수신·송신이 실패로 완료됐습니다.",
+							oper == EIoOperation::Recv ? L"recv" : L"send", errorCode);
+					}
+				}
 			}
 
 			if (pLpOverlapped == nullptr)
