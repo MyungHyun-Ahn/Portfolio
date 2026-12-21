@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using TestManager.Core.Model;
+using TestManager.Core.Running;
 
 namespace TestManager.Core.Storage;
 
@@ -10,11 +11,13 @@ namespace TestManager.Core.Storage;
 // TestResults/explorer.json                 탐색기 폴더 구성
 // TestResults/<scenarioId>/scenario.json
 // TestResults/<scenarioId>/<runId>/run.json, summary.md, series/<key>.csv
+// TestResults/<scenarioId>/<runId>/progress.json   TestManager로 실행한 경우의 진행 상태
 public sealed class RunStore
 {
     public const string ExplorerFileName = "explorer.json";
     public const string ScenarioFileName = "scenario.json";
     public const string RunFileName = "run.json";
+    public const string ProgressFileName = "progress.json";
     public const string SeriesDirectoryName = "series";
 
     private static readonly JsonSerializerOptions s_jsonOptions = new()
@@ -106,6 +109,30 @@ public sealed class RunStore
         }
 
         return points;
+    }
+
+    public void SaveProgress(RunProgress progress)
+    {
+        string directory = GetRunDirectory(progress.ScenarioId, progress.RunId);
+        Directory.CreateDirectory(directory);
+        WriteText(Path.Combine(directory, ProgressFileName), JsonSerializer.Serialize(progress, s_jsonOptions));
+    }
+
+    public RunProgress? LoadProgress(string scenarioId, string runId)
+    {
+        string path = Path.Combine(GetRunDirectory(scenarioId, runId), ProgressFileName);
+        return File.Exists(path) ? Load<RunProgress>(path) : null;
+    }
+
+    // 모든 시나리오의 progress.json(TestManager로 실행한 것만 있다).
+    public IReadOnlyList<RunProgress> LoadAllProgress()
+    {
+        if (!Directory.Exists(RootDirectory))
+        {
+            return [];
+        }
+
+        return Directory.EnumerateFiles(RootDirectory, ProgressFileName, SearchOption.AllDirectories).Select(Load<RunProgress>).ToList();
     }
 
     // 화면에서 고칠 수 있는 값(이름, 수동 판정, 메모)을 바꿔 run.json에 쓴다.

@@ -83,6 +83,9 @@ Generated\ Files/
 [Tt]est[Rr]esult*/
 # MMO 부하 시험 결과(TestManager)는 이력으로 올린다.
 !/13_MMO_Project/TestResults/
+
+# 테스트 결과 관리 도구의 Jenkins API 토큰(compose가 읽는다)
+/13_MMO_Project/Infra/Monitoring/.env
 [Bb]uild[Ll]og.*
 
 # NUnit

@@ -7,7 +7,7 @@ def notifySlack(String status, String color) {
 // 계정은 ACCOUNT_BASE부터 첫 노드, 이어서 둘째 노드 순으로 겹치지 않게 나눈다. 실행 파일은 Copy_GameDummy가 복사해 둔 폴더에서 가져온다.
 def dummyNodes = ['windows-build-server-01', 'windows-dummy-server-01']
 def configured = params.containsKey('IP') && params.containsKey('DISCONNECT_MODE') && params.containsKey('RELEASE') && params.containsKey('BEHAVIOR')
-    && params.containsKey('TEST_MODE')
+    && params.containsKey('TEST_MODE') && params.containsKey('MAX_QUEUED_PACKET_COUNT')
 properties([disableConcurrentBuilds(), parameters([
     string(name: 'RELEASE', defaultValue: '', description: '실행할 더미 폴더 이름(C:/MMO/GameDummy/<YYMMDD-HHMMSS>-GameDummy). 비우면 가장 최근 것. Copy_GameDummy가 두 노드에 만든다.', trim: true),
     string(name: 'IP', defaultValue: '100.100.119.76', description: '서버 잡과 같은 리슨 IPv4(game-server의 Tailscale IPv4).', trim: true),
@@ -23,6 +23,7 @@ properties([disableConcurrentBuilds(), parameters([
     string(name: 'DISCONNECT_COUNT_PER_INTERVAL', defaultValue: '0', description: '노드마다 1초마다 끊고 재접속시킬 봇 수 (0이면 재접속 없음, 두 노드 합은 2배).', trim: true),
     choice(name: 'DISCONNECT_MODE', choices: ['Graceful', 'Abrupt', 'Mixed'], description: '재접속 시 끊는 방식.'),
     choice(name: 'TEST_MODE', choices: ['Consistency', 'Load'], description: 'Consistency: 품질 실패(관찰자 화면 오차 초과)도 실패로 끝낸다. Load: 품질 실패는 세기만 하고 같은 부하를 끝까지 유지한다(부하 시험). 정합성 실패는 둘 다 실패.'),
+    string(name: 'MAX_QUEUED_PACKET_COUNT', defaultValue: '0', description: '봇마다 수신 대기열 상한 (0: 배포값, 1~1000000). 단일 맵 시험은 50000.', trim: true),
     choice(name: 'BEHAVIOR', choices: ['Move', 'Hunt'], description: 'Move: 무작위 클릭 이동. Hunt: 필드(FIELD_MAP_ID)의 시야 안 몬스터에게 걸어가 SKILL_IDS 스킬로 사냥. 하나만 켠다.')
 ])])
 if (!configured) {
@@ -130,6 +131,8 @@ if ($env:DISCONNECT_MODE -cnotin @('Graceful', 'Abrupt', 'Mixed')) { throw 'DISC
 $values.DISCONNECT_MODE = $env:DISCONNECT_MODE
 if ($env:TEST_MODE -cnotin @('Consistency', 'Load')) { throw 'TEST_MODE must be Consistency or Load.' }
 $values.TEST_MODE = $env:TEST_MODE
+$maxQueuedPacketCount = Read-Number MAX_QUEUED_PACKET_COUNT 0 1000000
+if ($maxQueuedPacketCount -ne 0) { $values.MAX_QUEUED_PACKET_COUNT = $maxQueuedPacketCount }
 if ($env:BEHAVIOR -cnotin @('Move', 'Hunt')) { throw 'BEHAVIOR must be Move or Hunt.' }
 $serverIp = $values.IP
 $port = $values.PORT
@@ -170,7 +173,8 @@ exit $code
 '''
                         }
                     } finally {
-                        archiveArtifacts artifacts: "dummy-${env.BUILD_NUMBER}-${nodeName}/DummyReports/**/RunSummary.json", allowEmptyArchive: true
+                        archiveArtifacts artifacts: "dummy-${env.BUILD_NUMBER}-${nodeName}/DummyReports/**/RunSummary.json,"
+                            + "dummy-${env.BUILD_NUMBER}-${nodeName}/version.txt", allowEmptyArchive: true
                     }
                 }
             }

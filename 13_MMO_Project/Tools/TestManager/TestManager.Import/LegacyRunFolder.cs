@@ -112,22 +112,6 @@ public sealed partial class LegacyRunFolder
             : throw new InvalidDataException($"{path}: no profile rows for server build {number}.");
     }
 
-    // 프로파일 파일 이름의 시각은 서버 PC의 지역 시각이다. 첫 파일이 더미 시작 직전에 오도록 하는 오프셋을 고른다.
-    public TimeSpan DetectProfileUtcOffset(IEnumerable<string> profileLines)
-    {
-        string first = profileLines.Select(line => line[..line.IndexOf(',')]).Order(StringComparer.Ordinal).First();
-        foreach (int hours in new[] { 0, 9, -9 })
-        {
-            DateTimeOffset start = ProfileTable.GetIntervalStart(first, TimeSpan.FromHours(hours));
-            if (start <= StartUtc.AddSeconds(120) && StartUtc - start < TimeSpan.FromHours(6))
-            {
-                return TimeSpan.FromHours(hours);
-            }
-        }
-
-        throw new InvalidDataException($"{Directory}: cannot align profile file times to the run start.");
-    }
-
     public IReadOnlyDictionary<string, MonitorCsv> LoadMonitors()
     {
         var monitors = new Dictionary<string, MonitorCsv>(StringComparer.Ordinal);

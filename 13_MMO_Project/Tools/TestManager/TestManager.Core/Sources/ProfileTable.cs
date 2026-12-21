@@ -100,6 +100,23 @@ public sealed partial class ProfileTable
         return new ProfileTable(rows);
     }
 
+    // 프로파일 파일 이름의 시각은 서버 PC의 지역 시각이다. 첫 파일이 더미 시작 직전에 오도록 하는 오프셋을 고른다.
+    // lines는 Parse와 같은 "파일이름,CSV 행" 형식이다.
+    public static TimeSpan DetectUtcOffset(IEnumerable<string> lines, DateTimeOffset runStartUtc)
+    {
+        string first = lines.Select(line => line[..line.IndexOf(',')]).Order(StringComparer.Ordinal).First();
+        foreach (int hours in new[] { 0, 9, -9 })
+        {
+            DateTimeOffset start = GetIntervalStart(first, TimeSpan.FromHours(hours));
+            if (start <= runStartUtc.AddSeconds(120) && runStartUtc - start < TimeSpan.FromHours(6))
+            {
+                return TimeSpan.FromHours(hours);
+            }
+        }
+
+        throw new InvalidDataException($"Cannot align profile file {first} to the run start {runStartUtc:O}.");
+    }
+
     // 파일 하나가 맡는 60초 구간의 시작. Profile_20261219_211231_0003 → 21:12:31 + 3분(지역 시각) - utcOffset.
     public static DateTimeOffset GetIntervalStart(string fileName, TimeSpan utcOffset)
     {

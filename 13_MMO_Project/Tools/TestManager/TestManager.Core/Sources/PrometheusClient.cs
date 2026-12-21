@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace TestManager.Core.Sources;
 
-// Prometheus HTTP API의 query_range를 부른다. 결과가 여러 시계열이면 첫 번째만 쓴다(식에서 sum으로 합쳐 보낸다).
+// Prometheus HTTP API의 query·query_range를 부른다. 결과가 여러 시계열이면 첫 번째만 쓴다(식에서 sum으로 합쳐 보낸다).
 public sealed class PrometheusClient
 {
     private readonly HttpClient m_http;
@@ -22,6 +22,20 @@ public sealed class PrometheusClient
         string query = "api/v1/query?query=" + Uri.EscapeDataString(wrapped)
             + "&time=" + toUtc.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
         JsonArray results = await GetResultsAsync(query, wrapped, cancellationToken);
+        if (results.Count == 0)
+        {
+            return null;
+        }
+
+        double value = double.Parse(results[0]!["value"]![1]!.GetValue<string>(), CultureInfo.InvariantCulture);
+        return double.IsFinite(value) ? value : null;
+    }
+
+    // 지금 값. 결과가 없으면 null.
+    public async Task<double?> QueryAsync(string expression, CancellationToken cancellationToken = default)
+    {
+        JsonArray results = await GetResultsAsync("api/v1/query?query=" + Uri.EscapeDataString(expression), expression,
+            cancellationToken);
         if (results.Count == 0)
         {
             return null;

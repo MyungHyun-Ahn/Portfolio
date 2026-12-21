@@ -40,7 +40,7 @@ try
         (string profileHeader, List<string> profileLines) = item.ProfileFile is not null
             ? legacy.ReadProfileFile(item.ProfileFile)
             : (legacy.ProfileHeader, legacy.ProfileLines);
-        TimeSpan offset = legacy.DetectProfileUtcOffset(profileLines);
+        TimeSpan offset = ProfileTable.DetectUtcOffset(profileLines, legacy.StartUtc);
 
         var run = new RunDocument
         {
