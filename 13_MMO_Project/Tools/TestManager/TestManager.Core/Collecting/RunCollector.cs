@@ -250,6 +250,8 @@ public static class RunCollector
         {
             ("server.sessions", "count", $"sum(net_sessions{Job})"),
             ("server.sent_packets_per_s", "pkt/s", $"sum(net_sent_packets_per_second{Job})"),
+            ("server.nic_sent_mb_per_s", "MB/s", $"sum(host_nic_sent_bytes_per_second{Job})/1e6"),
+            ("server.nic_received_mb_per_s", "MB/s", $"sum(host_nic_received_bytes_per_second{Job})/1e6"),
             ("server.nic_mb_per_s", "MB/s", $"sum(host_nic_total_bytes_per_second{Job})/1e6"),
             ("server.tcp_retrans_per_s", "count/s", $"sum(host_tcpv4_retransmitted_segments_per_second{Job})"),
             ("server.private_mb", "MB", $"sum(process_private_bytes{Job})/1e6"),

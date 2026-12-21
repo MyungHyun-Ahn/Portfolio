@@ -449,7 +449,8 @@ def check_monitor_series(samples, process_series, *, has_rates=True, has_chat_ra
     required.add("chat_content_frames_total")
     cpu = {f'{scope}_cpu_usage_ratio{{mode="{mode}"}}' for scope in ("host", "process")
            for mode in ("total", "user", "kernel")}
-    pdh = {name for name in samples if re.fullmatch(rf'{NIC_PREFIX}\{{interface="(?:[^"\\]|\\["\\n])+"\}}', name)}
+    pdh = {name for name in samples
+           if re.fullmatch(r'host_nic_(?:sent|received|total)_bytes_per_second\{interface="(?:[^"\\]|\\["\\n])+"\}', name)}
     if not has_rates:
         assert not pdh, "first monitor snapshot published NIC rates"
     pdh |= {"host_nonpaged_pool_bytes", "host_available_memory_bytes", "host_tcpv4_retransmitted_segments_per_second"}

@@ -70,7 +70,7 @@ namespace
 		Check(body.find("# TYPE process_page_faults_total counter") != std::string::npos, "process page faults missing");
 		Check(body.find("# TYPE process_working_set_bytes gauge") != std::string::npos, "process working set missing");
 		Check(body.find("test_requests_total 1") != std::string::npos, "collection must append to the caller's snapshot");
-		Check(body.find("host_nic_total_bytes_per_second") == std::string::npos, "first sample must omit NIC rates");
+		Check(body.find("host_nic_") == std::string::npos, "first sample must omit NIC rates");
 	}
 
 	// Windows가 직접 보고한 프로세스의 최대 작업 집합을 바이트로 읽는다.
@@ -134,16 +134,22 @@ namespace
 		Check(FindGauge(second, "host_nonpaged_pool_bytes") > 0, "PDH nonpaged pool sample missing or invalid");
 		Check(FindGauge(second, "host_tcpv4_retransmitted_segments_per_second") >= 0, "PDH TCP sample is invalid");
 
-		bool hasNic = false;
-		for (const auto &gauge : second.m_gauges)
+		for (const char *nicName : {"host_nic_sent_bytes_per_second", "host_nic_received_bytes_per_second",
+			"host_nic_total_bytes_per_second"})
 		{
-			if (gauge.m_name != "host_nic_total_bytes_per_second")
-				continue;
-			Check(gauge.m_labels.size() == 1 && gauge.m_labels[0].m_name == "interface" && !gauge.m_labels[0].m_value.empty()
-				&& std::isfinite(gauge.m_value) && gauge.m_value >= 0.0, "invalid PDH NIC sample");
-			hasNic = true;
+			bool hasNic = false;
+			for (const auto &gauge : second.m_gauges)
+			{
+				if (gauge.m_name != nicName)
+				{
+					continue;
+				}
+				Check(gauge.m_labels.size() == 1 && gauge.m_labels[0].m_name == "interface" && !gauge.m_labels[0].m_value.empty()
+					&& std::isfinite(gauge.m_value) && gauge.m_value >= 0.0, "invalid PDH NIC sample");
+				hasNic = true;
+			}
+			Check(hasNic, "PDH NIC samples missing after warm-up");
 		}
-		Check(hasNic, "PDH NIC samples missing after warm-up");
 		std::string body;
 		Check(MetricsLib::FormatPrometheus(second, body), "second system sample must format as Prometheus metrics");
 	}

@@ -46,6 +46,8 @@ public static class MetricNames
         ["server.map_update.over_50ms"] = "맵 업데이트 50 ms 초과",
         ["server.monster_kills_per_h"] = "몬스터 처치 (시간당)",
         ["server.monsters_alive"] = "살아 있는 몬스터",
+        ["server.nic_sent_mb_per_s"] = "NIC 송신",
+        ["server.nic_received_mb_per_s"] = "NIC 수신",
         ["server.nic_mb_per_s"] = "NIC 송수신 합계",
         ["server.private_mb"] = "서버 메모리 (Private)",
         ["server.process_cpu_pct"] = "서버 프로세스 CPU",

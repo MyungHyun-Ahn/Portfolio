@@ -21,7 +21,7 @@ namespace MetricsLib
 		void collectCpuTime(SMetricsSnapshot &outSnapshot);
 		void collectProcessMemory(SMetricsSnapshot &outSnapshot);
 		void collectPdh(bool hasInterval, SMetricsSnapshot &outSnapshot);
-		void collectNicRates(SMetricsSnapshot &outSnapshot);
+		void collectNicRates(PDH_HCOUNTER counter, const char *name, SMetricsSnapshot &outSnapshot);
 
 	private:
 		HANDLE 										m_process;
@@ -39,7 +39,9 @@ namespace MetricsLib
 		PDH_HCOUNTER 								m_nonpagedPoolCounter = nullptr;
 		PDH_HCOUNTER 								m_availableMemoryCounter = nullptr;
 		PDH_HCOUNTER 								m_tcpV4RetransmittedSegmentsCounter = nullptr;
-		PDH_HCOUNTER 								m_nicCounter = nullptr;
+		PDH_HCOUNTER 								m_nicSentCounter = nullptr;
+		PDH_HCOUNTER 								m_nicReceivedCounter = nullptr;
+		PDH_HCOUNTER 								m_nicTotalCounter = nullptr;
 		std::vector<PDH_FMT_COUNTERVALUE_ITEM_W> 	m_nicBuffer;
 		ULONGLONG 									m_lastSampleMilliseconds = 0;
 		bool 										m_hasCollected = false;

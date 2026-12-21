@@ -81,7 +81,9 @@ namespace MetricsLib
 			m_nonpagedPoolCounter = AddPdhCounter(m_pdhQuery, LR"(\Memory\Pool Nonpaged Bytes)");
 			m_availableMemoryCounter = AddPdhCounter(m_pdhQuery, LR"(\Memory\Available MBytes)");
 			m_tcpV4RetransmittedSegmentsCounter = AddPdhCounter(m_pdhQuery, LR"(\TCPv4\Segments Retransmitted/sec)");
-			m_nicCounter = AddPdhCounter(m_pdhQuery, LR"(\Network Interface(*)\Bytes Total/sec)");
+			m_nicSentCounter = AddPdhCounter(m_pdhQuery, LR"(\Network Interface(*)\Bytes Sent/sec)");
+			m_nicReceivedCounter = AddPdhCounter(m_pdhQuery, LR"(\Network Interface(*)\Bytes Received/sec)");
+			m_nicTotalCounter = AddPdhCounter(m_pdhQuery, LR"(\Network Interface(*)\Bytes Total/sec)");
 			// 속도 카운터의 첫 원본 표본이다.
 			PdhCollectQueryData(m_pdhQuery);
 		}
@@ -200,21 +202,25 @@ namespace MetricsLib
 		if (const auto retransmittedSegmentsPerSecond = ReadPdhValue(m_tcpV4RetransmittedSegmentsCounter))
 			gauges.push_back({"host_tcpv4_retransmitted_segments_per_second", *retransmittedSegmentsPerSecond, {}});
 		if (hasInterval)
-			collectNicRates(outSnapshot);
+		{
+			collectNicRates(m_nicSentCounter, "host_nic_sent_bytes_per_second", outSnapshot);
+			collectNicRates(m_nicReceivedCounter, "host_nic_received_bytes_per_second", outSnapshot);
+			collectNicRates(m_nicTotalCounter, "host_nic_total_bytes_per_second", outSnapshot);
+		}
 	}
 
-	// 호스트 NIC의 유효한 인터페이스별 송수신 합계를 추가한다.
-	void CSystemMetrics::collectNicRates(SMetricsSnapshot &outSnapshot)
+	// 호스트 NIC 카운터(송신·수신·합계 중 하나)의 유효한 인터페이스별 값을 name 지표로 추가한다.
+	void CSystemMetrics::collectNicRates(PDH_HCOUNTER counter, const char *name, SMetricsSnapshot &outSnapshot)
 	{
-		if (m_nicCounter == nullptr)
+		if (counter == nullptr)
 			return;
 		DWORD bytes = 0;
 		DWORD count = 0;
-		if (PdhGetFormattedCounterArrayW(m_nicCounter, kPdhFormat, &bytes, &count, nullptr) != PDH_MORE_DATA || bytes == 0)
+		if (PdhGetFormattedCounterArrayW(counter, kPdhFormat, &bytes, &count, nullptr) != PDH_MORE_DATA || bytes == 0)
 			return;
 		// PDH 항목과 이름이 들어갈 정렬된 버퍼를 재사용한다.
 		m_nicBuffer.resize((static_cast<size_t>(bytes) + sizeof(m_nicBuffer[0]) - 1) / sizeof(m_nicBuffer[0]));
-		if (PdhGetFormattedCounterArrayW(m_nicCounter, kPdhFormat, &bytes, &count, m_nicBuffer.data()) != ERROR_SUCCESS)
+		if (PdhGetFormattedCounterArrayW(counter, kPdhFormat, &bytes, &count, m_nicBuffer.data()) != ERROR_SUCCESS)
 			return;
 
 		for (DWORD index = 0; index < count; ++index)
@@ -222,10 +228,11 @@ namespace MetricsLib
 			const auto &item = m_nicBuffer[index];
 			if (item.szName == nullptr || !IsValidPdhValue(item.FmtValue))
 				continue;
-			auto name = ToUtf8(item.szName);
-			if (!name.empty())
-				outSnapshot.m_gauges.push_back({"host_nic_total_bytes_per_second", item.FmtValue.doubleValue,
-					{{"interface", std::move(name)}}});
+			auto interfaceName = ToUtf8(item.szName);
+			if (!interfaceName.empty())
+			{
+				outSnapshot.m_gauges.push_back({name, item.FmtValue.doubleValue, {{"interface", std::move(interfaceName)}}});
+			}
 		}
 	}
 }

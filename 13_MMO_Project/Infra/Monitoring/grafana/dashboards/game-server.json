@@ -932,7 +932,7 @@
     {
       "id": 27,
       "type": "timeseries",
-      "title": "호스트 NIC 트래픽",
+      "title": "호스트 NIC 송신 · 수신 · 합계",
       "gridPos": {
         "x": 8,
         "y": 46,
@@ -952,8 +952,22 @@
       "targets": [
         {
           "refId": "A",
+          "expr": "host_nic_sent_bytes_per_second{job=\"game_server\"}",
+          "legendFormat": "송신 {{interface}}",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "host_nic_received_bytes_per_second{job=\"game_server\"}",
+          "legendFormat": "수신 {{interface}}",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
           "expr": "host_nic_total_bytes_per_second{job=\"game_server\"}",
-          "legendFormat": "{{interface}}",
+          "legendFormat": "합계 {{interface}}",
           "instant": false,
           "range": true
         }
