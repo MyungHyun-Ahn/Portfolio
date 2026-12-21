@@ -6,8 +6,8 @@ def notifySlack(String status, String color) {
 // 두 더미 노드에서 같은 명령으로 동시에 실행한다. CLIENT_COUNT는 전체 인원이고 반씩 나눈다(홀수면 첫 노드가 하나 더).
 // 계정은 ACCOUNT_BASE부터 첫 노드, 이어서 둘째 노드 순으로 겹치지 않게 나눈다. 실행 파일은 Copy_GameDummy가 복사해 둔 폴더에서 가져온다.
 def dummyNodes = ['windows-build-server-01', 'windows-dummy-server-01']
-def configured = params.containsKey('IP') && params.containsKey('DISCONNECT_MODE') && params.containsKey('RELEASE') && params.containsKey('BEHAVIOR')
-    && params.containsKey('TEST_MODE') && params.containsKey('MAX_QUEUED_PACKET_COUNT')
+def configured = params.containsKey('IP') && params.containsKey('DISCONNECT_MODE') && params.containsKey('RELEASE') && params.containsKey('BEHAVIOR') &&
+    params.containsKey('TEST_MODE') && params.containsKey('MAX_QUEUED_PACKET_COUNT')
 properties([disableConcurrentBuilds(), parameters([
     string(name: 'RELEASE', defaultValue: '', description: '실행할 더미 폴더 이름(C:/MMO/GameDummy/<YYMMDD-HHMMSS>-GameDummy). 비우면 가장 최근 것. Copy_GameDummy가 두 노드에 만든다.', trim: true),
     string(name: 'IP', defaultValue: '100.100.119.76', description: '서버 잡과 같은 리슨 IPv4(game-server의 Tailscale IPv4).', trim: true),
