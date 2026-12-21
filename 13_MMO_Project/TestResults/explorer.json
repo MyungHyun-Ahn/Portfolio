@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "folders": [
+    {
+      "id": "7ed1f36b",
+      "name": "테스트 5 몬스터 수",
+      "parentId": null
+    },
+    {
+      "id": "da4f9337",
+      "name": "테스트 3 최대 동접 6시간",
+      "parentId": null
+    },
+    {
+      "id": "26143529",
+      "name": "테스트 4 재접속 6시간",
+      "parentId": null
+    }
+  ],
+  "scenarioFolders": {
+    "single-1200-monster100-10m": "7ed1f36b",
+    "single-1200-monster200-10m": "7ed1f36b",
+    "single-1200-monster300-10m": "7ed1f36b",
+    "single-1200-monster400-10m": "7ed1f36b",
+    "single-1200-monster500-10m": "7ed1f36b",
+    "single-1200-monster600-10m": "7ed1f36b",
+    "single-1200-reconnect-6h": "26143529",
+    "single-1900-hunt-6h": "da4f9337",
+    "single-2000-hunt-6h": "da4f9337",
+    "split-10000-reconnect-6h": "26143529",
+    "split-16000-hunt-6h": "da4f9337"
+  }
+}

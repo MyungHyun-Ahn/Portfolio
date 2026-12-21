@@ -36,14 +36,11 @@ try
     foreach (ImportRun item in manifest.Runs)
     {
         LegacyRunFolder legacy = LegacyRunFolder.Load(item.LegacyDirectory);
-        TimeSpan offset = legacy.DetectProfileUtcOffset();
-        IEnumerable<string> profileLines = legacy.ProfileLines;
-        if (item.PacketProfileFile is not null)
-        {
-            // collect.log에는 패킷 핸들러 행이 없어 따로 받은 파일의 Req 행을 더한다.
-            profileLines = profileLines.Where(line => !line.Split(',', 3)[2].StartsWith("Req", StringComparison.Ordinal))
-                .Concat(legacy.ReadPacketProfileLines(item.PacketProfileFile));
-        }
+        // 시험 때 collect.log에는 일부 측정 자리만 받았다. 다시 받은 전체 파일이 있으면 그것을 쓴다.
+        (string profileHeader, List<string> profileLines) = item.ProfileFile is not null
+            ? legacy.ReadProfileFile(item.ProfileFile)
+            : (legacy.ProfileHeader, legacy.ProfileLines);
+        TimeSpan offset = legacy.DetectProfileUtcOffset(profileLines);
 
         var run = new RunDocument
         {
@@ -64,10 +61,18 @@ try
             Note = item.Note,
         };
 
+        // 다시 변환해도 화면에서 고친 값(이름, 수동 판정, 메모)은 유지한다.
+        if (store.LoadRun(run.ScenarioId, run.RunId) is RunDocument existing)
+        {
+            run.Name = existing.Name;
+            run.Review = existing.Review;
+            run.Note = existing.Note;
+        }
+
         var inputs = new RunInputs
         {
             Run = run,
-            Profile = ProfileTable.Parse(legacy.ProfileHeader, profileLines, offset),
+            Profile = ProfileTable.Parse(profileHeader, profileLines, offset),
             Log = legacy.Log,
             Dummy = RunSummaryReader.Parse(File.ReadAllText(Path.Combine(item.LegacyDirectory, "runsummary.json"))),
             RemainingSessions = legacy.RemainingSessions,

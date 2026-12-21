@@ -1,0 +1,601 @@
+:root {
+    --border: #e5e7eb;
+    --muted: #6b7280;
+    --bg-soft: #f9fafb;
+    --bg-side: #f3f4f6;
+    --accent: #2563eb;
+    --header: 40px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+    font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+    font-size: 14px;
+    color: #111827;
+}
+
+header.top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: var(--header);
+    padding: 0 16px;
+    background: #111827;
+}
+
+header.top .brand {
+    color: #fff;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+h1 {
+    font-size: 18px;
+    margin: 0 0 8px;
+}
+
+.hint {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: normal;
+}
+
+.grow {
+    flex: 1;
+}
+
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+button {
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+    font: inherit;
+}
+
+button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+button.link {
+    padding: 0 4px;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: 12px;
+}
+
+button.star {
+    padding: 0 4px;
+    border: none;
+    background: none;
+    color: #9ca3af;
+    font-size: 14px;
+    line-height: 1;
+}
+
+button.star.on {
+    color: #f59e0b;
+}
+
+input.filter,
+input.tree-filter {
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font: inherit;
+}
+
+input.filter {
+    width: 360px;
+}
+
+input.tree-filter {
+    width: 100%;
+    margin-bottom: 6px;
+}
+
+/* 전체 배치: 왼쪽 시나리오 트리, 오른쪽 비교 영역 */
+.workspace {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    height: calc(100vh - var(--header));
+}
+
+.sidebar {
+    overflow-y: auto;
+    padding: 10px;
+    border-right: 1px solid var(--border);
+    background: var(--bg-side);
+}
+
+.content {
+    overflow-y: auto;
+    padding: 14px 18px 40px;
+}
+
+.empty {
+    padding: 40px 24px;
+}
+
+/* 탐색기 (VS Code 스타일) */
+.explorer {
+    min-height: 100%;
+    outline: none;
+    user-select: none;
+}
+
+.explorer-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+button.icon {
+    padding: 1px 6px;
+    border: 1px solid transparent;
+    background: none;
+    color: #374151;
+    font-size: 12px;
+}
+
+button.icon:hover {
+    border-color: var(--border);
+    background: #fff;
+}
+
+.section-title {
+    margin: 8px 0 2px;
+    padding: 2px 4px;
+    color: #374151;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+}
+
+.explorer ul.tree .row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-right: 6px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.explorer ul.tree ul {
+    padding-left: 0;
+}
+
+.explorer ul.tree .row:hover {
+    background: #e5e7eb;
+}
+
+.explorer ul.tree .row.focused {
+    border-color: #93c5fd;
+    background: #e0ecff;
+}
+
+.explorer ul.tree .row.drag-over,
+.explorer ul.tree.root.drag-over {
+    outline: 1px dashed var(--accent);
+    background: #dbeafe;
+}
+
+.explorer ul.tree .row.folder .label,
+.explorer ul.tree .row.scenario .label {
+    font-weight: 600;
+}
+
+.explorer ul.tree .row.folder .label {
+    font-weight: 700;
+}
+
+.explorer .drop-space {
+    height: 48px;
+}
+
+input.rename {
+    flex: 1;
+    min-width: 0;
+    padding: 0 4px;
+    border: 1px solid var(--accent);
+    border-radius: 2px;
+    font: inherit;
+}
+
+.menu-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+}
+
+.context-menu {
+    position: fixed;
+    z-index: 11;
+    display: flex;
+    flex-direction: column;
+    min-width: 190px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 15%);
+}
+
+.context-menu button {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 10px;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    text-align: left;
+}
+
+.context-menu button:hover {
+    background: var(--accent);
+    color: #fff;
+}
+
+.context-menu .key {
+    color: #9ca3af;
+    font-size: 11px;
+}
+
+/* 디렉터리 트리 (시나리오·지표 공용) */
+.tree-head,
+.picker-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+.tree-title {
+    font-weight: 700;
+}
+
+ul.tree,
+ul.tree ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+ul.tree ul {
+    padding-left: 18px;
+}
+
+ul.tree .folder,
+ul.tree .file {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+ul.tree .folder:hover,
+ul.tree .file:hover {
+    background: #e5e7eb;
+}
+
+ul.tree .folder .label {
+    font-weight: 600;
+}
+
+ul.tree .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
+}
+
+ul.tree .file.selected {
+    background: #dbeafe;
+}
+
+ul.tree .caret {
+    width: 10px;
+    color: var(--muted);
+}
+
+ul.tree input[type="checkbox"] {
+    margin: 0;
+    pointer-events: none;
+}
+
+.count {
+    padding: 0 6px;
+    border-radius: 8px;
+    background: #e5e7eb;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.count.active {
+    background: var(--accent);
+    color: #fff;
+}
+
+.dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+}
+
+.dot.pass {
+    background: #16a34a;
+}
+
+.dot.fail {
+    background: #dc2626;
+}
+
+/* 표 */
+table {
+    border-collapse: collapse;
+}
+
+table.runs,
+table.metrics {
+    width: 100%;
+}
+
+th,
+td {
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    white-space: nowrap;
+}
+
+th {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+}
+
+table.metrics thead th {
+    position: sticky;
+    top: -14px;
+    background: #fff;
+}
+
+td.num,
+th.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+td.note {
+    white-space: normal;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+input.run-name,
+input.run-note {
+    width: 240px;
+    padding: 3px 6px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    font: inherit;
+}
+
+input.run-note {
+    width: 320px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+input.run-name:hover,
+input.run-name:focus,
+input.run-note:hover,
+input.run-note:focus {
+    border-color: var(--border);
+    background: #fff;
+}
+
+.review-editor {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.review-editor select,
+.review-editor input {
+    padding: 3px 6px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font: inherit;
+    font-size: 12px;
+}
+
+.review-editor input {
+    width: 260px;
+}
+
+button.small {
+    padding: 2px 8px;
+    font-size: 12px;
+}
+
+button.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+}
+
+code {
+    font-family: "Cascadia Mono", "SF Mono", Consolas, monospace;
+    font-size: 12px;
+}
+
+.verdict {
+    padding: 1px 8px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.verdict.pass {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.verdict.fail {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    vertical-align: middle;
+    flex: none;
+}
+
+/* 탭 */
+.tabs {
+    display: flex;
+    gap: 2px;
+    margin: 16px 0 10px;
+    border-bottom: 1px solid var(--border);
+}
+
+.tabs button {
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: none;
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.tabs button.active {
+    border-bottom-color: var(--accent);
+    color: #111827;
+}
+
+/* 그래프 창: 왼쪽 지표 목록, 오른쪽 그래프 */
+.graph-pane {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 12px;
+    align-items: start;
+}
+
+.metric-side {
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - var(--header) - 24px);
+    overflow-y: auto;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-soft);
+}
+
+.charts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(520px, 1fr));
+    gap: 12px;
+}
+
+.chart-box {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+}
+
+.chart {
+    height: 300px;
+}
+
+.chart-close {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    padding: 0 8px;
+}
+
+.delta {
+    display: inline-block;
+    min-width: 64px;
+    margin-left: 6px;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.delta.better {
+    color: #15803d;
+    font-weight: 600;
+}
+
+.delta.worse {
+    color: #b91c1c;
+    font-weight: 600;
+}
+
+/* 프로파일러 탭 */
+table.profile tr.section-row td {
+    padding-top: 10px;
+    background: var(--bg-soft);
+    cursor: pointer;
+}
+
+table.profile tr.section-row:hover td {
+    background: #eef2ff;
+}
+
+table.profile td.run-cell {
+    padding-left: 24px;
+}
+
+table.profile tr.detail-row > td {
+    padding: 10px 8px 16px 24px;
+    white-space: normal;
+}
+
+.profile-detail {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+table.threads {
+    width: auto;
+    min-width: 640px;
+}

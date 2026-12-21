@@ -41,12 +41,13 @@ public sealed record ProfileRow(
     }
 }
 
-// 같은 구간 묶음의 합계. 평균은 횟수 가중, p99는 히스토그램 칸 상한이다.
-public sealed record SectionStats(long Count, double MeanUs, double MaxUs, double P99UpperUs, long Over5Ms, long Over50Ms);
+// 같은 구간 묶음의 합계. 평균은 횟수 가중, p99는 히스토그램 칸 상한이다. Buckets는 히스토그램 14칸의 합이다.
+public sealed record SectionStats(long Count, double MeanUs, double MaxUs, double P99UpperUs, long Over5Ms, long Over50Ms,
+    long[] Buckets);
 
 public sealed partial class ProfileTable
 {
-    private const int BucketCount = 14;
+    private static readonly int BucketCount = ProfileRow.BucketUpperUs.Length;
 
     public ProfileTable(IReadOnlyList<ProfileRow> rows)
     {
@@ -160,7 +161,7 @@ public sealed partial class ProfileTable
         }
 
         return new SectionStats(count, list.Sum(row => row.TotalUs) / count, list.Max(row => row.MaxUs), p99,
-            list.Sum(row => row.CountOver(5000)), list.Sum(row => row.CountOver(50000)));
+            list.Sum(row => row.CountOver(5000)), list.Sum(row => row.CountOver(50000)), buckets);
     }
 
     // 워커별 점유율(%): 스레드 행의 total_us를 60초로 나눈 값. 구간별로 가장 바쁜 워커의 값을 돌려준다.

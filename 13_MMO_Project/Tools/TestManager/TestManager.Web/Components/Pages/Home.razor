@@ -1,0 +1,419 @@
+@page "/"
+@inject RunStore Store
+@inject IJSRuntime JS
+
+<PageTitle>TestManager</PageTitle>
+
+<div class="workspace">
+    <aside class="sidebar">
+        <Explorer Scenarios="m_scenarios" Runs="m_runsByScenario" Selected="m_selected" Favorites="m_favoriteScenarios"
+                  OnToggle="ToggleRun" OnFavorite="ToggleFavoriteScenario" OnScenarioRenamed="OnScenarioRenamed" />
+    </aside>
+
+    <section class="content">
+        @if (m_runs.Count == 0)
+        {
+            <div class="empty">
+                <h1>실행을 골라 주세요</h1>
+                <p class="hint">왼쪽에서 시나리오 폴더를 펼쳐 실행을 체크하면 여기서 바로 비교한다. 여러 시나리오의 실행을 섞어 골라도 되고,
+                    처음 고른 실행이 비교 기준이다. ☆을 누르면 즐겨찾기로 위에 고정된다.</p>
+            </div>
+        }
+        else
+        {
+            <table class="runs">
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th>이름</th>
+                        <th>시나리오</th>
+                        <th>시작 (KST)</th>
+                        <th>시간</th>
+                        <th>서버 빌드</th>
+                        <th>더미 빌드</th>
+                        <th>판정</th>
+                        <th>메모</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int i = 0; i < m_runs.Count; ++i)
+                    {
+                        RunDocument run = m_runs[i];
+                        string key = Explorer.RunKey(run);
+                        <tr>
+                            <td><span class="swatch" style="background:@Palette.Color(i)"></span>@(i == 0 ? " 기준" : $" {i + 1}")</td>
+                            <td><RunName Run="run" OnRenamed="OnRenamed" /></td>
+                            <td>@m_scenarioNames.GetValueOrDefault(run.ScenarioId, run.ScenarioId)</td>
+                            <td>@Display.Kst(run.Window.StartUtc)</td>
+                            <td>@Display.Duration(run)</td>
+                            <td title="@run.Build.Server.Commit @run.Build.Server.Subject">
+                                <code>@Display.Build(run.Build.Server)</code>
+                            </td>
+                            <td title="@run.Build.Dummy.Commit @run.Build.Dummy.Subject">
+                                <code>@Display.Build(run.Build.Dummy)</code>
+                            </td>
+                            <td><ReviewEditor Run="run" OnChanged="StateHasChanged" /></td>
+                            <td><NoteEditor Run="run" /></td>
+                            <td>
+                                @if (i > 0)
+                                {
+                                    <button class="link" @onclick="() => MakeBaseline(key)">기준으로</button>
+                                }
+                                <button class="link" @onclick="() => ToggleRun(key)">빼기</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <div class="tabs">
+                <button class="@(m_tab == Tab.Charts ? "active" : "")" @onclick="() => m_tab = Tab.Charts">그래프</button>
+                <button class="@(m_tab == Tab.Metrics ? "active" : "")" @onclick="() => m_tab = Tab.Metrics">지표 비교</button>
+                <button class="@(m_tab == Tab.Profiler ? "active" : "")" @onclick="() => m_tab = Tab.Profiler">프로파일러</button>
+            </div>
+
+            @if (m_tab == Tab.Charts)
+            {
+                <div class="graph-pane">
+                    <aside class="metric-side">
+                        <MetricPicker Keys="m_seriesKeys" Selected="m_chartKeys" Favorites="m_favoriteMetrics"
+                                      OnToggle="ToggleChart" OnFavorite="ToggleFavoriteMetric" OnClear="() => m_chartKeys.Clear()" />
+                    </aside>
+                    <div class="charts">
+                        @if (m_chartKeys.Count == 0)
+                        {
+                            <p class="hint">왼쪽 지표 목록에서 볼 지표를 체크한다.</p>
+                        }
+                        @foreach (string key in OrderedChartKeys())
+                        {
+                            <Chart @key="key" Option="ChartOption(key)" OnRemove="() => ToggleChart(key)" />
+                        }
+                    </div>
+                </div>
+                <p class="hint">가로축은 실행 시작 기준 분이다. 마우스 휠로 확대한다. ★ 지표의 그래프가 위쪽에 온다.</p>
+            }
+            else if (m_tab == Tab.Profiler)
+            {
+                <ProfilerPanel Runs="m_runs" />
+            }
+            else
+            {
+                <div class="toolbar">
+                    <input placeholder="지표 이름 필터 (예: map_update, packet.ReqSkill)" @bind="m_filter" @bind:event="oninput"
+                           class="filter" />
+                    <label><input type="checkbox" @bind="m_onlyChanged" /> 변화 @ChangeThresholdPercent % 이상만</label>
+                    <span class="hint">변화율은 기준 실행 대비. 작을수록 좋은 지표만 개선은 초록, 악화는 빨강.</span>
+                </div>
+                <table class="metrics">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            <th>지표</th>
+                            <th>단위</th>
+                            @for (int i = 0; i < m_runs.Count; ++i)
+                            {
+                                <th class="num"><span class="swatch" style="background:@Palette.Color(i)"></span> @m_runs[i].Name</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (string key in VisibleScalarKeys())
+                        {
+                            double? baseline = m_runs[0].GetScalar(key);
+                            bool favorite = IsFavoriteMetric(key);
+                            <tr>
+                                <td>
+                                    <button class="star @(favorite ? "on" : "")" title="즐겨찾기" @onclick="() => ToggleScalarFavorite(key)">
+                                        @(favorite ? "★" : "☆")
+                                    </button>
+                                </td>
+                                <td><code>@key</code></td>
+                                <td class="hint">@Unit(key)</td>
+                                @for (int i = 0; i < m_runs.Count; ++i)
+                                {
+                                    double? value = m_runs[i].GetScalar(key);
+                                    <td class="num">
+                                        @Display.Number(value)
+                                        @if (i > 0 && ChangePercent(baseline, value) is double change)
+                                        {
+                                            <span class="delta @DeltaClass(key, change)">@Display.Percent(change)</span>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        }
+    </section>
+</div>
+
+@code {
+    private enum Tab
+    {
+        Charts,
+        Metrics,
+        Profiler,
+    }
+
+    private const double ChangeThresholdPercent = 5;
+    private const string FavoriteScenariosKey = "favoriteScenarios";
+    private const string FavoriteMetricsKey = "favoriteMetrics";
+
+    // 즐겨찾기가 없을 때 처음 띄우는 그래프. 없는 키는 건너뛴다.
+    private static readonly string[] s_defaultCharts =
+    [
+        "server.map_update.mean_ms", "server.frame_delay.max_ms", "server.sent_packets_per_s", "server.private_mb",
+        "dummy.skill.resp_mean_ms", "network.game.ts_sent_mb_per_s",
+    ];
+
+    // 북마크용. ?runs=<시나리오>/<실행>,... 로 연 화면은 그 실행을 고른 채로 시작한다.
+    [SupplyParameterFromQuery(Name = "runs")]
+    public string? RunsQuery { get; set; }
+
+    private IReadOnlyList<ScenarioDocument> m_scenarios = [];
+    private Dictionary<string, IReadOnlyList<RunDocument>> m_runsByScenario = new(StringComparer.Ordinal);
+    private Dictionary<string, string> m_scenarioNames = new(StringComparer.Ordinal);
+    // 고른 순서를 지킨다. 첫 번째가 비교 기준이다.
+    private List<string> m_selected = [];
+    private List<RunDocument> m_runs = [];
+    private List<string> m_seriesKeys = [];
+    private List<string> m_scalarKeys = [];
+    private readonly List<string> m_chartKeys = [];
+    // 그래프 option 캐시. 고른 실행이나 이름이 바뀌면 비운다.
+    private readonly Dictionary<string, object> m_chartOptions = new(StringComparer.Ordinal);
+    private readonly HashSet<string> m_favoriteScenarios = new(StringComparer.Ordinal);
+    private readonly HashSet<string> m_favoriteMetrics = new(StringComparer.Ordinal);
+    private Tab m_tab = Tab.Charts;
+    private string m_filter = "";
+    private bool m_onlyChanged;
+
+    protected override void OnInitialized()
+    {
+        m_scenarios = Store.LoadScenarios();
+        m_runsByScenario = m_scenarios.ToDictionary(scenario => scenario.ScenarioId, scenario => Store.LoadRuns(scenario.ScenarioId),
+            StringComparer.Ordinal);
+        m_scenarioNames = m_scenarios.ToDictionary(scenario => scenario.ScenarioId, scenario => scenario.Name, StringComparer.Ordinal);
+        m_selected = (RunsQuery ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(FindRun).ToList();
+        m_chartKeys.AddRange(s_defaultCharts);
+        Refresh();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        // 즐겨찾기는 브라우저(localStorage)에 둔다. 사람마다 보는 지표가 달라 저장소에 넣지 않는다.
+        m_favoriteScenarios.UnionWith(await JS.InvokeAsync<string[]>("tmPrefs.load", FavoriteScenariosKey));
+        m_favoriteMetrics.UnionWith(await JS.InvokeAsync<string[]>("tmPrefs.load", FavoriteMetricsKey));
+        // ★ 지표 그래프는 기본 그래프에 더해 위쪽에 띄운다. 제목의 ★ 표시를 넣으려고 그래프를 다시 만든다.
+        m_chartKeys.AddRange(m_favoriteMetrics.Where(key => !m_chartKeys.Contains(key)).Order(StringComparer.Ordinal));
+        m_chartOptions.Clear();
+
+        StateHasChanged();
+    }
+
+    private bool FindRun(string key) => Lookup(key) is not null;
+
+    private RunDocument? Lookup(string key)
+    {
+        string[] parts = key.Split('/', 2);
+        return parts.Length == 2 && m_runsByScenario.TryGetValue(parts[0], out IReadOnlyList<RunDocument>? runs)
+            ? runs.FirstOrDefault(run => run.RunId == parts[1])
+            : null;
+    }
+
+    private void Refresh()
+    {
+        m_runs = m_selected.Select(Lookup).OfType<RunDocument>().ToList();
+        m_seriesKeys = m_runs.SelectMany(run => run.Series.Select(series => series.Key)).Distinct()
+            .Order(StringComparer.Ordinal).ToList();
+        m_scalarKeys = m_runs.SelectMany(run => run.Scalars.Keys).Distinct().Order(StringComparer.Ordinal).ToList();
+        m_chartOptions.Clear();
+    }
+
+    private async Task SelectionChanged()
+    {
+        Refresh();
+        string query = m_selected.Count == 0 ? "/" : "/?runs=" + Uri.EscapeDataString(string.Join(",", m_selected));
+        await JS.InvokeVoidAsync("history.replaceState", null, "", query);
+    }
+
+    private async Task ToggleRun(string key)
+    {
+        if (!m_selected.Remove(key))
+        {
+            m_selected.Add(key);
+        }
+
+        await SelectionChanged();
+    }
+
+    private async Task MakeBaseline(string key)
+    {
+        m_selected.Remove(key);
+        m_selected.Insert(0, key);
+        await SelectionChanged();
+    }
+
+    private void OnScenarioRenamed()
+    {
+        m_scenarioNames = m_scenarios.ToDictionary(scenario => scenario.ScenarioId, scenario => scenario.Name, StringComparer.Ordinal);
+    }
+
+    private void OnRenamed()
+    {
+        // 범례와 표 머리글에 새 이름이 들어가게 그래프를 다시 만든다.
+        m_chartOptions.Clear();
+    }
+
+    private void ToggleChart(string key)
+    {
+        if (!m_chartKeys.Remove(key))
+        {
+            m_chartKeys.Add(key);
+        }
+    }
+
+    private async Task ToggleFavoriteScenario(string scenarioId)
+    {
+        await ToggleFavorite(m_favoriteScenarios, FavoriteScenariosKey, scenarioId);
+    }
+
+    private async Task ToggleFavoriteMetric(string key)
+    {
+        // 그래프 제목의 ★ 표시를 바꾸려고 그 그래프만 다시 만든다.
+        m_chartOptions.Remove(key);
+        await ToggleFavorite(m_favoriteMetrics, FavoriteMetricsKey, key);
+    }
+
+    // 지표 비교표의 ★. 시계열 ★로 따라 켜진 스칼라라면 그 시계열 ★을 끈다.
+    private async Task ToggleScalarFavorite(string key)
+    {
+        string? parent = m_favoriteMetrics.FirstOrDefault(favorite => key.StartsWith(favorite + ".", StringComparison.Ordinal));
+        await ToggleFavoriteMetric(m_favoriteMetrics.Contains(key) || parent is null ? key : parent);
+    }
+
+    private async Task ToggleFavorite(HashSet<string> favorites, string storageKey, string value)
+    {
+        if (!favorites.Remove(value))
+        {
+            favorites.Add(value);
+        }
+
+        await JS.InvokeVoidAsync("tmPrefs.save", storageKey, favorites.Order(StringComparer.Ordinal).ToArray());
+    }
+
+    // ★ 지표 그래프를 먼저, 나머지는 켠 순서대로 놓는다. 이 실행들에 없는 지표는 건너뛴다.
+    private IEnumerable<string> OrderedChartKeys()
+    {
+        return m_chartKeys.Where(m_seriesKeys.Contains).OrderBy(key => m_favoriteMetrics.Contains(key) ? 0 : 1);
+    }
+
+    private object ChartOption(string key)
+    {
+        if (!m_chartOptions.TryGetValue(key, out object? option))
+        {
+            option = BuildOption(key);
+            m_chartOptions[key] = option;
+        }
+
+        return option;
+    }
+
+    private object BuildOption(string key)
+    {
+        string unit = m_runs.SelectMany(run => run.Series).FirstOrDefault(series => series.Key == key)?.Unit ?? "";
+        var series = new List<object>();
+        for (int i = 0; i < m_runs.Count; ++i)
+        {
+            RunDocument run = m_runs[i];
+            SeriesRef? reference = run.Series.FirstOrDefault(item => item.Key == key);
+            if (reference is null)
+            {
+                continue;
+            }
+
+            series.Add(new
+            {
+                name = (i == 0 ? "기준 " : $"{i + 1} ") + run.Name,
+                type = "line",
+                showSymbol = false,
+                sampling = "lttb",
+                color = Palette.Color(i),
+                lineStyle = new { width = 1.5 },
+                data = Store.LoadSeries(run, reference)
+                    .Select(point => new[] { Math.Round(point.TimeSeconds / 60.0, 2), point.Value })
+                    .ToArray(),
+            });
+        }
+
+        return new
+        {
+            title = new { text = (m_favoriteMetrics.Contains(key) ? "★ " : "") + $"{key} ({unit})", textStyle = new { fontSize = 13 } },
+            tooltip = new { trigger = "axis" },
+            legend = new { top = 22, type = "scroll" },
+            grid = new { left = 64, right = 24, top = 56, bottom = 56 },
+            xAxis = new { type = "value", name = "분", min = 0 },
+            yAxis = new { type = "value", scale = true },
+            dataZoom = new object[] { new { type = "inside" }, new { type = "slider", height = 16, bottom = 8 } },
+            series,
+        };
+    }
+
+    // ★ 지표를 먼저 보여 준다.
+    private IEnumerable<string> VisibleScalarKeys()
+    {
+        IEnumerable<string> keys = m_scalarKeys;
+        if (m_filter.Length != 0)
+        {
+            keys = keys.Where(key => key.Contains(m_filter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (m_onlyChanged)
+        {
+            keys = keys.Where(key => m_runs.Skip(1).Any(run =>
+                ChangePercent(m_runs[0].GetScalar(key), run.GetScalar(key)) is double change
+                && Math.Abs(change) >= ChangeThresholdPercent));
+        }
+
+        return keys.OrderBy(key => IsFavoriteMetric(key) ? 0 : 1);
+    }
+
+    // 시계열 지표를 ★하면 그 스칼라(.avg, .max 등)도 즐겨찾기로 본다.
+    private bool IsFavoriteMetric(string key)
+    {
+        return m_favoriteMetrics.Contains(key)
+            || m_favoriteMetrics.Any(favorite => key.StartsWith(favorite + ".", StringComparison.Ordinal));
+    }
+
+    private string Unit(string key)
+    {
+        return m_runs.Select(run => run.Scalars.GetValueOrDefault(key)?.Unit).FirstOrDefault(unit => unit is not null) ?? "";
+    }
+
+    private static double? ChangePercent(double? baseline, double? value)
+    {
+        if (baseline is not double from || value is not double to || from == to || from == 0)
+        {
+            return null;
+        }
+
+        return (to - from) / Math.Abs(from) * 100;
+    }
+
+    private static string DeltaClass(string key, double change)
+    {
+        if (MetricDirections.Get(key) != MetricDirection.LowerIsBetter || Math.Abs(change) < ChangeThresholdPercent)
+        {
+            return "neutral";
+        }
+
+        return change < 0 ? "better" : "worse";
+    }
+}

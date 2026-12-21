@@ -37,6 +37,15 @@ services:
       - ./loki/Caddyfile:/etc/caddy/Caddyfile:ro
     restart: unless-stopped
 
+  # 테스트 결과 관리 도구(Docs/Plan/Common/003). 실행 이름을 고치면 TestResults/<시나리오>/<실행>/run.json에 쓴다.
+  testmanager:
+    build: ../../Tools/TestManager
+    ports:
+      - "127.0.0.1:5080:8080"
+    volumes:
+      - ../../TestResults:/data/TestResults
+    restart: unless-stopped
+
 volumes:
   prometheus-data:
   grafana-data:

@@ -85,19 +85,37 @@ public sealed partial class LegacyRunFolder
         };
     }
 
-    // 따로 받은 패킷 핸들러 행 파일(PK <번호> <파일>,<행>)에서 이 실행 서버 번호의 Req 행만 읽는다.
-    public IEnumerable<string> ReadPacketProfileLines(string path)
+    // 다시 받은 프로파일 파일(PFH <번호> <머리줄> / PF <번호> <파일>,<행>)에서 이 실행 서버 번호의 행을 읽는다.
+    public (string Header, List<string> Lines) ReadProfileFile(string path)
     {
-        string prefix = "PK " + ServerBuild.ToString(CultureInfo.InvariantCulture) + " ";
-        return File.ReadLines(path)
-            .Where(line => line.StartsWith(prefix, StringComparison.Ordinal))
-            .Select(line => line[prefix.Length..].TrimEnd('\r'));
+        string number = ServerBuild.ToString(CultureInfo.InvariantCulture);
+        string header = "";
+        var lines = new List<string>();
+        foreach (string line in File.ReadLines(path))
+        {
+            string[] parts = line.TrimEnd('\r').Split(' ', 3);
+            if (parts.Length == 3 && parts[1] == number)
+            {
+                if (parts[0] == "PFH")
+                {
+                    header = parts[2];
+                }
+                else if (parts[0] == "PF")
+                {
+                    lines.Add(parts[2]);
+                }
+            }
+        }
+
+        return header.Length != 0 && lines.Count != 0
+            ? (header, lines)
+            : throw new InvalidDataException($"{path}: no profile rows for server build {number}.");
     }
 
     // 프로파일 파일 이름의 시각은 서버 PC의 지역 시각이다. 첫 파일이 더미 시작 직전에 오도록 하는 오프셋을 고른다.
-    public TimeSpan DetectProfileUtcOffset()
+    public TimeSpan DetectProfileUtcOffset(IEnumerable<string> profileLines)
     {
-        string first = ProfileLines.Select(line => line[..line.IndexOf(',')]).Order(StringComparer.Ordinal).First();
+        string first = profileLines.Select(line => line[..line.IndexOf(',')]).Order(StringComparer.Ordinal).First();
         foreach (int hours in new[] { 0, 9, -9 })
         {
             DateTimeOffset start = ProfileTable.GetIntervalStart(first, TimeSpan.FromHours(hours));

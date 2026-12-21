@@ -65,6 +65,9 @@ public static class RunCollector
 
     private static void AddProfile(RunDocument run, RunStore store, ProfileTable profile)
     {
+        // 측정 자리 전체를 실행 폴더에 남긴다(화면의 프로파일러 탭). 아래 지표는 그중 판정과 비교에 쓰는 값이다.
+        ProfileFiles.Save(store, run, profile);
+
         ProfileTable measured = profile.Within(MeasureFrom(run), MeasureTo(run));
 
         if (ProfileTable.Aggregate(measured.Section("Map.Update")) is SectionStats mapUpdate)

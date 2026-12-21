@@ -51,6 +51,7 @@
     "result": "Pass",
     "reasons": []
   },
+  "review": null,
   "scalars": {
     "dummy.bots": {
       "value": 10000,

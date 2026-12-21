@@ -1,0 +1,16 @@
+@* 판정 표시. 수동 판정이 있으면 그 값을 보이고 "수동" 표시를 붙인다. 마우스를 올리면 코드 판정과 사유가 보인다. *@
+<span class="verdict @(Run.FinalResult == VerdictResult.Pass ? "pass" : "fail")" title="@Tooltip()">
+    @(Run.FinalResult == VerdictResult.Pass ? "통과" : "실패")@(Run.Review is null ? "" : " (수동)")
+</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public RunDocument Run { get; set; } = null!;
+
+    private string Tooltip()
+    {
+        string code = "코드 판정: " + (Run.Verdict.Result == VerdictResult.Pass ? "통과" : "실패")
+            + string.Concat(Run.Verdict.Reasons.Select(reason => "\n - " + reason));
+        return Run.Review is null ? code : $"수동 판정 사유: {Run.Review.Reason}\n\n{code}";
+    }
+}

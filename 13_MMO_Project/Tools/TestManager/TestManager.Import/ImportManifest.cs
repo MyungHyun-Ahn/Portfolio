@@ -41,7 +41,7 @@ public sealed class ImportRun
     public string ScenarioId { get; set; } = "";
     public string Slug { get; set; } = "";
     public string Name { get; set; } = "";
-    // collect.log에 패킷 핸들러 행이 없던 실행은 따로 받은 프로파일 행(PK 줄) 파일을 쓴다.
-    public string? PacketProfileFile { get; set; }
+    // 게임 서버 PC에서 다시 받은 프로파일 CSV 전체(PFH·PF 줄). 있으면 collect.log의 일부 행 대신 이것을 쓴다.
+    public string? ProfileFile { get; set; }
     public string? Note { get; set; }
 }

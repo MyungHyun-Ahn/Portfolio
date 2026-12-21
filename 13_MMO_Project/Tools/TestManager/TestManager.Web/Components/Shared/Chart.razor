@@ -1,0 +1,43 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="chart-box">
+    <div id="@m_id" class="chart"></div>
+    @if (OnRemove.HasDelegate)
+    {
+        <button class="chart-close" title="그래프 닫기" @onclick="OnRemove">×</button>
+    }
+</div>
+
+@code {
+    private readonly string m_id = "chart-" + Guid.NewGuid().ToString("N");
+    private object? m_rendered;
+
+    // ECharts option 객체. 참조가 바뀔 때만 다시 그린다(시계열이 커서 매 렌더마다 보내지 않는다).
+    [Parameter, EditorRequired]
+    public object Option { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnRemove { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!ReferenceEquals(m_rendered, Option))
+        {
+            m_rendered = Option;
+            await JS.InvokeVoidAsync("tmChart.render", m_id, Option);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("tmChart.dispose", m_id);
+        }
+        catch (JSDisconnectedException)
+        {
+            // 브라우저가 이미 닫혔다. 지울 차트가 없다.
+        }
+    }
+}

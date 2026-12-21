@@ -1,0 +1,26 @@
+@inject RunStore Store
+
+@* 실행 이름. 고친 뒤 Enter나 포커스 이동으로 run.json에 저장한다. *@
+<input class="run-name" value="@Run.Name" title="@Run.RunId" @onchange="Save" @onclick:stopPropagation="true" />
+
+@code {
+    [Parameter, EditorRequired]
+    public RunDocument Run { get; set; } = null!;
+
+    // 사이드바처럼 같은 이름을 보여 주는 곳을 다시 그리게 한다.
+    [Parameter]
+    public EventCallback OnRenamed { get; set; }
+
+    private async Task Save(ChangeEventArgs args)
+    {
+        string name = args.Value?.ToString()?.Trim() ?? "";
+        if (name.Length == 0 || name == Run.Name)
+        {
+            return;
+        }
+
+        Store.UpdateRun(Run.ScenarioId, Run.RunId, run => run.Name = name);
+        Run.Name = name;
+        await OnRenamed.InvokeAsync();
+    }
+}

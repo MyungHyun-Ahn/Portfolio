@@ -1,0 +1,66 @@
+@inject RunStore Store
+
+@* 판정 칸. 판정 표시 옆 "수정"으로 수동 판정(통과·실패와 사유)을 남기거나 지워 코드 판정으로 되돌린다. *@
+@if (!m_editing)
+{
+    <Verdict Run="Run" />
+    <button class="link" @onclick="Begin">수정</button>
+}
+else
+{
+    <div class="review-editor">
+        <select @bind="m_choice">
+            <option value="@Choice.Code">코드 판정 따름 (@(Run.Verdict.Result == VerdictResult.Pass ? "통과" : "실패"))</option>
+            <option value="@Choice.Pass">통과</option>
+            <option value="@Choice.Fail">실패</option>
+        </select>
+        @if (m_choice != Choice.Code)
+        {
+            <input placeholder="사유 (필수)" @bind="m_reason" @bind:event="oninput" />
+        }
+        <button class="primary small" disabled="@(m_choice != Choice.Code && m_reason.Trim().Length == 0)" @onclick="Save">저장</button>
+        <button class="small" @onclick="() => m_editing = false">취소</button>
+    </div>
+}
+
+@code {
+    private enum Choice
+    {
+        Code,
+        Pass,
+        Fail,
+    }
+
+    [Parameter, EditorRequired]
+    public RunDocument Run { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private bool m_editing;
+    private Choice m_choice;
+    private string m_reason = "";
+
+    private void Begin()
+    {
+        m_choice = Run.Review is null ? Choice.Code : Run.Review.Result == VerdictResult.Pass ? Choice.Pass : Choice.Fail;
+        m_reason = Run.Review?.Reason ?? "";
+        m_editing = true;
+    }
+
+    private async Task Save()
+    {
+        RunReview? review = m_choice == Choice.Code
+            ? null
+            : new RunReview
+            {
+                Result = m_choice == Choice.Pass ? VerdictResult.Pass : VerdictResult.Fail,
+                Reason = m_reason.Trim(),
+                ReviewedUtc = DateTimeOffset.UtcNow,
+            };
+        Store.UpdateRun(Run.ScenarioId, Run.RunId, run => run.Review = review);
+        Run.Review = review;
+        m_editing = false;
+        await OnChanged.InvokeAsync();
+    }
+}

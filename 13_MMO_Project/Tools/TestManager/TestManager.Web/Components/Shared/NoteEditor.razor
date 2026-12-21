@@ -1,0 +1,22 @@
+@inject RunStore Store
+
+@* 메모. 고친 뒤 Enter나 포커스 이동으로 run.json에 저장한다. 비우면 메모를 지운다. *@
+<input class="run-note" value="@Run.Note" placeholder="메모" title="@Run.Note" @onchange="Save" />
+
+@code {
+    [Parameter, EditorRequired]
+    public RunDocument Run { get; set; } = null!;
+
+    private void Save(ChangeEventArgs args)
+    {
+        string text = args.Value?.ToString()?.Trim() ?? "";
+        string? note = text.Length == 0 ? null : text;
+        if (note == Run.Note)
+        {
+            return;
+        }
+
+        Store.UpdateRun(Run.ScenarioId, Run.RunId, run => run.Note = note);
+        Run.Note = note;
+    }
+}

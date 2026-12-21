@@ -53,6 +53,11 @@
       "FrameDelay over 50 ms: 2 frames (max 62.4769 ms)"
     ]
   },
+  "review": {
+    "result": "Pass",
+    "reason": "밀린 프레임 2개(문서 8-3절)를 허용하고 결과로 인정했다.",
+    "reviewedUtc": "2026-12-21T12:31:17.9497392+00:00"
+  },
   "scalars": {
     "dummy.bots": {
       "value": 1900,

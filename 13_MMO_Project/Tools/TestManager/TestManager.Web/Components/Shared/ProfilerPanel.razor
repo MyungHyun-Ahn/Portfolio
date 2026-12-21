@@ -1,0 +1,376 @@
+@inject RunStore Store
+
+@* 프로파일러 탭. 서버 CProfiler(PROFILE_SCOPE·PROFILE_RECORD·패킷 디스패처)의 측정 자리 전체를 실행별로 비교한다.
+   측정 자리 이름을 누르면 히스토그램, 분 단위 그래프, 스레드별 값이 열린다. *@
+
+<div class="toolbar">
+    <label><input type="radio" name="profile-range" checked="@(!m_wholeRun)" @onchange="() => SetRange(false)" /> 집계 구간</label>
+    <label><input type="radio" name="profile-range" checked="@m_wholeRun" @onchange="() => SetRange(true)" /> 실행 전체(접속 구간 포함)</label>
+    <input class="filter" placeholder="측정 자리 필터 (예: Req, Map.)" @bind="m_filter" @bind:event="oninput" />
+    <span class="hint">변화율은 기준 실행 대비. 시간 값은 µs, p99는 히스토그램 칸 상한이다.</span>
+</div>
+
+@if (m_profiles.Values.All(profile => profile is null))
+{
+    <p class="hint">고른 실행에 프로파일러 결과(profile.csv)가 없다.</p>
+    return;
+}
+
+<table class="metrics profile">
+    <thead>
+        <tr>
+            <th>측정 자리 / 실행</th>
+            <th class="num">초당 횟수</th>
+            <th class="num">초당 시간 (ms/s)</th>
+            <th class="num">평균</th>
+            <th class="num">p99 ≤</th>
+            <th class="num">최대</th>
+            <th class="num">5 ms 초과</th>
+            <th class="num">50 ms 초과</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (string section in Sections())
+        {
+            bool open = m_open.Contains(section);
+            Stats? baseline = StatsOf(0, section);
+            <tr class="section-row" @onclick="() => Toggle(section)">
+                <td colspan="8"><span class="caret">@(open ? "▾" : "▸")</span> <code>@section</code></td>
+            </tr>
+            @for (int i = 0; i < Runs.Count; ++i)
+            {
+                Stats? stats = StatsOf(i, section);
+                <tr>
+                    <td class="run-cell"><span class="swatch" style="background:@Palette.Color(i)"></span> @Runs[i].Name</td>
+                    @if (stats is null)
+                    {
+                        <td colspan="7" class="hint">없음</td>
+                    }
+                    else
+                    {
+                        <td class="num">@Display.Number(stats.PerSecond)@Delta(i, baseline?.PerSecond, stats.PerSecond, false)</td>
+                        <td class="num">
+                            @Display.Number(stats.BusyMsPerSecond)@Delta(i, baseline?.BusyMsPerSecond, stats.BusyMsPerSecond, true)
+                        </td>
+                        <td class="num">
+                            @Display.Number(stats.Section.MeanUs)@Delta(i, baseline?.Section.MeanUs, stats.Section.MeanUs, true)
+                        </td>
+                        <td class="num">
+                            @P99(stats.Section.P99UpperUs)@Delta(i, baseline?.Section.P99UpperUs, stats.Section.P99UpperUs, true)
+                        </td>
+                        <td class="num">
+                            @Display.Number(stats.Section.MaxUs)@Delta(i, baseline?.Section.MaxUs, stats.Section.MaxUs, true)
+                        </td>
+                        <td class="num">@Display.Number(stats.Section.Over5Ms)</td>
+                        <td class="num">@Display.Number(stats.Section.Over50Ms)</td>
+                    }
+                </tr>
+            }
+            @if (open)
+            {
+                <tr class="detail-row">
+                    <td colspan="8">
+                        <div class="profile-detail">
+                            <Chart @key="@("hist:" + section + RangeKey)" Option="Cached(section, ChartKind.Histogram)" />
+                            <div>
+                                <div class="toolbar">
+                                    <select value="@SeriesMetricOf(section)" @onchange="e => SetSeriesMetric(section, e.Value?.ToString())">
+                                        <option value="@SeriesMetric.Mean">분 평균</option>
+                                        <option value="@SeriesMetric.Max">분 최대</option>
+                                        <option value="@SeriesMetric.P99">분 p99</option>
+                                        <option value="@SeriesMetric.Count">분당 횟수</option>
+                                    </select>
+                                </div>
+                                <Chart @key="@("series:" + section + SeriesMetricOf(section))"
+                                       Option="Cached(section, ChartKind.Series)" />
+                            </div>
+                        </div>
+                        <table class="metrics threads">
+                            <thead>
+                                <tr>
+                                    <th>실행</th>
+                                    <th>스레드</th>
+                                    <th class="num">횟수</th>
+                                    <th class="num">비율</th>
+                                    <th class="num">평균</th>
+                                    <th class="num">최대</th>
+                                    <th class="num">5 ms 초과</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (int i = 0; i < Runs.Count; ++i)
+                                {
+                                    List<ProfileRow> threads = ThreadsOf(i, section);
+                                    long total = threads.Sum(row => row.Count);
+                                    @foreach (ProfileRow row in threads)
+                                    {
+                                        <tr>
+                                            <td><span class="swatch" style="background:@Palette.Color(i)"></span> @Runs[i].Name</td>
+                                            <td><code>@row.ThreadId</code></td>
+                                            <td class="num">@Display.Number(row.Count)</td>
+                                            <td class="num">@Share(row.Count, total)</td>
+                                            <td class="num">@Display.Number(row.Count == 0 ? null : row.TotalUs / row.Count)</td>
+                                            <td class="num">@Display.Number(row.MaxUs)</td>
+                                            <td class="num">@Display.Number(row.CountOver(5000))</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                        <p class="hint">스레드별 값은 집계 구간 합계다.</p>
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+@code {
+    private enum ChartKind
+    {
+        Histogram,
+        Series,
+    }
+
+    private enum SeriesMetric
+    {
+        Mean,
+        Max,
+        P99,
+        Count,
+    }
+
+    // 표 한 칸의 값. BusyMsPerSecond는 그 측정 자리가 1초에 쓴 시간(모든 스레드 합)이다.
+    private sealed record Stats(SectionStats Section, double PerSecond, double BusyMsPerSecond);
+
+    private static readonly string[] s_bucketLabels =
+        ["≤10µs", "≤25µs", "≤50µs", "≤100µs", "≤250µs", "≤500µs", "≤1ms", "≤2.5ms", "≤5ms", "≤10ms", "≤25ms", "≤50ms", "≤100ms", ">100ms"];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<RunDocument> Runs { get; set; } = [];
+
+    private readonly Dictionary<string, ProfileTable?> m_profiles = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ProfileTable?> m_threads = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, object> m_charts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SeriesMetric> m_seriesMetrics = new(StringComparer.Ordinal);
+    private readonly HashSet<string> m_open = new(StringComparer.Ordinal);
+    private string m_runsSignature = "";
+    private bool m_wholeRun;
+    private string m_filter = "";
+
+    private string RangeKey => m_wholeRun ? ":all" : ":window";
+
+    protected override void OnParametersSet()
+    {
+        // 고른 실행이나 이름이 바뀌면 그래프를 다시 만든다. 프로파일 파일은 실행마다 한 번만 읽는다.
+        string signature = string.Join("|", Runs.Select(run => Explorer.RunKey(run) + "=" + run.Name));
+        if (signature == m_runsSignature)
+        {
+            return;
+        }
+
+        m_runsSignature = signature;
+        m_charts.Clear();
+        foreach (RunDocument run in Runs)
+        {
+            string key = Explorer.RunKey(run);
+            if (!m_profiles.ContainsKey(key))
+            {
+                m_profiles[key] = ProfileFiles.LoadMinutes(Store, run);
+                m_threads[key] = ProfileFiles.LoadThreads(Store, run);
+            }
+        }
+    }
+
+    private void SetRange(bool wholeRun)
+    {
+        m_wholeRun = wholeRun;
+        m_charts.Clear();
+    }
+
+    private void Toggle(string section)
+    {
+        if (!m_open.Remove(section))
+        {
+            m_open.Add(section);
+        }
+    }
+
+    private ProfileTable? ProfileOf(int index) => m_profiles.GetValueOrDefault(Explorer.RunKey(Runs[index]));
+
+    // 측정 자리 순서: Contents → Map → Net → 패킷(Req…) → 그 밖. 같은 묶음 안에서는 이름순.
+    private IEnumerable<string> Sections()
+    {
+        IEnumerable<string> sections = Runs.Select((_, index) => ProfileOf(index)).OfType<ProfileTable>()
+            .SelectMany(profile => profile.SectionNames()).Distinct();
+        if (m_filter.Length != 0)
+        {
+            sections = sections.Where(section => section.Contains(m_filter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return sections.OrderBy(GroupOrder).ThenBy(section => section, StringComparer.Ordinal);
+    }
+
+    private static int GroupOrder(string section)
+    {
+        string[] order = ["Contents.", "Map.", "Net.", "Req"];
+        int index = Array.FindIndex(order, prefix => section.StartsWith(prefix, StringComparison.Ordinal));
+        return index >= 0 ? index : order.Length;
+    }
+
+    private IEnumerable<ProfileRow> RowsInRange(int index, string section)
+    {
+        if (ProfileOf(index) is not ProfileTable profile)
+        {
+            return [];
+        }
+
+        RunDocument run = Runs[index];
+        ProfileTable table = m_wholeRun
+            ? profile
+            : profile.Within(run.Window.StartUtc.AddSeconds(run.Window.MeasureFromSeconds),
+                run.Window.StartUtc.AddSeconds(run.Window.MeasureToSeconds));
+        return table.Section(section);
+    }
+
+    private Stats? StatsOf(int index, string section)
+    {
+        List<ProfileRow> rows = RowsInRange(index, section).ToList();
+        if (ProfileTable.Aggregate(rows) is not SectionStats stats)
+        {
+            return null;
+        }
+
+        // 분 단위 파일 하나가 60초를 맡는다.
+        double seconds = rows.Select(row => row.IntervalStartUtc).Distinct().Count() * 60.0;
+        return new Stats(stats, stats.Count / seconds, stats.MeanUs * stats.Count / seconds / 1000);
+    }
+
+    private List<ProfileRow> ThreadsOf(int index, string section)
+    {
+        ProfileTable? threads = m_threads.GetValueOrDefault(Explorer.RunKey(Runs[index]));
+        return threads is null
+            ? []
+            : threads.Rows.Where(row => row.Section == section).OrderByDescending(row => row.Count).ToList();
+    }
+
+    private static string Share(long count, long total)
+    {
+        return total == 0 ? "-" : (count * 100.0 / total).ToString("0.0", CultureInfo.InvariantCulture) + " %";
+    }
+
+    private static string P99(double value) => double.IsFinite(value) ? Display.Number(value) : "> 100,000";
+
+    // 시간 값은 작을수록 좋다. 횟수는 색을 칠하지 않는다.
+    private RenderFragment Delta(int index, double? baseline, double value, bool lowerIsBetter) => __builder =>
+    {
+        if (index == 0 || baseline is not double from || from == 0 || !double.IsFinite(from) || !double.IsFinite(value) || from == value)
+        {
+            return;
+        }
+
+        double change = (value - from) / Math.Abs(from) * 100;
+        string css = !lowerIsBetter || Math.Abs(change) < 5 ? "neutral" : change < 0 ? "better" : "worse";
+        <span class="delta @css">@Display.Percent(change)</span>
+    };
+
+    private SeriesMetric SeriesMetricOf(string section) => m_seriesMetrics.GetValueOrDefault(section, SeriesMetric.Mean);
+
+    private void SetSeriesMetric(string section, string? value)
+    {
+        m_seriesMetrics[section] = Enum.TryParse(value, out SeriesMetric metric) ? metric : SeriesMetric.Mean;
+    }
+
+    private object Cached(string section, ChartKind kind)
+    {
+        string key = $"{kind}:{section}:{SeriesMetricOf(section)}{RangeKey}";
+        if (!m_charts.TryGetValue(key, out object? option))
+        {
+            option = kind == ChartKind.Histogram ? BuildHistogram(section) : BuildSeries(section);
+            m_charts[key] = option;
+        }
+
+        return option;
+    }
+
+    // 히스토그램: 칸마다 전체 횟수 중 비율(%). 실행별 막대를 나란히 놓아 분포가 어느 쪽으로 옮겨 갔는지 본다.
+    private object BuildHistogram(string section)
+    {
+        var series = new List<object>();
+        for (int i = 0; i < Runs.Count; ++i)
+        {
+            if (ProfileTable.Aggregate(RowsInRange(i, section)) is not SectionStats stats)
+            {
+                continue;
+            }
+
+            series.Add(new
+            {
+                name = (i == 0 ? "기준 " : $"{i + 1} ") + Runs[i].Name,
+                type = "bar",
+                color = Palette.Color(i),
+                data = stats.Buckets.Select(bucket => Math.Round(bucket * 100.0 / stats.Count, 3)).ToArray(),
+            });
+        }
+
+        return new
+        {
+            title = new { text = $"{section} 분포 (%)", textStyle = new { fontSize = 13 } },
+            tooltip = new { trigger = "axis" },
+            legend = new { top = 22, type = "scroll" },
+            grid = new { left = 56, right = 16, top = 56, bottom = 40 },
+            xAxis = new { type = "category", data = s_bucketLabels, axisLabel = new { fontSize = 10 } },
+            yAxis = new { type = "value", name = "%" },
+            series,
+        };
+    }
+
+    private object BuildSeries(string section)
+    {
+        SeriesMetric metric = SeriesMetricOf(section);
+        var series = new List<object>();
+        for (int i = 0; i < Runs.Count; ++i)
+        {
+            if (ProfileOf(i) is not ProfileTable profile)
+            {
+                continue;
+            }
+
+            RunDocument run = Runs[i];
+            series.Add(new
+            {
+                name = (i == 0 ? "기준 " : $"{i + 1} ") + run.Name,
+                type = "line",
+                showSymbol = false,
+                color = Palette.Color(i),
+                lineStyle = new { width = 1.5 },
+                data = profile.Section(section).OrderBy(row => row.IntervalStartUtc)
+                    .Select(row => new[]
+                    {
+                        Math.Round((row.IntervalStartUtc - run.Window.StartUtc).TotalMinutes, 2),
+                        metric switch
+                        {
+                            SeriesMetric.Max => row.MaxUs,
+                            SeriesMetric.P99 => double.IsFinite(row.P99Us) ? row.P99Us : 100000,
+                            SeriesMetric.Count => row.Count,
+                            _ => row.Count == 0 ? 0 : Math.Round(row.TotalUs / row.Count, 2),
+                        },
+                    })
+                    .ToArray(),
+            });
+        }
+
+        string unit = metric == SeriesMetric.Count ? "회/분" : "µs";
+        return new
+        {
+            title = new { text = $"{section} ({unit})", textStyle = new { fontSize = 13 } },
+            tooltip = new { trigger = "axis" },
+            legend = new { top = 22, type = "scroll" },
+            grid = new { left = 64, right = 16, top = 56, bottom = 56 },
+            xAxis = new { type = "value", name = "분", min = 0 },
+            yAxis = new { type = "value", scale = true },
+            dataZoom = new object[] { new { type = "inside" }, new { type = "slider", height = 16, bottom = 8 } },
+            series,
+        };
+    }
+}

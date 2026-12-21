@@ -1,0 +1,529 @@
+@inject RunStore Store
+@inject IJSRuntime JS
+
+@* VS Code 탐색기처럼 동작하는 왼쪽 사이드바.
+   - 폴더: 만들기(＋), 이름 바꾸기(F2·우클릭), 삭제(Delete·우클릭, 안의 항목은 한 단계 위로), 중첩 가능
+   - 끌어 놓기: 시나리오와 폴더를 폴더 위에 놓으면 그 안으로, 빈 곳에 놓으면 맨 위 단계로 옮긴다
+   - 시나리오를 펼쳐 실행을 체크하면 비교에 들어간다. 고른 순서가 비교 순서이고 첫 번째가 기준이다
+   - 즐겨찾기(★) 시나리오는 맨 위 "즐겨찾기" 칸에 모인다
+   폴더 구성은 TestResults/explorer.json에, 펼침 상태는 브라우저에 저장한다. *@
+
+@* 빈 곳을 누르면 선택이 풀려 "＋ 폴더"가 맨 위 단계에 폴더를 만든다(VS Code와 같다). *@
+<div class="explorer" tabindex="0" @onkeydown="OnKeyDown" @onclick="() => m_focused = null"
+     @oncontextmenu="e => OpenMenu(e, null)" @oncontextmenu:preventDefault="true">
+    <div class="explorer-head">
+        <span class="tree-title">탐색기</span>
+        <span class="grow"></span>
+        <button class="icon" title="새 폴더" @onclick="() => NewFolder(FocusedFolderId())" @onclick:stopPropagation="true">＋ 폴더</button>
+        <button class="icon" title="모두 접기" @onclick="CollapseAll" @onclick:stopPropagation="true">⊟</button>
+    </div>
+    <input class="tree-filter" placeholder="시나리오·실행 이름 필터" @bind="m_filter" @bind:event="oninput" @onclick:stopPropagation="true" />
+
+    @{
+        List<ScenarioDocument> favorites = Scenarios.Where(scenario => Favorites.Contains(scenario.ScenarioId) && Matches(scenario))
+            .OrderBy(scenario => scenario.Name, s_nameOrder).ToList();
+    }
+    @if (favorites.Count > 0)
+    {
+        <div class="section-title" @onclick="() => ToggleOpen(FavoritesSection)" @onclick:stopPropagation="true">
+            @(IsOpen(FavoritesSection) ? "▾" : "▸") 즐겨찾기
+        </div>
+        @if (IsOpen(FavoritesSection))
+        {
+            <ul class="tree">
+                @foreach (ScenarioDocument scenario in favorites)
+                {
+                    @RenderScenario(scenario, 0, FavoritesSection)
+                }
+            </ul>
+        }
+    }
+
+    <div class="section-title" @onclick="() => ToggleOpen(ScenariosSection)" @onclick:stopPropagation="true">
+        @(IsOpen(ScenariosSection) ? "▾" : "▸") 시나리오
+    </div>
+    @if (IsOpen(ScenariosSection))
+    {
+        <ul class="tree root @(m_dropTarget == RootDrop ? "drag-over" : "")"
+            @ondragover="() => m_dropTarget = RootDrop" @ondragover:preventDefault="true" @ondrop="() => Drop(null)">
+            @RenderChildren(null, 0)
+            <li class="drop-space"></li>
+        </ul>
+    }
+</div>
+
+@if (m_menu is not null)
+{
+    <div class="menu-overlay" @onclick="() => m_menu = null"
+         @oncontextmenu="() => m_menu = null" @oncontextmenu:preventDefault="true"></div>
+    <div class="context-menu" style="left:@(m_menu.X)px; top:@(m_menu.Y)px">
+        @if (m_menu.Target is null || m_menu.Target.StartsWith(FolderPrefix, StringComparison.Ordinal))
+        {
+            string? parent = m_menu.Target is null ? null : m_menu.Target[FolderPrefix.Length..];
+            <button @onclick="() => MenuAction(() => NewFolder(parent))">새 폴더</button>
+        }
+        @if (m_menu.Target?.StartsWith(FolderPrefix, StringComparison.Ordinal) == true)
+        {
+            string target = m_menu.Target;
+            string folderId = target[FolderPrefix.Length..];
+            <button @onclick="() => MenuAction(() => BeginRename(target))">이름 바꾸기 <span class="key">F2</span></button>
+            <button @onclick="() => MenuAction(() => DeleteFolder(folderId))">폴더 삭제 <span class="key">Delete</span></button>
+        }
+        @if (m_menu.Target?.StartsWith(ScenarioPrefix, StringComparison.Ordinal) == true)
+        {
+            string target = m_menu.Target;
+            string scenarioId = target[ScenarioPrefix.Length..];
+            <button @onclick="() => MenuAction(() => BeginRename(target))">이름 바꾸기 <span class="key">F2</span></button>
+            <button @onclick="() => MenuAction(() => OnFavorite.InvokeAsync(scenarioId))">
+                @(Favorites.Contains(scenarioId) ? "즐겨찾기 해제" : "즐겨찾기")
+            </button>
+            @if (m_layout.FolderOf(scenarioId) is not null)
+            {
+                <button @onclick="() => MenuAction(() => MoveScenario(scenarioId, null))">폴더에서 꺼내기</button>
+            }
+            <button @onclick="() => MenuAction(() => SelectAllRuns(scenarioId))">실행 모두 비교에 넣기</button>
+        }
+    </div>
+}
+
+@code {
+    private const string FolderPrefix = "f:";
+    private const string ScenarioPrefix = "s:";
+    private const string FavoritesSection = "section:favorites";
+    private const string ScenariosSection = "section:scenarios";
+    private const string RootDrop = "root";
+    private const string OpenStateKey = "explorerOpen";
+    private const string NewFolderName = "새 폴더";
+
+    // "몬스터 100" < "몬스터 200" < "몬스터 1000"처럼 숫자를 크기로 비교한다.
+    private static readonly StringComparer s_nameOrder =
+        StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.NumericOrdering | CompareOptions.IgnoreCase);
+
+    private sealed record ContextMenu(double X, double Y, string? Target);
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ScenarioDocument> Scenarios { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyDictionary<string, IReadOnlyList<RunDocument>> Runs { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public List<string> Selected { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlySet<string> Favorites { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<string> OnToggle { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnFavorite { get; set; }
+
+    // 시나리오 이름이 바뀌면 오른쪽 표도 다시 그린다.
+    [Parameter]
+    public EventCallback OnScenarioRenamed { get; set; }
+
+    private ExplorerLayout m_layout = new();
+    private readonly HashSet<string> m_open = new(StringComparer.Ordinal) { FavoritesSection, ScenariosSection };
+    private string m_filter = "";
+    private string? m_focused;
+    private string? m_renaming;
+    private string m_renameText = "";
+    private bool m_selectRenameText;
+    private ElementReference m_renameInput;
+    private string? m_dragging;
+    private string? m_dropTarget;
+    private ContextMenu? m_menu;
+
+    public static string RunKey(RunDocument run) => run.ScenarioId + "/" + run.RunId;
+
+    protected override void OnInitialized()
+    {
+        m_layout = Store.LoadExplorer();
+        // 처음부터 고른 실행이 있으면 그 시나리오와 상위 폴더를 펼쳐 둔다.
+        foreach (string key in Selected)
+        {
+            OpenPathTo(key.Split('/')[0]);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            m_open.UnionWith(await JS.InvokeAsync<string[]>("tmPrefs.load", OpenStateKey));
+            StateHasChanged();
+        }
+
+        if (m_selectRenameText)
+        {
+            m_selectRenameText = false;
+            await JS.InvokeVoidAsync("tmUi.selectAll", m_renameInput);
+        }
+    }
+
+    // ── 트리 그리기 ──────────────────────────────────────────────
+
+    private RenderFragment RenderChildren(string? parentId, int depth) => __builder =>
+    {
+        foreach (ExplorerFolder folder in m_layout.Folders.Where(folder => folder.ParentId == parentId && IsVisible(folder))
+                     .OrderBy(folder => folder.Name, s_nameOrder))
+        {
+            @RenderFolder(folder, depth)
+        }
+
+        foreach (ScenarioDocument scenario in Scenarios.Where(scenario => ParentOf(scenario.ScenarioId) == parentId && Matches(scenario))
+                     .OrderBy(scenario => scenario.Name, s_nameOrder))
+        {
+            @RenderScenario(scenario, depth, "")
+        }
+    };
+
+    private RenderFragment RenderFolder(ExplorerFolder folder, int depth) => __builder =>
+    {
+        string key = FolderPrefix + folder.Id;
+        bool open = IsOpen(key) || m_filter.Length != 0;
+        <li>
+            <div class="row folder @(m_focused == key ? "focused" : "") @(m_dropTarget == key ? "drag-over" : "")"
+                 style="padding-left:@(Indent(depth))px" draggable="@(m_renaming != key ? "true" : "false")"
+                 @onclick="async () => { m_focused = key; await ToggleOpen(key); }" @onclick:stopPropagation="true"
+                 @oncontextmenu="e => OpenMenu(e, key)" @oncontextmenu:preventDefault="true" @oncontextmenu:stopPropagation="true"
+                 @ondragstart="() => m_dragging = key" @ondragend="EndDrag"
+                 @ondragover="() => m_dropTarget = key" @ondragover:preventDefault="true" @ondragover:stopPropagation="true"
+                 @ondrop="() => Drop(folder.Id)" @ondrop:stopPropagation="true">
+                <span class="caret">@(open ? "▾" : "▸")</span>
+                <span class="icon">@(open ? "📂" : "📁")</span>
+                @if (m_renaming == key)
+                {
+                    @RenameInput()
+                }
+                else
+                {
+                    <span class="label">@folder.Name</span>
+                    <span class="count">@ScenarioCount(folder.Id)</span>
+                }
+            </div>
+            @if (open)
+            {
+                <ul>
+                    @RenderChildren(folder.Id, depth + 1)
+                </ul>
+            }
+        </li>
+    };
+
+    // section은 즐겨찾기 칸에서 그릴 때 펼침 상태를 따로 두려고 붙인다.
+    private RenderFragment RenderScenario(ScenarioDocument scenario, int depth, string section) => __builder =>
+    {
+        string key = ScenarioPrefix + scenario.ScenarioId;
+        string openKey = section + key;
+        bool open = IsOpen(openKey) || m_filter.Length != 0;
+        bool favorite = Favorites.Contains(scenario.ScenarioId);
+        IReadOnlyList<RunDocument> runs = Runs[scenario.ScenarioId];
+        int selectedCount = runs.Count(run => Selected.Contains(RunKey(run)));
+        <li>
+            <div class="row scenario @(m_focused == key ? "focused" : "")" style="padding-left:@(Indent(depth))px"
+                 title="@Display.Conditions(scenario.Conditions)" draggable="@(section.Length == 0 && m_renaming != key ? "true" : "false")"
+                 @onclick="async () => { m_focused = key; await ToggleOpen(openKey); }" @onclick:stopPropagation="true"
+                 @oncontextmenu="e => OpenMenu(e, key)" @oncontextmenu:preventDefault="true" @oncontextmenu:stopPropagation="true"
+                 @ondragstart="() => m_dragging = key" @ondragend="EndDrag">
+                <span class="caret">@(open ? "▾" : "▸")</span>
+                <span class="icon">🧪</span>
+                @if (m_renaming == key && section.Length == 0)
+                {
+                    @RenameInput()
+                }
+                else
+                {
+                    <span class="label">@scenario.Name</span>
+                    <span class="count @(selectedCount > 0 ? "active" : "")">
+                        @(selectedCount > 0 ? $"{selectedCount}/{runs.Count}" : runs.Count)
+                    </span>
+                    <button class="star @(favorite ? "on" : "")" title="즐겨찾기"
+                            @onclick="() => OnFavorite.InvokeAsync(scenario.ScenarioId)" @onclick:stopPropagation="true">
+                        @(favorite ? "★" : "☆")
+                    </button>
+                }
+            </div>
+            @if (open)
+            {
+                <ul>
+                    @foreach (RunDocument run in runs.Where(run => m_filter.Length == 0 || MatchesFilter(scenario.Name)
+                                  || MatchesFilter(run.Name)))
+                    {
+                        string runKey = RunKey(run);
+                        int order = Selected.IndexOf(runKey);
+                        <li class="row file @(order >= 0 ? "selected" : "")" style="padding-left:@(Indent(depth + 1))px"
+                            title="@run.RunId · @run.Build.Server.Commit"
+                            @onclick="() => OnToggle.InvokeAsync(runKey)" @onclick:stopPropagation="true"
+                            @oncontextmenu:preventDefault="true" @oncontextmenu:stopPropagation="true">
+                            <input type="checkbox" checked="@(order >= 0)" @onclick:preventDefault="true" />
+                            @if (order >= 0)
+                            {
+                                <span class="swatch" style="background:@Palette.Color(order)"></span>
+                            }
+                            <span class="dot @(run.FinalResult == VerdictResult.Pass ? "pass" : "fail")"></span>
+                            <span class="label">@run.Name</span>
+                            <span class="hint">@Display.Kst(run.Window.StartUtc)[5..]</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </li>
+    };
+
+    private RenderFragment RenameInput() => __builder =>
+    {
+        <input class="rename" @ref="m_renameInput" value="@m_renameText" @oninput="e => m_renameText = e.Value?.ToString() ?? string.Empty"
+               @onkeydown="OnRenameKey" @onkeydown:stopPropagation="true" @onblur="CommitRename" @onclick:stopPropagation="true" />
+    };
+
+    private static int Indent(int depth) => 4 + depth * 14;
+
+    // ── 상태 ────────────────────────────────────────────────────
+
+    private bool IsOpen(string key) => m_open.Contains(key);
+
+    private async Task ToggleOpen(string key)
+    {
+        if (!m_open.Remove(key))
+        {
+            m_open.Add(key);
+        }
+
+        await SaveOpenState();
+    }
+
+    private async Task CollapseAll()
+    {
+        m_open.RemoveWhere(key => key != FavoritesSection && key != ScenariosSection);
+        await SaveOpenState();
+    }
+
+    private async Task SaveOpenState()
+    {
+        await JS.InvokeVoidAsync("tmPrefs.save", OpenStateKey, m_open.Order(StringComparer.Ordinal).ToArray());
+    }
+
+    private void OpenPathTo(string scenarioId)
+    {
+        m_open.Add(ScenarioPrefix + scenarioId);
+        for (string? folderId = ParentOf(scenarioId); folderId is not null; folderId = m_layout.Find(folderId)?.ParentId)
+        {
+            m_open.Add(FolderPrefix + folderId);
+        }
+    }
+
+    // 폴더 기록이 있어도 그 폴더가 지워졌으면 맨 위 단계에 보인다.
+    private string? ParentOf(string scenarioId)
+    {
+        string? folderId = m_layout.FolderOf(scenarioId);
+        return folderId is not null && m_layout.Find(folderId) is not null ? folderId : null;
+    }
+
+    private int ScenarioCount(string folderId)
+    {
+        return Scenarios.Count(scenario => ParentOf(scenario.ScenarioId) == folderId)
+            + m_layout.Folders.Where(child => child.ParentId == folderId).Sum(child => ScenarioCount(child.Id));
+    }
+
+    private bool MatchesFilter(string text) => text.Contains(m_filter, StringComparison.OrdinalIgnoreCase);
+
+    private bool Matches(ScenarioDocument scenario)
+    {
+        return m_filter.Length == 0 || MatchesFilter(scenario.Name)
+            || Runs[scenario.ScenarioId].Any(run => MatchesFilter(run.Name));
+    }
+
+    // 필터 중에는 맞는 시나리오가 있는 폴더만 보인다.
+    private bool IsVisible(ExplorerFolder folder)
+    {
+        if (m_filter.Length == 0 || MatchesFilter(folder.Name))
+        {
+            return true;
+        }
+
+        return Scenarios.Any(scenario => ParentOf(scenario.ScenarioId) == folder.Id && Matches(scenario))
+            || m_layout.Folders.Any(child => child.ParentId == folder.Id && IsVisible(child));
+    }
+
+    private string? FocusedFolderId()
+    {
+        if (m_focused?.StartsWith(FolderPrefix, StringComparison.Ordinal) == true)
+        {
+            return m_focused[FolderPrefix.Length..];
+        }
+
+        return m_focused?.StartsWith(ScenarioPrefix, StringComparison.Ordinal) == true
+            ? ParentOf(m_focused[ScenarioPrefix.Length..])
+            : null;
+    }
+
+    // ── 폴더·시나리오 편집 ───────────────────────────────────────
+
+    private async Task NewFolder(string? parentId)
+    {
+        ExplorerFolder folder = m_layout.AddFolder(NewFolderName, parentId);
+        Store.SaveExplorer(m_layout);
+        if (parentId is not null)
+        {
+            m_open.Add(FolderPrefix + parentId);
+        }
+
+        m_open.Add(ScenariosSection);
+        await SaveOpenState();
+        BeginRename(FolderPrefix + folder.Id);
+    }
+
+    private void DeleteFolder(string folderId)
+    {
+        m_layout.RemoveFolder(folderId);
+        Store.SaveExplorer(m_layout);
+        m_focused = null;
+    }
+
+    private void MoveScenario(string scenarioId, string? folderId)
+    {
+        m_layout.MoveScenario(scenarioId, folderId);
+        Store.SaveExplorer(m_layout);
+    }
+
+    private async Task SelectAllRuns(string scenarioId)
+    {
+        foreach (RunDocument run in Runs[scenarioId].Where(run => !Selected.Contains(RunKey(run))))
+        {
+            await OnToggle.InvokeAsync(RunKey(run));
+        }
+
+        m_open.Add(ScenarioPrefix + scenarioId);
+    }
+
+    private void BeginRename(string key)
+    {
+        m_renaming = key;
+        m_focused = key;
+        m_renameText = key.StartsWith(FolderPrefix, StringComparison.Ordinal)
+            ? m_layout.Find(key[FolderPrefix.Length..])?.Name ?? ""
+            : Scenarios.First(scenario => scenario.ScenarioId == key[ScenarioPrefix.Length..]).Name;
+        m_selectRenameText = true;
+    }
+
+    private async Task CommitRename()
+    {
+        if (m_renaming is not string key)
+        {
+            return;
+        }
+
+        m_renaming = null;
+        string name = m_renameText.Trim();
+        if (name.Length == 0)
+        {
+            return;
+        }
+
+        if (key.StartsWith(FolderPrefix, StringComparison.Ordinal))
+        {
+            if (m_layout.Find(key[FolderPrefix.Length..]) is ExplorerFolder folder && folder.Name != name)
+            {
+                folder.Name = name;
+                Store.SaveExplorer(m_layout);
+            }
+
+            return;
+        }
+
+        ScenarioDocument scenario = Scenarios.First(item => item.ScenarioId == key[ScenarioPrefix.Length..]);
+        if (scenario.Name != name)
+        {
+            Store.RenameScenario(scenario.ScenarioId, name);
+            scenario.Name = name;
+            await OnScenarioRenamed.InvokeAsync();
+        }
+    }
+
+    private async Task OnRenameKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await CommitRename();
+        }
+        else if (args.Key == "Escape")
+        {
+            m_renaming = null;
+        }
+    }
+
+    private void OnKeyDown(KeyboardEventArgs args)
+    {
+        if (m_renaming is not null || m_focused is null)
+        {
+            return;
+        }
+
+        if (args.Key == "F2" && !m_focused.StartsWith("r:", StringComparison.Ordinal))
+        {
+            BeginRename(m_focused);
+        }
+        else if (args.Key == "Delete" && m_focused.StartsWith(FolderPrefix, StringComparison.Ordinal))
+        {
+            DeleteFolder(m_focused[FolderPrefix.Length..]);
+        }
+    }
+
+    // ── 끌어 놓기 ───────────────────────────────────────────────
+
+    // folderId가 null이면 맨 위 단계로 옮긴다.
+    private void Drop(string? folderId)
+    {
+        string? dragging = m_dragging;
+        EndDrag();
+        if (dragging is null)
+        {
+            return;
+        }
+
+        if (dragging.StartsWith(ScenarioPrefix, StringComparison.Ordinal))
+        {
+            MoveScenario(dragging[ScenarioPrefix.Length..], folderId);
+        }
+        else if (m_layout.Find(dragging[FolderPrefix.Length..]) is ExplorerFolder folder
+                 && m_layout.CanMoveFolder(folder.Id, folderId))
+        {
+            folder.ParentId = folderId;
+            Store.SaveExplorer(m_layout);
+        }
+
+        if (folderId is not null)
+        {
+            m_open.Add(FolderPrefix + folderId);
+        }
+    }
+
+    private void EndDrag()
+    {
+        m_dragging = null;
+        m_dropTarget = null;
+    }
+
+    // ── 우클릭 메뉴 ─────────────────────────────────────────────
+
+    private void OpenMenu(MouseEventArgs args, string? target)
+    {
+        m_focused = target ?? m_focused;
+        m_menu = new ContextMenu(args.ClientX, args.ClientY, target);
+    }
+
+    private async Task MenuAction(Func<Task> action)
+    {
+        m_menu = null;
+        await action();
+    }
+
+    private async Task MenuAction(Action action)
+    {
+        m_menu = null;
+        action();
+        await Task.CompletedTask;
+    }
+}

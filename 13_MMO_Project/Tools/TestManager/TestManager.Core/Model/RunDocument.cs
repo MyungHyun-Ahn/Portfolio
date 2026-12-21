@@ -10,19 +10,25 @@ public sealed class RunDocument
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
     public string RunId { get; set; } = "";
-    // 화면에서 바꿀 수 있는 유일한 값이다.
+    // 화면에서 바꿀 수 있는 값은 이름, 수동 판정(Review), 메모(Note)다. 나머지는 실행 때 정해진다.
     public string Name { get; set; } = "";
     public string ScenarioId { get; set; } = "";
     public RunBuild Build { get; set; } = new();
     public RunJenkins Jenkins { get; set; } = new();
     public RunConditions Conditions { get; set; } = new();
     public RunWindow Window { get; set; } = new();
+    // 코드 판정. 다시 수집할 때만 바뀐다.
     public RunVerdict Verdict { get; set; } = new();
+    // 사람이 내린 판정(예: 밀린 프레임 2개를 허용해 통과). 있으면 화면과 요약은 이 값을 따르고 코드 판정도 함께 보여 준다.
+    public RunReview? Review { get; set; }
     public SortedDictionary<string, MetricValue> Scalars { get; set; } = new(StringComparer.Ordinal);
     public List<SeriesRef> Series { get; set; } = [];
     public List<RunArtifact> Artifacts { get; set; } = [];
-    // 사람이 남기는 메모(예: 판정은 실패지만 결과로 인정한 이유). 판정 자체는 바꾸지 않는다.
+    // 사람이 남기는 메모.
     public string? Note { get; set; }
+
+    [JsonIgnore]
+    public VerdictResult FinalResult => Review?.Result ?? Verdict.Result;
 
     public void SetScalar(string key, double value, string unit, string source)
     {
@@ -89,6 +95,14 @@ public sealed class RunVerdict
 {
     public VerdictResult Result { get; set; }
     public List<string> Reasons { get; set; } = [];
+}
+
+// 수동 판정. 사유는 반드시 남긴다.
+public sealed class RunReview
+{
+    public VerdictResult Result { get; set; }
+    public string Reason { get; set; } = "";
+    public DateTimeOffset ReviewedUtc { get; set; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<VerdictResult>))]
