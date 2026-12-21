@@ -1,0 +1,21 @@
+{
+  "scenarioId": "single-1200-hunt-10m",
+  "runId": "20261221-1402",
+  "name": "단일 맵 1200명 사냥 10분 2026-12-21 23:02",
+  "useNetworkMonitor": true,
+  "stage": "Done",
+  "error": null,
+  "createdUtc": "2026-12-21T14:02:26.4158144+00:00",
+  "updatedUtc": "2026-12-21T14:17:47.3834799+00:00",
+  "serverBuild": 155,
+  "monitorStartBuild": 4,
+  "dummyBuild": 156,
+  "collectBuild": 3,
+  "monitorStopBuild": 5,
+  "rampSeconds": 30,
+  "durationSeconds": 695,
+  "dummyStartUtc": "2026-12-21T14:03:05.8037731+00:00",
+  "dummyEndUtc": "2026-12-21T14:15:01.3723153+00:00",
+  "sessions": 0,
+  "remainingSessions": 0
+}

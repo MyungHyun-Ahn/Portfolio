@@ -6,6 +6,7 @@
    - 끌어 놓기: 시나리오와 폴더를 폴더 위에 놓으면 그 안으로, 빈 곳에 놓으면 맨 위 단계로 옮긴다
    - 시나리오를 펼쳐 실행을 체크하면 비교에 들어간다. 고른 순서가 비교 순서이고 첫 번째가 기준이다
    - 즐겨찾기(★) 시나리오는 맨 위 "즐겨찾기" 칸에 모인다
+   - 시나리오 우클릭 "실행"으로 Jenkins 시험을 시작하고, "＋ 시나리오"나 "이 조건으로 새 시나리오"로 시나리오를 만든다
    폴더 구성은 TestResults/explorer.json에, 펼침 상태는 브라우저에 저장한다. *@
 
 @* 빈 곳을 누르면 선택이 풀려 "＋ 폴더"가 맨 위 단계에 폴더를 만든다(VS Code와 같다). *@
@@ -14,6 +15,7 @@
     <div class="explorer-head">
         <span class="tree-title">탐색기</span>
         <span class="grow"></span>
+        <button class="icon" title="새 시나리오" @onclick="() => OnNewScenario.InvokeAsync(null)" @onclick:stopPropagation="true">＋ 시나리오</button>
         <button class="icon" title="새 폴더" @onclick="() => NewFolder(FocusedFolderId())" @onclick:stopPropagation="true">＋ 폴더</button>
         <button class="icon" title="모두 접기" @onclick="CollapseAll" @onclick:stopPropagation="true">⊟</button>
     </div>
@@ -61,6 +63,7 @@
         {
             string? parent = m_menu.Target is null ? null : m_menu.Target[FolderPrefix.Length..];
             <button @onclick="() => MenuAction(() => NewFolder(parent))">새 폴더</button>
+            <button @onclick="() => MenuAction(() => OnNewScenario.InvokeAsync(null))">새 시나리오…</button>
         }
         @if (m_menu.Target?.StartsWith(FolderPrefix, StringComparison.Ordinal) == true)
         {
@@ -73,6 +76,8 @@
         {
             string target = m_menu.Target;
             string scenarioId = target[ScenarioPrefix.Length..];
+            <button @onclick="() => MenuAction(() => OnRun.InvokeAsync(scenarioId))">실행…</button>
+            <button @onclick="() => MenuAction(() => OnNewScenario.InvokeAsync(scenarioId))">이 조건으로 새 시나리오…</button>
             <button @onclick="() => MenuAction(() => BeginRename(target))">이름 바꾸기 <span class="key">F2</span></button>
             <button @onclick="() => MenuAction(() => OnFavorite.InvokeAsync(scenarioId))">
                 @(Favorites.Contains(scenarioId) ? "즐겨찾기 해제" : "즐겨찾기")
@@ -118,6 +123,14 @@
 
     [Parameter]
     public EventCallback<string> OnFavorite { get; set; }
+
+    // 시나리오 실행 창을 연다(시나리오 ID).
+    [Parameter]
+    public EventCallback<string> OnRun { get; set; }
+
+    // 새 시나리오 창을 연다(조건을 복사할 시나리오 ID, 없으면 null).
+    [Parameter]
+    public EventCallback<string?> OnNewScenario { get; set; }
 
     // 시나리오 이름이 바뀌면 오른쪽 표도 다시 그린다.
     [Parameter]

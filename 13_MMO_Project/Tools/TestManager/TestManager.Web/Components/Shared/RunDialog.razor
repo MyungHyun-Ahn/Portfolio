@@ -1,0 +1,62 @@
+@inject RunOrchestrator Orchestrator
+
+@* 시나리오 실행 창. 실행 이름과 네트워크 모니터 여부를 받아 Jenkins 실행을 시작한다. *@
+<div class="modal-overlay" @onclick="OnClose"></div>
+<div class="modal">
+    <h2>시나리오 실행</h2>
+    <p><b>@Scenario.Name</b></p>
+    <p class="hint">@Display.Conditions(Scenario.Conditions)</p>
+    <label class="field">실행 이름
+        <input @bind="m_name" @bind:event="oninput" />
+    </label>
+    <label class="check"><input type="checkbox" @bind="m_monitor" /> 네트워크 모니터 (game·build·dummy 세 PC, 3초 간격 Tailscale·NIC·TCP 기록)</label>
+    <p class="hint">
+        더미 @(m_duration / 60)분 @(m_duration % 60)초(접속 @(m_ramp)초 + 안정 60초 + 유지 @(Scenario.Conditions.HoldSeconds / 60)분 + 5초),
+        종료 뒤 @(Orchestrator.Settings.LingerSeconds)초 대기, 서버 시작·수집을 더해 약 @((m_duration + Orchestrator.Settings.LingerSeconds) / 60 + 3)분 걸린다.
+        게임 서버는 실행 전에 한 번 끈다.
+    </p>
+    @if (m_error is not null)
+    {
+        <p class="error">@m_error</p>
+    }
+    <div class="modal-actions">
+        <button class="primary" disabled="@(m_name.Trim().Length == 0)" @onclick="Start">실행</button>
+        <button @onclick="OnClose">취소</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ScenarioDocument Scenario { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private string m_name = "";
+    private bool m_monitor;
+    private string? m_error;
+    private int m_ramp;
+    private int m_duration;
+
+    protected override void OnParametersSet()
+    {
+        m_name = Scenario.Name + " " + Display.Kst(DateTimeOffset.UtcNow);
+        m_ramp = Orchestrator.GetRampSeconds(Scenario.Conditions);
+        m_duration = Orchestrator.GetDurationSeconds(Scenario.Conditions);
+    }
+
+    private async Task Start()
+    {
+        try
+        {
+            Orchestrator.Start(Scenario, m_name.Trim(), m_monitor);
+        }
+        catch (InvalidOperationException exception)
+        {
+            m_error = exception.Message;
+            return;
+        }
+
+        await OnClose.InvokeAsync();
+    }
+}

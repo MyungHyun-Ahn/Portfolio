@@ -1,0 +1,150 @@
+@using System.Text.RegularExpressions
+@inject RunStore Store
+
+@* 새 시나리오 창. Source가 있으면 그 조건을 복사해 시작한다. 시나리오 ID는 디렉터리 이름이라 만든 뒤에는 바꾸지 않는다. *@
+<div class="modal-overlay" @onclick="OnClose"></div>
+<div class="modal">
+    <h2>새 시나리오</h2>
+    <div class="form-grid">
+        <label>ID (영문 소문자·숫자·-)</label>
+        <input @bind="m_id" @bind:event="oninput" placeholder="single-2300-hunt-10m" />
+        <label>이름</label>
+        <input @bind="m_name" @bind:event="oninput" placeholder="단일 맵 2300명 사냥 10분" />
+        <label>맵 구성</label>
+        <select @bind="m_conditions.Mode">
+            <option value="single">단일 맵 (한 필드에 모두)</option>
+            <option value="split">분산 맵</option>
+        </select>
+        <label>인원</label>
+        <input type="number" min="2" @bind="m_conditions.Players" />
+        <label>필드 정원 (0이면 배포값)</label>
+        <input type="number" min="0" @bind="m_conditions.FieldCapacity" />
+        <label>맵당 몬스터 (기록용, 배포 데이터)</label>
+        <input type="number" min="0" @bind="m_conditions.MonstersPerMap" />
+        <label>유지 시간 (분)</label>
+        <input type="number" min="1" @bind="HoldMinutes" />
+        <label>행동</label>
+        <select @bind="m_conditions.Behavior">
+            <option value="Hunt">Hunt (전투)</option>
+            <option value="Move">Move (이동만)</option>
+        </select>
+        <label>재접속 (두 노드 합, 초당)</label>
+        <input type="number" min="0" step="2" @bind="m_conditions.ReconnectPerSecond" />
+        <label>재접속 방식</label>
+        <select @bind="m_conditions.ReconnectMode">
+            <option value="">없음</option>
+            <option value="Graceful">Graceful</option>
+            <option value="Abrupt">Abrupt</option>
+            <option value="Mixed">Mixed</option>
+        </select>
+        <label>더미 모드</label>
+        <select @bind="m_conditions.TestMode">
+            <option value="Load">Load (품질 실패는 세기만)</option>
+            <option value="Consistency">Consistency</option>
+        </select>
+        <label>콘텐츠 FPS · IOCP 워커 · 콘텐츠 워커</label>
+        <span class="inline-inputs">
+            <input type="number" min="1" @bind="m_conditions.ContentsFps" />
+            <input type="number" min="1" @bind="m_conditions.IocpWorkers" />
+            <input type="number" min="1" @bind="m_conditions.ContentsWorkers" />
+        </span>
+    </div>
+    @if (Error() is string error)
+    {
+        <p class="error">@error</p>
+    }
+    <div class="modal-actions">
+        <button class="primary" disabled="@(Error() is not null)" @onclick="Save">만들기</button>
+        <button @onclick="OnClose">취소</button>
+    </div>
+</div>
+
+@code {
+    private static readonly Regex s_idPattern = new("^[a-z0-9][a-z0-9-]{0,62}$", RegexOptions.CultureInvariant);
+
+    // 조건을 복사할 시나리오. null이면 기본값(단일 맵 전투 10분)으로 시작한다.
+    [Parameter]
+    public ScenarioDocument? Source { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnCreated { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private string m_id = "";
+    private string m_name = "";
+    private RunConditions m_conditions = new();
+    private HashSet<string> m_existing = [];
+
+    private int HoldMinutes
+    {
+        get => m_conditions.HoldSeconds / 60;
+        set => m_conditions.HoldSeconds = value * 60;
+    }
+
+    protected override void OnInitialized()
+    {
+        m_existing = Store.LoadScenarios().Select(scenario => scenario.ScenarioId).ToHashSet(StringComparer.Ordinal);
+        RunConditions? source = Source?.Conditions;
+        m_conditions = new RunConditions
+        {
+            Mode = source?.Mode ?? "single",
+            Players = source?.Players ?? 2300,
+            FieldCapacity = source?.FieldCapacity ?? 5000,
+            MonstersPerMap = source?.MonstersPerMap ?? 56,
+            ReconnectPerSecond = source?.ReconnectPerSecond ?? 0,
+            ReconnectMode = source?.ReconnectMode ?? "",
+            HoldSeconds = source?.HoldSeconds ?? 600,
+            Behavior = source?.Behavior ?? "Hunt",
+            TestMode = source?.TestMode ?? "Load",
+            Network = "Tailscale",
+            ContentsFps = source?.ContentsFps ?? 20,
+            IocpWorkers = source?.IocpWorkers ?? 4,
+            ContentsWorkers = source?.ContentsWorkers ?? 4,
+        };
+        m_name = Source is null ? "" : Source.Name + " 복사";
+    }
+
+    private string? Error()
+    {
+        if (!s_idPattern.IsMatch(m_id))
+        {
+            return "ID는 영문 소문자·숫자·-로 쓴다(디렉터리 이름이 된다).";
+        }
+
+        if (m_existing.Contains(m_id))
+        {
+            return "같은 ID의 시나리오가 있다.";
+        }
+
+        if (m_name.Trim().Length == 0)
+        {
+            return "이름을 쓴다.";
+        }
+
+        if (m_conditions.Players < 2 || m_conditions.HoldSeconds < 60)
+        {
+            return "인원은 2명 이상, 유지 시간은 1분 이상이다.";
+        }
+
+        if ((m_conditions.ReconnectPerSecond > 0) != (m_conditions.ReconnectMode.Length != 0))
+        {
+            return "재접속 수와 방식은 함께 정한다.";
+        }
+
+        return null;
+    }
+
+    private async Task Save()
+    {
+        // 더미 잡은 인원을 두 노드에 반씩 나눈다(홀수면 첫 노드 build가 하나 더).
+        m_conditions.NodePlayers = new SortedDictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["build"] = m_conditions.Players - m_conditions.Players / 2,
+            ["dummy"] = m_conditions.Players / 2,
+        };
+        Store.SaveScenario(new ScenarioDocument { ScenarioId = m_id, Name = m_name.Trim(), Conditions = m_conditions });
+        await OnCreated.InvokeAsync(m_id);
+    }
+}

@@ -1,22 +1,26 @@
 @page "/"
 @inject RunStore Store
 @inject IJSRuntime JS
+@inject RunOrchestrator Orchestrator
 
 <PageTitle>TestManager</PageTitle>
 
 <div class="workspace">
     <aside class="sidebar">
         <Explorer Scenarios="m_scenarios" Runs="m_runsByScenario" Selected="m_selected" Favorites="m_favoriteScenarios"
-                  OnToggle="ToggleRun" OnFavorite="ToggleFavoriteScenario" OnScenarioRenamed="OnScenarioRenamed" />
+                  OnToggle="ToggleRun" OnFavorite="ToggleFavoriteScenario" OnScenarioRenamed="OnScenarioRenamed"
+                  OnRun="OpenRunDialog" OnNewScenario="OpenScenarioDialog" />
     </aside>
 
     <section class="content">
+        <RunStatus OnFinished="OnRunFinished" />
         @if (m_runs.Count == 0)
         {
             <div class="empty">
                 <h1>실행을 골라 주세요</h1>
                 <p class="hint">왼쪽에서 시나리오 폴더를 펼쳐 실행을 체크하면 여기서 바로 비교한다. 여러 시나리오의 실행을 섞어 골라도 되고,
                     처음 고른 실행이 비교 기준이다. ☆을 누르면 즐겨찾기로 위에 고정된다.</p>
+                <p class="hint">시나리오를 우클릭해 "실행…"을 고르면 Jenkins로 부하 시험을 돌리고, 끝나면 결과가 여기에 들어온다.</p>
             </div>
         }
         else
@@ -150,6 +154,15 @@
     </section>
 </div>
 
+@if (m_runDialog is not null)
+{
+    <RunDialog Scenario="m_runDialog" OnClose="() => m_runDialog = null" />
+}
+@if (m_scenarioDialogOpen)
+{
+    <ScenarioDialog Source="m_scenarioDialogSource" OnCreated="OnScenarioCreated" OnClose="() => m_scenarioDialogOpen = false" />
+}
+
 @code {
     private enum Tab
     {
@@ -189,13 +202,13 @@
     private Tab m_tab = Tab.Charts;
     private string m_filter = "";
     private bool m_onlyChanged;
+    private ScenarioDocument? m_runDialog;
+    private bool m_scenarioDialogOpen;
+    private ScenarioDocument? m_scenarioDialogSource;
 
     protected override void OnInitialized()
     {
-        m_scenarios = Store.LoadScenarios();
-        m_runsByScenario = m_scenarios.ToDictionary(scenario => scenario.ScenarioId, scenario => Store.LoadRuns(scenario.ScenarioId),
-            StringComparer.Ordinal);
-        m_scenarioNames = m_scenarios.ToDictionary(scenario => scenario.ScenarioId, scenario => scenario.Name, StringComparer.Ordinal);
+        LoadScenarios();
         m_selected = (RunsQuery ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(FindRun).ToList();
         m_chartKeys.AddRange(s_defaultCharts);
         Refresh();
@@ -216,6 +229,44 @@
         m_chartOptions.Clear();
 
         StateHasChanged();
+    }
+
+    private void LoadScenarios()
+    {
+        m_scenarios = Store.LoadScenarios();
+        m_runsByScenario = m_scenarios.ToDictionary(scenario => scenario.ScenarioId, scenario => Store.LoadRuns(scenario.ScenarioId),
+            StringComparer.Ordinal);
+        m_scenarioNames = m_scenarios.ToDictionary(scenario => scenario.ScenarioId, scenario => scenario.Name, StringComparer.Ordinal);
+    }
+
+    private void OpenRunDialog(string scenarioId)
+    {
+        m_runDialog = m_scenarios.Single(scenario => scenario.ScenarioId == scenarioId);
+    }
+
+    private void OpenScenarioDialog(string? sourceScenarioId)
+    {
+        m_scenarioDialogSource = m_scenarios.FirstOrDefault(scenario => scenario.ScenarioId == sourceScenarioId);
+        m_scenarioDialogOpen = true;
+    }
+
+    private void OnScenarioCreated(string scenarioId)
+    {
+        m_scenarioDialogOpen = false;
+        LoadScenarios();
+    }
+
+    // 실행이 끝나면 탐색기를 다시 읽는다. 성공한 실행은 비교에 넣는다.
+    private async Task OnRunFinished(RunProgress progress)
+    {
+        LoadScenarios();
+        string key = progress.ScenarioId + "/" + progress.RunId;
+        if (progress.Stage == RunStage.Done && FindRun(key) && !m_selected.Contains(key))
+        {
+            m_selected.Add(key);
+        }
+
+        await SelectionChanged();
     }
 
     private bool FindRun(string key) => Lookup(key) is not null;

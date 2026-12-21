@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using TestManager.Core.Jenkins;
 using TestManager.Core.Running;
 using TestManager.Core.Sources;
@@ -27,6 +28,12 @@ var prometheus = new PrometheusClient(new HttpClient
 RunSettings runSettings = builder.Configuration.GetSection("TestManager:Run").Get<RunSettings>() ?? new RunSettings();
 builder.Services.AddSingleton(new RunOrchestrator(jenkins, prometheus, store, runSettings));
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+
+// 컨테이너를 다시 만들어도 브라우저의 위조 방지 쿠키가 깨지지 않게 키를 볼륨에 둔다(로컬 실행은 기본 위치).
+if (builder.Configuration["TestManager:KeysDirectory"] is string keysDirectory)
+{
+    builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysDirectory));
+}
 
 WebApplication app = builder.Build();
 if (!app.Environment.IsDevelopment())

@@ -599,3 +599,156 @@ table.threads {
     width: auto;
     min-width: 640px;
 }
+
+/* 실행 창·새 시나리오 창 */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.35);
+    z-index: 30;
+}
+
+.modal {
+    position: fixed;
+    top: 10vh;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(640px, 92vw);
+    max-height: 80vh;
+    overflow: auto;
+    background: #fff;
+    border-radius: 6px;
+    padding: 16px 20px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    z-index: 31;
+}
+
+.modal h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+}
+
+.modal label.field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 10px 0;
+}
+
+.modal label.check {
+    display: block;
+    margin: 10px 0;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 6px 12px;
+    align-items: center;
+}
+
+.form-grid input,
+.form-grid select,
+.modal label.field input {
+    padding: 4px 6px;
+}
+
+.inline-inputs {
+    display: flex;
+    gap: 6px;
+}
+
+.inline-inputs input {
+    width: 72px;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.error {
+    color: #b3261e;
+}
+
+button.danger {
+    background: #b3261e;
+    border-color: #b3261e;
+    color: #fff;
+}
+
+/* 진행 표시줄 */
+.run-status {
+    border: 1px solid #d0d7de;
+    border-left-width: 4px;
+    border-radius: 4px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    background: #f6f8fa;
+}
+
+.run-status.running {
+    border-left-color: #0969da;
+}
+
+.run-status.ok {
+    border-left-color: #1a7f37;
+}
+
+.run-status.bad {
+    border-left-color: #b3261e;
+}
+
+.run-status-head {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.run-status ol.steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    list-style: none;
+    padding: 0;
+    margin: 8px 0;
+}
+
+.run-status ol.steps li {
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #eaeef2;
+    color: #57606a;
+    font-size: 12px;
+}
+
+.run-status ol.steps li.done {
+    background: #dafbe1;
+    color: #1a7f37;
+}
+
+.run-status ol.steps li.current {
+    background: #0969da;
+    color: #fff;
+}
+
+.run-status .bar {
+    height: 6px;
+    background: #eaeef2;
+    border-radius: 3px;
+    margin: 4px 0;
+}
+
+.run-status .bar div {
+    height: 100%;
+    background: #0969da;
+    border-radius: 3px;
+}
+
+.run-status .links {
+    display: flex;
+    gap: 12px;
+    margin-top: 4px;
+    font-size: 12px;
+}

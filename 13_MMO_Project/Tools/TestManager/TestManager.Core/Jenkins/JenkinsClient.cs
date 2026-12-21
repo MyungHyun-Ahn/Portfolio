@@ -34,11 +34,12 @@ public sealed class JenkinsClient
         return root["name"]!.GetValue<string>();
     }
 
-    // 잡을 대기열에 넣고 빌드 번호가 정해질 때까지 기다린다.
+    // 잡을 대기열에 넣고 빌드 번호가 정해질 때까지 기다린다. 매개변수가 없는 잡(Stop_GameServer)은 build로 부른다.
     public async Task<int> StartAsync(string job, IReadOnlyDictionary<string, string> parameters, CancellationToken cancellationToken)
     {
+        string endpoint = parameters.Count == 0 ? "build" : "buildWithParameters";
         using var content = new FormUrlEncodedContent(parameters);
-        using HttpResponseMessage response = await m_http.PostAsync($"{Folder}job/{job}/buildWithParameters", content, cancellationToken);
+        using HttpResponseMessage response = await m_http.PostAsync($"{Folder}job/{job}/{endpoint}", content, cancellationToken);
         response.EnsureSuccessStatusCode();
         Uri queueItem = response.Headers.Location ?? throw new InvalidDataException($"{job}: Jenkins returned no queue item.");
         string queuePath = queueItem.AbsolutePath.TrimStart('/') + "api/json";

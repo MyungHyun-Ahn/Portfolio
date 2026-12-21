@@ -44,9 +44,11 @@ services:
       - "127.0.0.1:5080:8080"
     volumes:
       - ../../TestResults:/data/TestResults
+      - testmanager-keys:/data/keys
     # Jenkins API 토큰은 이 디렉터리의 .env(JENKINS_USER, JENKINS_TOKEN, git 제외)에 둔다.
     environment:
       TESTMANAGER__PROMETHEUSURL: http://prometheus:9090/
+      TESTMANAGER__KEYSDIRECTORY: /data/keys
       TESTMANAGER__JENKINS__USER: ${JENKINS_USER:?Infra/Monitoring/.env에 JENKINS_USER를 넣는다}
       TESTMANAGER__JENKINS__TOKEN: ${JENKINS_TOKEN:?Infra/Monitoring/.env에 JENKINS_TOKEN을 넣는다}
     restart: unless-stopped
@@ -55,3 +57,4 @@ volumes:
   prometheus-data:
   grafana-data:
   loki-data:
+  testmanager-keys:

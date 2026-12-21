@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "single-1200-hunt-10m",
+  "name": "단일 맵 1200명 사냥 10분",
+  "conditions": {
+    "mode": "single",
+    "players": 1200,
+    "nodePlayers": {
+      "build": 600,
+      "dummy": 600
+    },
+    "monstersPerMap": 56,
+    "fieldCapacity": 5000,
+    "reconnectPerSecond": 0,
+    "reconnectMode": "",
+    "holdSeconds": 600,
+    "behavior": "Hunt",
+    "testMode": "Load",
+    "network": "Tailscale",
+    "contentsFps": 20,
+    "iocpWorkers": 4,
+    "contentsWorkers": 4
+  }
+}

@@ -42,6 +42,18 @@ public sealed class RunOrchestrator
 
     public JenkinsClient Jenkins => m_jenkins;
 
+    public RunSettings Settings => m_settings;
+
+    // 접속 시간: 노드마다 인원 / (100 ms당 접속 수) × 100 ms를 초로 올림.
+    public int GetRampSeconds(RunConditions conditions)
+    {
+        int nodePlayers = (conditions.Players + m_settings.DummyNodeCount - 1) / m_settings.DummyNodeCount;
+        return (nodePlayers * 100 / m_settings.ConnectAttemptsPerInterval + 999) / 1000;
+    }
+
+    // 더미 실행 시간. 집계 구간(접속 완료 1분 뒤 ~ 종료 5초 전)이 유지 시간과 같아지게 앞뒤를 더한다.
+    public int GetDurationSeconds(RunConditions conditions) => GetRampSeconds(conditions) + 60 + conditions.HoldSeconds + 5;
+
     // 실행을 시작한다. 진행 중인 실행이 있으면 예외.
     public RunProgress Start(ScenarioDocument scenario, string name, bool useNetworkMonitor)
     {
@@ -52,9 +64,6 @@ public sealed class RunOrchestrator
                 throw new InvalidOperationException($"다른 실행이 진행 중이다: {m_current.ScenarioId}/{m_current.RunId}");
             }
 
-            RunConditions conditions = scenario.Conditions;
-            int nodePlayers = (conditions.Players + m_settings.DummyNodeCount - 1) / m_settings.DummyNodeCount;
-            int rampSeconds = (nodePlayers * 100 / m_settings.ConnectAttemptsPerInterval + 999) / 1000;
             DateTimeOffset now = DateTimeOffset.UtcNow;
             var progress = new RunProgress
             {
@@ -64,9 +73,8 @@ public sealed class RunOrchestrator
                 UseNetworkMonitor = useNetworkMonitor,
                 Stage = RunStage.StopPreviousServer,
                 CreatedUtc = now,
-                RampSeconds = rampSeconds,
-                // 집계 구간(접속 완료 1분 뒤 ~ 종료 5초 전)이 유지 시간과 같아지게 앞뒤를 더한다.
-                DurationSeconds = rampSeconds + 60 + conditions.HoldSeconds + 5,
+                RampSeconds = GetRampSeconds(scenario.Conditions),
+                DurationSeconds = GetDurationSeconds(scenario.Conditions),
             };
             Save(progress);
             m_current = progress;
@@ -87,6 +95,16 @@ public sealed class RunOrchestrator
     {
         RunProgress progress = m_store.LoadProgress(scenarioId, runId)
             ?? throw new FileNotFoundException($"No progress for {scenarioId}/{runId}");
+        lock (m_lock)
+        {
+            if (m_current is { IsFinished: false })
+            {
+                throw new InvalidOperationException($"다른 실행이 진행 중이다: {m_current.ScenarioId}/{m_current.RunId}");
+            }
+
+            m_current = progress;
+        }
+
         ScenarioDocument scenario = m_store.LoadScenarios().Single(item => item.ScenarioId == scenarioId);
         await CollectAsync(scenario, progress, cancellationToken);
         progress.Error = null;
@@ -258,14 +276,18 @@ public sealed class RunOrchestrator
     }
 
     // 컨테이너가 실행 도중 다시 시작되면 그 실행은 이어 갈 수 없다. 실패로 표시해 두고 서버는 사람이 확인해 끈다.
+    // 마지막 실행은 진행 표시줄에 다시 보여 준다.
     private void MarkInterrupted()
     {
-        foreach (RunProgress progress in m_store.LoadAllProgress().Where(progress => !progress.IsFinished))
+        IReadOnlyList<RunProgress> all = m_store.LoadAllProgress();
+        foreach (RunProgress progress in all.Where(progress => !progress.IsFinished))
         {
             progress.Error = $"{progress.Stage}: TestManager가 실행 중에 다시 시작됐다. 게임 서버가 켜져 있으면 Stop_GameServer로 끈다.";
             progress.Stage = RunStage.Failed;
             Save(progress);
         }
+
+        m_current = all.MaxBy(progress => progress.CreatedUtc);
     }
 
     private Dictionary<string, string> ServerParameters(RunConditions conditions)

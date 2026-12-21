@@ -31,6 +31,12 @@
 
     public async ValueTask DisposeAsync()
     {
+        // 사전 렌더(정적)에서는 차트를 그린 적이 없고 JS도 부를 수 없다.
+        if (m_rendered is null)
+        {
+            return;
+        }
+
         try
         {
             await JS.InvokeVoidAsync("tmChart.dispose", m_id);

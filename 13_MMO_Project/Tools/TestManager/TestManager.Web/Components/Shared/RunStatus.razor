@@ -1,0 +1,226 @@
+@implements IDisposable
+@inject RunOrchestrator Orchestrator
+
+@* 진행 표시줄. 진행 중이거나 마지막으로 끝난 실행의 단계, 경과, 접속 수, Jenkins 링크를 보여 준다. *@
+@if (Orchestrator.Current is RunProgress progress && !m_hidden.Contains(progress.RunId))
+{
+    <div class="run-status @StatusClass(progress)">
+        <div class="run-status-head">
+            <b>@StatusText(progress)</b>
+            <span>@progress.Name</span>
+            <span class="hint">@progress.ScenarioId/@progress.RunId</span>
+            <span class="grow"></span>
+            @if (!progress.IsFinished)
+            {
+                <span class="hint">경과 @Elapsed(DateTimeOffset.UtcNow - progress.CreatedUtc)</span>
+                @if (m_confirmCancel)
+                {
+                    <button class="small danger" @onclick="Cancel">중단 확인</button>
+                    <button class="small" @onclick="() => m_confirmCancel = false">취소</button>
+                }
+                else
+                {
+                    <button class="small" @onclick="() => m_confirmCancel = true">중단</button>
+                }
+            }
+            else
+            {
+                @if (progress.Stage == RunStage.Failed && progress.CollectBuild != 0 && progress.DummyEndUtc is not null)
+                {
+                    <button class="small" disabled="@m_recollecting" @onclick="() => Recollect(progress)">다시 수집</button>
+                }
+                <button class="small" @onclick="() => m_hidden.Add(progress.RunId)">닫기</button>
+            }
+        </div>
+
+        <ol class="steps">
+            @foreach (RunStage stage in Stages(progress))
+            {
+                <li class="@StepClass(progress, stage)">@StageName(stage)</li>
+            }
+        </ol>
+
+        @if (progress.Stage == RunStage.RunDummy && progress.DummyStartUtc is DateTimeOffset start)
+        {
+            double elapsed = (DateTimeOffset.UtcNow - start).TotalSeconds;
+            <div class="bar"><div style="width:@Percent(elapsed, progress.DurationSeconds)%"></div></div>
+            <span class="hint">
+                더미 @Elapsed(TimeSpan.FromSeconds(elapsed)) / @Elapsed(TimeSpan.FromSeconds(progress.DurationSeconds))
+                (접속 @(progress.RampSeconds)초)
+            </span>
+        }
+        @if (progress.Sessions is int sessions && !progress.IsFinished)
+        {
+            <span class="hint"> · 서버 세션 @sessions.ToString("#,0", CultureInfo.InvariantCulture)</span>
+        }
+        @if (progress.RemainingSessions is int remaining)
+        {
+            <span class="hint"> · 더미 종료 @(Orchestrator.Settings.LingerSeconds)초 뒤 남은 세션 @remaining</span>
+        }
+
+        <div class="links">
+            @JobLink("서버", "Run_GameServer", progress.ServerBuild)
+            @JobLink("모니터 시작", "Run_NetMonitor", progress.MonitorStartBuild)
+            @JobLink("더미", "Run_GameDummy", progress.DummyBuild)
+            @JobLink("수집", "Collect_GameServer", progress.CollectBuild)
+            @JobLink("모니터 종료", "Run_NetMonitor", progress.MonitorStopBuild)
+        </div>
+
+        @if (progress.Error is not null)
+        {
+            <p class="error">@progress.Error</p>
+        }
+        @if (m_recollectError is not null)
+        {
+            <p class="error">다시 수집 실패: @m_recollectError</p>
+        }
+    </div>
+}
+
+@code {
+    // 실행이 끝나면(성공·실패·중단) 부른다. 성공이면 탐색기를 다시 읽고 새 실행을 비교에 넣는다.
+    [Parameter]
+    public EventCallback<RunProgress> OnFinished { get; set; }
+
+    private readonly HashSet<string> m_hidden = new(StringComparer.Ordinal);
+    private PeriodicTimer? m_timer;
+    private bool m_confirmCancel;
+    private bool m_recollecting;
+    private string? m_recollectError;
+    private RunStage? m_lastStage;
+
+    protected override void OnInitialized()
+    {
+        m_lastStage = Orchestrator.Current?.Stage;
+        Orchestrator.Changed += OnChanged;
+        m_timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        _ = TickAsync(m_timer);
+    }
+
+    public void Dispose()
+    {
+        Orchestrator.Changed -= OnChanged;
+        m_timer?.Dispose();
+    }
+
+    // 경과 시간을 1초마다 다시 그린다.
+    private async Task TickAsync(PeriodicTimer timer)
+    {
+        while (await timer.WaitForNextTickAsync())
+        {
+            if (Orchestrator.Current is { IsFinished: false })
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    private void OnChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            RunProgress? progress = Orchestrator.Current;
+            if (progress is not null && progress.IsFinished && m_lastStage != progress.Stage)
+            {
+                m_confirmCancel = false;
+                await OnFinished.InvokeAsync(progress);
+            }
+
+            m_lastStage = progress?.Stage;
+            StateHasChanged();
+        });
+    }
+
+    private void Cancel()
+    {
+        m_confirmCancel = false;
+        Orchestrator.Cancel();
+    }
+
+    private async Task Recollect(RunProgress progress)
+    {
+        m_recollecting = true;
+        m_recollectError = null;
+        try
+        {
+            await Orchestrator.RecollectAsync(progress.ScenarioId, progress.RunId, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            m_recollectError = exception.Message;
+        }
+
+        m_recollecting = false;
+    }
+
+    private RenderFragment JobLink(string label, string job, int number) => builder =>
+    {
+        if (number != 0)
+        {
+            builder.OpenElement(0, "a");
+            builder.AddAttribute(1, "href", Orchestrator.Jenkins.GetBuildUrl(job, number));
+            builder.AddAttribute(2, "target", "_blank");
+            builder.AddContent(3, $"{label} #{number}");
+            builder.CloseElement();
+        }
+    };
+
+    private static IEnumerable<RunStage> Stages(RunProgress progress)
+    {
+        foreach (RunStage stage in Enum.GetValues<RunStage>().Where(stage => stage < RunStage.Done))
+        {
+            if (progress.UseNetworkMonitor || (stage != RunStage.StartMonitor && stage != RunStage.StopMonitor))
+            {
+                yield return stage;
+            }
+        }
+    }
+
+    private static string StepClass(RunProgress progress, RunStage stage)
+    {
+        if (progress.Stage == RunStage.Done || stage < progress.Stage && !progress.IsFinished)
+        {
+            return "done";
+        }
+
+        return stage == progress.Stage && !progress.IsFinished ? "current" : "";
+    }
+
+    private static string StatusClass(RunProgress progress) => progress.Stage switch
+    {
+        RunStage.Done => "ok",
+        RunStage.Failed or RunStage.Canceled => "bad",
+        _ => "running",
+    };
+
+    private static string StatusText(RunProgress progress) => progress.Stage switch
+    {
+        RunStage.Done => "완료",
+        RunStage.Failed => "실패",
+        RunStage.Canceled => "중단됨",
+        _ => "실행 중 · " + StageName(progress.Stage),
+    };
+
+    private static string StageName(RunStage stage) => stage switch
+    {
+        RunStage.StopPreviousServer => "이전 서버 끄기",
+        RunStage.StartServer => "서버 시작",
+        RunStage.StartMonitor => "모니터 시작",
+        RunStage.RunDummy => "더미 실행",
+        RunStage.Linger => "남은 세션 확인",
+        RunStage.CollectServer => "서버 결과 모으기",
+        RunStage.StopMonitor => "모니터 종료",
+        RunStage.StopServer => "서버 끄기",
+        RunStage.Collect => "수집·판정",
+        RunStage.Done => "완료",
+        RunStage.Failed => "실패",
+        _ => "중단됨",
+    };
+
+    private static string Percent(double elapsed, int total) =>
+        Math.Min(100, elapsed / total * 100).ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static string Elapsed(TimeSpan time) => time.TotalHours >= 1
+        ? time.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
+        : time.ToString(@"m\:ss", CultureInfo.InvariantCulture);
+}
