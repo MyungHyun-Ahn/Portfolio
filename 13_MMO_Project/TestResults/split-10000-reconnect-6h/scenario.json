@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "split-10000-reconnect-6h",
+  "name": "분산 맵 10000명 재접속 6시간",
+  "conditions": {
+    "mode": "split",
+    "players": 10000,
+    "nodePlayers": {
+      "build": 5000,
+      "dummy": 5000
+    },
+    "monstersPerMap": 100,
+    "fieldCapacity": 200,
+    "reconnectPerSecond": 20,
+    "reconnectMode": "Mixed",
+    "holdSeconds": 21600,
+    "behavior": "Hunt",
+    "testMode": "Load",
+    "network": "Tailscale",
+    "contentsFps": 20,
+    "iocpWorkers": 4,
+    "contentsWorkers": 4
+  }
+}

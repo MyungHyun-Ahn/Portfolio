@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "split-16000-hunt-6h",
+  "name": "분산 맵 16000명 6시간",
+  "conditions": {
+    "mode": "split",
+    "players": 16000,
+    "nodePlayers": {
+      "build": 8000,
+      "dummy": 8000
+    },
+    "monstersPerMap": 100,
+    "fieldCapacity": 200,
+    "reconnectPerSecond": 0,
+    "reconnectMode": "",
+    "holdSeconds": 21600,
+    "behavior": "Hunt",
+    "testMode": "Load",
+    "network": "Tailscale",
+    "contentsFps": 20,
+    "iocpWorkers": 4,
+    "contentsWorkers": 4
+  }
+}

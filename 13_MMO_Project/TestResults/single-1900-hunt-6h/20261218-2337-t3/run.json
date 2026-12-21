@@ -1,0 +1,835 @@
+{
+  "schemaVersion": 1,
+  "runId": "20261218-2337-t3",
+  "name": "테스트 3 단일 1900",
+  "scenarioId": "single-1900-hunt-6h",
+  "build": {
+    "server": {
+      "commit": "a415f5a75d9ee91fdcc812a21d84ab186a683ffd",
+      "isDirty": false,
+      "release": "261218-222749-GameServer",
+      "subject": "[20261218/서버] IOCP 수신·송신 실패 완료의 오류 코드 기록"
+    },
+    "dummy": {
+      "commit": "a582a90556fce12447540428df5ebd5550433d89",
+      "isDirty": false,
+      "release": "261218-043049-GameDummy",
+      "subject": "[20261218/공통] 장기 부하 시험용 계측 추가"
+    }
+  },
+  "jenkins": {
+    "server": 143,
+    "dummy": 143
+  },
+  "conditions": {
+    "mode": "single",
+    "players": 1900,
+    "nodePlayers": {
+      "build": 950,
+      "dummy": 950
+    },
+    "monstersPerMap": 100,
+    "fieldCapacity": 5000,
+    "reconnectPerSecond": 0,
+    "reconnectMode": "",
+    "holdSeconds": 21600,
+    "behavior": "Hunt",
+    "testMode": "Load",
+    "network": "Tailscale",
+    "contentsFps": 20,
+    "iocpWorkers": 4,
+    "contentsWorkers": 4
+  },
+  "window": {
+    "startUtc": "2026-12-18T23:37:07+00:00",
+    "endUtc": "2026-12-19T05:39:25+00:00",
+    "rampSeconds": 47,
+    "measureFromSeconds": 107,
+    "measureToSeconds": 21642
+  },
+  "verdict": {
+    "result": "Fail",
+    "reasons": [
+      "FrameDelay over 50 ms: 2 frames (max 62.4769 ms)"
+    ]
+  },
+  "scalars": {
+    "dummy.bots": {
+      "value": 1900,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.exit_nonzero": {
+      "value": 0,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.failures": {
+      "value": 0,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.hunt.hits": {
+      "value": 1826127,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.hunt.kills": {
+      "value": 147617,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.move.abandoned": {
+      "value": 0,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.move.rejected": {
+      "value": 0,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.move.requested": {
+      "value": 16690772,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.move.resp_max_ms": {
+      "value": 655.793,
+      "unit": "ms",
+      "source": "runsummary"
+    },
+    "dummy.move.resp_mean_ms": {
+      "value": 69.2389,
+      "unit": "ms",
+      "source": "runsummary"
+    },
+    "dummy.move.sync": {
+      "value": 57,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.move.unanswered": {
+      "value": 0,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.skill.abandoned": {
+      "value": 0,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.skill.requested": {
+      "value": 1495065,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.skill.resp_max_ms": {
+      "value": 575.133,
+      "unit": "ms",
+      "source": "runsummary"
+    },
+    "dummy.skill.resp_mean_ms": {
+      "value": 66.9293,
+      "unit": "ms",
+      "source": "runsummary"
+    },
+    "dummy.skill.unanswered": {
+      "value": 0,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.view.drift_exceeded": {
+      "value": 42503,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.view.drift_max_cm": {
+      "value": 472.733,
+      "unit": "cm",
+      "source": "runsummary"
+    },
+    "dummy.view.inconsistencies": {
+      "value": 0,
+      "unit": "count",
+      "source": "runsummary"
+    },
+    "dummy.view.visible_bot_max": {
+      "value": 1610,
+      "unit": "players",
+      "source": "runsummary"
+    },
+    "dummy.view.visible_bot_mean": {
+      "value": 655.663,
+      "unit": "players",
+      "source": "runsummary"
+    },
+    "network.build.nic_rx_disc.total": {
+      "value": 0,
+      "unit": "count",
+      "source": "monitor"
+    },
+    "network.build.nic_tx_disc.total": {
+      "value": 0,
+      "unit": "count",
+      "source": "monitor"
+    },
+    "network.build.tcp_retrans_per_s.avg": {
+      "value": 0.0568,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "network.build.tcp_retrans_per_s.max": {
+      "value": 138,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "network.build.ts_recv_mb_per_s.avg": {
+      "value": 16.3532,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.build.ts_recv_mb_per_s.max": {
+      "value": 28,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.build.ts_sent_mb_per_s.avg": {
+      "value": 0.8021,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.build.ts_sent_mb_per_s.max": {
+      "value": 1.3,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.build.ts_tx_drop_per_s.avg": {
+      "value": 0,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "network.build.ts_tx_drop_per_s.max": {
+      "value": 0,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "network.dummy.nic_rx_disc.total": {
+      "value": 0,
+      "unit": "count",
+      "source": "monitor"
+    },
+    "network.dummy.nic_tx_disc.total": {
+      "value": 0,
+      "unit": "count",
+      "source": "monitor"
+    },
+    "network.dummy.tcp_retrans_per_s.avg": {
+      "value": 0.0162,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "network.dummy.tcp_retrans_per_s.max": {
+      "value": 4,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "network.dummy.ts_recv_mb_per_s.avg": {
+      "value": 16.3491,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.dummy.ts_recv_mb_per_s.max": {
+      "value": 47.5,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.dummy.ts_sent_mb_per_s.avg": {
+      "value": 0.8014,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.dummy.ts_sent_mb_per_s.max": {
+      "value": 2.1,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.dummy.ts_tx_drop_per_s.avg": {
+      "value": 0,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "network.dummy.ts_tx_drop_per_s.max": {
+      "value": 0,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "network.game.nic_rx_disc.total": {
+      "value": 0,
+      "unit": "count",
+      "source": "monitor"
+    },
+    "network.game.nic_tx_disc.total": {
+      "value": 0,
+      "unit": "count",
+      "source": "monitor"
+    },
+    "network.game.tcp_retrans_per_s.avg": {
+      "value": 104.3985,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "network.game.tcp_retrans_per_s.max": {
+      "value": 6014,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "network.game.ts_recv_mb_per_s.avg": {
+      "value": 1.5951,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.game.ts_recv_mb_per_s.max": {
+      "value": 2,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.game.ts_sent_mb_per_s.avg": {
+      "value": 32.7062,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.game.ts_sent_mb_per_s.max": {
+      "value": 57,
+      "unit": "MB/s",
+      "source": "monitor"
+    },
+    "network.game.ts_tx_drop_per_s.avg": {
+      "value": 82.5403,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "network.game.ts_tx_drop_per_s.max": {
+      "value": 5396,
+      "unit": "count/s",
+      "source": "monitor"
+    },
+    "server.flush_send.max_ms": {
+      "value": 6.6714,
+      "unit": "ms",
+      "source": "profiler"
+    },
+    "server.frame_delay.max_ms": {
+      "value": 62.4769,
+      "unit": "ms",
+      "source": "profiler"
+    },
+    "server.frame_delay.mean_ms": {
+      "value": 8.1582,
+      "unit": "ms",
+      "source": "profiler"
+    },
+    "server.frame_delay.over_50ms": {
+      "value": 2,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.log.error": {
+      "value": 229,
+      "unit": "count",
+      "source": "log"
+    },
+    "server.log.slow_map_frame": {
+      "value": 229,
+      "unit": "count",
+      "source": "log"
+    },
+    "server.log.warning": {
+      "value": 0,
+      "unit": "count",
+      "source": "log"
+    },
+    "server.map_update.max_ms": {
+      "value": 109.3401,
+      "unit": "ms",
+      "source": "profiler"
+    },
+    "server.map_update.mean_ms": {
+      "value": 11.1313,
+      "unit": "ms",
+      "source": "profiler"
+    },
+    "server.map_update.over_50ms": {
+      "value": 229,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.monster_kills_per_h.avg": {
+      "value": 24552.6871,
+      "unit": "count/h",
+      "source": "prometheus"
+    },
+    "server.monster_kills_per_h.first_hour_avg": {
+      "value": 24520.9942,
+      "unit": "count/h",
+      "source": "prometheus"
+    },
+    "server.monster_kills_per_h.last_hour_avg": {
+      "value": 24557.776,
+      "unit": "count/h",
+      "source": "prometheus"
+    },
+    "server.monster_kills_per_h.max": {
+      "value": 26116.8385,
+      "unit": "count/h",
+      "source": "prometheus"
+    },
+    "server.monsters_alive.avg": {
+      "value": 31.6962,
+      "unit": "count",
+      "source": "prometheus"
+    },
+    "server.monsters_alive.first_hour_avg": {
+      "value": 32.05,
+      "unit": "count",
+      "source": "prometheus"
+    },
+    "server.monsters_alive.last_hour_avg": {
+      "value": 32.2667,
+      "unit": "count",
+      "source": "prometheus"
+    },
+    "server.monsters_alive.max": {
+      "value": 50,
+      "unit": "count",
+      "source": "prometheus"
+    },
+    "server.nic_mb_per_s.avg": {
+      "value": 41.5698,
+      "unit": "MB/s",
+      "source": "prometheus"
+    },
+    "server.nic_mb_per_s.first_hour_avg": {
+      "value": 42.3688,
+      "unit": "MB/s",
+      "source": "prometheus"
+    },
+    "server.nic_mb_per_s.last_hour_avg": {
+      "value": 40.2994,
+      "unit": "MB/s",
+      "source": "prometheus"
+    },
+    "server.nic_mb_per_s.max": {
+      "value": 72.7049,
+      "unit": "MB/s",
+      "source": "prometheus"
+    },
+    "server.packet.ReqLogin.count": {
+      "value": 1900,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.packet.ReqLogin.max_us": {
+      "value": 495.7,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqLogin.mean_us": {
+      "value": 50.8685,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqLogin.over_5ms": {
+      "value": 0,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.packet.ReqLogin.p99_us": {
+      "value": 250,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqMoveStart.count": {
+      "value": 16690772,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.packet.ReqMoveStart.max_us": {
+      "value": 2014.4,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqMoveStart.mean_us": {
+      "value": 98.5638,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqMoveStart.over_5ms": {
+      "value": 0,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.packet.ReqMoveStart.p99_us": {
+      "value": 500,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqSkill.count": {
+      "value": 1495065,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.packet.ReqSkill.max_us": {
+      "value": 3291.3,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqSkill.mean_us": {
+      "value": 168.6056,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqSkill.over_5ms": {
+      "value": 0,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.packet.ReqSkill.p99_us": {
+      "value": 1000,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqWorldMove.count": {
+      "value": 3800,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.packet.ReqWorldMove.max_us": {
+      "value": 222.4,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqWorldMove.mean_us": {
+      "value": 5.2799,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqWorldMove.over_5ms": {
+      "value": 0,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.packet.ReqWorldMove.p99_us": {
+      "value": 25,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqWorldMoveCompletion.count": {
+      "value": 3800,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.packet.ReqWorldMoveCompletion.max_us": {
+      "value": 3518.2,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqWorldMoveCompletion.mean_us": {
+      "value": 275.5315,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.packet.ReqWorldMoveCompletion.over_5ms": {
+      "value": 0,
+      "unit": "count",
+      "source": "profiler"
+    },
+    "server.packet.ReqWorldMoveCompletion.p99_us": {
+      "value": 2500,
+      "unit": "us",
+      "source": "profiler"
+    },
+    "server.private_mb.avg": {
+      "value": 139.2054,
+      "unit": "MB",
+      "source": "prometheus"
+    },
+    "server.private_mb.first_hour_avg": {
+      "value": 103.6923,
+      "unit": "MB",
+      "source": "prometheus"
+    },
+    "server.private_mb.last_hour_avg": {
+      "value": 162.4965,
+      "unit": "MB",
+      "source": "prometheus"
+    },
+    "server.private_mb.max": {
+      "value": 162.5334,
+      "unit": "MB",
+      "source": "prometheus"
+    },
+    "server.process_cpu_pct.avg": {
+      "value": 9.503,
+      "unit": "%",
+      "source": "prometheus"
+    },
+    "server.process_cpu_pct.first_hour_avg": {
+      "value": 8.9875,
+      "unit": "%",
+      "source": "prometheus"
+    },
+    "server.process_cpu_pct.last_hour_avg": {
+      "value": 9.2924,
+      "unit": "%",
+      "source": "prometheus"
+    },
+    "server.process_cpu_pct.max": {
+      "value": 17.4295,
+      "unit": "%",
+      "source": "prometheus"
+    },
+    "server.sent_packets_per_s.avg": {
+      "value": 931483.866,
+      "unit": "pkt/s",
+      "source": "prometheus"
+    },
+    "server.sent_packets_per_s.first_hour_avg": {
+      "value": 974747.9829,
+      "unit": "pkt/s",
+      "source": "prometheus"
+    },
+    "server.sent_packets_per_s.last_hour_avg": {
+      "value": 890264.7486,
+      "unit": "pkt/s",
+      "source": "prometheus"
+    },
+    "server.sent_packets_per_s.max": {
+      "value": 1832466.0796,
+      "unit": "pkt/s",
+      "source": "prometheus"
+    },
+    "server.sessions.avg": {
+      "value": 1900,
+      "unit": "count",
+      "source": "prometheus"
+    },
+    "server.sessions.first_hour_avg": {
+      "value": 1900,
+      "unit": "count",
+      "source": "prometheus"
+    },
+    "server.sessions.last_hour_avg": {
+      "value": 1900,
+      "unit": "count",
+      "source": "prometheus"
+    },
+    "server.sessions.max": {
+      "value": 1900,
+      "unit": "count",
+      "source": "prometheus"
+    },
+    "server.sessions.remaining_after_stop": {
+      "value": 0,
+      "unit": "count",
+      "source": "linger"
+    },
+    "server.tcp_retrans_per_s.avg": {
+      "value": 93.7968,
+      "unit": "count/s",
+      "source": "prometheus"
+    },
+    "server.tcp_retrans_per_s.first_hour_avg": {
+      "value": 159.1227,
+      "unit": "count/s",
+      "source": "prometheus"
+    },
+    "server.tcp_retrans_per_s.last_hour_avg": {
+      "value": 43.2149,
+      "unit": "count/s",
+      "source": "prometheus"
+    },
+    "server.tcp_retrans_per_s.max": {
+      "value": 7625.0077,
+      "unit": "count/s",
+      "source": "prometheus"
+    },
+    "server.worker_busy.max_pct": {
+      "value": 24.9755,
+      "unit": "%",
+      "source": "profiler"
+    }
+  },
+  "series": [
+    {
+      "key": "server.map_update.mean_ms",
+      "unit": "ms",
+      "source": "profiler",
+      "file": "series/server.map_update.mean_ms.csv"
+    },
+    {
+      "key": "server.map_update.max_ms",
+      "unit": "ms",
+      "source": "profiler",
+      "file": "series/server.map_update.max_ms.csv"
+    },
+    {
+      "key": "server.frame_delay.max_ms",
+      "unit": "ms",
+      "source": "profiler",
+      "file": "series/server.frame_delay.max_ms.csv"
+    },
+    {
+      "key": "server.worker_busy.max_pct",
+      "unit": "%",
+      "source": "profiler",
+      "file": "series/server.worker_busy.max_pct.csv"
+    },
+    {
+      "key": "dummy.move.resp_mean_ms",
+      "unit": "ms",
+      "source": "runsummary",
+      "file": "series/dummy.move.resp_mean_ms.csv"
+    },
+    {
+      "key": "dummy.skill.resp_mean_ms",
+      "unit": "ms",
+      "source": "runsummary",
+      "file": "series/dummy.skill.resp_mean_ms.csv"
+    },
+    {
+      "key": "dummy.view.visible_bot_mean",
+      "unit": "players",
+      "source": "runsummary",
+      "file": "series/dummy.view.visible_bot_mean.csv"
+    },
+    {
+      "key": "dummy.hunt.kills_per_min",
+      "unit": "count/min",
+      "source": "runsummary",
+      "file": "series/dummy.hunt.kills_per_min.csv"
+    },
+    {
+      "key": "network.game.ts_sent_mb_per_s",
+      "unit": "MB/s",
+      "source": "monitor",
+      "file": "series/network.game.ts_sent_mb_per_s.csv"
+    },
+    {
+      "key": "network.game.ts_recv_mb_per_s",
+      "unit": "MB/s",
+      "source": "monitor",
+      "file": "series/network.game.ts_recv_mb_per_s.csv"
+    },
+    {
+      "key": "network.game.ts_tx_drop_per_s",
+      "unit": "count/s",
+      "source": "monitor",
+      "file": "series/network.game.ts_tx_drop_per_s.csv"
+    },
+    {
+      "key": "network.game.tcp_retrans_per_s",
+      "unit": "count/s",
+      "source": "monitor",
+      "file": "series/network.game.tcp_retrans_per_s.csv"
+    },
+    {
+      "key": "network.build.ts_sent_mb_per_s",
+      "unit": "MB/s",
+      "source": "monitor",
+      "file": "series/network.build.ts_sent_mb_per_s.csv"
+    },
+    {
+      "key": "network.build.ts_recv_mb_per_s",
+      "unit": "MB/s",
+      "source": "monitor",
+      "file": "series/network.build.ts_recv_mb_per_s.csv"
+    },
+    {
+      "key": "network.build.ts_tx_drop_per_s",
+      "unit": "count/s",
+      "source": "monitor",
+      "file": "series/network.build.ts_tx_drop_per_s.csv"
+    },
+    {
+      "key": "network.build.tcp_retrans_per_s",
+      "unit": "count/s",
+      "source": "monitor",
+      "file": "series/network.build.tcp_retrans_per_s.csv"
+    },
+    {
+      "key": "network.dummy.ts_sent_mb_per_s",
+      "unit": "MB/s",
+      "source": "monitor",
+      "file": "series/network.dummy.ts_sent_mb_per_s.csv"
+    },
+    {
+      "key": "network.dummy.ts_recv_mb_per_s",
+      "unit": "MB/s",
+      "source": "monitor",
+      "file": "series/network.dummy.ts_recv_mb_per_s.csv"
+    },
+    {
+      "key": "network.dummy.ts_tx_drop_per_s",
+      "unit": "count/s",
+      "source": "monitor",
+      "file": "series/network.dummy.ts_tx_drop_per_s.csv"
+    },
+    {
+      "key": "network.dummy.tcp_retrans_per_s",
+      "unit": "count/s",
+      "source": "monitor",
+      "file": "series/network.dummy.tcp_retrans_per_s.csv"
+    },
+    {
+      "key": "server.sessions",
+      "unit": "count",
+      "source": "prometheus",
+      "file": "series/server.sessions.csv"
+    },
+    {
+      "key": "server.sent_packets_per_s",
+      "unit": "pkt/s",
+      "source": "prometheus",
+      "file": "series/server.sent_packets_per_s.csv"
+    },
+    {
+      "key": "server.nic_mb_per_s",
+      "unit": "MB/s",
+      "source": "prometheus",
+      "file": "series/server.nic_mb_per_s.csv"
+    },
+    {
+      "key": "server.tcp_retrans_per_s",
+      "unit": "count/s",
+      "source": "prometheus",
+      "file": "series/server.tcp_retrans_per_s.csv"
+    },
+    {
+      "key": "server.private_mb",
+      "unit": "MB",
+      "source": "prometheus",
+      "file": "series/server.private_mb.csv"
+    },
+    {
+      "key": "server.process_cpu_pct",
+      "unit": "%",
+      "source": "prometheus",
+      "file": "series/server.process_cpu_pct.csv"
+    },
+    {
+      "key": "server.monsters_alive",
+      "unit": "count",
+      "source": "prometheus",
+      "file": "series/server.monsters_alive.csv"
+    },
+    {
+      "key": "server.monster_kills_per_h",
+      "unit": "count/h",
+      "source": "prometheus",
+      "file": "series/server.monster_kills_per_h.csv"
+    }
+  ],
+  "artifacts": [],
+  "note": "밀린 프레임 2개(문서 8-3절)를 허용하고 결과로 인정했다."
+}

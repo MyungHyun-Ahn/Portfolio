@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "single-2000-hunt-6h",
+  "name": "단일 맵 2000명 6시간",
+  "conditions": {
+    "mode": "single",
+    "players": 2000,
+    "nodePlayers": {
+      "build": 1000,
+      "dummy": 1000
+    },
+    "monstersPerMap": 100,
+    "fieldCapacity": 5000,
+    "reconnectPerSecond": 0,
+    "reconnectMode": "",
+    "holdSeconds": 21600,
+    "behavior": "Hunt",
+    "testMode": "Load",
+    "network": "Tailscale",
+    "contentsFps": 20,
+    "iocpWorkers": 4,
+    "contentsWorkers": 4
+  }
+}

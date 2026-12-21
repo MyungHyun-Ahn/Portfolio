@@ -81,6 +81,8 @@ Generated\ Files/
 
 # MSTest test Results
 [Tt]est[Rr]esult*/
+# MMO 부하 시험 결과(TestManager)는 이력으로 올린다.
+!/13_MMO_Project/TestResults/
 [Bb]uild[Ll]og.*
 
 # NUnit
