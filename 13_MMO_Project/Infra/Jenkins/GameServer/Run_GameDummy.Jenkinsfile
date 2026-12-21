@@ -173,8 +173,8 @@ exit $code
 '''
                         }
                     } finally {
-                        archiveArtifacts artifacts: "dummy-${env.BUILD_NUMBER}-${nodeName}/DummyReports/**/RunSummary.json,"
-                            + "dummy-${env.BUILD_NUMBER}-${nodeName}/version.txt", allowEmptyArchive: true
+                        archiveArtifacts artifacts: "dummy-${env.BUILD_NUMBER}-${nodeName}/DummyReports/**/RunSummary.json," +
+                            "dummy-${env.BUILD_NUMBER}-${nodeName}/version.txt", allowEmptyArchive: true
                     }
                 }
             }
