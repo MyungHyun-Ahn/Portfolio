@@ -4,7 +4,7 @@ def notifySlack(String status, String color) {
 }
 
 def configured = params.containsKey('IP') && params.containsKey('METRICS_BIND_ADDRESS') && params.containsKey('SLOW_HANDLER_LOG_MS') &&
-    params.containsKey('RELEASE')
+    params.containsKey('RELEASE') && params.containsKey('FIELD_MAX_USER_COUNT')
 properties([disableConcurrentBuilds(), parameters([
     string(name: 'RELEASE', defaultValue: '', description: '실행할 배포 폴더 이름(C:/MMO/GameServer/<YYMMDD-HHMMSS>-GameServer). 비우면 가장 최근 것. Upload_GameServer가 만든다.', trim: true),
     string(name: 'IP', defaultValue: '100.100.119.76', description: '서버 리슨 IPv4. 더미(build-server)·에디터가 접속하는 game-server의 Tailscale IPv4(100.100.119.76). 127.0.0.1은 game-server 안에서만 접속된다. 0.0.0.0 불가.', trim: true),
@@ -23,7 +23,8 @@ properties([disableConcurrentBuilds(), parameters([
     string(name: 'PROFILE_INTERVAL_SEC', defaultValue: '300', description: '프로파일 CSV(LogFile/Profile) 출력 주기 (0~86400초, 0이면 종료 때만).', trim: true),
     string(name: 'SLOW_HANDLER_LOG_MS', defaultValue: '5', description: '패킷 처리가 이 시간(ms)을 넘으면 slow_packet_handler 로그 (0~1000, 0이면 꺼짐).', trim: true),
     string(name: 'METRICS_PORT', defaultValue: '0', description: 'Prometheus /metrics 포트 (0이면 꺼짐, 모니터링 수집 대상은 9465).', trim: true),
-    string(name: 'METRICS_BIND_ADDRESS', defaultValue: '', description: '메트릭을 켤 때 game-server 노드가 소유한 IPv4 주소(100.100.119.76).', trim: true)
+    string(name: 'METRICS_BIND_ADDRESS', defaultValue: '', description: '메트릭을 켤 때 game-server 노드가 소유한 IPv4 주소(100.100.119.76).', trim: true),
+    string(name: 'FIELD_MAX_USER_COUNT', defaultValue: '0', description: 'Field 맵 정원 (0: 배포값, 1~65535: 실행 폴더 Map.sdat만 변경). 단일 맵 시험용.', trim: true)
 ])])
 if (!configured) {
     echo 'Parameters registered. No executable was started.'
@@ -80,6 +81,7 @@ $values.SECTOR_VIEW_RADIUS = Read-Number SECTOR_VIEW_RADIUS 0 4
 $values.PROFILE_INTERVAL_SEC = Read-Number PROFILE_INTERVAL_SEC 0 86400
 $values.SLOW_HANDLER_LOG_MS = Read-Number SLOW_HANDLER_LOG_MS 0 1000
 $values.METRICS_PORT = Read-Number METRICS_PORT 0 65535
+$fieldMaxUserCount = Read-Number FIELD_MAX_USER_COUNT 0 65535
 $listenIp = $values.IP
 $port = $values.PORT
 $metricsPort = $values.METRICS_PORT
@@ -116,6 +118,28 @@ New-Item -Path $run -ItemType Directory | Out-Null
 Copy-Item -LiteralPath (Join-Path $source 'GameServer.exe'), (Join-Path $source 'GameServer.pdb'), (Join-Path $source 'Config.conf'),
     (Join-Path $source 'version.txt') -Destination $run
 Copy-Item -LiteralPath (Join-Path $source 'Data') -Destination $run -Recurse
+if ($fieldMaxUserCount -ne 0) {
+    # Map.sdat: 'GDAT'(4) 버전(3) 이름 길이(uint32) 이름 스키마 해시(32) 행 수(uint32) 행(44바이트씩).
+    # 행: MapId, MapType, MinX, MinY, MaxX, MaxY, SpawnX, SpawnY, MaxUserCount(+32), IdleTimeout, SectorSize. 배포 폴더는 바꾸지 않는다.
+    $mapPath = Join-Path $run 'Data/Server/World/Map.sdat'
+    $bytes = [IO.File]::ReadAllBytes($mapPath)
+    $rowSize = 44
+    $countOffset = 11 + [BitConverter]::ToInt32($bytes, 7) + 32
+    $rowCount = [BitConverter]::ToInt32($bytes, $countOffset)
+    if ([Text.Encoding]::ASCII.GetString($bytes, 0, 4) -cne 'GDAT' -or $bytes.Length -ne $countOffset + 4 + $rowCount * $rowSize) {
+        throw 'Unexpected Map.sdat layout. FIELD_MAX_USER_COUNT needs the Map row layout above.'
+    }
+    $fieldMaps = 0
+    for ($row = $countOffset + 4; $row -lt $bytes.Length; $row += $rowSize) {
+        if ([BitConverter]::ToUInt32($bytes, $row + 4) -eq 2) {
+            [BitConverter]::GetBytes([uint32]$fieldMaxUserCount).CopyTo($bytes, $row + 32)
+            ++$fieldMaps
+        }
+    }
+    if ($fieldMaps -eq 0) { throw 'Map.sdat has no Field map.' }
+    [IO.File]::WriteAllBytes($mapPath, $bytes)
+    Write-Output ('Field MaxUserCount=' + $fieldMaxUserCount + ' maps=' + $fieldMaps + ' (run folder only)')
+}
 Write-Output ('Release: ' + $release)
 Get-Content -LiteralPath (Join-Path $run 'version.txt') -Encoding UTF8 | Where-Object { $PSItem -match '^(commit|subject)=' } | Write-Output
 $configPath = Join-Path $run 'Config.conf'
