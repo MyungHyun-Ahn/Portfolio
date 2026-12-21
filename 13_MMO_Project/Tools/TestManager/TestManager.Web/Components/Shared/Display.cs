@@ -22,6 +22,17 @@ public static class Display
         return number.ToString(format, CultureInfo.InvariantCulture);
     }
 
+    // 기준 대비 변화율(%). 값이 없거나 같거나 기준이 0이면 null.
+    public static double? ChangePercent(double? baseline, double? value)
+    {
+        if (baseline is not double from || value is not double to || from == to || from == 0)
+        {
+            return null;
+        }
+
+        return (to - from) / Math.Abs(from) * 100;
+    }
+
     public static string Percent(double value) => (value >= 0 ? "+" : "") + value.ToString("0.0", CultureInfo.InvariantCulture) + " %";
 
     public static string Duration(RunDocument run) => ((int)(run.Window.EndUtc - run.Window.StartUtc).TotalMinutes).ToString(

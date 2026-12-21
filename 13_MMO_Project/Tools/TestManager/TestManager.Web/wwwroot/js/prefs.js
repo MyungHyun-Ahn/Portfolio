@@ -20,6 +20,11 @@ window.tmUi = {
         element.focus();
         element.select();
     },
+
+    // 비교 표를 마크다운으로 복사한다(127.0.0.1은 보안 컨텍스트라 클립보드 API를 쓸 수 있다).
+    copyText(text) {
+        return navigator.clipboard.writeText(text);
+    },
 };
 
 // Firefox는 dataTransfer에 값이 없으면 끌기를 시작하지 않는다. Blazor 끌어 놓기가 모든 브라우저에서 동작하게 빈 값을 넣는다.

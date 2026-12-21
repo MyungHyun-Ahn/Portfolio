@@ -752,3 +752,12 @@ button.danger {
     margin-top: 4px;
     font-size: 12px;
 }
+
+/* 지표 비교표의 영문 키(한글 이름 아래) */
+code.metric-key {
+    display: block;
+    font-size: 11px;
+    color: #6e7781;
+    background: none;
+    padding: 0;
+}

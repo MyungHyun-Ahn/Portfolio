@@ -1,7 +1,7 @@
 @* 그래프 창 왼쪽의 지표 목록. 출처별 폴더로 묶고, 체크한 지표가 그래프로 뜬다.
    즐겨찾기(★)한 지표는 맨 위 "즐겨찾기" 폴더에 모이고, 그 그래프가 위쪽에 온다. *@
 
-<input class="tree-filter" placeholder="지표 필터 (예: map_update)" @bind="m_filter" @bind:event="oninput" />
+<input class="tree-filter" placeholder="지표 필터 (예: 맵 업데이트, map_update)" @bind="m_filter" @bind:event="oninput" />
 <div class="picker-actions">
     <span class="hint">@(Selected.Count)개 표시</span>
     <span class="grow"></span>
@@ -13,11 +13,11 @@
     }
     @if (favorites.Count > 0)
     {
-        @RenderGroup("★ 즐겨찾기", favorites, true)
+        @RenderGroup("★ 즐겨찾기", favorites)
     }
     @foreach (IGrouping<string, string> group in Keys.Where(Matches).GroupBy(Group))
     {
-        @RenderGroup(group.Key, group.ToList(), false)
+        @RenderGroup(group.Key, group.ToList())
     }
 </ul>
 
@@ -50,7 +50,7 @@
         return parts.Length > 2 ? parts[0] + "." + parts[1] : parts[0];
     }
 
-    private bool Matches(string key) => m_filter.Length == 0 || key.Contains(m_filter, StringComparison.OrdinalIgnoreCase);
+    private bool Matches(string key) => MetricNames.Matches(key, m_filter);
 
     private void Toggle(string group)
     {
@@ -60,15 +60,15 @@
         }
     }
 
-    // 즐겨찾기 폴더는 지표 전체 이름을, 출처 폴더는 폴더 이름을 뺀 나머지를 보여 준다.
-    private RenderFragment RenderGroup(string name, List<string> keys, bool showFullName) => __builder =>
+    // 폴더와 지표는 한글 이름으로 보이고, 지표에 마우스를 올리면 영문 키가 보인다.
+    private RenderFragment RenderGroup(string name, List<string> keys) => __builder =>
     {
         bool open = !m_closed.Contains(name) || m_filter.Length != 0;
         int on = keys.Count(Selected.Contains);
         <li>
             <div class="folder" @onclick="() => Toggle(name)">
                 <span class="caret">@(open ? "▾" : "▸")</span>
-                <span class="label">@name</span>
+                <span class="label">@MetricNames.Group(name)</span>
                 <span class="count @(on > 0 ? "active" : "")">@(on > 0 ? $"{on}/{keys.Count}" : keys.Count)</span>
             </div>
             @if (open)
@@ -80,7 +80,7 @@
                         bool favorite = Favorites.Contains(key);
                         <li class="file @(active ? "selected" : "")" title="@key" @onclick="() => OnToggle.InvokeAsync(key)">
                             <input type="checkbox" checked="@active" @onclick:preventDefault="true" />
-                            <span class="label">@(showFullName || key.Length <= name.Length ? key : key[(name.Length + 1)..])</span>
+                            <span class="label">@MetricNames.Label(key)</span>
                             <button class="star @(favorite ? "on" : "")" title="즐겨찾기"
                                     @onclick="() => OnFavorite.InvokeAsync(key)" @onclick:stopPropagation="true">
                                 @(favorite ? "★" : "☆")

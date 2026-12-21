@@ -104,10 +104,18 @@
             else
             {
                 <div class="toolbar">
-                    <input placeholder="지표 이름 필터 (예: map_update, packet.ReqSkill)" @bind="m_filter" @bind:event="oninput"
+                    <input placeholder="지표 필터 (예: 맵 업데이트, map_update, ReqSkill)" @bind="m_filter" @bind:event="oninput"
                            class="filter" />
                     <label><input type="checkbox" @bind="m_onlyChanged" /> 변화 @ChangeThresholdPercent % 이상만</label>
                     <span class="hint">변화율은 기준 실행 대비. 작을수록 좋은 지표만 개선은 초록, 악화는 빨강.</span>
+                    <span class="grow"></span>
+                    <button class="small" title="보이는 지표(필터·★ 순서 그대로)와 실행 정보를 문서용 표로 복사한다" @onclick="CopyMarkdown">
+                        마크다운으로 복사
+                    </button>
+                    @if (m_copied is not null)
+                    {
+                        <span class="hint">@m_copied</span>
+                    }
                 </div>
                 <table class="metrics">
                     <thead>
@@ -132,14 +140,14 @@
                                         @(favorite ? "★" : "☆")
                                     </button>
                                 </td>
-                                <td><code>@key</code></td>
+                                <td>@MetricNames.Label(key) <code class="metric-key">@key</code></td>
                                 <td class="hint">@Unit(key)</td>
                                 @for (int i = 0; i < m_runs.Count; ++i)
                                 {
                                     double? value = m_runs[i].GetScalar(key);
                                     <td class="num">
                                         @Display.Number(value)
-                                        @if (i > 0 && ChangePercent(baseline, value) is double change)
+                                        @if (i > 0 && Display.ChangePercent(baseline, value) is double change)
                                         {
                                             <span class="delta @DeltaClass(key, change)">@Display.Percent(change)</span>
                                         }
@@ -203,6 +211,7 @@
     private string m_filter = "";
     private bool m_onlyChanged;
     private ScenarioDocument? m_runDialog;
+    private string? m_copied;
     private bool m_scenarioDialogOpen;
     private ScenarioDocument? m_scenarioDialogSource;
 
@@ -406,15 +415,31 @@
 
         return new
         {
-            title = new { text = (m_favoriteMetrics.Contains(key) ? "★ " : "") + $"{key} ({unit})", textStyle = new { fontSize = 13 } },
+            title = new
+            {
+                text = (m_favoriteMetrics.Contains(key) ? "★ " : "") + $"{MetricNames.Label(key)} ({unit})",
+                subtext = key,
+                textStyle = new { fontSize = 13 },
+                subtextStyle = new { fontSize = 11 },
+                itemGap = 2,
+            },
             tooltip = new { trigger = "axis" },
-            legend = new { top = 22, type = "scroll" },
-            grid = new { left = 64, right = 24, top = 56, bottom = 56 },
+            legend = new { top = 34, type = "scroll" },
+            grid = new { left = 64, right = 24, top = 68, bottom = 56 },
             xAxis = new { type = "value", name = "분", min = 0 },
             yAxis = new { type = "value", scale = true },
             dataZoom = new object[] { new { type = "inside" }, new { type = "slider", height = 16, bottom = 8 } },
             series,
         };
+    }
+
+    // 지금 보이는 지표 표를 그대로 마크다운으로 클립보드에 넣는다.
+    private async Task CopyMarkdown()
+    {
+        List<string> keys = VisibleScalarKeys().ToList();
+        string markdown = MarkdownExport.Build(m_runs, keys, m_scenarioNames);
+        await JS.InvokeVoidAsync("tmUi.copyText", markdown);
+        m_copied = $"복사됨 (실행 {m_runs.Count}개, 지표 {keys.Count}개)";
     }
 
     // ★ 지표를 먼저 보여 준다.
@@ -423,13 +448,13 @@
         IEnumerable<string> keys = m_scalarKeys;
         if (m_filter.Length != 0)
         {
-            keys = keys.Where(key => key.Contains(m_filter, StringComparison.OrdinalIgnoreCase));
+            keys = keys.Where(key => MetricNames.Matches(key, m_filter));
         }
 
         if (m_onlyChanged)
         {
             keys = keys.Where(key => m_runs.Skip(1).Any(run =>
-                ChangePercent(m_runs[0].GetScalar(key), run.GetScalar(key)) is double change
+                Display.ChangePercent(m_runs[0].GetScalar(key), run.GetScalar(key)) is double change
                 && Math.Abs(change) >= ChangeThresholdPercent));
         }
 
@@ -446,16 +471,6 @@
     private string Unit(string key)
     {
         return m_runs.Select(run => run.Scalars.GetValueOrDefault(key)?.Unit).FirstOrDefault(unit => unit is not null) ?? "";
-    }
-
-    private static double? ChangePercent(double? baseline, double? value)
-    {
-        if (baseline is not double from || value is not double to || from == to || from == 0)
-        {
-            return null;
-        }
-
-        return (to - from) / Math.Abs(from) * 100;
     }
 
     private static string DeltaClass(string key, double change)
