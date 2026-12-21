@@ -75,6 +75,7 @@
                 <button class="@(m_tab == Tab.Charts ? "active" : "")" @onclick="() => m_tab = Tab.Charts">그래프</button>
                 <button class="@(m_tab == Tab.Metrics ? "active" : "")" @onclick="() => m_tab = Tab.Metrics">지표 비교</button>
                 <button class="@(m_tab == Tab.Profiler ? "active" : "")" @onclick="() => m_tab = Tab.Profiler">프로파일러</button>
+                <button class="@(m_tab == Tab.Wpr ? "active" : "")" @onclick="() => m_tab = Tab.Wpr">WPR</button>
             </div>
 
             @if (m_tab == Tab.Charts)
@@ -100,6 +101,10 @@
             else if (m_tab == Tab.Profiler)
             {
                 <ProfilerPanel Runs="m_runs" />
+            }
+            else if (m_tab == Tab.Wpr)
+            {
+                <WprPanel Runs="m_runs" />
             }
             else
             {
@@ -177,6 +182,7 @@
         Charts,
         Metrics,
         Profiler,
+        Wpr,
     }
 
     private const double ChangeThresholdPercent = 5;

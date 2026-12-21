@@ -25,7 +25,8 @@
             }
             else
             {
-                @if (progress.Stage == RunStage.Failed && progress.CollectBuild != 0 && progress.DummyEndUtc is not null)
+                @* 수집 단계 실패 뒤, 또는 수집기를 고친 뒤 같은 Jenkins 결과로 다시 만든다. *@
+                @if (progress.CollectBuild != 0 && progress.DummyEndUtc is not null && progress.Stage != RunStage.Canceled)
                 {
                     <button class="small" disabled="@m_recollecting" @onclick="() => Recollect(progress)">다시 수집</button>
                 }
@@ -61,9 +62,11 @@
         <div class="links">
             @JobLink("서버", "Run_GameServer", progress.ServerBuild)
             @JobLink("모니터 시작", "Run_NetMonitor", progress.MonitorStartBuild)
+            @JobLink("수집 예약", "Run_Capture", progress.CaptureStartBuild)
             @JobLink("더미", "Run_GameDummy", progress.DummyBuild)
             @JobLink("수집", "Collect_GameServer", progress.CollectBuild)
             @JobLink("모니터 종료", "Run_NetMonitor", progress.MonitorStopBuild)
+            @JobLink("WPR·캡처 분석", "Run_Capture", progress.CaptureAnalyzeBuild)
         </div>
 
         @if (progress.Error is not null)
@@ -169,7 +172,9 @@
     {
         foreach (RunStage stage in Enum.GetValues<RunStage>().Where(stage => stage < RunStage.Done))
         {
-            if (progress.UseNetworkMonitor || (stage != RunStage.StartMonitor && stage != RunStage.StopMonitor))
+            bool monitorStage = stage is RunStage.StartMonitor or RunStage.StopMonitor;
+            bool captureStage = stage is RunStage.StartCapture or RunStage.AnalyzeCapture;
+            if ((!monitorStage || progress.UseNetworkMonitor) && (!captureStage || progress.UseWpr || progress.UsePacketCapture))
             {
                 yield return stage;
             }
@@ -206,11 +211,13 @@
         RunStage.StopPreviousServer => "이전 서버 끄기",
         RunStage.StartServer => "서버 시작",
         RunStage.StartMonitor => "모니터 시작",
+        RunStage.StartCapture => "WPR·캡처 예약",
         RunStage.RunDummy => "더미 실행",
         RunStage.Linger => "남은 세션 확인",
         RunStage.CollectServer => "서버 결과 모으기",
         RunStage.StopMonitor => "모니터 종료",
         RunStage.StopServer => "서버 끄기",
+        RunStage.AnalyzeCapture => "WPR·캡처 분석",
         RunStage.Collect => "수집·판정",
         RunStage.Done => "완료",
         RunStage.Failed => "실패",

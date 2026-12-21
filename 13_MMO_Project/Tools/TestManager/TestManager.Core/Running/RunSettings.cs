@@ -22,4 +22,10 @@ public sealed class RunSettings
 
     // 더미 종료 뒤 서버를 끄기 전에 남은 세션을 지켜보는 시간.
     public int LingerSeconds { get; set; } = 120;
+
+    // WPR·패킷 캡처 길이와 노드마다 남길 원본 실행 수.
+    public int CaptureSeconds { get; set; } = 20;
+    public int CaptureKeepRuns { get; set; } = 5;
+    // 캡처 예약(Run_Capture Start)부터 더미 시작까지 걸리는 대략의 시간. 캡처 시점을 더미 시작 기준으로 맞추는 데 쓴다.
+    public int CaptureLeadSeconds { get; set; } = 5;
 }

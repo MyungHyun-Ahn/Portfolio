@@ -54,6 +54,31 @@ public static class MetricNames
         ["server.sessions.remaining_after_stop"] = "더미 종료 뒤 남은 세션",
         ["server.tcp_retrans_per_s"] = "서버 TCP 재전송 (초당)",
         ["server.worker_busy.max_pct"] = "워커 사용률 최대",
+        ["wpr.samples"] = "WPR 서버 CPU 표본 수",
+    };
+
+    // WPR 함수 지표(wpr.<함수>.incl_pct|self_pct)의 이름. 값은 GameServer 프로세스 CPU 표본 대비 %다.
+    private static readonly Dictionary<string, string> s_wprFunctions = new(StringComparer.Ordinal)
+    {
+        ["iocp_worker"] = "IOCP 워커 스레드",
+        ["contents_worker"] = "콘텐츠 워커 스레드",
+        ["map_update"] = "맵 업데이트(CMap::OnUpdate)",
+        ["move_player_sector"] = "섹터 이동 통지(movePlayerSector)",
+        ["send_to_view"] = "시야 안 송신(SendToPlayersInView)",
+        ["send_to_players"] = "여러 명 송신(SendPacketToPlayers)",
+        ["send_packet"] = "송신 큐 넣기(sendPacket)",
+        ["send_queue_node_alloc"] = "송신 큐 노드 할당",
+        ["post_send"] = "WSASend 걸기(PostSend)",
+    };
+
+    // 패킷 캡처 지표(capture.<PC>.<방향>.<이름>)의 이름.
+    private static readonly Dictionary<string, string> s_captureNames = new(StringComparer.Ordinal)
+    {
+        ["frames_per_s"] = "프레임 (초당)",
+        ["mb_per_s"] = "IP 바이트",
+        ["retrans_per_s"] = "재전송 (초당)",
+        ["lost_segment_per_s"] = "유실 세그먼트 (초당)",
+        ["dup_ack_per_s"] = "중복 ACK (초당)",
     };
 
     // 네트워크 모니터 지표(network.<PC>.<이름>)의 이름.
@@ -157,6 +182,25 @@ public static class MetricNames
         {
             string packet = s_packets.TryGetValue(parts[2], out string? packetName) ? $"{parts[2]}({packetName})" : parts[2];
             return $"패킷 {packet} {stat}";
+        }
+
+        if (parts.Length == 3 && parts[0] == "wpr" && s_wprFunctions.TryGetValue(parts[1], out string? wprName))
+        {
+            return $"WPR {wprName} {(parts[2] == "incl_pct" ? "포함" : "자기")} 비율";
+        }
+
+        if (parts.Length >= 3 && parts[0] == "capture")
+        {
+            string node = s_nodes.GetValueOrDefault(parts[1], parts[1]);
+            if (parts.Length == 3 && parts[2] == "dropped")
+            {
+                return $"캡처 {node} 캡처 드롭";
+            }
+
+            if (parts.Length == 4 && s_captureNames.TryGetValue(parts[3], out string? captureName))
+            {
+                return $"캡처 {node} {(parts[2] == "down" ? "서버→클라" : "클라→서버")} {captureName}";
+            }
         }
 
         if (parts.Length == 3 && parts[0] == "server" && parts[1] == "log")

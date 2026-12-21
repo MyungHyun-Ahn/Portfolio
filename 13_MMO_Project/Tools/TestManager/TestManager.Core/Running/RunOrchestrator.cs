@@ -55,7 +55,7 @@ public sealed class RunOrchestrator
     public int GetDurationSeconds(RunConditions conditions) => GetRampSeconds(conditions) + 60 + conditions.HoldSeconds + 5;
 
     // 실행을 시작한다. 진행 중인 실행이 있으면 예외.
-    public RunProgress Start(ScenarioDocument scenario, string name, bool useNetworkMonitor)
+    public RunProgress Start(ScenarioDocument scenario, string name, bool useNetworkMonitor, bool useWpr, bool usePacketCapture)
     {
         lock (m_lock)
         {
@@ -71,6 +71,8 @@ public sealed class RunOrchestrator
                 RunId = now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture),
                 Name = name,
                 UseNetworkMonitor = useNetworkMonitor,
+                UseWpr = useWpr,
+                UsePacketCapture = usePacketCapture,
                 Stage = RunStage.StopPreviousServer,
                 CreatedUtc = now,
                 RampSeconds = GetRampSeconds(scenario.Conditions),
@@ -129,6 +131,14 @@ public sealed class RunOrchestrator
                 await WaitSuccessAsync(JenkinsArtifacts.MonitorJob, progress.MonitorStartBuild, progress, cancellationToken);
             }
 
+            if (UsesCapture(progress))
+            {
+                Step(progress, RunStage.StartCapture);
+                progress.CaptureStartBuild = await m_jenkins.StartAsync(JenkinsArtifacts.CaptureJob, CaptureParameters(progress, "Start"),
+                    cancellationToken);
+                await WaitSuccessAsync(JenkinsArtifacts.CaptureJob, progress.CaptureStartBuild, progress, cancellationToken);
+            }
+
             Step(progress, RunStage.RunDummy);
             progress.DummyStartUtc = DateTimeOffset.UtcNow;
             progress.DummyBuild = await m_jenkins.StartAsync(JenkinsArtifacts.DummyJob, DummyParameters(scenario.Conditions, progress),
@@ -166,6 +176,15 @@ public sealed class RunOrchestrator
 
             Step(progress, RunStage.StopServer);
             await m_jenkins.RunAsync(StopServerJob, s_noParameters, cancellationToken);
+
+            if (UsesCapture(progress))
+            {
+                // 서버를 끈 뒤에 분석한다(xperf가 game-server의 CPU를 쓴다).
+                Step(progress, RunStage.AnalyzeCapture);
+                progress.CaptureAnalyzeBuild = await m_jenkins.StartAsync(JenkinsArtifacts.CaptureJob,
+                    CaptureParameters(progress, "Analyze"), cancellationToken);
+                await WaitSuccessAsync(JenkinsArtifacts.CaptureJob, progress.CaptureAnalyzeBuild, progress, cancellationToken);
+            }
 
             Step(progress, RunStage.Collect);
             await CollectAsync(scenario, progress, cancellationToken);
@@ -240,6 +259,22 @@ public sealed class RunOrchestrator
             MeasureFromSeconds = progress.RampSeconds + 60,
             MeasureToSeconds = Math.Min(progress.DurationSeconds, (int)(end - start).TotalSeconds) - 5,
         };
+
+        // 원본(.etl, .pcapng)은 각 노드에 남는다. 위치만 적어 둔다.
+        run.Artifacts.Clear();
+        string folder = "C:/TestRuns/" + NodeRunId(progress);
+        if (progress.UseWpr)
+        {
+            run.Artifacts.Add(new RunArtifact { Kind = "wpr", Path = $"game-server {folder}/game.etl" });
+        }
+
+        if (progress.UsePacketCapture)
+        {
+            foreach ((string node, string host) in new[] { ("game", "game-server"), ("build", "build-server"), ("dummy", "dummy-server") })
+            {
+                run.Artifacts.Add(new RunArtifact { Kind = "pcap", Path = $"{host} {folder}/{node}.pcapng" });
+            }
+        }
 
         RunInputs inputs = await JenkinsArtifacts.LoadAsync(m_jenkins, m_prometheus, progress, run, cancellationToken);
         await RunCollector.CollectAsync(inputs, m_store, cancellationToken);
@@ -337,11 +372,36 @@ public sealed class RunOrchestrator
         return new Dictionary<string, string>
         {
             ["ACTION"] = action,
-            ["RUN_ID"] = progress.ScenarioId + "." + progress.RunId,
+            ["RUN_ID"] = NodeRunId(progress),
             // Stop이 오지 않아도 실행 시간 뒤에는 스스로 끝난다.
             ["LIMIT_SEC"] = Text(progress.DurationSeconds + m_settings.LingerSeconds + 600),
         };
     }
+
+    // WPR은 집계 구간 2/3 지점, 패킷 캡처는 1/3 지점에서 시작한다(서로 겹치지 않게). 지연은 캡처 예약 시점 기준이다.
+    private Dictionary<string, string> CaptureParameters(RunProgress progress, string action)
+    {
+        int from = progress.RampSeconds + 60;
+        int span = progress.DurationSeconds - 5 - from;
+        return new Dictionary<string, string>
+        {
+            ["ACTION"] = action,
+            ["RUN_ID"] = NodeRunId(progress),
+            ["WPR"] = progress.UseWpr ? "1" : "0",
+            ["PCAP"] = progress.UsePacketCapture ? "1" : "0",
+            ["WPR_DELAY_SEC"] = Text(from + span * 2 / 3 + m_settings.CaptureLeadSeconds),
+            ["PCAP_DELAY_SEC"] = Text(from + span / 3 + m_settings.CaptureLeadSeconds),
+            ["DURATION_SEC"] = Text(m_settings.CaptureSeconds),
+            ["SERVER_BUILD"] = Text(progress.ServerBuild),
+            ["SERVER_IP"] = m_settings.ServerIp,
+            ["KEEP_RUNS"] = Text(m_settings.CaptureKeepRuns),
+        };
+    }
+
+    private static bool UsesCapture(RunProgress progress) => progress.UseWpr || progress.UsePacketCapture;
+
+    // 노드 쪽 폴더·모니터 구분 이름(<시나리오>.<실행>).
+    private static string NodeRunId(RunProgress progress) => progress.ScenarioId + "." + progress.RunId;
 
     private static string Text(int value) => value.ToString(CultureInfo.InvariantCulture);
 }

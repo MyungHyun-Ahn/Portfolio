@@ -9,11 +9,13 @@ public enum RunStage
     StopPreviousServer,
     StartServer,
     StartMonitor,
+    StartCapture,
     RunDummy,
     Linger,
     CollectServer,
     StopMonitor,
     StopServer,
+    AnalyzeCapture,
     Collect,
     Done,
     Failed,
@@ -27,6 +29,9 @@ public sealed class RunProgress
     public string RunId { get; set; } = "";
     public string Name { get; set; } = "";
     public bool UseNetworkMonitor { get; set; }
+    // game-server WPR 트레이스와 세 노드 패킷 캡처(Run_Capture).
+    public bool UseWpr { get; set; }
+    public bool UsePacketCapture { get; set; }
     public RunStage Stage { get; set; }
     public string? Error { get; set; }
     public DateTimeOffset CreatedUtc { get; set; }
@@ -35,6 +40,8 @@ public sealed class RunProgress
     // Jenkins 빌드 번호(0이면 아직 실행하지 않음).
     public int ServerBuild { get; set; }
     public int MonitorStartBuild { get; set; }
+    public int CaptureStartBuild { get; set; }
+    public int CaptureAnalyzeBuild { get; set; }
     public int DummyBuild { get; set; }
     public int CollectBuild { get; set; }
     public int MonitorStopBuild { get; set; }

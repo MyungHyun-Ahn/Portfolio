@@ -10,11 +10,13 @@ namespace TestManager.Core.Running;
 //   Collect_GameServer: collect/version.txt, collect/log_summary.json, collect/profile/Profile_*.csv
 //   Run_GameDummy:      dummy-<번호>-<노드>/DummyReports/**/RunSummary.json, dummy-<번호>-<노드>/version.txt
 //   Run_NetMonitor(Stop): netmon/<실행 ID>/<game|build|dummy>/mon.csv
+//   Run_Capture(Analyze): capture/<game|build|dummy>/pcap_iostat.txt, <노드>_dumpcap.txt, capture/game/wpr_stack.html
 public static class JenkinsArtifacts
 {
     public const string CollectJob = "Collect_GameServer";
     public const string DummyJob = "Run_GameDummy";
     public const string MonitorJob = "Run_NetMonitor";
+    public const string CaptureJob = "Run_Capture";
 
     private const string ProfilePrefix = "collect/profile/";
 
@@ -70,6 +72,28 @@ public static class JenkinsArtifacts
             }
         }
 
+        WprStackReport? wpr = null;
+        var captures = new Dictionary<string, PacketCaptureStats>(StringComparer.Ordinal);
+        if (progress.CaptureAnalyzeBuild != 0)
+        {
+            JenkinsBuild capture = await jenkins.GetBuildAsync(CaptureJob, progress.CaptureAnalyzeBuild, cancellationToken);
+            if (capture.Artifacts.Contains("capture/game/wpr_stack.html"))
+            {
+                wpr = WprStackReport.Parse(await jenkins.DownloadArtifactAsync(CaptureJob, capture.Number, "capture/game/wpr_stack.html",
+                    cancellationToken));
+            }
+
+            foreach (string path in capture.Artifacts.Where(path => path.EndsWith("/pcap_iostat.txt", StringComparison.Ordinal)))
+            {
+                // capture/<노드>/pcap_iostat.txt
+                string node = path.Split('/')[1];
+                string ioStat = await jenkins.DownloadArtifactAsync(CaptureJob, capture.Number, path, cancellationToken);
+                string dumpcap = await jenkins.DownloadArtifactAsync(CaptureJob, capture.Number, $"capture/{node}/{node}_dumpcap.txt",
+                    cancellationToken);
+                captures[node] = PacketCaptureStats.Parse(ioStat, dumpcap);
+            }
+        }
+
         return new RunInputs
         {
             Run = run,
@@ -79,6 +103,8 @@ public static class JenkinsArtifacts
             RemainingSessions = progress.RemainingSessions,
             Monitors = monitors,
             Prometheus = prometheus,
+            Wpr = wpr,
+            Captures = captures,
         };
     }
 

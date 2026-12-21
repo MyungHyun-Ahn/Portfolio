@@ -10,6 +10,15 @@
         <input @bind="m_name" @bind:event="oninput" />
     </label>
     <label class="check"><input type="checkbox" @bind="m_monitor" /> 네트워크 모니터 (game·build·dummy 세 PC, 3초 간격 Tailscale·NIC·TCP 기록)</label>
+    <label class="check"><input type="checkbox" @bind="m_wpr" /> WPR (game-server CPU 호출 스택, 집계 구간 2/3 지점부터
+        @(Orchestrator.Settings.CaptureSeconds)초)</label>
+    <label class="check"><input type="checkbox" @bind="m_pcap" /> Wireshark (세 PC Tailscale 어댑터의 게임 TCP, 집계 구간 1/3 지점부터
+        @(Orchestrator.Settings.CaptureSeconds)초)</label>
+    @if (m_wpr || m_pcap)
+    {
+        <p class="hint">수집은 서버에 부하를 더한다. 원본은 각 PC의 C:/TestRuns에 남고(최근 @(Orchestrator.Settings.CaptureKeepRuns)개),
+            서버를 끈 뒤 노드에서 분석해 요약만 가져온다. WPR 분석에 몇 분이 더 걸린다.</p>
+    }
     <p class="hint">
         더미 @(m_duration / 60)분 @(m_duration % 60)초(접속 @(m_ramp)초 + 안정 60초 + 유지 @(Scenario.Conditions.HoldSeconds / 60)분 + 5초),
         종료 뒤 @(Orchestrator.Settings.LingerSeconds)초 대기, 서버 시작·수집을 더해 약 @((m_duration + Orchestrator.Settings.LingerSeconds) / 60 + 3)분 걸린다.
@@ -34,6 +43,8 @@
 
     private string m_name = "";
     private bool m_monitor;
+    private bool m_wpr;
+    private bool m_pcap;
     private string? m_error;
     private int m_ramp;
     private int m_duration;
@@ -49,7 +60,7 @@
     {
         try
         {
-            Orchestrator.Start(Scenario, m_name.Trim(), m_monitor);
+            Orchestrator.Start(Scenario, m_name.Trim(), m_monitor, m_wpr, m_pcap);
         }
         catch (InvalidOperationException exception)
         {

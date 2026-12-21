@@ -21,6 +21,10 @@ public sealed class RunInputs
     // 노드 이름(game, build, dummy) → 네트워크 모니터 CSV.
     public IReadOnlyDictionary<string, MonitorCsv> Monitors { get; init; } = new Dictionary<string, MonitorCsv>();
     public PrometheusClient? Prometheus { get; init; }
+    // game-server WPR 분석(xperf 호출 스택). 받지 않았으면 null.
+    public WprStackReport? Wpr { get; init; }
+    // 노드 이름 → 패킷 캡처 요약.
+    public IReadOnlyDictionary<string, PacketCaptureStats> Captures { get; init; } = new Dictionary<string, PacketCaptureStats>();
 }
 
 // 원본에서 run.json의 지표·시계열·판정을 만든다.
@@ -30,6 +34,23 @@ public static class RunCollector
     private const string PrometheusSource = "prometheus";
     private const string MonitorSource = "monitor";
     private const string LogSource = "log";
+    private const string WprSource = "wpr";
+    private const string CaptureSource = "capture";
+
+    // WPR에서 지표로 뽑을 함수(이름에 들어 있는 글자). 나머지 함수는 wpr_functions.csv에만 남는다.
+    private static readonly (string Key, string Pattern)[] s_wprFunctions =
+    [
+        ("iocp_worker", "ServerNetworkLib::CServer::WorkerThread"),
+        ("contents_worker", "ContentsRuntimeLib::CContentsRuntime::runWorker"),
+        ("map_update", "GameServer::Map::CMap::OnUpdate"),
+        ("move_player_sector", "GameServer::Map::CMap::movePlayerSector"),
+        ("send_to_view", "GameServer::Map::CMap::SendToPlayersInView"),
+        ("send_to_players", "GameServer::CGameServer::SendPacketToPlayers"),
+        ("send_packet", "Game::CServerPacketSender::sendPacket"),
+        // xperf 보고서는 템플릿 인자를 줄여 쓴다. 송신 큐 노드 풀(SQueueNode<CSerializableBuffer*>, 256, 4, 1)이 이 이름으로 나온다.
+        ("send_queue_node_alloc", "MHLib::memory::CTlsMemoryPool,256,4,1>::alloc"),
+        ("post_send", "ServerNetworkLib::CSession::PostSend"),
+    ];
     private const string Job = "{job=\"game_server\"}";
 
     public static async Task<RunDocument> CollectAsync(RunInputs inputs, RunStore store, CancellationToken cancellationToken = default)
@@ -51,6 +72,16 @@ public static class RunCollector
         foreach ((string node, MonitorCsv monitor) in inputs.Monitors)
         {
             AddMonitor(run, store, node, monitor);
+        }
+
+        if (inputs.Wpr is not null)
+        {
+            AddWpr(run, store, inputs.Wpr);
+        }
+
+        foreach ((string node, PacketCaptureStats capture) in inputs.Captures)
+        {
+            AddCapture(run, node, capture);
         }
 
         if (inputs.Prometheus is not null)
@@ -169,6 +200,41 @@ public static class RunCollector
             {
                 run.SetScalar(prefix + ".nic_" + column + ".total", measured.Sum(), "count", MonitorSource);
             }
+        }
+    }
+
+    private static void AddWpr(RunDocument run, RunStore store, WprStackReport report)
+    {
+        WprFiles.Save(store, run, report);
+        run.SetScalar("wpr.samples", report.ProcessHits, "count", WprSource);
+        foreach ((string key, string pattern) in s_wprFunctions)
+        {
+            if (report.Find(pattern) is WprFunction function)
+            {
+                run.SetScalar($"wpr.{key}.incl_pct", report.Percent(function.InclusiveHits), "%", WprSource);
+                run.SetScalar($"wpr.{key}.self_pct", report.Percent(function.SelfHits), "%", WprSource);
+            }
+        }
+    }
+
+    // 캡처 구간의 초당 값과 캡처 드롭 수. 캡처된 패킷이 없으면(구간 0초) 드롭 수만 남긴다.
+    private static void AddCapture(RunDocument run, string node, PacketCaptureStats capture)
+    {
+        string prefix = "capture." + node;
+        run.SetScalar(prefix + ".dropped", capture.Dropped, "count", CaptureSource);
+        if (capture.Seconds <= 0)
+        {
+            return;
+        }
+
+        foreach ((string direction, PacketDirection values) in new[] { ("down", capture.Down), ("up", capture.Up) })
+        {
+            string key = prefix + "." + direction;
+            run.SetScalar(key + ".frames_per_s", values.Frames / capture.Seconds, "count/s", CaptureSource);
+            run.SetScalar(key + ".mb_per_s", values.Bytes / capture.Seconds / 1e6, "MB/s", CaptureSource);
+            run.SetScalar(key + ".retrans_per_s", values.Retransmissions / capture.Seconds, "count/s", CaptureSource);
+            run.SetScalar(key + ".lost_segment_per_s", values.LostSegments / capture.Seconds, "count/s", CaptureSource);
+            run.SetScalar(key + ".dup_ack_per_s", values.DuplicateAcks / capture.Seconds, "count/s", CaptureSource);
         }
     }
 

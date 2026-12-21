@@ -1,0 +1,113 @@
+@inject RunStore Store
+
+@* WPR 탭. 고른 실행들의 GameServer 함수별 CPU 비율(xperf 호출 스택, 프로세스 표본 대비 %)을 나란히 본다.
+   포함은 하위 호출까지, 자기는 함수 몸체(인라인 포함)만이다. 기준 실행의 포함 비율이 큰 순서로 놓는다. *@
+@if (m_tables.All(table => table is null))
+{
+    <p class="hint">고른 실행에 WPR 결과가 없다. 실행 창에서 "WPR"을 켜고 돌린 실행만 여기에 나온다.</p>
+}
+else
+{
+    <div class="toolbar">
+        <input class="filter" placeholder="함수 이름 필터 (예: sendPacket, CMap::)" @bind="m_filter" @bind:event="oninput" />
+        <label><input type="checkbox" @bind="m_selfOrder" /> 자기 비율 순서</label>
+        <span class="hint">GameServer 프로세스 CPU 표본 대비 %. 변화는 기준 실행 대비 %p.</span>
+    </div>
+    <table class="metrics">
+        <thead>
+            <tr>
+                <th>함수</th>
+                @for (int i = 0; i < Runs.Count; ++i)
+                {
+                    <th class="num" colspan="2"><span class="swatch" style="background:@Palette.Color(i)"></span> @Runs[i].Name</th>
+                }
+            </tr>
+            <tr>
+                <th></th>
+                @for (int i = 0; i < Runs.Count; ++i)
+                {
+                    <th class="num">포함</th>
+                    <th class="num">자기</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (string function in VisibleFunctions())
+            {
+                <tr>
+                    <td><code>@function</code></td>
+                    @for (int i = 0; i < Runs.Count; ++i)
+                    {
+                        (double Inclusive, double Self)? value = Value(i, function);
+                        (double Inclusive, double Self)? baseline = Value(0, function);
+                        <td class="num">@Cell(value?.Inclusive, i == 0 ? null : baseline?.Inclusive)</td>
+                        <td class="num">@Cell(value?.Self, i == 0 ? null : baseline?.Self)</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="hint">
+        상위 @(RowLimit)개까지 보인다. 원본 트레이스:
+        @foreach (RunDocument run in Runs)
+        {
+            foreach (RunArtifact artifact in run.Artifacts.Where(artifact => artifact.Kind == "wpr"))
+            {
+                <code>@artifact.Path</code><text> </text>
+            }
+        }
+    </p>
+}
+
+@code {
+    private const int RowLimit = 200;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<RunDocument> Runs { get; set; } = [];
+
+    private List<IReadOnlyDictionary<string, (double Inclusive, double Self)>?> m_tables = [];
+    private string m_filter = "";
+    private bool m_selfOrder;
+
+    protected override void OnParametersSet()
+    {
+        m_tables = Runs.Select(run => WprFiles.Load(Store, run)).ToList();
+    }
+
+    private (double Inclusive, double Self)? Value(int runIndex, string function) =>
+        m_tables[runIndex] is { } table && table.TryGetValue(function, out (double, double) value) ? value : null;
+
+    // 고른 실행들 중 가장 큰 비율 순서.
+    private IEnumerable<string> VisibleFunctions()
+    {
+        IEnumerable<string> names = m_tables.OfType<IReadOnlyDictionary<string, (double Inclusive, double Self)>>()
+            .SelectMany(table => table.Keys).Distinct();
+        if (m_filter.Length != 0)
+        {
+            names = names.Where(name => name.Contains(m_filter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return names.OrderByDescending(name => Enumerable.Range(0, Runs.Count).Max(i => Order(Value(i, name)))).Take(RowLimit);
+    }
+
+    private double Order((double Inclusive, double Self)? value)
+    {
+        return value is { } found ? (m_selfOrder ? found.Self : found.Inclusive) : 0;
+    }
+
+    private static string Cell(double? value, double? baseline)
+    {
+        if (value is not double current)
+        {
+            return "-";
+        }
+
+        string text = current.ToString("0.00", CultureInfo.InvariantCulture);
+        if (baseline is double from && Math.Abs(current - from) >= 0.005)
+        {
+            text += $" ({(current - from >= 0 ? "+" : "")}{(current - from).ToString("0.00", CultureInfo.InvariantCulture)})";
+        }
+
+        return text;
+    }
+}
