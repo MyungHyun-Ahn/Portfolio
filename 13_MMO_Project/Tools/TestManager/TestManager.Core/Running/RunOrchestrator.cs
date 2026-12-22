@@ -260,6 +260,13 @@ public sealed class RunOrchestrator
             MeasureToSeconds = Math.Min(progress.DurationSeconds, (int)(end - start).TotalSeconds) - 5,
         };
 
+        // 더미가 측정 구간 시작 전에 끝나면 모을 값이 없다. Prometheus 조회 오류 대신 사유를 남긴다.
+        if (run.Window.MeasureToSeconds <= run.Window.MeasureFromSeconds)
+        {
+            throw new InvalidOperationException($"The dummy run ended at {(int)(end - start).TotalSeconds} s, "
+                + $"before the measurement window started at {run.Window.MeasureFromSeconds} s.");
+        }
+
         // 원본(.etl, .pcapng)은 각 노드에 남는다. 위치만 적어 둔다.
         run.Artifacts.Clear();
         string folder = "C:/TestRuns/" + NodeRunId(progress);
