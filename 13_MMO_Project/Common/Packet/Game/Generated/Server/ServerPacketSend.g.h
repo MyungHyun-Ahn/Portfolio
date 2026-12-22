@@ -10,6 +10,7 @@ namespace Game
 {
 	struct SCharacterData;
 	struct SSkillHit;
+	struct SMoveStartData;
 	struct SObjectData;
 	struct SResLogin;
 	struct SResSkill;
@@ -17,12 +18,15 @@ namespace Game
 	struct SNotiSkillCast;
 	struct SNotiSkillHit;
 	struct SNotiDespawn;
+	struct SNotiDespawnList;
 	struct SResMoveStart;
 	struct SNotiMoveStart;
+	struct SNotiMoveStartList;
 	struct SResMoveStop;
 	struct SNotiMoveStop;
 	struct SNotiMoveSync;
 	struct SNotiSpawn;
+	struct SNotiSpawnList;
 	struct SResWorldMove;
 	struct SResWorldMoveCompletion;
 
@@ -34,12 +38,15 @@ namespace Game
 			std::same_as<TPacket, SNotiSkillCast> ||
 			std::same_as<TPacket, SNotiSkillHit> ||
 			std::same_as<TPacket, SNotiDespawn> ||
+			std::same_as<TPacket, SNotiDespawnList> ||
 			std::same_as<TPacket, SResMoveStart> ||
 			std::same_as<TPacket, SNotiMoveStart> ||
+			std::same_as<TPacket, SNotiMoveStartList> ||
 			std::same_as<TPacket, SResMoveStop> ||
 			std::same_as<TPacket, SNotiMoveStop> ||
 			std::same_as<TPacket, SNotiMoveSync> ||
 			std::same_as<TPacket, SNotiSpawn> ||
+			std::same_as<TPacket, SNotiSpawnList> ||
 			std::same_as<TPacket, SResWorldMove> ||
 			std::same_as<TPacket, SResWorldMoveCompletion>)
 	[[nodiscard]]
@@ -92,6 +99,9 @@ namespace Game
 	ServerNetworkLib::SendPacketPtr MakePacketNotiDespawn(
 		std::uint64_t netEntityId) noexcept;
 	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiDespawnList(
+		const std::vector<std::uint64_t> &netEntityIds) noexcept;
+	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketResMoveStart(
 		::GameData::EResultCode result) noexcept;
 	[[nodiscard]]
@@ -101,6 +111,9 @@ namespace Game
 		std::int32_t startYCm,
 		std::int32_t destXCm,
 		std::int32_t destYCm) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiMoveStartList(
+		const std::vector<SMoveStartData> &moves) noexcept;
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketResMoveStop(
 		::GameData::EResultCode result) noexcept;
@@ -117,6 +130,9 @@ namespace Game
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketNotiSpawn(
 		std::unique_ptr<SObjectData> upObject) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiSpawnList(
+		std::vector<std::unique_ptr<SObjectData>> objects) noexcept;
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketResWorldMove(
 		::GameData::EResultCode result,
@@ -179,6 +195,9 @@ namespace Game
 		bool SendNotiDespawn(
 			UINT64 sessionId,
 			std::uint64_t netEntityId) noexcept;
+		bool SendNotiDespawnList(
+			UINT64 sessionId,
+			const std::vector<std::uint64_t> &netEntityIds) noexcept;
 		bool SendResMoveStart(
 			UINT64 sessionId,
 			::GameData::EResultCode result) noexcept;
@@ -189,6 +208,9 @@ namespace Game
 			std::int32_t startYCm,
 			std::int32_t destXCm,
 			std::int32_t destYCm) noexcept;
+		bool SendNotiMoveStartList(
+			UINT64 sessionId,
+			const std::vector<SMoveStartData> &moves) noexcept;
 		bool SendResMoveStop(
 			UINT64 sessionId,
 			::GameData::EResultCode result) noexcept;
@@ -205,6 +227,9 @@ namespace Game
 		bool SendNotiSpawn(
 			UINT64 sessionId,
 			std::unique_ptr<SObjectData> upObject) noexcept;
+		bool SendNotiSpawnList(
+			UINT64 sessionId,
+			std::vector<std::unique_ptr<SObjectData>> objects) noexcept;
 		bool SendResWorldMove(
 			UINT64 sessionId,
 			::GameData::EResultCode result,

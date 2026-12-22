@@ -102,19 +102,35 @@ namespace Game
 
 	bool GameClient::HandleNotiSpawn(const SNotiSpawn& packet) noexcept
 	{
-		const bool isVisible = packet.m_upObject && GetObservedObjects().contains(packet.m_upObject->m_netEntityId);
+		return applySpawn(*packet.m_upObject);
+	}
+
+	bool GameClient::HandleNotiSpawnList(const SNotiSpawnList& packet) noexcept
+	{
+		for (const auto& upObject : packet.m_objects)
+		{
+			if (!applySpawn(*upObject))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	bool GameClient::applySpawn(const SObjectData& object) noexcept
+	{
+		const bool isVisible = GetObservedObjects().contains(object.m_netEntityId);
 		const GameClientLib::SObservedObject* pApplied = nullptr;
 		double speed = 0;
-		const auto* object = packet.m_upObject.get();
-		if (object && m_worldEntry.AcceptsNearby())
+		if (m_worldEntry.AcceptsNearby())
 		{
-			if (object->m_objectType == GameData::EObjectType::Character || object->m_objectType == GameData::EObjectType::Monster)
+			if (object.m_objectType == GameData::EObjectType::Character || object.m_objectType == GameData::EObjectType::Monster)
 			{
 				speed = m_characterMoveSpeedCmPerSecond;
 			}
-			else if (object->m_objectType == GameData::EObjectType::AreaEffect)
+			else if (object.m_objectType == GameData::EObjectType::AreaEffect)
 			{
-				const auto& area = static_cast<const SAreaEffectObjectData&>(*object);
+				const auto& area = static_cast<const SAreaEffectObjectData&>(object);
 				const auto* skill = GameData::Client::Skill::CSkillTable::Find(area.m_skillId);
 				if (!area.m_casterId || area.m_isMoving || !skill ||
 					skill->GetSkillObjectType() != GameData::EObjectType::AreaEffect)
@@ -122,9 +138,9 @@ namespace Game
 					return false;
 				}
 			}
-			else if (object->m_objectType == GameData::EObjectType::Projectile)
+			else if (object.m_objectType == GameData::EObjectType::Projectile)
 			{
-				const auto& projectile = static_cast<const SProjectileObjectData&>(*object);
+				const auto& projectile = static_cast<const SProjectileObjectData&>(object);
 				const auto* skill = GameData::Client::Skill::CSkillTable::Find(projectile.m_skillId);
 				if (!projectile.m_casterId || !skill || skill->GetSkillObjectType() != GameData::EObjectType::Projectile)
 				{
@@ -133,16 +149,16 @@ namespace Game
 				speed = skill->GetProjectileSpeedCmPerSec();
 			}
 		}
-		if (!m_observedObjects.ApplySpawn(packet, m_worldEntry, speed, pApplied))
+		if (!m_observedObjects.ApplySpawn(object, m_worldEntry, speed, pApplied))
 		{
 			return false;
 		}
 		if (pApplied)
 		{
-			onObservedSpawn(packet.m_upObject->m_netEntityId, *pApplied);
+			onObservedSpawn(object.m_netEntityId, *pApplied);
 			if (isVisible)
 			{
-				onObservedInconsistency(GameClientLib::EObservedInconsistency::DuplicateSpawn, packet.m_upObject->m_netEntityId);
+				onObservedInconsistency(GameClientLib::EObservedInconsistency::DuplicateSpawn, object.m_netEntityId);
 			}
 		}
 		return true;
@@ -150,16 +166,30 @@ namespace Game
 
 	bool GameClient::HandleNotiDespawn(const SNotiDespawn& packet) noexcept
 	{
-		const bool isVisible = GetObservedObjects().contains(packet.m_netEntityId);
-		if (m_observedObjects.Remove(packet.m_netEntityId, m_worldEntry))
+		applyDespawn(packet.m_netEntityId);
+		return true;
+	}
+
+	bool GameClient::HandleNotiDespawnList(const SNotiDespawnList& packet) noexcept
+	{
+		for (const auto netEntityId : packet.m_netEntityIds)
 		{
-			onObservedDespawn(packet.m_netEntityId);
-			if (!isVisible)
-			{
-				onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownDespawn, packet.m_netEntityId);
-			}
+			applyDespawn(netEntityId);
 		}
 		return true;
+	}
+
+	void GameClient::applyDespawn(std::uint64_t netEntityId) noexcept
+	{
+		const bool isVisible = GetObservedObjects().contains(netEntityId);
+		if (m_observedObjects.Remove(netEntityId, m_worldEntry))
+		{
+			onObservedDespawn(netEntityId);
+			if (!isVisible)
+			{
+				onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownDespawn, netEntityId);
+			}
+		}
 	}
 
 	bool GameClient::ConfigureWorldMovement(double speedCmPerSecond, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept
@@ -262,8 +292,36 @@ namespace Game
 
 	bool GameClient::HandleNotiMoveStart(const SNotiMoveStart& packet) noexcept
 	{
-		const auto simulated = findObservedPosition(packet.m_netEntityId);
-		if (!m_observedObjects.ApplyMoveStart(packet, m_worldEntry))
+		SMoveStartData move;
+		move.m_netEntityId = packet.m_netEntityId;
+		move.m_startXCm = packet.m_startXCm;
+		move.m_startYCm = packet.m_startYCm;
+		move.m_destXCm = packet.m_destXCm;
+		move.m_destYCm = packet.m_destYCm;
+		return applyMoveStart(move);
+	}
+
+	bool GameClient::HandleNotiMoveStartList(const SNotiMoveStartList& packet) noexcept
+	{
+		// 섹터를 보는 플레이어가 모두 같은 패킷을 받으므로 내 이동도 들어 있다. 내 캐릭터는 요청할 때 이미 움직이기 시작했다.
+		std::uint64_t selfId{};
+		int x{};
+		int y{};
+		(void)m_worldEntry.GetSelfSpawn(selfId, x, y);
+		for (const auto& move : packet.m_moves)
+		{
+			if (move.m_netEntityId != selfId && !applyMoveStart(move))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	bool GameClient::applyMoveStart(const SMoveStartData& move) noexcept
+	{
+		const auto simulated = findObservedPosition(move.m_netEntityId);
+		if (!m_observedObjects.ApplyMoveStart(move, m_worldEntry))
 		{
 			return false;
 		}
@@ -273,12 +331,12 @@ namespace Game
 		}
 		if (!simulated)
 		{
-			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownMove, packet.m_netEntityId);
+			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownMove, move.m_netEntityId);
 			return true;
 		}
-		onObservedPosition(packet.m_netEntityId, packet.m_startXCm, packet.m_startYCm, true);
-		onObservedCorrection(packet.m_netEntityId, *simulated,
-			{static_cast<double>(packet.m_startXCm), static_cast<double>(packet.m_startYCm)}, false);
+		onObservedPosition(move.m_netEntityId, move.m_startXCm, move.m_startYCm, true);
+		onObservedCorrection(move.m_netEntityId, *simulated,
+			{static_cast<double>(move.m_startXCm), static_cast<double>(move.m_startYCm)}, false);
 		return true;
 	}
 

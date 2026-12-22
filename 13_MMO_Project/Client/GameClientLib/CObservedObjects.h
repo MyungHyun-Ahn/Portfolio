@@ -50,16 +50,15 @@ namespace GameClientLib
 		}
 
 		// true + nullptr: 유효한 통지지만 현재 단계에서는 표시하지 않는다.
-		bool ApplySpawn(const Game::SNotiSpawn& packet, const CWorldEntryState& world, double speedCmPerSecond,
+		bool ApplySpawn(const Game::SObjectData& object, const CWorldEntryState& world, double speedCmPerSecond,
 			const SObservedObject*& outApplied) noexcept
 		{
 			outApplied = nullptr;
-			const auto& object = packet.m_upObject;
-			if (!object || !object->m_netEntityId)
+			if (!object.m_netEntityId)
 			{
 				return false;
 			}
-			const auto objectType = object->m_objectType;
+			const auto objectType = object.m_objectType;
 			if (objectType != GameData::EObjectType::Character && objectType != GameData::EObjectType::Monster &&
 				objectType != GameData::EObjectType::AreaEffect && objectType != GameData::EObjectType::Projectile)
 			{
@@ -73,21 +72,22 @@ namespace GameClientLib
 			// 공통 필드(ID, 좌표, 이동 상태)는 종류와 무관하게 같은 경로로 넣고, 종류별 값만 따로 채운다.
 			try
 			{
-				SObservedObject observed{ object->m_objectType, static_cast<double>(object->m_xCm), static_cast<double>(object->m_yCm), speedCmPerSecond };
+				SObservedObject observed{ object.m_objectType, static_cast<double>(object.m_xCm), static_cast<double>(object.m_yCm),
+					speedCmPerSecond };
 				if (objectType == GameData::EObjectType::Character)
 				{
-					observed.m_nickname = static_cast<const Game::SCharacterObjectData&>(*object).m_nickname;
+					observed.m_nickname = static_cast<const Game::SCharacterObjectData&>(object).m_nickname;
 				}
 				else if (objectType == GameData::EObjectType::Monster)
 				{
-					const auto& monster = static_cast<const Game::SMonsterObjectData&>(*object);
+					const auto& monster = static_cast<const Game::SMonsterObjectData&>(object);
 					observed.m_monsterId = monster.m_monsterId;
 					observed.m_hp = monster.m_hp;
 					observed.m_maxHp = monster.m_maxHp;
 				}
 				else if (objectType == GameData::EObjectType::AreaEffect)
 				{
-					const auto& areaEffect = static_cast<const Game::SAreaEffectObjectData&>(*object);
+					const auto& areaEffect = static_cast<const Game::SAreaEffectObjectData&>(object);
 					observed.m_casterId = areaEffect.m_casterId;
 					observed.m_skillId = areaEffect.m_skillId;
 					observed.m_aimXCm = areaEffect.m_aimXCm;
@@ -95,19 +95,19 @@ namespace GameClientLib
 				}
 				else
 				{
-					const auto& projectile = static_cast<const Game::SProjectileObjectData&>(*object);
+					const auto& projectile = static_cast<const Game::SProjectileObjectData&>(object);
 					observed.m_casterId = projectile.m_casterId;
 					observed.m_skillId = projectile.m_skillId;
 				}
-				auto it = m_objects.insert_or_assign(object->m_netEntityId, std::move(observed)).first;
-				if (object->m_isMoving && (object->m_xCm != object->m_destXCm || object->m_yCm != object->m_destYCm))
+				auto it = m_objects.insert_or_assign(object.m_netEntityId, std::move(observed)).first;
+				if (object.m_isMoving && (object.m_xCm != object.m_destXCm || object.m_yCm != object.m_destYCm))
 				{
-					m_moving[object->m_netEntityId].SetDestination(
-						{static_cast<double>(object->m_destXCm), static_cast<double>(object->m_destYCm)});
+					m_moving[object.m_netEntityId].SetDestination(
+						{static_cast<double>(object.m_destXCm), static_cast<double>(object.m_destYCm)});
 				}
 				else
 				{
-					m_moving.erase(object->m_netEntityId);
+					m_moving.erase(object.m_netEntityId);
 				}
 				outApplied = &it->second;
 				return true;
@@ -145,30 +145,30 @@ namespace GameClientLib
 			Clear();
 			return true;
 		}
-		bool ApplyMoveStart(const Game::SNotiMoveStart& packet, const CWorldEntryState& world) noexcept
+		bool ApplyMoveStart(const Game::SMoveStartData& move, const CWorldEntryState& world) noexcept
 		{
-			auto it = m_objects.find(packet.m_netEntityId);
+			auto it = m_objects.find(move.m_netEntityId);
 			if (!world.AcceptsNearby() || it == m_objects.end())
 			{
 				return true;
 			}
 			try
 			{
-				if (packet.m_startXCm == packet.m_destXCm && packet.m_startYCm == packet.m_destYCm)
+				if (move.m_startXCm == move.m_destXCm && move.m_startYCm == move.m_destYCm)
 				{
 					m_moving.erase(it->first);
 				}
 				else
 				{
-					m_moving[it->first].SetDestination({static_cast<double>(packet.m_destXCm), static_cast<double>(packet.m_destYCm)});
+					m_moving[it->first].SetDestination({static_cast<double>(move.m_destXCm), static_cast<double>(move.m_destYCm)});
 				}
 			}
 			catch (const std::bad_alloc&)
 			{
 				return false;
 			}
-			it->second.m_xCm = packet.m_startXCm;
-			it->second.m_yCm = packet.m_startYCm;
+			it->second.m_xCm = move.m_startXCm;
+			it->second.m_yCm = move.m_startYCm;
 			return true;
 		}
 		void ApplyMoveStop(const Game::SNotiMoveStop& packet, const CWorldEntryState& world) noexcept

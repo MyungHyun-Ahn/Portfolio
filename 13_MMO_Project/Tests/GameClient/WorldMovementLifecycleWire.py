@@ -38,6 +38,11 @@ def run(executable):
                             send(conn, 'HBQiiBiiIH', 7, 1, 77, 10, 20, 0, 0, 0, 1, ord('a'))
                             send(conn, 'HBQiiBiiIII', 7, 2, 88, 10, 20, 0, 0, 0, 1, 100, 100)
                             send(conn, 'HQIIHQII', 20, 999, 4, 1, 1, 88, 100, 0)
+                            # 목록 통지: 생성 셋(캐릭터, 몬스터, 캐릭터), 제거 둘, 이동 둘(내 캐릭터와 101).
+                            send(conn, 'HHBQiiBiiIHBQiiBiiIIIBQiiBiiIH', 21, 3, 1, 101, 30, 0, 0, 0, 0, 1, ord('b'),
+                                 2, 102, 10, 20, 0, 0, 0, 1, 100, 100, 1, 103, 0, 0, 0, 0, 0, 1, ord('c'))
+                            send(conn, 'HHQQ', 22, 2, 103, 102)
+                            send(conn, 'HHQiiiiQiiii', 23, 2, instance, 0, 0, 50, 50, 101, 31, 0, 40, 0)
                             send(conn, 'HBIQ', 4, 1, 0, 0)
                             # 잠금 중이라 다음 프레임은 이동이 아닌 맵 전환 요청이다.
                     assert proc.wait(timeout=10) == 0

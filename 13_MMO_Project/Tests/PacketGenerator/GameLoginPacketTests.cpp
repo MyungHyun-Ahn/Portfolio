@@ -73,6 +73,25 @@ namespace
 			m_despawnNetEntityId = packet.m_netEntityId;
 			return true;
 		}
+		// 원소가 unique_ptr라 패킷을 복사할 수 없으므로 ID만 남긴다.
+		bool HandleNotiSpawnList(const Game::SNotiSpawnList &packet) noexcept override
+		{
+			for (const auto &upObject : packet.m_objects)
+			{
+				m_spawnListIds.push_back(upObject->m_netEntityId);
+			}
+			return true;
+		}
+		bool HandleNotiDespawnList(const Game::SNotiDespawnList &packet) noexcept override
+		{
+			m_despawnListIds = packet.m_netEntityIds;
+			return true;
+		}
+		bool HandleNotiMoveStartList(const Game::SNotiMoveStartList &packet) noexcept override
+		{
+			m_moveStartList = packet;
+			return true;
+		}
 		bool HandleResMoveStart(const Game::SResMoveStart &packet) noexcept override
 		{
 			++m_moveCalls;
@@ -138,6 +157,9 @@ namespace
 		std::int32_t m_spawnDestXCm = 0;
 		std::int32_t m_spawnDestYCm = 0;
 		std::uint64_t m_despawnNetEntityId = 0;
+		std::vector<std::uint64_t> m_spawnListIds;
+		std::vector<std::uint64_t> m_despawnListIds;
+		Game::SNotiMoveStartList m_moveStartList{};
 		int m_moveCalls = 0;
 		Game::SResMoveStart m_resMoveStart{};
 		Game::SNotiMoveStart m_notiMoveStart{};
@@ -362,6 +384,78 @@ namespace
 		const auto &monster = static_cast<const Game::SMonsterObjectData &>(*decoded.m_upObject);
 		return monster.m_netEntityId == 0x0102030405060708 && monster.m_xCm == 3000 && monster.m_yCm == -3000 &&
 			!monster.m_isMoving && monster.m_monsterId == 2 && monster.m_hp == 30 && monster.m_maxHp == 150;
+	}
+
+	// 목록 패킷을 직렬화해 헤더를 포함한 크기를 확인하고 디스패처로 읽는다.
+	template<typename TPacket>
+	[[nodiscard]]
+	bool DispatchList(const TPacket &packet, int fullSize, CLoginHandler &handler) noexcept
+	{
+		auto spBuffer = CSerializableBuffer::MakeShared();
+		*spBuffer << static_cast<std::uint16_t>(TPacket::kPacketType) << packet;
+		return spBuffer->IsValid() && spBuffer->GetFullSize() == fullSize && Game::DispatchClientPacket(*spBuffer, handler);
+	}
+
+	// 목록 패킷 3종은 최대 개수까지 담아도 패킷 최대 크기(1024바이트)에 들어가고, 담은 순서대로 읽힌다.
+	[[nodiscard]]
+	bool CheckFullLists()
+	{
+		CLoginHandler handler;
+		std::vector<std::uint64_t> ids;
+
+		// 가장 큰 객체는 닉네임이 20자인 캐릭터다. 헤더 5 + opcode 2 + 개수 2 + 70 x 14
+		Game::SNotiSpawnList spawnList;
+		for (std::uint64_t id = 1; id <= Game::SNotiSpawnList::kMaxObjects; ++id)
+		{
+			auto upCharacter = std::make_unique<Game::SCharacterObjectData>();
+			upCharacter->m_netEntityId = id;
+			upCharacter->m_nickname = L"ABCDEFGHIJKLMNOPQRST";
+			spawnList.m_objects.push_back(std::move(upCharacter));
+			ids.push_back(id);
+		}
+		if (!DispatchList(spawnList, 989, handler) || handler.m_spawnListIds != ids)
+		{
+			return false;
+		}
+
+		// 9 + 8 x 126
+		Game::SNotiDespawnList despawnList;
+		for (std::uint64_t id = 1; id <= Game::SNotiDespawnList::kMaxNetEntityIds; ++id)
+		{
+			despawnList.m_netEntityIds.push_back(id);
+		}
+		if (!DispatchList(despawnList, 1017, handler) || handler.m_despawnListIds != despawnList.m_netEntityIds)
+		{
+			return false;
+		}
+
+		// 9 + 24 x 42
+		Game::SNotiMoveStartList moveStartList;
+		for (std::uint64_t id = 1; id <= Game::SNotiMoveStartList::kMaxMoves; ++id)
+		{
+			Game::SMoveStartData move;
+			move.m_netEntityId = id;
+			move.m_startXCm = 1;
+			move.m_startYCm = -2;
+			move.m_destXCm = 3;
+			move.m_destYCm = -static_cast<std::int32_t>(id);
+			moveStartList.m_moves.push_back(move);
+		}
+		if (!DispatchList(moveStartList, 1017, handler) || handler.m_moveStartList.m_moves.size() != moveStartList.m_moves.size())
+		{
+			return false;
+		}
+		for (std::size_t index = 0; index < moveStartList.m_moves.size(); ++index)
+		{
+			const auto &sent = moveStartList.m_moves[index];
+			const auto &received = handler.m_moveStartList.m_moves[index];
+			if (received.m_netEntityId != sent.m_netEntityId || received.m_startXCm != sent.m_startXCm ||
+				received.m_startYCm != sent.m_startYCm || received.m_destXCm != sent.m_destXCm || received.m_destYCm != sent.m_destYCm)
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	// 스폰 통지 하나를 직렬화해 기대 바이트와 비교하고, 수신 View 경로로 다시 읽어 돌려준다.
@@ -741,5 +835,6 @@ int main(void)
 		CheckResponse(EResultCode::Rejected, Game::SCharacterData{}) &&
 		CheckResponse(EResultCode::InvalidLoginId, Game::SCharacterData{}) &&
 		CheckResponse(EResultCode::DuplicateLogin, Game::SCharacterData{}) && CheckUndefinedResult() && CheckWorldMoveResponse() &&
-		CheckSpawn() && CheckMonsterSpawn() && CheckSkillEffectSpawns() && CheckMoveRequests() && CheckMoveResponses() && CheckSkillPackets() ? 0 : 1;
+		CheckSpawn() && CheckMonsterSpawn() && CheckFullLists() && CheckSkillEffectSpawns() && CheckMoveRequests() &&
+		CheckMoveResponses() && CheckSkillPackets() ? 0 : 1;
 }

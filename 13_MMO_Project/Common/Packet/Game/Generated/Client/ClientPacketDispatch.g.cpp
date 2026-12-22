@@ -27,7 +27,7 @@ namespace Game
 		// 수신 방향의 패킷 핸들러를 opcode별로 한 번 등록한다.
 		std::vector<PacketFunction> MakePacketFunctionTable()
 		{
-			std::vector<PacketFunction> funcTable(21);
+			std::vector<PacketFunction> funcTable(24);
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResLogin)] =
 				HandlePacket<SResLogin, &IClientPacketHandler::HandleResLogin>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResSkill)] =
@@ -40,10 +40,14 @@ namespace Game
 				HandlePacket<SNotiSkillHit, &IClientPacketHandler::HandleNotiSkillHit>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiDespawn)] =
 				HandlePacket<SNotiDespawn, &IClientPacketHandler::HandleNotiDespawn>;
+			funcTable[static_cast<std::uint16_t>(EPacketType::NotiDespawnList)] =
+				HandlePacket<SNotiDespawnList, &IClientPacketHandler::HandleNotiDespawnList>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResMoveStart)] =
 				HandlePacket<SResMoveStart, &IClientPacketHandler::HandleResMoveStart>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMoveStart)] =
 				HandlePacket<SNotiMoveStart, &IClientPacketHandler::HandleNotiMoveStart>;
+			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMoveStartList)] =
+				HandlePacket<SNotiMoveStartList, &IClientPacketHandler::HandleNotiMoveStartList>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResMoveStop)] =
 				HandlePacket<SResMoveStop, &IClientPacketHandler::HandleResMoveStop>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMoveStop)] =
@@ -52,6 +56,8 @@ namespace Game
 				HandlePacket<SNotiMoveSync, &IClientPacketHandler::HandleNotiMoveSync>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiSpawn)] =
 				HandlePacket<SNotiSpawn, &IClientPacketHandler::HandleNotiSpawn>;
+			funcTable[static_cast<std::uint16_t>(EPacketType::NotiSpawnList)] =
+				HandlePacket<SNotiSpawnList, &IClientPacketHandler::HandleNotiSpawnList>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResWorldMove)] =
 				HandlePacket<SResWorldMove, &IClientPacketHandler::HandleResWorldMove>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResWorldMoveCompletion)] =

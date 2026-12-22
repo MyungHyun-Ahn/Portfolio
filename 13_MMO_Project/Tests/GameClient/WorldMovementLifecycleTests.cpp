@@ -20,7 +20,10 @@ namespace
 	public:
 		explicit CClientFixture(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
 		using GameClient::m_skillState;
+		using GameClient::GetObservedDestination;
+		int m_inconsistencies = 0;
 	private:
+		void onObservedInconsistency(GameClientLib::EObservedInconsistency, std::uint64_t) noexcept override { ++m_inconsistencies; }
 		bool onConnect() noexcept override { return RequestLogin(L"407"); }
 		void onGameDisconnected(bool, DWORD) noexcept override {}
 	};
@@ -86,7 +89,12 @@ int main()
 	CHECK(client.GetWorldEntry().GetState() == State::Completed && client.GetWorldEntry().GetMapId() == 7);
 	CHECK(client.m_skillState.IsMoveLockedBy(10) && client.m_skillState.SetCastOrigin(10, {5, 8}));
 	CHECK(client.GetWorldEntry().GetInstanceId() == 0x100000001ULL);
-	CHECK(client.GetObservedObjects().size() == 2 && client.GetObservedObjects().contains(77));
+	CHECK(client.GetObservedObjects().size() == 3 && client.GetObservedObjects().contains(77));
+	// 목록 통지: 생성 셋(101~103) 중 둘은 제거 목록으로 사라지고, 이동 목록은 101에만 적용된다. 같은 목록에 든 내 이동은 건너뛴다.
+	CHECK(client.GetObservedObjects().contains(101) && client.GetObservedObjects().at(101).m_nickname == L"b");
+	CHECK(client.GetObservedObjects().at(101).m_xCm == 31 && client.GetObservedDestination(101)->m_xCm == 40);
+	CHECK(client.GetSelfMovement()->GetPosition().m_xCm == -5 && client.GetSelfMovement()->GetDestination()->m_xCm == 90);
+	CHECK(client.m_inconsistencies == 0);
 	CHECK(client.GetSelfMovement() && client.GetSelfMovement()->GetDestination());
 	CHECK(client.GetObservedObjects().at(88).m_hp == 0);
 	CHECK(!client.StartSelfMove(50, 10, false));

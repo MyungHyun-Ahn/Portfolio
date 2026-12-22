@@ -1,0 +1,10 @@
+# 한 섹터에서 한 프레임에 출발한 객체들을 그 섹터를 보는 플레이어들에게 한 번에 알린다.
+# 모두 같은 패킷을 받으므로 이동을 요청한 본인의 이동도 들어 있다. 받는 쪽은 자기 net_entity_id를 건너뛴다.
+packets:
+  - name: NotiMoveStartList
+    kind: noti
+    id: 23
+    direction: server_to_client
+    fields:
+      # 원소 24바이트. 42개까지 패킷 최대 크기(1024바이트)에 들어간다.
+      - {name: moves, type: 'vector<MoveStartData>', max: 42}

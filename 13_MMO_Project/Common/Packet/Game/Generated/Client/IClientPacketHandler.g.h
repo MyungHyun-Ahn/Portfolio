@@ -9,12 +9,15 @@ namespace Game
 	struct SNotiSkillCast;
 	struct SNotiSkillHit;
 	struct SNotiDespawn;
+	struct SNotiDespawnList;
 	struct SResMoveStart;
 	struct SNotiMoveStart;
+	struct SNotiMoveStartList;
 	struct SResMoveStop;
 	struct SNotiMoveStop;
 	struct SNotiMoveSync;
 	struct SNotiSpawn;
+	struct SNotiSpawnList;
 	struct SResWorldMove;
 	struct SResWorldMoveCompletion;
 
@@ -27,12 +30,15 @@ namespace Game
 		virtual bool HandleNotiSkillCast(const SNotiSkillCast &packet) noexcept = 0;
 		virtual bool HandleNotiSkillHit(const SNotiSkillHit &packet) noexcept = 0;
 		virtual bool HandleNotiDespawn(const SNotiDespawn &packet) noexcept = 0;
+		virtual bool HandleNotiDespawnList(const SNotiDespawnList &packet) noexcept = 0;
 		virtual bool HandleResMoveStart(const SResMoveStart &packet) noexcept = 0;
 		virtual bool HandleNotiMoveStart(const SNotiMoveStart &packet) noexcept = 0;
+		virtual bool HandleNotiMoveStartList(const SNotiMoveStartList &packet) noexcept = 0;
 		virtual bool HandleResMoveStop(const SResMoveStop &packet) noexcept = 0;
 		virtual bool HandleNotiMoveStop(const SNotiMoveStop &packet) noexcept = 0;
 		virtual bool HandleNotiMoveSync(const SNotiMoveSync &packet) noexcept = 0;
 		virtual bool HandleNotiSpawn(const SNotiSpawn &packet) noexcept = 0;
+		virtual bool HandleNotiSpawnList(const SNotiSpawnList &packet) noexcept = 0;
 		virtual bool HandleResWorldMove(const SResWorldMove &packet) noexcept = 0;
 		virtual bool HandleResWorldMoveCompletion(const SResWorldMoveCompletion &packet) noexcept = 0;
 

@@ -74,12 +74,15 @@ namespace Game
 		bool HandleNotiSkillCast(const SNotiSkillCast &packet) noexcept override final;
 		bool HandleNotiSkillHit(const SNotiSkillHit &packet) noexcept override final;
 		bool HandleNotiDespawn(const SNotiDespawn &packet) noexcept override final;
+		bool HandleNotiDespawnList(const SNotiDespawnList &packet) noexcept override final;
 		bool HandleResMoveStart(const SResMoveStart &packet) noexcept override final;
 		bool HandleNotiMoveStart(const SNotiMoveStart &packet) noexcept override final;
+		bool HandleNotiMoveStartList(const SNotiMoveStartList &packet) noexcept override final;
 		bool HandleResMoveStop(const SResMoveStop &packet) noexcept override final;
 		bool HandleNotiMoveStop(const SNotiMoveStop &packet) noexcept override final;
 		bool HandleNotiMoveSync(const SNotiMoveSync &packet) noexcept override final;
 		bool HandleNotiSpawn(const SNotiSpawn &packet) noexcept override final;
+		bool HandleNotiSpawnList(const SNotiSpawnList &packet) noexcept override final;
 		bool HandleResWorldMove(const SResWorldMove &packet) noexcept override final;
 		bool HandleResWorldMoveCompletion(const SResWorldMoveCompletion &packet) noexcept override final;
 

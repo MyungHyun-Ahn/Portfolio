@@ -1,0 +1,9 @@
+# 한 플레이어에게 더 이상 보이지 않는 객체들을 한 번에 알린다.
+packets:
+  - name: NotiDespawnList
+    kind: noti
+    id: 22
+    direction: server_to_client
+    fields:
+      # 원소 8바이트. 126개까지 패킷 최대 크기(1024바이트)에 들어간다.
+      - {name: net_entity_ids, type: 'vector<uint64>', max: 126}

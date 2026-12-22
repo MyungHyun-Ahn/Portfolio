@@ -135,6 +135,12 @@ private:
 	GameCoreLib::Geometry::SCoord2D clampDestination(double x, double y) const noexcept;
 	bool startSelfMove(double x, double y, bool isHeld) noexcept;
 	bool updateApproach(std::uint32_t skillId, std::uint64_t targetId, bool isStarting) noexcept;
+	// 객체 하나의 생성·제거·이동 시작을 처리한다. 단일 통지와 목록 통지가 같이 쓴다. false면 잘못된 패킷이다.
+	[[nodiscard]]
+	bool applySpawn(const SObjectData& object) noexcept;
+	void applyDespawn(std::uint64_t netEntityId) noexcept;
+	[[nodiscard]]
+	bool applyMoveStart(const SMoveStartData& move) noexcept;
 	[[nodiscard]]
 	std::optional<GameCoreLib::Geometry::SCoord2D> findObservedPosition(std::uint64_t id) const noexcept;
 

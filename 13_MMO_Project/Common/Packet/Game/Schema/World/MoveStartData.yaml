@@ -1,0 +1,10 @@
+# NotiMoveStartList의 원소다. 필드는 NotiMoveStart와 같다.
+struct:
+  name: MoveStartData
+  namespace: Game
+  fields:
+    - {name: net_entity_id, type: uint64}
+    - {name: start_x_cm, type: int32}
+    - {name: start_y_cm, type: int32}
+    - {name: dest_x_cm, type: int32}
+    - {name: dest_y_cm, type: int32}

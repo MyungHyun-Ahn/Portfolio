@@ -14,12 +14,11 @@ inline bool TestObservedObjects()
 	GameClientLib::CWorldEntryState world;
 	const GameClientLib::SObservedObject* applied = nullptr;
 	Game::SNotiSpawn spawn;
-	if (first.ApplySpawn(spawn, world, 100, applied)) return false;
 	spawn.m_upObject = std::make_unique<Game::SCharacterObjectData>();
-	if (first.ApplySpawn(spawn, world, 100, applied)) return false;
+	if (first.ApplySpawn(*spawn.m_upObject, world, 100, applied)) return false;
 	spawn.m_upObject = std::make_unique<SUnsupportedObservedObject>();
 	spawn.m_upObject->m_netEntityId = 1;
-	if (first.ApplySpawn(spawn, world, 100, applied) || !first.GetObjects().empty()) return false;
+	if (first.ApplySpawn(*spawn.m_upObject, world, 100, applied) || !first.GetObjects().empty()) return false;
 	auto character = std::make_unique<Game::SCharacterObjectData>();
 	constexpr std::uint64_t id = 0x100000001ULL;
 	character->m_netEntityId = id;
@@ -30,10 +29,10 @@ inline bool TestObservedObjects()
 	// Out-of-phase packets must not even overwrite or erase a pre-existing ID.
 	GameClientLib::CWorldEntryState active;
 	active.OnCompletionSubmitted();
-	if (!first.ApplySpawn(spawn, active, 100, applied) || !applied) return false;
+	if (!first.ApplySpawn(*spawn.m_upObject, active, 100, applied) || !applied) return false;
 	spawn.m_upObject->m_xCm = 999;
 	auto ignored = [&] {
-		return first.ApplySpawn(spawn, world, 100, applied) && !applied && !first.Remove(id, world) &&
+		return first.ApplySpawn(*spawn.m_upObject, world, 100, applied) && !applied && !first.Remove(id, world) &&
 			first.GetObjects().size() == 1 && first.GetObjects().at(id).m_xCm == -121;
 	};
 	if (!ignored()) return false; // Idle
@@ -50,7 +49,7 @@ inline bool TestObservedObjects()
 
 	world = active;
 	spawn.m_upObject->m_xCm = -121;
-	if (!first.ApplySpawn(spawn, world, 100, applied) || !applied || !second.ApplySpawn(spawn, world, 100, applied) ||
+	if (!first.ApplySpawn(*spawn.m_upObject, world, 100, applied) || !applied || !second.ApplySpawn(*spawn.m_upObject, world, 100, applied) ||
 		!applied) return false;
 	Game::SResWorldMoveCompletion completed{};
 	completed.m_netEntityId = 55;
@@ -59,9 +58,9 @@ inline bool TestObservedObjects()
 	changed.m_xCm = 10;
 	changed.m_yCm = -20;
 	changed.m_nickname = L"새 이름";
-	if (!first.ApplySpawn(spawn, world, 100, applied)) return false;
+	if (!first.ApplySpawn(*spawn.m_upObject, world, 100, applied)) return false;
 	changed.m_netEntityId = 1; // 같은 하위 32비트, 다른 객체
-	if (!first.ApplySpawn(spawn, world, 100, applied)) return false;
+	if (!first.ApplySpawn(*spawn.m_upObject, world, 100, applied)) return false;
 	spawn.m_upObject.reset();
 	const auto& a = first.GetObjects().at(id);
 	const auto& b = second.GetObjects().at(id);
@@ -93,7 +92,7 @@ inline bool TestObservedMonster()
 	monster->m_hp = 30;
 	monster->m_maxHp = 150;
 	spawn.m_upObject = std::move(monster);
-	if (!objects.ApplySpawn(spawn, world, 100, applied) || !applied) return false;
+	if (!objects.ApplySpawn(*spawn.m_upObject, world, 100, applied) || !applied) return false;
 	const auto& object = objects.GetObjects().at(id);
 	if (applied != &object || object.m_objectType != GameData::EObjectType::Monster || object.m_monsterId != 2 || object.m_hp != 30 || object.m_maxHp != 150 ||
 		object.m_xCm != 3000 || object.m_yCm != -3000 || !object.m_nickname.empty() || objects.GetDestination(id)) return false;
@@ -106,7 +105,7 @@ inline bool TestObservedMonster()
 	character->m_netEntityId = id + 1;
 	character->m_nickname = L"이름";
 	spawn.m_upObject = std::move(character);
-	if (!objects.ApplySpawn(spawn, world, 100, applied) || !applied || applied->m_monsterId != 0 || applied->m_hp != 0 ||
+	if (!objects.ApplySpawn(*spawn.m_upObject, world, 100, applied) || !applied || applied->m_monsterId != 0 || applied->m_hp != 0 ||
 		applied->m_nickname != L"이름") return false;
 	// 스킬 효과(지속 범위, 투사체)도 같은 목록에 들어간다. 투사체의 목적지는 이동 목록에 들어간다.
 	auto areaEffect = std::make_unique<Game::SAreaEffectObjectData>();
@@ -118,7 +117,7 @@ inline bool TestObservedMonster()
 	areaEffect->m_aimXCm = 10;
 	areaEffect->m_aimYCm = -20;
 	spawn.m_upObject = std::move(areaEffect);
-	if (!objects.ApplySpawn(spawn, world, 0, applied) || !applied || applied->m_objectType != GameData::EObjectType::AreaEffect ||
+	if (!objects.ApplySpawn(*spawn.m_upObject, world, 0, applied) || !applied || applied->m_objectType != GameData::EObjectType::AreaEffect ||
 		applied->m_casterId != 77 || applied->m_skillId != 4 || applied->m_aimXCm != 10 || applied->m_aimYCm != -20 ||
 		objects.GetDestination(id + 2)) return false;
 	auto projectile = std::make_unique<Game::SProjectileObjectData>();
@@ -128,7 +127,7 @@ inline bool TestObservedMonster()
 	projectile->m_casterId = 77;
 	projectile->m_skillId = 6;
 	spawn.m_upObject = std::move(projectile);
-	if (!objects.ApplySpawn(spawn, world, 1200, applied) || !applied || applied->m_objectType != GameData::EObjectType::Projectile ||
+	if (!objects.ApplySpawn(*spawn.m_upObject, world, 1200, applied) || !applied || applied->m_objectType != GameData::EObjectType::Projectile ||
 		applied->m_casterId != 77 || applied->m_skillId != 6 || objects.GetObjects().size() != 4) return false;
 	const auto projectileDestination = objects.GetDestination(id + 3);
 	if (!projectileDestination || projectileDestination->m_xCm != 500) return false;
@@ -150,8 +149,8 @@ inline bool TestObservedLongFrameTurn()
 	constexpr std::uint64_t id = 0x100000002ULL;
 	character->m_netEntityId = id;
 	spawn.m_upObject = std::move(character);
-	if (!objects.ApplySpawn(spawn, world, 100, applied) || !applied) return false;
-	Game::SNotiMoveStart start{};
+	if (!objects.ApplySpawn(*spawn.m_upObject, world, 100, applied) || !applied) return false;
+	Game::SMoveStartData start{};
 	start.m_netEntityId = id;
 	start.m_destXCm = 1000;
 	if (!objects.ApplyMoveStart(start, world)) return false;

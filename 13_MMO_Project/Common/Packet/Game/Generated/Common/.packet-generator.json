@@ -3,7 +3,7 @@
     "IncludePacketAll.g.h": "dcb4af178a7c2c1daab18eb6c4e2402dd45f0314037b2081ffa605f53c8a7fb3",
     "Login/Login.g.h": "fc061db0f9d525ed659e7f1f49a0d835cfeb5850dcd9c17eadaeff5068f599f6",
     "Login/LoginPacketAll.g.h": "a31d7891a0584676f30dc1b32f6d502cf195f8af201385dd2a5b12858287a3a0",
-    "PacketTypes.g.h": "d13c15791511a70eaa7124e5d431813a309c0e56619576f9e145392d0bd19d95",
+    "PacketTypes.g.h": "05d5f8001853a96eed0f2cc0ff659373502b3ec04612d7c7779e854e2cfccf2e",
     "Player/CharacterData.g.h": "dc5b50a0829defe86b694a4749e78fcdb7804ceec15b01bfee3b39753e4e5bb3",
     "Player/PlayerPacketAll.g.h": "84d119adec05745bb74b86d3db8e34382b973c6991a2f9414349428cd90a9d6b",
     "Skill/Skill.g.h": "1b234db10e7a212071e575b8ca69eb1b3c5d01f97493f61cf889753706b16e5b",
@@ -12,13 +12,17 @@
     "Skill/SkillHitData.g.h": "d8161172cfc34250786a5880e7fd1561a2c8eff6744bcb2902e92b5cd06860c8",
     "Skill/SkillPacketAll.g.h": "70b16e8e5c176d08e9fe608b78938baffc58cd3df83bef4409412d4e59cedb98",
     "World/Despawn.g.h": "64f19d6e421668249b386f50d5086e7849355abc50509812a94fb3c7aabdec9c",
+    "World/DespawnList.g.h": "5138d522cd413d1c7222ce8271af11a1d4b2a3a34d742c472b7e9b1d97c1b77f",
     "World/MoveStart.g.h": "98e75c692d807fdac7ae60e182dcf0754ae125bd29f0c13cdc006bc176dd9f33",
+    "World/MoveStartData.g.h": "08709a211f4cccf70697b30c722f32b8425abe11d231ea7ba632d4eb56d9c15d",
+    "World/MoveStartList.g.h": "b924506872b0b5fa5af22a2ecb54adc5197b1bf52ad1d3072a99004ff7dface5",
     "World/MoveStop.g.h": "5d7dc892b1dded165d4b0ad8b22a277151542377e82174c6778012de6a4374e8",
     "World/MoveSync.g.h": "3a68179079694390a58a7bbf6a36e0b23d1fe96694ddf2f3d8f6daced2b281d5",
     "World/Spawn.g.h": "fd4b5dfff717d90ff6b5f48ed0f9e3e0b35368aed09fbec33a20886dba52cb0f",
+    "World/SpawnList.g.h": "71340db1cf171540819daf6a394dbcc5cc9c13fc956e3148e8177342eb23889a",
     "World/WorldMove.g.h": "c5ed1335efcf8dbc894e6cbf414a50f348b1778fd25c5d8468dcc7b57209ac40",
     "World/WorldMoveCompletion.g.h": "2f6c896d7de5fe114c20f037fe6ce7ed247752a62c070f51f45267ad94c1528e",
-    "World/WorldPacketAll.g.h": "24673dac3a83c8d94829932fb6c5ecafbe646786298baa57443e717645718372"
+    "World/WorldPacketAll.g.h": "3cb0bd00d24652d9dbc27632969906238606797ea1e96765aa771a0fe362c2c7"
   },
   "role": "Common",
   "version": 1

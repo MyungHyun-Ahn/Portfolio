@@ -1,0 +1,9 @@
+# 한 플레이어에게 새로 보이는 객체들을 한 번에 알린다. 원소의 내용은 NotiSpawn과 같다.
+packets:
+  - name: NotiSpawnList
+    kind: noti
+    id: 21
+    direction: server_to_client
+    fields:
+      # 가장 큰 객체(닉네임 20자 캐릭터, 70바이트) 14개까지 패킷 최대 크기(1024바이트)에 들어간다.
+      - {name: objects, type: 'vector<ptr:ObjectData>', header: '../../Custom/ObjectData.h', max: 14}

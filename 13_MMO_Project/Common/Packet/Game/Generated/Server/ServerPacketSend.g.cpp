@@ -153,6 +153,14 @@ namespace Game
 		return MakePacket(packet);
 	}
 
+	ServerNetworkLib::SendPacketPtr MakePacketNotiDespawnList(
+		const std::vector<std::uint64_t> &netEntityIds) noexcept
+	{
+		SNotiDespawnList packet;
+		packet.m_netEntityIds = netEntityIds;
+		return MakePacket(packet);
+	}
+
 	ServerNetworkLib::SendPacketPtr MakePacketResMoveStart(
 		::GameData::EResultCode result) noexcept
 	{
@@ -174,6 +182,14 @@ namespace Game
 		packet.m_startYCm = startYCm;
 		packet.m_destXCm = destXCm;
 		packet.m_destYCm = destYCm;
+		return MakePacket(packet);
+	}
+
+	ServerNetworkLib::SendPacketPtr MakePacketNotiMoveStartList(
+		const std::vector<SMoveStartData> &moves) noexcept
+	{
+		SNotiMoveStartList packet;
+		packet.m_moves = moves;
 		return MakePacket(packet);
 	}
 
@@ -214,6 +230,14 @@ namespace Game
 	{
 		SNotiSpawn packet;
 		packet.m_upObject = std::move(upObject);
+		return MakePacket(packet);
+	}
+
+	ServerNetworkLib::SendPacketPtr MakePacketNotiSpawnList(
+		std::vector<std::unique_ptr<SObjectData>> objects) noexcept
+	{
+		SNotiSpawnList packet;
+		packet.m_objects = std::move(objects);
 		return MakePacket(packet);
 	}
 
@@ -309,6 +333,14 @@ namespace Game
 		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiDespawn));
 	}
 
+	bool CServerPacketSender::SendNotiDespawnList(
+		UINT64 sessionId,
+		const std::vector<std::uint64_t> &netEntityIds) noexcept
+	{
+		const auto spPacket = MakePacketNotiDespawnList(netEntityIds);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiDespawnList));
+	}
+
 	bool CServerPacketSender::SendResMoveStart(
 		UINT64 sessionId,
 		::GameData::EResultCode result) noexcept
@@ -327,6 +359,14 @@ namespace Game
 	{
 		const auto spPacket = MakePacketNotiMoveStart(netEntityId, startXCm, startYCm, destXCm, destYCm);
 		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiMoveStart));
+	}
+
+	bool CServerPacketSender::SendNotiMoveStartList(
+		UINT64 sessionId,
+		const std::vector<SMoveStartData> &moves) noexcept
+	{
+		const auto spPacket = MakePacketNotiMoveStartList(moves);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiMoveStartList));
 	}
 
 	bool CServerPacketSender::SendResMoveStop(
@@ -363,6 +403,14 @@ namespace Game
 	{
 		const auto spPacket = MakePacketNotiSpawn(std::move(upObject));
 		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiSpawn));
+	}
+
+	bool CServerPacketSender::SendNotiSpawnList(
+		UINT64 sessionId,
+		std::vector<std::unique_ptr<SObjectData>> objects) noexcept
+	{
+		const auto spPacket = MakePacketNotiSpawnList(std::move(objects));
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiSpawnList));
 	}
 
 	bool CServerPacketSender::SendResWorldMove(
