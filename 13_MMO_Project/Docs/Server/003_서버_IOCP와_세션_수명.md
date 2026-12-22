@@ -92,8 +92,18 @@ sequenceDiagram
 
 ## 4. 송신 큐와 `SendPacketPtr`
 
-1. 콘텐츠는 `MakePacket()`으로 만든 `SendPacketPtr`를 가지고 송신을 요청한다. 등록해 둔 세션 ID에 대한 요청이 유효 경로를 통과하면 `CSession::SendPacket()`이 버퍼 참조를 올리고 송신 큐에 넣는다. 큐에 들어간 참조는 호출자가 가진 핸들과 별개다. 현재 큐 상한 검사는 삽입 뒤에 하므로, 상한 초과 시에는 연결 종료를 요청하고 큐에 남은 참조를 정리 경로에서 반환한다.
-2. `PostSend()`는 `m_sendFlag`로 동시에 두 송신을 걸지 않도록 한다. 큐에서 꺼낸 버퍼를 프레이밍하고 `m_pSendBuffers`에 보관하며, 최대 `kWsasendMaxBufferCount`개의 `WSABUF`를 한 번의 `WSASend()`에 넘긴다. 같은 알림을 여러 세션에 공유하는 채팅 경로에서는 큐에 넣기 전에 한 번 프레이밍한다.
+1. 콘텐츠는 `MakePacket()`으로 만든 `SendPacketPtr`를 가지고 송신을 요청한다. `CServer::SendPacket()`은 큐에 넣기 전에 보내는 스레드에서 프레이밍한다(헤더, `Net`이면 체크섬과 인코딩까지). 이미 프레이밍한 버퍼는 건너뛰므로 같은 버퍼를 여러 세션에 보내도 한 번만 한다. 등록해 둔 세션 ID에 대한 요청이 유효 경로를 통과하면 `CSession::SendPacket()`이 버퍼 참조를 올리고 송신 큐에 넣는다. 큐에 들어간 참조는 호출자가 가진 핸들과 별개다. 송신 큐 상한(`MAX_PENDING_SEND_COUNT`)을 넘으면 연결 종료를 요청한다(`send_queue_overflow`).
+   - 세션은 송신 큐를 둘 가지고 수신 방식에 따라 하나만 쓴다. 넣는 스레드 수가 다르기 때문이며, NetworkLib은 락을 쓰지 않는다. 구분은 `CSession`의 `enqueueSendBuffer()`·`dequeueSendBuffer()`·`isSendQueueEmpty()`에만 있다.
+
+     | 수신 방식 | 송신 큐 | 넣는 쪽 | 상한을 넘으면 |
+     | --- | --- | --- | --- |
+     | `Mailbox` | `CLFSpscQueue`(고정 크기, 노드 할당 없음) | 세션을 소유한 콘텐츠 하나 | 넣지 않고 올린 참조를 되돌린다 |
+     | `Direct` | `CLfQueue`(넣을 때 노드 할당) | IOCP 워커, DB 콜백 등 여러 스레드 | 넣은 뒤 확인하고, 남은 참조는 `Clear()`가 내린다 |
+
+   - Mailbox에서 소유 콘텐츠는 한 번에 한 워커에서만 돌고, 맵 이동·워커 인계는 메일박스(락)를 거친다. 다른 콘텐츠 소속 플레이어에게 보낼 때나 DB 콜백에서는 직접 넣지 않고 소유 콘텐츠로 작업을 넘긴다.
+   - Direct는 어느 스레드에서 보내도 되지만, 서로 다른 스레드가 보낸 패킷 사이의 순서는 정해지지 않는다.
+   - 꺼내는 쪽은 두 방식 모두 `m_sendFlag`를 잡은 `PostSend()` 하나와, I/O 참조가 0일 때만 도는 `Clear()`다.
+2. `PostSend()`는 `m_sendFlag`로 동시에 두 송신을 걸지 않도록 한다. 큐에서 꺼낸 버퍼를 `m_pSendBuffers`에 보관하며, 최대 `kWsasendMaxBufferCount`개의 `WSABUF`를 한 번의 `WSASend()`에 넘긴다.
 3. `SendCompleted()`는 완료 묶음의 참조를 내리고 플래그를 풀어 다음 송신을 시도한다. 완료 처리에서 빠진 남은 묶음과 대기 큐는 `Clear()`에서 반환한다. **송신 요청이나 완료는 상대 앱이 패킷을 처리했다는 뜻이 아니다.**
 
 ## 5. 연결 종료와 슬롯 반환
@@ -115,7 +125,8 @@ sequenceDiagram
 - [CServer.cpp](../../Server/NetworkLib/CServer.cpp): `Start()` → `PostAcceptEx()` → `AcceptExCompleted()` → `WorkerThread()` → `Disconnect()`와 두 해제 함수.
 - [CSession.h](../../Server/NetworkLib/CSession.h), [CSession.cpp](../../Server/NetworkLib/CSession.cpp): 큐 등록과 `PostRecv()` / `RecvCompleted()`, `PostSend()` / `SendCompleted()`, `Clear()`.
 - [CChatServer.cpp](../../Tests/Chatting/Server/CChatServer.cpp), [CChatContents.cpp](../../Tests/Chatting/Server/CChatContents.cpp): 접속·퇴장 통지, 콘텐츠에서의 수신 큐 소비와 공용 알림 송신.
-- [Direct 수신 루프백](../../Tests/ServerRecvView/ServerRecvDirectTests.cpp)은 `python -B Tests/ServerRecvView/run_server_recv_view.py --direct`로 실행한다. 한 번에 보낸 여러 패킷이 순서대로 `OnRecv()`에 들어오고 수신 큐에는 남지 않는지, `false` 반환 뒤의 패킷은 넘기지 않고 세션이 끊겨 해제되는지 확인한다.
+- [Direct 수신 루프백](../../Tests/ServerRecvView/ServerRecvDirectTests.cpp)은 `python -B Tests/ServerRecvView/run_server_recv_view.py --direct`로 실행한다. 한 번에 보낸 여러 패킷이 순서대로 `OnRecv()`에 들어오고 수신 큐에는 남지 않는지, `false` 반환 뒤의 패킷은 넘기지 않고 세션이 끊겨 해제되는지, 여러 스레드가 한 세션에 동시에 보낸 패킷이 빠지거나 겹치지 않고 스레드별 순서대로 도착하는지 확인한다.
+- [송신 큐 포화 루프백](../../Tests/ServerRecvView/ServerSendQueueFullTests.cpp)은 `python -B Tests/ServerRecvView/run_server_recv_view.py --send-queue-full`로 실행한다. Mailbox 세션의 송신 큐가 가득 차면 넣지 못한 버퍼의 참조를 바로 되돌리고, 연결을 끊은 뒤 큐에 남은 버퍼의 참조까지 모두 내리는지 확인한다.
 - [수신 스코프 루프백](../../Tests/ServerRecvView/ServerRecvScopeTests.cpp)은 `python -B Tests/ServerRecvView/run_server_recv_view.py --scope`로 실행한다. 하나의 스코프에서 FIFO 수신, 단건 수신과의 혼용, 같은 슬롯의 다른 ID 및 해제 중 세션의 거절, 스코프 종료 전후의 단절 처리와 패킷 데이터 수명을 확인한다.
 - [채팅 루프백](../../Tests/Chatting/test_server_event_input.py)의 `chat`·`chat-lan`은 두 클라이언트 사이의 실제 왕복을 본다. [고정 맵 루프백](../../Tests/WorldServer/test_fixed_maps.py)의 `migration_round_trip`은 분할 입력 중 응답이 없고 프레임을 완성한 뒤 순서대로 응답하는지 본다. 소켓에서 나눠 보냈다는 사실만으로 개별 IOCP 완료 경계, View 주소 동일성 또는 풀 반환 횟수까지 확인한 것은 아니다.
 - 위 두 루프백은 세션이 남아 있을 때의 `Stop()` 전체 경로, 중단과 수락 완료의 경합, `AcceptEx` 즉시 실패·슬롯 포기, 슬롯 재사용 중 이전 ID 접근을 각각 검증하는 전용 시험은 아니다.

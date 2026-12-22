@@ -1,8 +1,11 @@
 #include "ServerNetworkLibPch.h"
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <latch>
 #include <mutex>
+#include <thread>
+#include <vector>
 
 namespace
 {
@@ -13,6 +16,9 @@ namespace
 	constexpr BYTE kPacketCode = 119;
 	// 이 내용의 패킷을 받으면 OnRecv가 false를 반환해 세션을 끊는다.
 	constexpr char kRejectPayload = 'x';
+	// 한 세션에 동시에 보내는 스레드 수와 스레드마다 보내는 패킷 수.
+	constexpr UINT32 kSenderCount = 4;
+	constexpr UINT32 kPacketsPerSender = 50000;
 
 	void Require(bool isOk, const char *pMessage)
 	{
@@ -93,6 +99,41 @@ namespace
 		}
 	}
 
+	// 본문은 보낸 스레드 번호(상위 8비트)와 그 스레드에서 보낸 순번(하위 24비트)이다.
+	void SendSequence(CServer &server, UINT64 sessionId, UINT32 sender)
+	{
+		for (UINT32 sequence = 0; sequence < kPacketsPerSender; ++sequence)
+		{
+			auto spPacket = SendPacketPtr::MakeShared();
+			*spPacket << ((sender << 24) | sequence);
+			Require(server.SendPacket(sessionId, spPacket.GetRealPtr()), "concurrent send was rejected");
+		}
+	}
+
+	// 모든 스레드의 패킷이 빠지거나 겹치지 않고, 스레드마다 보낸 순서대로 도착해야 한다.
+	void ReceiveSequences(SOCKET peer)
+	{
+		const DWORD timeoutMs = 3000;
+		Require(setsockopt(peer, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char *>(&timeoutMs), sizeof(timeoutMs)) == 0,
+			"client receive timeout setup failed");
+		std::array<UINT32, kSenderCount> nextSequences{};
+		for (UINT32 count = 0; count < kSenderCount * kPacketsPerSender; ++count)
+		{
+			char wire[sizeof(SPacketHeader) + sizeof(UINT32)];
+			Require(recv(peer, wire, sizeof(wire), MSG_WAITALL) == sizeof(wire), "concurrently sent packets were lost");
+			UINT32 payload = 0;
+			memcpy(&payload, wire + sizeof(SPacketHeader), sizeof(payload));
+			const UINT32 sender = payload >> 24;
+			Require(sender < kSenderCount && (payload & 0xffffff) == nextSequences[sender]++,
+				"concurrently sent packets were lost, duplicated or reordered");
+		}
+		// 총수가 맞아도 한 스레드가 더 보내고 다른 스레드가 덜 보냈을 수 있다.
+		for (const UINT32 nextSequence : nextSequences)
+		{
+			Require(nextSequence == kPacketsPerSender, "a sender did not deliver its exact packet count");
+		}
+	}
+
 	void WaitFor(const std::function<bool()> &isDone, const char *pMessage)
 	{
 		const auto deadline = std::chrono::steady_clock::now() + 3s;
@@ -122,8 +163,9 @@ int main(void)
 	g_pServer = &server;
 	g_pLogger = CLogger::GetInstance();
 	g_pLogger->SetMainDirectory(L"LogFile");
-	SServerNetworkSettings settings{"127.0.0.1", ntohs(address.sin_port), EPacketMode::Lan, 1, 1, 1, 1, kPacketCode};
+	SServerNetworkSettings settings{"127.0.0.1", ntohs(address.sin_port), EPacketMode::Lan, 1, 1, 4, 4, kPacketCode};
 	settings.m_recvMode = ERecvMode::Direct;
+	settings.m_maxPendingSendCount = kSenderCount * kPacketsPerSender;
 	std::thread worker([&]()
 	{
 		Require(server.Start(settings) != FALSE, "direct server startup failed");
@@ -143,6 +185,16 @@ int main(void)
 	Require(server.GetPayloads() == "abc", "OnRecv order mismatch");
 	Require(!server.AcquireRecvSession(sessionId).PopRecvPacket(), "direct mode left a packet in the receive queue");
 	Require(server.GetSessionCount() == 1 && !server.m_hasLeft.load(), "session closed while OnRecv returned true");
+
+	// Direct는 DB 콜백처럼 IOCP 워커가 아닌 스레드도 응답을 보낼 수 있다. 여러 스레드가 한 세션에 동시에 보낸다.
+	{
+		std::vector<std::jthread> senders;
+		for (UINT32 sender = 0; sender < kSenderCount; ++sender)
+		{
+			senders.emplace_back([&server, sessionId, sender]() { SendSequence(server, sessionId, sender); });
+		}
+		ReceiveSequences(peer);
+	}
 
 	// OnRecv가 false를 반환하면 같은 수신에 뒤따른 패킷은 넘기지 않고 세션을 끊는다.
 	SendPayloads(peer, "dxe");

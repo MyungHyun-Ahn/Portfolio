@@ -60,6 +60,14 @@ namespace MHLib::containers
 			return true;
 		}
 
+		// 꺼낼 것이 없으면 true다. 소비자가 부르면 false일 때 반드시 하나 이상 꺼낼 수 있다.
+		// 다른 스레드에서는 두 인덱스를 따로 읽는 사이에 큐가 바뀔 수 있어, 어느 한 시점의 상태라고 보장하지 않는다.
+		[[nodiscard]]
+		bool IsEmpty() const noexcept
+		{
+			return m_readIndex.load(std::memory_order_acquire) == m_writeIndex.load(std::memory_order_acquire);
+		}
+
 	private:
 		static std::size_t slotCount(std::size_t capacity)
 		{

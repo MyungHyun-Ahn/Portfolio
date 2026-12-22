@@ -1,4 +1,4 @@
-"""Build and run the Windows x64 receive-completion or receive-scope fixture."""
+"""Build and run the Windows x64 receive-completion, receive-scope, direct-receive or send-queue fixture."""
 
 import argparse
 import os
@@ -102,6 +102,7 @@ def main():
     mode.add_argument("--benchmark", type=int, choices=range(2, 22), metavar="SAMPLES")
     mode.add_argument("--scope", action="store_true", help="run the scoped-receive loopback regression")
     mode.add_argument("--direct", action="store_true", help="run the direct-receive (OnRecv) loopback regression")
+    mode.add_argument("--send-queue-full", action="store_true", help="run the Mailbox send-queue overflow loopback regression")
     options = parser.parse_args()
     if sys.platform != "win32":
         parser.error("Windows x64 and MSVC are required")
@@ -122,13 +123,14 @@ def main():
         with tempfile.TemporaryDirectory(prefix="run-", dir=build) as run_dir:
             run = Path(run_dir)
             fixture = ("ServerRecvScopeTests" if options.scope else
-                       "ServerRecvDirectTests" if options.direct else "ServerRecvViewMock")
+                       "ServerRecvDirectTests" if options.direct else
+                       "ServerSendQueueFullTests" if options.send_queue_full else "ServerRecvViewMock")
             exe = run / f"{fixture}.exe"
             args = [compiler, "/nologo", "/std:c++20", "/EHsc", "/O2", "/MD", "/W3", "/WX", "/utf-8",
                     "/DUNICODE", "/D_UNICODE", "/DNDEBUG", *(f"/I{path}" for path in (NETWORK, SERVER, MHLIB)),
                     str(HERE / f"{fixture}.cpp"), *libraries, f"/Fe:{exe}", "/link", "/LTCG"]
             subprocess.run(args, cwd=run, env=env, check=True, timeout=180)
-            if options.scope or options.direct:
+            if options.scope or options.direct or options.send_queue_full:
                 subprocess.run([str(exe)], cwd=run, env=env, check=True, timeout=15)
                 return 0
             for producers in options.producers:

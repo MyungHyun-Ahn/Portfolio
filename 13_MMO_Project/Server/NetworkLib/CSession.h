@@ -10,6 +10,7 @@ namespace ServerNetworkLib
 		CSession() noexcept
 			: m_sessionSocket(INVALID_SOCKET)
 			, m_sessionId(0)
+			, m_spscSendBufferQueue(g_pServer->GetRecvMode() == ERecvMode::Mailbox ? sm_maxPendingSendCount : 1)
 		{
 			// + 0 : AcceptEx
 			// + 1 : Recv
@@ -57,12 +58,10 @@ namespace ServerNetworkLib
 		// 인큐할 때 직렬화 버퍼의 포인터를 인큐
 
 
-		// 큐 상한(maxPendingCount)은 설정값이다. WSASend 한 번에는 kWsasendMaxBufferCount개씩 나눠 보낸다.
-		inline bool SendPacket(CSerializableBuffer *pMessage, INT maxPendingCount) noexcept
+		// 큐 상한(sm_maxPendingSendCount)은 설정값이고, 넘으면 FALSE다. WSASend 한 번에는 kWsasendMaxBufferCount개씩 나눠 보낸다.
+		inline bool SendPacket(CSerializableBuffer *pMessage) noexcept
 		{
-			pMessage->IncreaseRef();
-			m_lfSendBufferQueue.Enqueue(pMessage);
-			if (m_lfSendBufferQueue.GetUseSize() > maxPendingCount)
+			if (!enqueueSendBuffer(pMessage))
 				return FALSE;
 
 			InterlockedOr(&m_sendFlag, sm_enqueueFlag);
@@ -101,6 +100,42 @@ namespace ServerNetworkLib
 		[[nodiscard]]
 		bool deliverPacket(CSerializableBufferView *pView) noexcept;
 
+		// 송신 큐는 수신 방식에 따라 둘 중 하나만 쓴다. 아래 세 함수만 둘을 구분한다.
+		// - Mailbox: 넣는 쪽이 세션을 소유한 콘텐츠 하나라 SPSC 큐를 쓴다. 가득 차면 넣지 않는다.
+		// - Direct: IOCP 워커, DB 콜백 등 여러 스레드가 넣을 수 있어 CLfQueue를 쓴다. 넣은 뒤 상한을 확인한다.
+		// - 꺼내는 쪽은 두 방식 모두 m_sendFlag를 잡은 PostSend 하나다(Clear는 I/O 참조가 0일 때만 돈다).
+		[[nodiscard]]
+		inline bool enqueueSendBuffer(CSerializableBuffer *pMessage) noexcept
+		{
+			// 넣자마자 PostSend가 보내고 참조를 내릴 수 있으므로 두 방식 모두 넣기 전에 참조를 올린다.
+			if (g_pServer->GetRecvMode() == ERecvMode::Mailbox)
+			{
+				pMessage->IncreaseRef();
+				if (m_spscSendBufferQueue.TryEnqueue(pMessage))
+					return true;
+
+				// 호출자가 참조를 하나 더 들고 있어 0이 되지 않는다.
+				pMessage->DecreaseRef();
+				return false;
+			}
+
+			if (g_pServer->GetRecvMode() == ERecvMode::Direct)
+			{
+				// 상한을 넘었어도 큐에 들어갔으므로 참조는 Clear가 내린다.
+				pMessage->IncreaseRef();
+				m_lfSendBufferQueue.Enqueue(pMessage);
+				return m_lfSendBufferQueue.GetUseSize() <= sm_maxPendingSendCount;
+			}
+
+			return false;
+		}
+
+		[[nodiscard]]
+		bool dequeueSendBuffer(CSerializableBuffer *&pOutMessage) noexcept;
+
+		[[nodiscard]]
+		bool isSendQueueEmpty() const noexcept;
+
 	private:
 		// 패딩 계산해서 세션 크기 최적화
 		// + Interlock 사용하는 변수들은 캐시라인 띄워놓기
@@ -120,7 +155,9 @@ namespace ServerNetworkLib
 		LONG		m_sendFlag = FALSE;
 		USHORT		m_clientPort;
 		char		m_dummy01[2]; // 패딩 계산용
-		CLfQueue<CSerializableBuffer *> m_lfSendBufferQueue;
+		// Send 큐. Direct는 m_lfSendBufferQueue, Mailbox는 m_spscSendBufferQueue만 쓴다.
+		MHLib::containers::CLfQueue<CSerializableBuffer *> 		m_lfSendBufferQueue;
+		MHLib::containers::CLFSpscQueue<CSerializableBuffer *> 	m_spscSendBufferQueue;
 		// m_pMyOverlappedStartAddr
 		//  + 0 : ACCEPTEX
 		//  + 1 : RECV
@@ -140,7 +177,9 @@ namespace ServerNetworkLib
 
 		inline static MHLib::memory::CTlsMemoryPoolManager<CSession, 16, 4> sm_sessionPool =
 			MHLib::memory::CTlsMemoryPoolManager<CSession, 16, 4>();
-		inline static LONG sm_releaseFlag = 0x80000000;
-		inline static LONG sm_enqueueFlag = 0x80000000;
+		inline static LONG 	sm_releaseFlag = 0x80000000;
+		inline static LONG 	sm_enqueueFlag = 0x80000000;
+		// 세션 송신 큐 상한. CServer::Start가 첫 세션을 만들기 전에 MAX_PENDING_SEND_COUNT로 채운다.
+		inline static INT 	sm_maxPendingSendCount = 0;
 	};
 }

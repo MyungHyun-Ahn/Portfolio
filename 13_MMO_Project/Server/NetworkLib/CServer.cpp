@@ -23,6 +23,8 @@ CServer *g_pServer = nullptr;
 		m_recvMode = settings.m_recvMode;
 		m_maxSessionCount = settings.m_maxSessionCount;
 		m_maxPendingSendCount = settings.m_maxPendingSendCount;
+		// 세션 풀은 처음 꺼낼 때(아래 AcceptEx 준비) 세션을 만들고, Mailbox면 그때 송신 큐를 이 크기로 잡는다.
+		CSession::sm_maxPendingSendCount = m_maxPendingSendCount;
 		m_acceptExCount = settings.m_acceptExCount;
 		int retVal;
 		int errVal;
@@ -274,7 +276,7 @@ CServer *g_pServer = nullptr;
 			return false;
 		}
 
-		const bool isAccepted = pSession->SendPacket(pSBuffer, m_maxPendingSendCount);
+		const bool isAccepted = pSession->SendPacket(pSBuffer);
 		if (isAccepted && sm_isDeferringSend)
 		{
 			// 세션당 한 번만 목록에 올린다. 송신 시작은 FlushDeferredSend()가 IOCP 워커에 넘긴다.

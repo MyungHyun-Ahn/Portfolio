@@ -17,6 +17,37 @@ namespace ServerNetworkLib
 		return isHandled;
 	}
 
+	bool CSession::dequeueSendBuffer(CSerializableBuffer *&pOutMessage) noexcept
+	{
+		if (g_pServer->GetRecvMode() == ERecvMode::Mailbox)
+		{
+			return m_spscSendBufferQueue.TryDequeue(pOutMessage);
+		}
+
+		if (g_pServer->GetRecvMode() == ERecvMode::Direct)
+		{
+			// 빈 큐에 Dequeue하면 개수가 잠깐 -1이 되어 넣는 쪽이 잘못 읽는다. 꺼내는 쪽이 하나라 개수를 먼저 봐도 된다.
+			return m_lfSendBufferQueue.GetUseSize() > 0 && m_lfSendBufferQueue.Dequeue(&pOutMessage);
+		}
+
+		return false;
+	}
+
+	bool CSession::isSendQueueEmpty() const noexcept
+	{
+		if (g_pServer->GetRecvMode() == ERecvMode::Mailbox)
+		{
+			return m_spscSendBufferQueue.IsEmpty();
+		}
+
+		if (g_pServer->GetRecvMode() == ERecvMode::Direct)
+		{
+			return m_lfSendBufferQueue.GetUseSize() <= 0;
+		}
+
+		return true;
+	}
+
 	// 분할 패킷을 이어 붙이고 완성된 패킷을 검증해서 수신 방식대로 넘긴다.
 	bool CSession::RecvCompleted(int size) noexcept
 	{
@@ -308,12 +339,10 @@ namespace ServerNetworkLib
 	{
 		int errVal;
 		int retVal;
-		int sendUseSize;
 
 		if (!isSendFlag)
 		{
-			sendUseSize = m_lfSendBufferQueue.GetUseSize();
-			if (sendUseSize <= 0)
+			if (isSendQueueEmpty())
 			{
 				return FALSE;
 			}
@@ -324,8 +353,7 @@ namespace ServerNetworkLib
 			}
 		}
 
-		sendUseSize = m_lfSendBufferQueue.GetUseSize();
-		if (sendUseSize <= 0)
+		if (isSendQueueEmpty())
 		{
 			LONG beforeSendFlag = InterlockedCompareExchange(&m_sendFlag, FALSE, TRUE);
 			if ((beforeSendFlag & sm_enqueueFlag) == sm_enqueueFlag) // 최상위 비트 켜졌으면
@@ -346,23 +374,14 @@ namespace ServerNetworkLib
 
 		WSABUF wsaBuf[kWsasendMaxBufferCount];
 
-		m_sendCount = min(sendUseSize, kWsasendMaxBufferCount);
-		// WSASEND_MAX_BUFFER_COUNT 만큼 1초에 몇번 보내는지 카운트
-		// 이 수치가 높다면 더 늘릴 것
-		if (m_sendCount == kWsasendMaxBufferCount)
-			InterlockedIncrement(&g_networkCounters.m_maxSendCount);
-
+		// 비어 있지 않음을 확인했으므로 하나 이상 꺼낸다.
 		int count;
-		for (count = 0; count < m_sendCount; count++)
+		for (count = 0; count < kWsasendMaxBufferCount; count++)
 		{
 			CSerializableBuffer *pSBuffer;
-			// 못꺼낸 것
-			if (!m_lfSendBufferQueue.Dequeue(&pSBuffer))
+			if (!dequeueSendBuffer(pSBuffer))
 			{
-				g_pLogger->WriteLog(ELogLevel::Error, L"NetworkLib", m_sessionId, std::source_location::current(),
-					L"event=send_dequeue_failed | 송신 큐에서 패킷을 꺼내지 못했습니다.");
-				// 말도 안되는 상황
-				MHLib::diagnostics::CCrashDump::Crash();
+				break;
 			}
 
 			wsaBuf[count].buf = pSBuffer->GetBufferPtr();
@@ -370,6 +389,12 @@ namespace ServerNetworkLib
 
 			m_pSendBuffers[count] = pSBuffer;
 		}
+		m_sendCount = count;
+
+		// WSASEND_MAX_BUFFER_COUNT 만큼 1초에 몇번 보내는지 카운트
+		// 이 수치가 높다면 더 늘릴 것
+		if (m_sendCount == kWsasendMaxBufferCount)
+			InterlockedIncrement(&g_networkCounters.m_maxSendCount);
 
 		InterlockedAnd(&m_sendFlag, TRUE);
 
@@ -422,34 +447,18 @@ namespace ServerNetworkLib
 
 		m_sendCount = 0;
 
-		LONG useBufferSize = m_lfSendBufferQueue.GetUseSize();
-		for (int i = 0; i < useBufferSize; i++)
+		// I/O 참조가 0일 때만 불려 PostSend와 겹치지 않는다. 이때는 이 함수가 송신 큐의 소비자다.
+		CSerializableBuffer *pSendBuffer;
+		while (dequeueSendBuffer(pSendBuffer))
 		{
-			CSerializableBuffer *pBuffer;
-			// 못꺼낸 것
-			if (!m_lfSendBufferQueue.Dequeue(&pBuffer))
-			{
-				g_pLogger->WriteLog(ELogLevel::Error, L"NetworkLib", m_sessionId, std::source_location::current(),
-					L"event=send_dequeue_failed | 송신 큐에서 패킷을 꺼내지 못했습니다.");
-				// 말도 안되는 상황
-				CCrashDump::Crash();
-			}
-
 			// RefCount를 낮추고 0이라면 보낸 거 삭제
-			if (pBuffer->DecreaseRef() == 0)
+			if (pSendBuffer->DecreaseRef() == 0)
 			{
-				CSerializableBuffer::Free(pBuffer);
+				CSerializableBuffer::Free(pSendBuffer);
 			}
 		}
 
-		useBufferSize = m_lfSendBufferQueue.GetUseSize();
-		if (useBufferSize != 0)
-		{
-			g_pLogger->WriteLog(ELogLevel::Error, L"NetworkLib", m_sessionId, std::source_location::current(),
-				L"event=send_queue_not_empty | 세션 정리 후에도 송신 큐에 패킷이 남아 있습니다.");
-		}
-
-		useBufferSize = m_recvMsgQueue.GetUseSize();
+		LONG useBufferSize = m_recvMsgQueue.GetUseSize();
 		for (int i = 0; i < useBufferSize; i++)
 		{
 			CSerializableBufferView *pBuffer;

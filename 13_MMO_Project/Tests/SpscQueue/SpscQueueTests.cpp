@@ -33,20 +33,20 @@ bool ChecksRingBoundaries()
 {
 	CLFSpscQueue<int> queue(3);
 	int outValue = -1;
-	if (queue.TryDequeue(outValue) || outValue != -1)
+	if (queue.TryDequeue(outValue) || outValue != -1 || !queue.IsEmpty())
 		return false;
 
 	for (int sequence = 0; sequence < 300; sequence += 3)
 	{
 		if (!queue.TryEnqueue(sequence) || !queue.TryEnqueue(sequence + 1) || !queue.TryEnqueue(sequence + 2)
-			|| queue.TryEnqueue(-1))
+			|| queue.TryEnqueue(-1) || queue.IsEmpty())
 			return false;
 		for (int offset = 0; offset < 3; ++offset)
 		{
 			if (!queue.TryDequeue(outValue) || outValue != sequence + offset)
 				return false;
 		}
-		if (queue.TryDequeue(outValue) || outValue != sequence + 2)
+		if (queue.TryDequeue(outValue) || outValue != sequence + 2 || !queue.IsEmpty())
 			return false;
 	}
 	return true;

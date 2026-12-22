@@ -26,6 +26,9 @@ struct SServerNetworkSettings;
 		}
 
 		// true는 정상 송신 대상으로 접수했다는 뜻이며, 전송이나 클라이언트 수신 완료는 아니다.
+		// - Mailbox: 한 세션에는 그 세션을 소유한 콘텐츠 하나만 넣는다(세션 송신 큐가 SPSC다).
+		//   다른 콘텐츠 소속 플레이어에게 보낼 때나 DB 콜백에서는 직접 넣지 않고 소유 콘텐츠로 작업을 넘긴다.
+		// - Direct: 어느 스레드에서 보내도 된다. 서로 다른 스레드가 보낸 패킷 사이의 순서는 정해지지 않는다.
 		bool SendPacket(const UINT64 sessionId, CSerializableBuffer *pSBuffer) noexcept;
 		// Begin 뒤 이 스레드의 SendPacket은 송신 큐에 넣기만 하고 WSASend를 시작하지 않는다.
 		// Flush가 받을 것이 생긴 세션마다 한 번 IOCP 워커에 송신 시작을 넘긴다. 맵 프레임 앞뒤에서 부른다.
