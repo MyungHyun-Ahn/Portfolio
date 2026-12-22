@@ -1,0 +1,74 @@
+function,incl_pct,self_pct
+"ServerNetworkLib::CServer::WorkerThread",65.711,7.114
+"ServerNetworkLib::CSession::PostSend",45.053,2.747
+"std::thread::_Invoke >,0,1,2>",30.843,0
+"ContentsRuntimeLib::CContentsRuntime::runWorker",30.843,0.085
+"GameServer::Map::CMap::OnUpdate",30.297,1.16
+"GameServer::CGameServer::DrainPlayerPackets",11.617,0.409
+"GameServer::Map::CMap::movePlayerSector",11.157,0
+"GameServer::CGameServer::SendPacketToPlayers",11.071,2.252
+"GameServer::Map::CMap::SendToPlayersInView",10.167,0.87
+"GameServer::CGameServer::HandleReqMoveStart",8.871,0.034
+"Game::`anonymous namespace'::HandlePacket",8.871,0
+"Game::CServerPacketSender::SendPacket",8.7,8.53
+"GameServer::Map::Sector::CSectorGrid::forEachSectorInViewExcept",8.325,0.017
+"std::_Func_impl_no_alloc,bool,GameServer::Map::Sector::CSector const &>::_Do_call",8.308,0.392
+"std::_Func_impl_no_alloc,bool,GameServer::Object::CObject const &>::_Do_call",4.777,0.273
+"GameServer::CGameServer::SendPacketToPlayer",2.047,0.119
+"Game::MakePacketNotiSpawn",1.894,0.768
+"Game::MakePacketNotiDespawn",1.825,1.16
+"NetworkCommonLib::CSerializableBuffer::Alloc",1.501,1.501
+"GameServer::Skill::CSkillManager::activate",1.501,0.017
+"ServerNetworkLib::CServer::SendPacket",1.45,0.751
+"GameServer::CGameServer::HandleReqSkill",1.399,0.017
+"GameServer::Skill::CSkillManager::UseSkill",1.365,0
+"ServerNetworkLib::CSession::PostRecv",1.194,0
+"GameServer::Object::Character::CCharacter::MakeSpawnData",1.177,0.409
+"operator new",1.143,0
+"GameServer::Session::CPlayerSessionRegistry::GetSessionId",0.972,0.307
+"NetworkCommonLib::EncodePacket",0.836,0.734
+"MHLib::utils::CLogger::WriteLog",0.819,0.051
+"std::_Func_impl_no_alloc,void,enum GameServer::PlayerId>::_Do_call",0.734,0.154
+"std::thread::_Invoke >,0>",0.716,0.051
+"httplib::detail::select_impl",0.614,0
+"GameServer::Skill::CSkillManager::completeCast",0.58,0
+"GameServer::Map::Sector::CSectorGrid::ForEachObjectInBounds",0.546,0.119
+"GameServer::Map::CMap::ForEachObjectInArea",0.529,0
+"std::chrono::steady_clock::now",0.512,0.017
+"GameServer::Object::CObject::OnUpdate",0.478,0.034
+"GameCoreLib::Movement::CMovementComponent::GetDestination",0.409,0.409
+"GameServer::Object::Character::CCharacter::getMoveSpeedCmPerSecond",0.341,0.341
+"MHLib::containers::CLfQueue::Dequeue",0.273,0.273
+"MHLib::utils::CProfilePoint::Record",0.205,0.205
+"GameServer::Object::CObject::fillSpawnData",0.188,0.034
+"ServerNetworkLib::CSession::RecvCompleted",0.171,0.102
+"GameServer::Map::Sector::CSectorGrid::MoveObject",0.154,0.017
+"GameServer::Map::CMap::collectPlayersInView",0.119,0.102
+"NetworkCommonLib::CSerializableBuffer::freePooledBuffer",0.119,0.051
+"GameServer::Map::Spawner::CSpawner::Update",0.119,0.017
+"NetworkCommonLib::CEncryption::CalCheckSum",0.102,0.102
+"Game::MakePacketNotiMoveStart",0.102,0.051
+"GameCoreLib::Movement::CMovementComponent::Update",0.085,0.051
+"MHLib::memory::CTlsMemoryPool::alloc",0.068,0.068
+"NetworkCommonLib::CSerializableBufferView::Free",0.068,0.051
+"Game::SObjectData::Serialize",0.068,0.051
+"std::_Hash,std::_Uhash_compare,std::equal_to >,std::allocator > >,0> >::find",0.051,0.051
+"MHLib::memory::CTlsMemoryPool::free",0.051,0.051
+"GameServer::Map::Sector::CSector::LeaveObject",0.051,0.051
+"GameServer::Object::SkillObject::CAreaEffect::MakeSpawnData",0.051,0.017
+"std::_Hash > >,std::_Uhash_compare,std::equal_to >,std::allocator > > > >,0> >::contains",0.034,0.034
+"GameServer::Session::CPlayerSessionRegistry::GetPlayerId",0.034,0.034
+"std::_Hash,std::_Uhash_compare,std::equal_to >,std::allocator > >,0> >::emplace const &>",0.034,0.017
+"std::_Func_impl_no_alloc::_Do_call",0.017,0.017
+"ServerNetworkLib::CSession::deliverPacket",0.017,0.017
+"GameServer::Session::CPlayerSessionRegistry::GetOwner",0.017,0.017
+"GameServer::Map::Sector::CSectorGrid::FindCell",0.017,0.017
+"GameData::Server::GameCheck::CGameCheckKeyTableBase::Find",0.017,0.017
+"GameCoreLib::Movement::CMovementComponent::OnPositionCommitted",0.017,0.017
+"GameCoreLib::Geometry::GetShapeBounds",0.017,0.017
+"Game::SNotiMoveStart::Serialize",0.017,0.017
+"Game::SCharacterObjectData::writeExtra",0.017,0.017
+"Game::MakePacketResMoveStart",0.017,0.017
+"Game::MakePacketNotiSkill",0.017,0.017
+"floor",0.017,0.017
+"__chkstk",0.017,0.017
