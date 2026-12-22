@@ -103,8 +103,8 @@ def set_send_parameters(fields):
             used.add(name)
         cpp_type = field['cpp_type']
         field['parameter'] = f'const {cpp_type} &{name}' if field['copy_by_ref'] else f'{cpp_type} {name}'
-        # 기반 포인터 필드는 소유권을 패킷으로 옮긴다.
-        field['argument'] = f'std::move({name})' if 'pointee' in field else name
+        # 기반 포인터 필드와 그 목록은 소유권을 패킷으로 옮긴다.
+        field['argument'] = f'std::move({name})' if 'pointee' in field or 'element_pointee' in field else name
 
 
 def check_name(name, context):
@@ -162,6 +162,15 @@ def read_enum_values(path, name):
     return values
 
 
+def parse_pointer(name, type_name, header):
+    # 'ptr:ObjectData' -> 'SObjectData'. 손으로 쓴 ISerializable 기반 타입이고 header가 그 정의다.
+    base = type_name.removeprefix('ptr:')
+    check_name(base, 'pointer base type')
+    if not isinstance(header, str) or not CUSTOM_HEADER.fullmatch(header):
+        raise GenerationError(f'{name}.header must be a relative .h path')
+    return f'S{base}'
+
+
 def parse_field(value, struct_headers, struct_wire_bytes, enum_csv):
     value = mapping(value, ('name', 'type'), ('bytes', 'code_units', 'wire', 'header', 'max'))
     name, field_type = value['name'], value['type']
@@ -182,20 +191,22 @@ def parse_field(value, struct_headers, struct_wire_bytes, enum_csv):
     if container := CONTAINER.fullmatch(field_type):
         # vector<원소>, umap<키, 값>. 받는 쪽이 할당 전에 개수를 검사하도록 최대 개수(max)를 반드시 적는다.
         kind = container[1]
-        mapping(value, ('name', 'type', 'max'))
+        element_names = [element_name.strip() for element_name in container[2].split(',')]
+        # 손으로 쓴 기반 타입의 포인터는 vector의 원소로만 받는다.
+        is_pointer = kind == 'vector' and element_names[0].startswith('ptr:')
+        mapping(value, ('name', 'type', 'max', 'header') if is_pointer else ('name', 'type', 'max'))
         max_count = value['max']
         if not integer(max_count, 1, MAX_CONTAINER_COUNT):
             raise GenerationError(f'{name}.max must be an integer from 1 to {MAX_CONTAINER_COUNT}')
         template, system_header, element_count = CONTAINER_TYPES[kind]
-        element_names = [element_name.strip() for element_name in container[2].split(',')]
         if len(element_names) != element_count:
             raise GenerationError(f'unsupported type: {field_type!r}')
         *key_names, element_name = element_names
-        # 키는 정수만, 원소(값)는 정수나 공개 구조체만 받는다. 컨테이너·문자열·수기 타입은 원소가 될 수 없다.
+        # 키는 정수만, 원소(값)는 정수나 공개 구조체만 받는다. 컨테이너와 문자열은 원소가 될 수 없다.
         if any(key_name not in INTEGER_TYPES for key_name in key_names):
             raise GenerationError(f'{name}: container key must be a fixed-width integer type')
         field = dict(member=member, copy_by_ref=True, field_type=field_type, allocates=True, container=kind,
-                     max_count=max_count, system_header=system_header)
+                     max_count=max_count, max_name=f'kMax{member[2].upper()}{member[3:]}', system_header=system_header)
         # 원소 하나의 전송 바이트 수. 받는 쪽이 남은 본문에 개수만큼 들어 있는지 할당 전에 확인하는 데 쓴다.
         field['element_wire_bytes'] = sum(integer_wire_bytes(key_name) for key_name in key_names)
         if element_name in INTEGER_TYPES:
@@ -205,6 +216,14 @@ def parse_field(value, struct_headers, struct_wire_bytes, enum_csv):
             field['element_type'] = f'S{element_name}'
             field['element_wire_bytes'] += struct_wire_bytes[element_name]
             field['element_struct_header'] = struct_headers[element_name]
+        elif is_pointer:
+            field['element_pointee'] = parse_pointer(name, element_name, value['header'])
+            field['element_type'] = f"std::unique_ptr<{field['element_pointee']}>"
+            # 손으로 쓴 타입이라 크기를 모른다. 맨 앞의 종류 1바이트는 반드시 있다.
+            field['element_wire_bytes'] += 1
+            field['custom_header'] = value['header']
+            # 복사할 수 없으므로 값으로 받아 패킷으로 옮긴다.
+            field.update(copy_by_ref=False, allocates=False)
         else:
             raise GenerationError(f'{name}: unsupported container element type: {element_name!r}')
         if key_names:
@@ -214,14 +233,10 @@ def parse_field(value, struct_headers, struct_wire_bytes, enum_csv):
     if field_type.startswith('ptr:'):
         # 손으로 쓴 ISerializable 기반 타입을 unique_ptr로 담는다. 파생 타입의 선택과 직렬화는 그 타입이 맡는다.
         mapping(value, ('name', 'type', 'header'))
-        base = field_type.removeprefix('ptr:')
-        check_name(base, 'pointer base type')
-        header = value['header']
-        if not isinstance(header, str) or not CUSTOM_HEADER.fullmatch(header):
-            raise GenerationError(f'{name}.header must be a relative .h path')
+        pointee = parse_pointer(name, field_type, value['header'])
         member = 'm_up' + ''.join(word.capitalize() for word in (first, *words))
-        return dict(member=member, cpp_type=f'std::unique_ptr<S{base}>', copy_by_ref=False, field_type=field_type,
-                    pointee=f'S{base}', custom_header=header)
+        return dict(member=member, cpp_type=f'std::unique_ptr<{pointee}>', copy_by_ref=False, field_type=field_type,
+                    pointee=pointee, custom_header=value['header'])
     if field_type in FIXED_TYPES:
         scalar, size_key = FIXED_TYPES[field_type]
         mapping(value, ('name', 'type', size_key))
@@ -418,9 +433,10 @@ def render_protocol(contents, packets, reserved, namespace, client_class, member
         send_stem = client_class if side == 'Client' else 'ServerPacketSend'
         # 송신 함수의 선언에 이름이 나오는 구조체는 전방 선언한다. 컨테이너는 원소 구조체를 선언한다.
         struct_types = dict.fromkeys(
-            field['element_type'] if 'element_struct_header' in field else field.get('pointee', field['cpp_type'])
+            field['element_type'] if 'element_struct_header' in field
+            else field.get('pointee') or field.get('element_pointee') or field['cpp_type']
             for packet in send for field in packet['fields']
-            if 'struct_header' in field or 'pointee' in field or 'element_struct_header' in field)
+            if any(key in field for key in ('struct_header', 'pointee', 'element_struct_header', 'element_pointee')))
         enum_types = dict.fromkeys(field['enum_name'] for packet in send for field in packet['fields'] if 'enum_name' in field)
         sides.append({f'{send_stem}.g.{ext}': render(f'send_{ext}.j2', side=side, packets=send,
                                                    receive=receive, send_stem=send_stem,

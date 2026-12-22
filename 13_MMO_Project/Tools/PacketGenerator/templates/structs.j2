@@ -31,6 +31,15 @@
 			{
 				buffer << key << value;
 			}
+{% elif field.element_pointee is defined %}
+			for (const auto &upElement : {{ field.member }})
+			{
+				if (upElement == nullptr)
+				{
+					return false;
+				}
+				buffer << *upElement;
+			}
 {% else %}
 			for (const auto &element : {{ field.member }})
 			{
@@ -40,10 +49,10 @@
 {% endmacro %}
 {% macro read_container(field, input) %}
 			{
-				// 개수가 최대 이하이고 남은 본문에 그만큼 들어 있는지 검사한 뒤에 할당한다. 원소 하나는 {{ field.element_wire_bytes }}바이트다.
+				// 개수가 최대 이하이고 남은 본문에 그만큼 들어 있는지 검사한 뒤에 할당한다. 원소 하나는 {{ field.element_wire_bytes }}바이트{{ ' 이상이다' if field.element_pointee is defined else '다' }}.
 				std::uint16_t count{};
 				{{ input }} >> count;
-				if (!{{ input }}.IsValid() || count > {{ field.max_count }} || count > {{ input }}.GetDataSize() / {{ field.element_wire_bytes }})
+				if (!{{ input }}.IsValid() || count > {{ field.max_name }} || count > {{ input }}.GetDataSize() / {{ field.element_wire_bytes }})
 				{
 					return false;
 				}
@@ -55,6 +64,14 @@
 					{{ field.key_type }} key{};
 					{{ input }} >> key;
 {% endif %}
+{% if field.element_pointee is defined %}
+					auto upElement = {{ field.element_pointee }}::ReadFrom({{ input }});
+					if (upElement == nullptr)
+					{
+						return false;
+					}
+					{{ field.member }}.push_back(std::move(upElement));
+{% else %}
 					{{ field.element_type }} element{};
 {% if field.element_struct_header is defined %}
 					if (!{{ input }}.IsValid() || !element.Deserialize({{ input }}))
@@ -77,6 +94,7 @@
 {% else %}
 					{{ field.member }}.push_back(element);
 {% endif %}
+{% endif %}
 				}
 			}
 {% endmacro %}
@@ -88,6 +106,12 @@ namespace {{ namespace }}
 	{
 {% if packet.id is defined %}
 		static constexpr EPacketType kPacketType = EPacketType::{{ packet.name }};
+{% for field in packet.fields if field.container is defined %}
+{% if loop.first %}
+		// 목록마다 담을 수 있는 최대 개수(스키마의 max)다. 넘으면 직렬화와 역직렬화가 실패한다.
+{% endif %}
+		static constexpr std::size_t {{ field.max_name }} = {{ field.max_count }};
+{% endfor %}
 
 {% endif %}
 {% for field in packet.fields %}
@@ -116,7 +140,7 @@ namespace {{ namespace }}
 			}
 {% endfor %}
 {% for field in packet.fields if field.container is defined %}
-			if ({{ field.member }}.size() > {{ field.max_count }})
+			if ({{ field.member }}.size() > {{ field.max_name }})
 			{
 				return false;
 			}

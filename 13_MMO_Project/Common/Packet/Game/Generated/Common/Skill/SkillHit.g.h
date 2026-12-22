@@ -6,6 +6,8 @@ namespace Game
 	struct SNotiSkillHit final : public MHLib::serialization::ISerializable
 	{
 		static constexpr EPacketType kPacketType = EPacketType::NotiSkillHit;
+		// 목록마다 담을 수 있는 최대 개수(스키마의 max)다. 넘으면 직렬화와 역직렬화가 실패한다.
+		static constexpr std::size_t kMaxHits = 32;
 
 		std::uint64_t m_casterId{};
 		std::uint32_t m_requestId{};
@@ -15,7 +17,7 @@ namespace Game
 		[[nodiscard]]
 		bool Serialize(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
-			if (m_hits.size() > 32)
+			if (m_hits.size() > kMaxHits)
 			{
 				return false;
 			}
@@ -40,7 +42,7 @@ namespace Game
 				// 개수가 최대 이하이고 남은 본문에 그만큼 들어 있는지 검사한 뒤에 할당한다. 원소 하나는 16바이트다.
 				std::uint16_t count{};
 				buffer >> count;
-				if (!buffer.IsValid() || count > 32 || count > buffer.GetDataSize() / 16)
+				if (!buffer.IsValid() || count > kMaxHits || count > buffer.GetDataSize() / 16)
 				{
 					return false;
 				}
@@ -70,7 +72,7 @@ namespace Game
 				// 개수가 최대 이하이고 남은 본문에 그만큼 들어 있는지 검사한 뒤에 할당한다. 원소 하나는 16바이트다.
 				std::uint16_t count{};
 				view >> count;
-				if (!view.IsValid() || count > 32 || count > view.GetDataSize() / 16)
+				if (!view.IsValid() || count > kMaxHits || count > view.GetDataSize() / 16)
 				{
 					return false;
 				}

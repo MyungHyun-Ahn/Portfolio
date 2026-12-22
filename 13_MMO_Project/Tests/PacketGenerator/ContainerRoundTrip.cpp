@@ -253,7 +253,7 @@ namespace
 		packet.m_suffix = 2;
 		const auto spWire = MakeWire(packet);
 		auto spBad = CSerializableBuffer::MakeShared();
-		if (spWire == nullptr || spBad == nullptr || IsRejected(*spWire))
+		if (spWire == nullptr || spBad == nullptr || !CheckRoundTrip(packet))
 		{
 			return false;
 		}

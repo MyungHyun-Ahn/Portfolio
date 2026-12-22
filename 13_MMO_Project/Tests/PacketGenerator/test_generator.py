@@ -66,6 +66,16 @@ CONTAINER_REQUEST = '''packets:
     id: 5
     fields: [{name: result, type: uint8}]
 '''
+POINTER_CONTAINER = '''packets:
+  - name: NotiObjects
+    kind: noti
+    direction: server_to_client
+    id: 6
+    fields:
+      - {name: result, type: 'enum:EResultCode', wire: uint8}
+      - {name: objects, type: 'vector<ptr:ObjectData>', header: '../../Custom/ObjectData.h', max: 3}
+      - {name: suffix, type: uint16}
+'''
 RESULT_ENUM = '''Type,Name,Value
 EResultCode,Success,0
 EResultCode,Rejected,1
@@ -241,12 +251,14 @@ class GeneratorTests(unittest.TestCase):
             self.assertIn(member, header)
         self.assertNotIn('#include', header)
         # 보낼 때는 쓰기 전에 최대 개수를, 받을 때는 할당 전에 최대 개수와 남은 본문 길이(원소의 전송 폭 기준)를 검사한다.
-        for member, limit, wire_bytes in (('m_ids', 4, 8), ('m_hits', 3, 16), ('m_counts', 3, 12), ('m_records', 2, 18)):
+        for member, limit, count, wire_bytes in (('m_ids', 'kMaxIds', 4, 8), ('m_hits', 'kMaxHits', 3, 16),
+                                                 ('m_counts', 'kMaxCounts', 3, 12), ('m_records', 'kMaxRecords', 2, 18)):
+            self.assertEqual(header.count(f'static constexpr std::size_t {limit} = {count};'), 1)
             self.assertIn(f'if ({member}.size() > {limit})', header)
             guarded = (rf'count > {limit} \|\| count > (?:buffer|view)\.GetDataSize\(\) / {wire_bytes}\)\s*{{\s*return false;\s*}}\s*'
                        rf'{member}\.clear\(\);\s*{member}\.reserve\(count\);')
             self.assertEqual(len(re.findall(guarded, header)), 2, member)
-        self.assertLess(header.index('if (m_records.size() > 2)'), header.index('buffer << m_prefix;'))
+        self.assertLess(header.index('if (m_records.size() > kMaxRecords)'), header.index('buffer << m_prefix;'))
         self.assertIn('buffer << static_cast<std::uint16_t>(m_ids.size());', header)
         self.assertIn('for (const auto &[key, value] : m_counts)', header)
         # 구조체 원소는 버퍼와 View 모두 구조체의 Deserialize로 읽고, 같은 키가 두 번 오면 거절한다.
@@ -272,6 +284,61 @@ class GeneratorTests(unittest.TestCase):
                                  r'catch \(const std::bad_alloc &\)\s*{\s*return false;\s*}')
         self.assertIn('const std::vector<std::uint64_t> &targetIds) noexcept',
                       (self.client / 'GameClient.g.h').read_text(encoding='utf-8'))
+
+    def generate_pointer_container(self):
+        target = self.schema / 'World/Objects.yaml'
+        target.parent.mkdir()
+        target.write_text(POINTER_CONTAINER, encoding='utf-8')
+        self.assert_generated(self.generate(namespace='Game', client_class='GameClient'))
+        return target
+
+    def test_pointer_container_delegates_elements_to_handwritten_base_type(self):
+        self.generate_pointer_container()
+        header = (self.common / 'World/Objects.g.h').read_text(encoding='utf-8')
+        self.assertIn('static constexpr std::size_t kMaxObjects = 3;', header)
+        self.assertIn('std::vector<std::unique_ptr<SObjectData>> m_objects{};', header)
+        self.assertNotIn('#include', header)
+        self.assertRegex(header, r'for \(const auto &upElement : m_objects\)\s*{\s*if \(upElement == nullptr\)\s*{\s*return false;\s*}\s*'
+                                 r'buffer << \*upElement;\s*}')
+        # 원소의 크기를 모르므로 종류 1바이트로 센다. 원소마다 ReadFrom으로 읽고 실패하면 거절한다.
+        for source in ('buffer', 'view'):
+            self.assertIn(f'count > kMaxObjects || count > {source}.GetDataSize() / 1)', header)
+            self.assertRegex(header, rf'auto upElement = SObjectData::ReadFrom\({source}\);\s*if \(upElement == nullptr\)\s*'
+                                     r'{\s*return false;\s*}\s*m_objects\.push_back\(std::move\(upElement\)\);')
+        self.assertEqual(unbraced_statements(header), [])
+        aggregate = (self.common / 'World/WorldPacketAll.g.h').read_text(encoding='utf-8')
+        self.assertLess(aggregate.index('#include <vector>'), aggregate.index('"../../Custom/ObjectData.h"'))
+        self.assertLess(aggregate.index('"../../Custom/ObjectData.h"'), aggregate.index('"Objects.g.h"'))
+        # 복사할 수 없으므로 송신 함수는 값으로 받아 옮긴다.
+        server = (self.server / 'ServerPacketSend.g.h').read_text(encoding='utf-8')
+        self.assertIn('struct SObjectData;', server)
+        self.assertNotIn('struct std::', server)
+        self.assertIn('std::vector<std::unique_ptr<SObjectData>> objects,', server)
+        self.assertNotIn('const std::vector<std::unique_ptr<SObjectData>> &', server)
+        server_cpp = (self.server / 'ServerPacketSend.g.cpp').read_text(encoding='utf-8')
+        self.assertIn('packet.m_objects = std::move(objects);', server_cpp)
+        self.assertIn('MakePacketNotiObjects(result, std::move(objects), suffix);', server_cpp)
+
+    def test_invalid_pointer_container_fields_preserve_outputs(self):
+        source = self.generate_pointer_container()
+        baseline = self.snapshot()
+        objects = "{name: objects, type: 'vector<ptr:ObjectData>', header: '../../Custom/ObjectData.h', max: 3}"
+        invalid = {
+            'header is required': "{name: objects, type: 'vector<ptr:ObjectData>', max: 3}",
+            'max is required': "{name: objects, type: 'vector<ptr:ObjectData>', header: '../../Custom/ObjectData.h'}",
+            'objects.header must be a relative .h path':
+                "{name: objects, type: 'vector<ptr:ObjectData>', header: 'C:/Custom/ObjectData.h', max: 3}",
+            'invalid pointer base type': "{name: objects, type: 'vector<ptr:>', header: '../../Custom/ObjectData.h', max: 3}",
+            "unknown key: 'header'": "{name: objects, type: 'vector<uint64>', header: '../../Custom/ObjectData.h', max: 3}",
+            "unsupported container element type: 'ptr:ObjectData'": "{name: objects, type: 'umap<uint32, ptr:ObjectData>', max: 3}",
+        }
+        for diagnostic, field in invalid.items():
+            with self.subTest(diagnostic=diagnostic):
+                source.write_text(POINTER_CONTAINER.replace(objects, field), encoding='utf-8')
+                result = self.generate(namespace='Game', client_class='GameClient')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertEqual(baseline, self.snapshot())
 
     def test_invalid_container_fields_preserve_outputs(self):
         self.generate_containers()
@@ -309,6 +376,12 @@ class GeneratorTests(unittest.TestCase):
     def test_container_native_round_trip(self):
         self.generate_containers()
         self.check_native_round_trip('ContainerRoundTrip')
+
+    @unittest.skipUnless(os.name == 'nt' and os.environ.get('PACKET_GENERATOR_NATIVE_TESTS') == '1',
+                         'requires x64 Native Tools and the Release NetworkCommonLib archive')
+    def test_pointer_container_native_round_trip(self):
+        self.generate_pointer_container()
+        self.check_native_round_trip('PointerContainerRoundTrip')
 
     @unittest.skipUnless(os.name == 'nt' and os.environ.get('PACKET_GENERATOR_NATIVE_TESTS') == '1',
                          'requires x64 Native Tools and the Release NetworkCommonLib archive')
