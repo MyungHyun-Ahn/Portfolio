@@ -90,16 +90,19 @@ int main(void)
 	SServerNetworkSettings settings{"127.0.0.1", ntohs(address.sin_port), EPacketMode::Lan, 1, 1, 1, 1, 119};
 	settings.m_maxPendingSendCount = kMaxPendingSendCount;
 	std::thread worker([&]()
-	{
-		Require(server.Start(settings) != FALSE, "send queue server startup failed");
-	});
+		{
+			Require(server.Start(settings) != FALSE, "send queue server startup failed");
+		});
 	server.m_ready.wait();
 	Require(server.GetRecvMode() == ERecvMode::Mailbox, "default receive mode is not Mailbox");
 
 	const SOCKET peer = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	Require(peer != INVALID_SOCKET && connect(peer, reinterpret_cast<const SOCKADDR *>(&address), addressSize) == 0,
 		"client connect failed");
-	WaitFor([&]() { return server.m_sessionId.load() != 0; }, "missing accepted session ID");
+	WaitFor([&]()
+		{
+			return server.m_sessionId.load() != 0;
+		}, "missing accepted session ID");
 	const UINT64 sessionId = server.m_sessionId.load();
 
 	auto spQueued = SendPacketPtr::MakeShared();
@@ -120,7 +123,10 @@ int main(void)
 	Require(GetRefCount(spRejected) == 1, "rejected packet leaked a reference");
 
 	// 연결을 끊고, 보내지 못한 채 큐에 남은 버퍼의 참조를 모두 내린다. 세션 수는 큐를 비운 뒤에 줄어든다.
-	WaitFor([&]() { return server.GetSessionCount() == 0; }, "send queue overflow did not disconnect the session");
+	WaitFor([&]()
+		{
+			return server.GetSessionCount() == 0;
+		}, "send queue overflow did not disconnect the session");
 	Require(server.m_hasLeft.load(), "overflowed session did not leave");
 	Require(GetRefCount(spQueued) == 1, "released session leaked references of queued packets");
 

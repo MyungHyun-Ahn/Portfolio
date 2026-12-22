@@ -347,12 +347,15 @@ namespace ServerNetworkLib
 				return FALSE;
 			}
 
-			if ((InterlockedExchange(&m_sendFlag, TRUE) & ~(sm_enqueueFlag)) == TRUE)
+			// enqueue 비트는 건드리지 않고 플래그만 잡는다. 여기서 지우면 플래그를 놓으려는 스레드가 새 패킷을 모르고 나간다.
+			if ((InterlockedOr(&m_sendFlag, TRUE) & TRUE) == TRUE)
 			{
 				return FALSE;
 			}
 		}
 
+		// enqueue 비트는 플래그를 잡은 스레드가 큐를 확인하기 전에 지운다. 이 뒤에 들어온 패킷은 비트를 다시 켜므로 아래 CAS가 실패한다.
+		InterlockedAnd(&m_sendFlag, TRUE);
 		if (isSendQueueEmpty())
 		{
 			LONG beforeSendFlag = InterlockedCompareExchange(&m_sendFlag, FALSE, TRUE);

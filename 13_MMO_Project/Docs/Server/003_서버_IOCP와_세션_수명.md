@@ -104,7 +104,71 @@ sequenceDiagram
    - Direct는 어느 스레드에서 보내도 되지만, 서로 다른 스레드가 보낸 패킷 사이의 순서는 정해지지 않는다.
    - 꺼내는 쪽은 두 방식 모두 `m_sendFlag`를 잡은 `PostSend()` 하나와, I/O 참조가 0일 때만 도는 `Clear()`다.
 2. `PostSend()`는 `m_sendFlag`로 동시에 두 송신을 걸지 않도록 한다. 큐에서 꺼낸 버퍼를 `m_pSendBuffers`에 보관하며, 최대 `kWsasendMaxBufferCount`개의 `WSABUF`를 한 번의 `WSASend()`에 넘긴다.
+   - `m_sendFlag`의 최하위 비트는 송신 권한 보유, 최상위 비트(`sm_enqueueFlag`)는 새 패킷이 들어왔다는 표시다. `CSession::SendPacket()`은 큐에 넣은 뒤 최상위 비트를 켠다.
+   - 권한을 잡을 때는 최상위 비트를 건드리지 않는다. 권한을 가진 스레드만, 큐가 비었는지 확인하기 **전에** 지운다. 확인한 뒤 들어온 패킷은 비트를 다시 켜므로 권한을 놓는 CAS가 실패하고, 큐를 다시 확인한다.
+   - 이 순서를 어기면 패킷이 큐에 남거나 재귀가 끝나지 않는다. 발생 순서는 아래 "`m_sendFlag` 경합"에 적었다.
 3. `SendCompleted()`는 완료 묶음의 참조를 내리고 플래그를 풀어 다음 송신을 시도한다. 완료 처리에서 빠진 남은 묶음과 대기 큐는 `Clear()`에서 반환한다. **송신 요청이나 완료는 상대 앱이 패킷을 처리했다는 뜻이 아니다.**
+
+### `m_sendFlag` 경합: 송신 유실과 끝나지 않는 재귀
+
+2026-12-22에 고친 문제다. Mailbox와 Direct 모두 해당하며, 넣는 스레드가 하나여도 송신 완료를 처리하는 IOCP 워커와 겹치면 생긴다.
+
+```cpp
+// 수정 전: 권한을 잡으면서 enqueue 비트까지 지운다.
+if ((InterlockedExchange(&m_sendFlag, TRUE) & ~(sm_enqueueFlag)) == TRUE)
+    return FALSE;
+if (isSendQueueEmpty())
+    // CAS(TRUE → FALSE)로 권한을 놓는다. enqueue 비트가 켜져 있으면 실패하고 PostSend(TRUE)를 부른다.
+
+// 수정 후: 권한만 잡고, 잡은 스레드가 큐를 확인하기 전에 비트를 지운다.
+if ((InterlockedOr(&m_sendFlag, TRUE) & TRUE) == TRUE)
+    return FALSE;
+InterlockedAnd(&m_sendFlag, TRUE);
+if (isSendQueueEmpty())
+    // 위와 같다.
+```
+
+아래에서 A는 앞선 송신의 완료를 처리하는 스레드, B는 패킷을 보내는 스레드다.
+
+**송신 유실**
+
+| 순서 | A | B | 큐 | 권한 | enqueue 비트 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `PostSend`에서 큐가 비어 있지 않음을 본다 | | 1개 | 없음 | 켜짐 |
+| 2 | | 권한을 잡아 그 패킷을 보내고, 완료 통지로 권한이 풀린다 | 0개 | 없음 | 꺼짐 |
+| 3 | 권한을 잡는다. 큐가 비어 있어 놓으려 한다 | | 0개 | A | 꺼짐 |
+| 4 | | 새 패킷을 넣고 비트를 켠다 | 1개 | A | 켜짐 |
+| 5 | | `InterlockedExchange(TRUE)`가 비트를 지운다. A가 보내는 중이라 보고 나간다 | 1개 | A | **꺼짐** |
+| 6 | 비트가 없어 CAS가 성공하고 나간다 | | **1개** | 없음 | 꺼짐 |
+
+- 발생 조건: 1과 3 사이에 다른 스레드의 송신과 완료가 모두 끝나고, 3과 6 사이에 새 패킷이 들어온다.
+- 남은 패킷은 그 세션에 다음 송신이 있어야 함께 나간다. 통지가 이어지는 GameServer에서는 곧 풀린다.
+- **클라이언트가 응답을 받아야 다음 요청을 보내는 구조면 무한 대기가 된다.** 다음 송신을 일으킬 요청이 오지 않기 때문이다. Direct 요청·응답 서버가 여기에 해당한다.
+- 수정 후에는 5에서 비트가 남아 6의 CAS가 실패하고, A가 큐를 다시 확인해 보낸다.
+
+**끝나지 않는 재귀**
+
+| 순서 | A | B | 큐 | 권한 | enqueue 비트 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `PostSend`에서 큐가 비어 있지 않음을 본다 | 패킷을 넣었고 비트는 아직 켜지 않았다 | 1개 | 없음 | 꺼짐 |
+| 2 | | (다른 스레드가 그 패킷을 보내고 완료까지 끝낸다) | 0개 | 없음 | 꺼짐 |
+| 3 | 권한을 잡는다 | | 0개 | A | 꺼짐 |
+| 4 | | 비트를 켠다. 큐가 비어 있어 `PostSend`에서 바로 나간다 | 0개 | A | **켜짐** |
+| 5 | 큐는 비었는데 비트 때문에 CAS가 실패해 `PostSend(TRUE)`를 부른다 | | 0개 | A | 켜짐 |
+| 6 | 비트를 지우는 곳이 없어 5를 반복한다 | | 0개 | A | 켜짐 |
+
+- 발생 조건: B가 큐에 넣고 비트를 켜기까지의 사이에 다른 스레드가 그 패킷을 보내 완료까지 끝내고, A가 빈 큐로 권한을 잡은 뒤에 비트가 켜진다.
+- 그 사이 이 세션에 새 패킷이 들어오지 않으면 스택 오버플로(`0xC00000FD`)로 프로세스가 종료된다.
+- 수정 후에는 `PostSend(TRUE)`가 들어올 때마다 비트를 먼저 지우므로 한 번 더 확인하고 끝난다.
+
+**재현과 확인**
+
+경합 구간이 짧아 지연 없이는 수정 전 코드도 `ServerRecvDirectTests`를 통과한다. 아래 구간에 0~100 µs 무작위 지연을 임시로 넣어 확인했다(지연 코드는 저장소에 없다). 실제 부하 시험에서 발생했다는 기록은 없다.
+
+| 문제 | 지연을 넣은 곳 | 수정 전 | 수정 후 |
+| --- | --- | --- | --- |
+| 송신 유실 | 권한을 잡기 직전, 권한을 놓는 CAS 직전 | 8회 중 8회 실패 | 12회 모두 통과 |
+| 끝나지 않는 재귀 | 큐에 넣고 비트를 켜기 직전, 권한을 잡기 직전 | 8회 중 7회 스택 오버플로 | 12회 모두 통과 |
 
 ## 5. 연결 종료와 슬롯 반환
 
@@ -125,7 +189,7 @@ sequenceDiagram
 - [CServer.cpp](../../Server/NetworkLib/CServer.cpp): `Start()` → `PostAcceptEx()` → `AcceptExCompleted()` → `WorkerThread()` → `Disconnect()`와 두 해제 함수.
 - [CSession.h](../../Server/NetworkLib/CSession.h), [CSession.cpp](../../Server/NetworkLib/CSession.cpp): 큐 등록과 `PostRecv()` / `RecvCompleted()`, `PostSend()` / `SendCompleted()`, `Clear()`.
 - [CChatServer.cpp](../../Tests/Chatting/Server/CChatServer.cpp), [CChatContents.cpp](../../Tests/Chatting/Server/CChatContents.cpp): 접속·퇴장 통지, 콘텐츠에서의 수신 큐 소비와 공용 알림 송신.
-- [Direct 수신 루프백](../../Tests/ServerRecvView/ServerRecvDirectTests.cpp)은 `python -B Tests/ServerRecvView/run_server_recv_view.py --direct`로 실행한다. 한 번에 보낸 여러 패킷이 순서대로 `OnRecv()`에 들어오고 수신 큐에는 남지 않는지, `false` 반환 뒤의 패킷은 넘기지 않고 세션이 끊겨 해제되는지, 여러 스레드가 한 세션에 동시에 보낸 패킷이 빠지거나 겹치지 않고 스레드별 순서대로 도착하는지 확인한다.
+- [Direct 수신 루프백](../../Tests/ServerRecvView/ServerRecvDirectTests.cpp)은 `python -B Tests/ServerRecvView/run_server_recv_view.py --direct`로 실행한다. 한 번에 보낸 여러 패킷이 순서대로 `OnRecv()`에 들어오고 수신 큐에는 남지 않는지, `false` 반환 뒤의 패킷은 넘기지 않고 세션이 끊겨 해제되는지, 여러 스레드가 한 세션에 동시에 보낸 패킷이 빠지거나 겹치지 않고 스레드별 순서대로 도착하는지, 뒤따르는 송신이 없을 때 마지막 패킷이 큐에 남지 않는지 확인한다.
 - [송신 큐 포화 루프백](../../Tests/ServerRecvView/ServerSendQueueFullTests.cpp)은 `python -B Tests/ServerRecvView/run_server_recv_view.py --send-queue-full`로 실행한다. Mailbox 세션의 송신 큐가 가득 차면 넣지 못한 버퍼의 참조를 바로 되돌리고, 연결을 끊은 뒤 큐에 남은 버퍼의 참조까지 모두 내리는지 확인한다.
 - [수신 스코프 루프백](../../Tests/ServerRecvView/ServerRecvScopeTests.cpp)은 `python -B Tests/ServerRecvView/run_server_recv_view.py --scope`로 실행한다. 하나의 스코프에서 FIFO 수신, 단건 수신과의 혼용, 같은 슬롯의 다른 ID 및 해제 중 세션의 거절, 스코프 종료 전후의 단절 처리와 패킷 데이터 수명을 확인한다.
 - [채팅 루프백](../../Tests/Chatting/test_server_event_input.py)의 `chat`·`chat-lan`은 두 클라이언트 사이의 실제 왕복을 본다. [고정 맵 루프백](../../Tests/WorldServer/test_fixed_maps.py)의 `migration_round_trip`은 분할 입력 중 응답이 없고 프레임을 완성한 뒤 순서대로 응답하는지 본다. 소켓에서 나눠 보냈다는 사실만으로 개별 IOCP 완료 경계, View 주소 동일성 또는 풀 반환 횟수까지 확인한 것은 아니다.

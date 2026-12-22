@@ -1,5 +1,6 @@
 #include "ServerNetworkLibPch.h"
 #include <array>
+#include <barrier>
 #include <chrono>
 #include <cstdlib>
 #include <latch>
@@ -19,6 +20,9 @@ namespace
 	// 한 세션에 동시에 보내는 스레드 수와 스레드마다 보내는 패킷 수.
 	constexpr UINT32 kSenderCount = 4;
 	constexpr UINT32 kPacketsPerSender = 50000;
+	// 라운드마다 스레드 하나가 kPacketsPerRound개씩 보내고, 모두 도착한 뒤 다음 라운드로 넘어간다.
+	constexpr UINT32 kRoundCount = 20000;
+	constexpr UINT32 kPacketsPerRound = 4;
 
 	void Require(bool isOk, const char *pMessage)
 	{
@@ -134,6 +138,43 @@ namespace
 		}
 	}
 
+	// 라운드의 마지막 패킷 뒤에는 다른 송신이 없다. PostSend가 그 패킷을 큐에 남기고 끝나면 받는 쪽이 시간 초과로 멈춘다.
+	void CheckRoundsLeaveNothingQueued(CServer &server, UINT64 sessionId, SOCKET peer)
+	{
+		std::barrier roundStart(kSenderCount + 1);
+		std::vector<std::jthread> senders;
+		for (UINT32 sender = 0; sender < kSenderCount; ++sender)
+		{
+			senders.emplace_back([&]()
+				{
+					for (UINT32 round = 0; round < kRoundCount; ++round)
+					{
+						auto spPacket = SendPacketPtr::MakeShared();
+						*spPacket << round;
+						roundStart.arrive_and_wait();
+						for (UINT32 count = 0; count < kPacketsPerRound; ++count)
+						{
+							Require(server.SendPacket(sessionId, spPacket.GetRealPtr()), "round send was rejected");
+						}
+					}
+				});
+		}
+		for (UINT32 round = 0; round < kRoundCount; ++round)
+		{
+			roundStart.arrive_and_wait();
+			constexpr size_t kWireSize = sizeof(SPacketHeader) + sizeof(UINT32);
+			char wire[kWireSize * kSenderCount * kPacketsPerRound];
+			Require(recv(peer, wire, sizeof(wire), MSG_WAITALL) == sizeof(wire), "PostSend left a packet in the send queue");
+			// 총량이 맞아도 한 라운드가 더 보내고 다른 라운드가 덜 보냈을 수 있다.
+			for (size_t offset = 0; offset < sizeof(wire); offset += kWireSize)
+			{
+				UINT32 payload = 0;
+				memcpy(&payload, wire + offset + sizeof(SPacketHeader), sizeof(payload));
+				Require(payload == round, "a round did not deliver its exact packet count");
+			}
+		}
+	}
+
 	void WaitFor(const std::function<bool()> &isDone, const char *pMessage)
 	{
 		const auto deadline = std::chrono::steady_clock::now() + 3s;
@@ -167,21 +208,27 @@ int main(void)
 	settings.m_recvMode = ERecvMode::Direct;
 	settings.m_maxPendingSendCount = kSenderCount * kPacketsPerSender;
 	std::thread worker([&]()
-	{
-		Require(server.Start(settings) != FALSE, "direct server startup failed");
-	});
+		{
+			Require(server.Start(settings) != FALSE, "direct server startup failed");
+		});
 	server.m_ready.wait();
 	Require(server.GetRecvMode() == ERecvMode::Direct, "receive mode was not taken from the settings");
 
 	const SOCKET peer = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	Require(peer != INVALID_SOCKET && connect(peer, reinterpret_cast<const SOCKADDR *>(&address), addressSize) == 0,
 		"client connect failed");
-	WaitFor([&]() { return server.m_sessionId.load() != 0; }, "missing accepted session ID");
+	WaitFor([&]()
+		{
+			return server.m_sessionId.load() != 0;
+		}, "missing accepted session ID");
 	const UINT64 sessionId = server.m_sessionId.load();
 
 	// 한 번에 보낸 여러 패킷이 보낸 순서대로 OnRecv에 들어오고, 수신 큐에는 남지 않는다.
 	SendPayloads(peer, "abc");
-	WaitFor([&]() { return server.GetPayloads().size() == 3; }, "OnRecv did not receive three packets");
+	WaitFor([&]()
+		{
+			return server.GetPayloads().size() == 3;
+		}, "OnRecv did not receive three packets");
 	Require(server.GetPayloads() == "abc", "OnRecv order mismatch");
 	Require(!server.AcquireRecvSession(sessionId).PopRecvPacket(), "direct mode left a packet in the receive queue");
 	Require(server.GetSessionCount() == 1 && !server.m_hasLeft.load(), "session closed while OnRecv returned true");
@@ -191,16 +238,26 @@ int main(void)
 		std::vector<std::jthread> senders;
 		for (UINT32 sender = 0; sender < kSenderCount; ++sender)
 		{
-			senders.emplace_back([&server, sessionId, sender]() { SendSequence(server, sessionId, sender); });
+			senders.emplace_back([&server, sessionId, sender]()
+				{
+					SendSequence(server, sessionId, sender);
+				});
 		}
 		ReceiveSequences(peer);
 	}
+	CheckRoundsLeaveNothingQueued(server, sessionId, peer);
 
 	// OnRecv가 false를 반환하면 같은 수신에 뒤따른 패킷은 넘기지 않고 세션을 끊는다.
 	SendPayloads(peer, "dxe");
-	WaitFor([&]() { return server.m_hasLeft.load(); }, "OnRecv false did not disconnect the session");
+	WaitFor([&]()
+		{
+			return server.m_hasLeft.load();
+		}, "OnRecv false did not disconnect the session");
 	Require(server.GetPayloads() == "abcdx", "packets after a rejected packet reached OnRecv");
-	WaitFor([&]() { return server.GetSessionCount() == 0; }, "rejected session was not released");
+	WaitFor([&]()
+		{
+			return server.GetSessionCount() == 0;
+		}, "rejected session was not released");
 
 	closesocket(peer);
 	server.Stop();
