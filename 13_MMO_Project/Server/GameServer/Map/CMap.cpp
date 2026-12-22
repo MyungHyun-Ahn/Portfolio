@@ -138,6 +138,10 @@ namespace GameServer::Map
 		// 2. 플레이어 패킷 처리: 입장 확정(스폰, 섹터 등록)과 맵 인계(섹터 제거)는 처리하는 그 자리에서 반영한다.
 		Contents::CPlayerContents::OnUpdate(frameInterval);
 
+		// 모인 이동 시작을 섹터마다 한 번에 보낸다.
+		// - 이동하기 전이라 시작 좌표가 지금 좌표와 같고, 섹터 이동 통지보다 먼저 간다.
+		m_sectorGrid.FlushMoveStart();
+
 		// 3. 플레이어 Update: 이동 한 스텝과 섹터 이동.
 		updatePlayers(std::chrono::duration<double>(frameInterval).count());
 
@@ -571,7 +575,22 @@ namespace GameServer::Map
 			return;
 		}
 
+		m_sectorGrid.GetListPacketManager(*cell).FlushMoveStart();
 		const auto receivers = collectPlayersInView(*cell, excludedPlayerId);
+		if (!receivers.empty())
+		{
+			m_server.SendPacketToPlayers(receivers, spPacket);
+		}
+	}
+
+	CListPacketManager &CMap::GetListPacketManager(GameCoreLib::Geometry::SCoord2D position) noexcept
+	{
+		return m_sectorGrid.GetListPacketManager(*m_sectorGrid.FindCell(position));
+	}
+
+	void CMap::SendToSectorViewers(Map::Sector::SSectorCell cell, const ServerNetworkLib::SendPacketPtr &spPacket)
+	{
+		const auto receivers = collectPlayersInView(cell);
 		if (!receivers.empty())
 		{
 			m_server.SendPacketToPlayers(receivers, spPacket);
@@ -580,6 +599,7 @@ namespace GameServer::Map
 
 	void CMap::notifyDespawn(NetEntityId netEntityId, Map::Sector::SSectorCell cell)
 	{
+		m_sectorGrid.GetListPacketManager(cell).FlushMoveStart();
 		// 제거한 뒤에 모으므로 사라진 객체 자신은 목록에 없다.
 		const auto receivers = collectPlayersInView(cell);
 		if (receivers.empty())

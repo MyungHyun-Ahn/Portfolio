@@ -9,13 +9,16 @@ PACKET_CODE = 0x77
 # Common/Packet/Game/Custom/GameProtocol.h의 Game::kPacketKey와 같은 값이다.
 PACKET_KEY = 0x5d
 RANDOM_KEY = 0
-NOTI_SPAWN, NOTI_DESPAWN = 7, 8
-NOTI_SPAWN_LIST, NOTI_DESPAWN_LIST = 21, 22
+RES_WORLD_MOVE_COMPLETION = 6
+NOTI_SPAWN, NOTI_DESPAWN, NOTI_MOVE_START = 7, 8, 11
+NOTI_SPAWN_LIST, NOTI_DESPAWN_LIST, NOTI_MOVE_START_LIST = 21, 22, 23
 # 객체 종류(EObjectType)별로 공통 필드 26바이트 뒤에 붙는 길이다. 캐릭터(1)는 닉네임 길이에 따라 다르다.
 SPAWN_COMMON_BYTES = 26
 SPAWN_EXTRA_BYTES = {2: 12, 3: 20, 4: 12}
 # 목록에서 풀어 놓고 아직 읽지 않은 통지.
 _pending = weakref.WeakKeyDictionary()
+# 완료 응답으로 받은 내 객체 ID. 이동 시작 목록은 요청자도 함께 받으므로 클라이언트처럼 자기 이동을 건너뛸 때 쓴다.
+_self_entities = weakref.WeakKeyDictionary()
 
 
 def encode_frame(body):
@@ -39,7 +42,7 @@ def read_exact(peer, size):
 
 
 def split_list(body):
-    """Split a NotiSpawnList or NotiDespawnList into the NotiSpawn or NotiDespawn bodies it carries, in order."""
+    """Split a list notification into the single bodies (NotiSpawn, NotiDespawn, NotiMoveStart) it carries, in order."""
     opcode, count = struct.unpack_from('<HH', body)
     assert count > 0, 'an empty list is never sent'
     bodies = []
@@ -47,6 +50,8 @@ def split_list(body):
     for _ in range(count):
         if opcode == NOTI_DESPAWN_LIST:
             single, size = NOTI_DESPAWN, 8
+        elif opcode == NOTI_MOVE_START_LIST:
+            single, size = NOTI_MOVE_START, 24
         else:
             single, size = NOTI_SPAWN, SPAWN_COMMON_BYTES
             if body[offset] == 1:
@@ -65,21 +70,36 @@ def has_pending(peer):
 
 
 def read_frame(peer):
-    """Read one packet body. A list notification is returned as the single notifications it carries, one per call."""
-    if not has_pending(peer):
+    """Read one packet body. A list notification is returned as the single notifications it carries, one per call.
+
+    The peer's own moves are skipped, as the client does.
+    """
+    while not has_pending(peer):
         body = read_raw_frame(peer)
-        if struct.unpack_from('<H', body)[0] not in (NOTI_SPAWN_LIST, NOTI_DESPAWN_LIST):
+        opcode = struct.unpack_from('<H', body)[0]
+        if opcode == RES_WORLD_MOVE_COMPLETION:
+            _self_entities[peer] = struct.unpack_from('<Q', body, 3)[0]
+        if opcode not in (NOTI_SPAWN_LIST, NOTI_DESPAWN_LIST, NOTI_MOVE_START_LIST):
             return body
-        _pending[peer] = split_list(body)
+        _pending[peer] = [single for single in split_list(body)
+                          if opcode != NOTI_MOVE_START_LIST or struct.unpack_from('<Q', single, 2)[0] != _self_entities.get(peer)]
     return _pending[peer].pop(0)
 
 
 def read_raw_frame(peer):
-    """Read one frame, check the code and checksum, and return the decoded body."""
+    """Read one frame, check the code and checksum, and return the decoded body.
+
+    TimeoutError means that no frame started. A frame that stops in the middle is a failure, not silence.
+    """
     assert not has_pending(peer), 'the previous list has unread notifications'
-    code, size, random_key = struct.unpack('<BHB', read_exact(peer, 4))
-    assert code == PACKET_CODE
-    data = read_exact(peer, size + 1)
+    header = read_exact(peer, 1)
+    try:
+        header += read_exact(peer, 3)
+        code, size, random_key = struct.unpack('<BHB', header)
+        assert code == PACKET_CODE
+        data = read_exact(peer, size + 1)
+    except TimeoutError as error:
+        raise AssertionError('a frame stopped in the middle') from error
     prev_plain = prev_encoded = 0
     for i, byte in enumerate(data):
         plain = byte ^ ((prev_encoded + PACKET_KEY + 1 + i) & 0xFF)

@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-from net_frame import NOTI_DESPAWN_LIST, NOTI_SPAWN_LIST, read_frame, read_raw_frame, split_list
+from net_frame import NOTI_DESPAWN_LIST, NOTI_MOVE_START_LIST, NOTI_SPAWN_LIST, read_frame, read_raw_frame, split_list
 from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, read_login, send_login, world_move_frame)
 from test_movement import assert_silent, move_start_frame
 
@@ -329,6 +329,8 @@ def run_lists(executable, workspace, data):
                 # 섹터 이동: 한 번의 경계 통과로 서쪽이 사라지고 동쪽이 나타난다. 제거가 모두 온 뒤에 생성이 온다.
                 peer.sendall(move_start_frame((200, 0), SPAWN))
                 assert read_packet(peer) == ('other', 10)
+                # 요청자도 섹터를 보는 플레이어라 자기 이동 시작을 받는다. 섹터 이동보다 먼저 온다.
+                assert struct.unpack_from('<HH', read_raw_frame(peer)) == (NOTI_MOVE_START_LIST, 1)
                 assert read_lists(NOTI_DESPAWN_LIST, [126, 2]) == west
                 assert read_lists(NOTI_SPAWN_LIST, [14, 2]) == east
                 assert_silent(peer, 'one crossing sends nothing else')

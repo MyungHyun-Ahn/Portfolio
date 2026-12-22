@@ -2,12 +2,6 @@
 
 namespace GameServer::Map::Sector
 {
-	struct SSectorCell
-	{
-		uint32 m_x{};
-		uint32 m_y{};
-	};
-
 	class CSectorGrid
 	{
 	public:
@@ -51,6 +45,8 @@ namespace GameServer::Map::Sector
 		// 섹터가 가진 통지 목록이다(CSector::GetListPacketManager). cell은 이 격자의 FindCell()이 돌려준 유효한 섹터여야 한다.
 		[[nodiscard]]
 		CListPacketManager &GetListPacketManager(SSectorCell cell) noexcept;
+		// 모든 섹터에 모인 이동 시작 통지를 보낸다(CListPacketManager::FlushMoveStart).
+		void FlushMoveStart();
 
 		// 중심 섹터에서 조회 반경 안에 있는 섹터들을 돌며 등록된 객체마다 visit을 부른다. 맵 가장자리에서는 유효한 섹터 번호로 자른다.
 		// 중심 섹터의 객체도 포함한다. visit이 false를 돌려주면 그 자리에서 멈춘다. visit 안에서 이 격자에 객체를 등록하거나 제거하면 안 된다.

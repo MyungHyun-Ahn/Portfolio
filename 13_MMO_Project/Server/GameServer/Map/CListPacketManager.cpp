@@ -25,6 +25,15 @@ namespace GameServer::Map
 		}
 	}
 
+	void CListPacketManager::AddMoveStart(const Game::SMoveStartData &moveStart)
+	{
+		m_moveStartList.m_moves.push_back(moveStart);
+		if (m_moveStartList.m_moves.size() == Game::SNotiMoveStartList::kMaxMoves)
+		{
+			FlushMoveStart();
+		}
+	}
+
 	void CListPacketManager::Flush(PlayerId receiverId)
 	{
 		// MakePacket이 값을 송신 버퍼에 직렬화하므로 보낸 뒤 바로 비운다. clear()는 벡터 메모리를 남겨 다음 목록이 다시 쓴다.
@@ -38,6 +47,15 @@ namespace GameServer::Map
 		{
 			(void)m_map.SendToPlayer(receiverId, Game::MakePacket(m_spawnList));
 			m_spawnList.m_objects.clear();
+		}
+	}
+
+	void CListPacketManager::FlushMoveStart()
+	{
+		if (!m_moveStartList.m_moves.empty())
+		{
+			m_map.SendToSectorViewers(m_cell, Game::MakePacket(m_moveStartList));
+			m_moveStartList.m_moves.clear();
 		}
 	}
 }

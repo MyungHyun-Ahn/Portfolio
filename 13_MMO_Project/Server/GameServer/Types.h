@@ -39,6 +39,15 @@ namespace GameServer
 	};
 	// - NetEntityId: 월드 객체 식별자다. 0은 발급하지 않는다. 접속 ID나 저장 캐릭터 ID와 다른 타입이다.
 	enum class NetEntityId : uint64;
+	// - SSectorCell: 맵 격자에서 섹터의 위치(열, 행)다.
+	namespace Map::Sector
+	{
+		struct SSectorCell
+		{
+			uint32 m_x{};
+			uint32 m_y{};
+		};
+	}
 
 	// 서버 안에서 시간의 경과를 재는 시각이다. 벽시계와 달리 뒤로 가지 않는다.
 	using TimePoint = std::chrono::steady_clock::time_point;
@@ -64,7 +73,6 @@ namespace GameServer
 	{
 		class CSector;
 		class CSectorGrid;
-		struct SSectorCell;
 	}
 	namespace Map::Spawner
 	{

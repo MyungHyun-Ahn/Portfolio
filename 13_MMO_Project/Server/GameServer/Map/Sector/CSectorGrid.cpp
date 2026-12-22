@@ -12,9 +12,13 @@ namespace GameServer::Map::Sector
 	{
 		const auto sectorCount = static_cast<std::size_t>(layout.m_columns) * layout.m_rows;
 		m_sectors.reserve(sectorCount);
-		for (std::size_t slot = 0; slot < sectorCount; ++slot)
+		// getSectorSlot()과 같은 행 우선 순서로 만든다.
+		for (uint32 y = 0; y < layout.m_rows; ++y)
 		{
-			m_sectors.emplace_back(map);
+			for (uint32 x = 0; x < layout.m_columns; ++x)
+			{
+				m_sectors.emplace_back(map, SSectorCell{x, y});
+			}
 		}
 	}
 
@@ -125,6 +129,14 @@ namespace GameServer::Map::Sector
 	CListPacketManager &CSectorGrid::GetListPacketManager(SSectorCell cell) noexcept
 	{
 		return getSector(cell).GetListPacketManager();
+	}
+
+	void CSectorGrid::FlushMoveStart()
+	{
+		for (auto &sector : m_sectors)
+		{
+			sector.GetListPacketManager().FlushMoveStart();
+		}
 	}
 
 	void CSectorGrid::ForEachObjectInView(SSectorCell center, const ObjectVisitor &visit) const

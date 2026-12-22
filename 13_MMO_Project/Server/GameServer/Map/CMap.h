@@ -89,14 +89,20 @@ namespace GameServer::Map
 		void			ForEachObjectInArea(const GameCoreLib::Geometry::SShape &area, GameData::EObjectType targetType,
 							const ObjectVisitor &visit) const;
 
-		// 맵이 송신의 단위다. 맵에 있는 객체와 그 매니저는 서버와 섹터를 모르고 아래 두 함수로 보낸다. 담당 워커에서만 호출한다.
+		// 맵이 송신의 단위다. 맵에 있는 객체와 그 매니저는 서버와 섹터를 모르고 아래 함수들로 보낸다. 담당 워커에서만 호출한다.
 		// - 플레이어 한 명에게 보낸다. 연결이 없거나 송신 큐가 받지 않으면 false다.
 		[[nodiscard]]
 		bool SendToPlayer(PlayerId playerId, const ServerNetworkLib::SendPacketPtr &spPacket);
 		// - position이 속한 섹터의 조회 범위에 있는 플레이어들에게 같은 패킷을 보낸다. position이 맵 밖이면 보내지 않는다.
-		//   excludedPlayerId는 받지 않을 플레이어다(없으면 빈 값).
+		//   excludedPlayerId는 받지 않을 플레이어다(없으면 빈 값). 그 섹터에 모인 이동 시작을 먼저 보내, 이동 시작보다 앞서지 않게 한다.
 		void SendToPlayersInView(GameCoreLib::Geometry::SCoord2D position, const ServerNetworkLib::SendPacketPtr &spPacket,
 			std::optional<PlayerId> excludedPlayerId = std::nullopt);
+		// - position이 속한 섹터의 통지 목록이다. 객체는 여기에 더하기만 하고, 보내는 때는 맵이 정한다. position은 맵 안이어야 한다.
+		//   이동 시작은 플레이어 패킷 처리가 끝날 때 보낸다. 그 전에 같은 섹터로 다른 통지(정지, 스킬, 제거)가 나가면 그때 먼저 보낸다.
+		[[nodiscard]]
+		CListPacketManager &GetListPacketManager(GameCoreLib::Geometry::SCoord2D position) noexcept;
+		// - cell을 조회 범위에 둔 플레이어 모두에게 같은 패킷을 보낸다. 섹터의 통지 목록(CListPacketManager)이 부른다.
+		void SendToSectorViewers(Map::Sector::SSectorCell cell, const ServerNetworkLib::SendPacketPtr &spPacket);
 
 		void OnPlayerDisconnected(PlayerId playerId) override;
 		[[nodiscard]]
@@ -132,7 +138,7 @@ namespace GameServer::Map
 		// 인자 순서를 바꾸면 섹터를 옮긴 객체를 새로 보게 된 플레이어와 더 이상 못 보게 된 플레이어를 구한다.
 		[[nodiscard]]
 		PlayerIdVec collectPlayersInViewExcept(Map::Sector::SSectorCell cell, Map::Sector::SSectorCell exceptCell) const;
-		// 섹터에서 제거한 객체가 사라졌음을 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiDespawn).
+		// 섹터에서 제거한 객체가 사라졌음을 그 섹터의 조회 범위에 있는 플레이어에게 알린다(NotiDespawn). 그 섹터에 모인 이동 시작을 먼저 보낸다.
 		void notifyDespawn(NetEntityId netEntityId, Map::Sector::SSectorCell cell);
 
 	private:

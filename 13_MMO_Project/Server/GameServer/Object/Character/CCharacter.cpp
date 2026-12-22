@@ -96,8 +96,8 @@ namespace GameServer::Object::Character
 			return false;
 		}
 
-		// 4. 주변 플레이어에게 시작점과 목적지를 알린다. 요청자는 이미 움직이고 있으므로 뺀다.
-		notifyMoveStart(m_playerId);
+		// 4. 주변 플레이어에게 시작점과 목적지를 알린다. 맵이 같은 섹터의 이동 시작과 모아서 보낸다.
+		notifyMoveStart();
 		return true;
 	}
 

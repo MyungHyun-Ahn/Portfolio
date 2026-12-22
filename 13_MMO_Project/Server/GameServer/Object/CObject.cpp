@@ -112,12 +112,16 @@ namespace GameServer::Object
 		m_movement.OnPositionCommitted(*next);
 	}
 
-	void CObject::notifyMoveStart(std::optional<PlayerId> excludedPlayerId) const
+	void CObject::notifyMoveStart() const
 	{
 		const auto destination = *m_movement.GetDestination();
-		m_pMap->SendToPlayersInView(m_position, Game::MakePacketNotiMoveStart(static_cast<uint64>(m_netEntityId),
-			GameCoreLib::Geometry::RoundToCm(m_position.m_xCm), GameCoreLib::Geometry::RoundToCm(m_position.m_yCm),
-			GameCoreLib::Geometry::RoundToCm(destination.m_xCm), GameCoreLib::Geometry::RoundToCm(destination.m_yCm)), excludedPlayerId);
+		Game::SMoveStartData moveStart;
+		moveStart.m_netEntityId = static_cast<uint64>(m_netEntityId);
+		moveStart.m_startXCm = GameCoreLib::Geometry::RoundToCm(m_position.m_xCm);
+		moveStart.m_startYCm = GameCoreLib::Geometry::RoundToCm(m_position.m_yCm);
+		moveStart.m_destXCm = GameCoreLib::Geometry::RoundToCm(destination.m_xCm);
+		moveStart.m_destYCm = GameCoreLib::Geometry::RoundToCm(destination.m_yCm);
+		m_pMap->GetListPacketManager(m_position).AddMoveStart(moveStart);
 	}
 
 	void CObject::notifyMoveStop(std::optional<PlayerId> excludedPlayerId) const

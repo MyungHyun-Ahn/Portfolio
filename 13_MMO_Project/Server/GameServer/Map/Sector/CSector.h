@@ -5,7 +5,7 @@ namespace GameServer::Map::Sector
 	class CSector
 	{
 	public:
-		explicit CSector(CMap &map);
+		CSector(CMap &map, SSectorCell cell);
 		CSector(const CSector &) = delete;
 		CSector &operator=(const CSector &) = delete;
 		CSector(CSector &&) = default;

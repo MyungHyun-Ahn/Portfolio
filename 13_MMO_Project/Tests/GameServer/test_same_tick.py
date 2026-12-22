@@ -1,17 +1,20 @@
-"""Exercise events that two players cause in the same map tick: entry and crossing into or out of each other's view."""
+"""Exercise events in the same map tick: entry, crossing into or out of view, and what follows a move start."""
 from datetime import datetime
 from pathlib import Path
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 
+from net_frame import NOTI_MOVE_START_LIST, read_raw_frame, split_list
 from test_login import ROOT, completion_frame, connect, read_login, send_login, wait_player_disconnected, world_move_frame
-from test_movement import CHARACTER, SUCCESS, assert_silent, move_start_frame, read_packet, wait_arrival
-from test_sector_movement import SECTOR_MAP_ID, SPAWN, VIEW_RADIUS, create_fixture
+from test_movement import (CHARACTER, SUCCESS, assert_silent, move_start_frame, move_stop_frame, read_packet,
+                           wait_arrival)
+from test_sector_movement import SECTOR_MAP_ID, SECTOR_SIZE_CM, SPAWN, VIEW_RADIUS, assert_crossing, create_fixture
 
 # 같은 틱이면 두 로그가 한 프레임 안에서 남는다. 다음 틱은 50 ms 뒤라 그 절반을 기준으로 가른다.
 SAME_TICK_MS = 25
@@ -21,6 +24,10 @@ WEST_HOME = SPAWN
 EAST_HOME = (2750, 250)
 WEST_MEET = (1250, 250)
 EAST_MEET = (1750, 250)
+# 목록 하나의 최대 개수(NotiMoveStartList kMaxMoves)를 넘기는 이동 시작 수. 정지까지 더해도 한 틱에 처리하는 64개 안이다.
+MOVE_LIST_MAX = 42
+BURST = 45
+RES_WORLD_MOVE = 4
 
 
 def log_times(log_path, pattern):
@@ -166,6 +173,97 @@ def check_simultaneous_crossing(port, server, log_path):
     return approaching, leaving
 
 
+def check_move_start_order(port, server, log_path):
+    """Move starts are collected per sector and sent before anything that follows them in the same tick."""
+    west, _, channel = load(port, server, 800)
+    east, _, _ = load(port, server, 801, instance_id=channel)
+    mover, mover_id, _ = load(port, server, 802, instance_id=channel)
+    with west, east, mover:
+        # 동쪽 관찰자를 칸 3에 세운다. 칸 2~4를 본다. 서쪽 관찰자는 칸 0에 남아 칸 0~1을 본다.
+        east.sendall(completion_frame())
+        _, _, east_entity, *_ = read_packet(east)
+        east.sendall(move_start_frame(EAST_MEET, SPAWN))
+        assert read_packet(east) == ('res_move_start', SUCCESS)
+        wait_arrival(server, log_path, east_entity, EAST_MEET)
+        west.sendall(completion_frame())
+        _, _, west_entity, *_ = read_packet(west)
+        mover.sendall(completion_frame())
+        assert read_packet(mover)[0] == 'spawn'
+        _, _, mover_entity, *_ = read_packet(mover)
+        assert read_packet(west)[:3] == ('spawn', CHARACTER, mover_entity)
+
+        # 1. 이동 시작 → 정지. 한 번에 보낸 이동 시작이 최대 개수마다 나뉜 목록으로 요청 순서대로 온 뒤에 정지가 온다.
+        same_tick = 0
+        position = SPAWN
+        for _ in range(ROUNDS):
+            targets = [(SPAWN[0] + 100 + index, SPAWN[1]) for index in range(BURST)]
+            mover.sendall(b''.join(move_start_frame(target, position) for target in targets) + move_stop_frame(position))
+            sizes, moves = [], []
+            while len(moves) < BURST:
+                body = read_raw_frame(west)
+                assert struct.unpack_from('<H', body)[0] == NOTI_MOVE_START_LIST, body
+                singles = split_list(body)
+                sizes.append(len(singles))
+                moves += [struct.unpack_from('<Qiiii', single, 2) for single in singles]
+            assert max(sizes) <= MOVE_LIST_MAX, sizes
+            assert [(move[0], move[3:]) for move in moves] == [(mover_entity, target) for target in targets], moves
+            kind, stopped_entity, *stopped = read_packet(west)
+            assert (kind, stopped_entity) == ('noti_move_stop', mover_entity)
+            # 요청이 여러 틱에 나뉘어 처리되면 그 사이에 걸어서 정지 좌표가 시작 좌표와 달라진다.
+            if tuple(stopped) == position:
+                assert sizes == [MOVE_LIST_MAX, BURST - MOVE_LIST_MAX], sizes
+                same_tick += 1
+            position = tuple(stopped)
+            replies = [read_packet(mover) for _ in range(BURST + 1)]
+            assert replies == [('res_move_start', SUCCESS)] * BURST + [('res_move_stop', SUCCESS)], replies
+
+        # 2. 이동 시작 → 섹터 이동. 칸 1의 끝에서 출발하면 같은 틱의 첫 걸음에 칸 2로 넘어간다.
+        #    시야에서 잃는 쪽은 이동 시작을 받은 뒤 제거를 받고, 새로 보는 쪽은 목적지가 담긴 생성만 받는다.
+        edge = (2 * SECTOR_SIZE_CM - 10, SPAWN[1])
+        mover.sendall(move_start_frame(edge, position))
+        assert read_packet(mover) == ('res_move_start', SUCCESS)
+        assert read_packet(west) == ('noti_move_start', mover_entity, *position, *edge)
+        wait_arrival(server, log_path, mover_entity, edge)
+        mover.sendall(move_start_frame(WEST_MEET, edge))
+        assert read_packet(mover) == ('res_move_start', SUCCESS)
+        assert read_packet(west) == ('noti_move_start', mover_entity, *edge, *WEST_MEET)
+        assert read_packet(west) == ('despawn', mover_entity)
+        assert_crossing(read_packet(east), mover_entity, 2 * SECTOR_SIZE_CM, WEST_MEET, nicknames[mover_id])
+        assert read_packet(mover) == ('despawn', west_entity)
+        assert read_packet(mover)[:3] == ('spawn', CHARACTER, east_entity)
+        for peer in (west, east):
+            assert_silent(peer, 'the collected move start was sent before the crossing')
+        wait_arrival(server, log_path, mover_entity, WEST_MEET)
+
+        # 3. 이동 시작 → 퇴장. 이동을 시작하고 바로 다른 맵으로 떠나면 관찰자는 이동 시작을 제거보다 먼저 받는다.
+        #    떠난 뒤 돌아오면 스폰 좌표에 서므로 두 번째부터는 서쪽 관찰자가 본다.
+        departure = 0
+        for observer, position in ((east, WEST_MEET), *[(west, SPAWN)] * (ROUNDS - 1)):
+            target = (position[0] + 100, position[1])
+            mover.sendall(move_start_frame(target, position) + world_move_frame(1))
+            assert read_packet(observer) == ('noti_move_start', mover_entity, *position, *target)
+            assert read_packet(observer) == ('despawn', mover_entity)
+            assert_silent(observer, 'nothing follows the departure')
+            # 같은 틱이면 섹터에서 빠진 뒤에 목록이 나가 본인은 받지 않는다. 다른 틱이면 앞 틱이 끝날 때 자기 이동이 담긴 목록을 받는다.
+            assert read_packet(mover) == ('res_move_start', SUCCESS)
+            body = read_raw_frame(mover)
+            if struct.unpack_from('<H', body)[0] == NOTI_MOVE_START_LIST:
+                body = read_raw_frame(mover)
+            else:
+                departure += 1
+            assert struct.unpack_from('<HBI', body) == (RES_WORLD_MOVE, SUCCESS, 1), body
+
+            mover.sendall(completion_frame())
+            assert read_packet(mover)[:3] == ('completion', SUCCESS, mover_entity)
+            mover.sendall(world_move_frame(SECTOR_MAP_ID, channel))
+            assert read_packet(mover) == ('world_move', SUCCESS, SECTOR_MAP_ID, channel)
+            mover.sendall(completion_frame())
+            assert read_packet(mover)[0] == 'spawn'
+            assert read_packet(mover) == ('completion', SUCCESS, mover_entity, *SPAWN)
+            assert read_packet(west)[:3] == ('spawn', CHARACTER, mover_entity)
+    return same_tick, departure
+
+
 def run(executable, workspace, worker_count, data):
     port = start_server(executable, workspace, worker_count, data)
     log_path = workspace / 'server.log'
@@ -175,11 +273,12 @@ def run(executable, workspace, worker_count, data):
         try:
             entry = check_simultaneous_entry(port, server, log_path)
             approaching, leaving = check_simultaneous_crossing(port, server, log_path)
+            burst, departure = check_move_start_order(port, server, log_path)
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0
             # 결과 검사는 처리 시점과 무관하게 모든 회차에서 했다. 같은 틱에 처리된 회차가 실제로 있었는지 확인한다.
-            assert entry >= 1 and approaching >= 1 and leaving >= 1, (entry, approaching, leaving)
+            assert min(entry, approaching, leaving, burst, departure) >= 1, (entry, approaching, leaving, burst, departure)
         except Exception:
             print(log_path.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
             raise
@@ -189,7 +288,8 @@ def run(executable, workspace, worker_count, data):
                 server.wait(timeout=5)
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: same-tick entry {entry}/{ROUNDS}, '
-          f'same-tick view entry {approaching}/{ROUNDS}, same-tick view exit {leaving}/{ROUNDS}')
+          f'same-tick view entry {approaching}/{ROUNDS}, same-tick view exit {leaving}/{ROUNDS}, '
+          f'move starts before stop (same tick {burst}/{ROUNDS}), crossing and departure (same tick {departure}/{ROUNDS})')
 
 
 if __name__ == '__main__':

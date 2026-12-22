@@ -7,8 +7,8 @@
 
 namespace GameServer::Map::Sector
 {
-	CSector::CSector(CMap &map)
-		: m_listPacketManager(map)
+	CSector::CSector(CMap &map, SSectorCell cell)
+		: m_listPacketManager(map, cell)
 	{
 	}
 
