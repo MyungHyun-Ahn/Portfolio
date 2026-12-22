@@ -42,6 +42,8 @@ services:
     build: ../../Tools/TestManager
     ports:
       - "127.0.0.1:5080:8080"
+      # Tailscale 안의 기기(MacBook)에서 접속한다. LAN 쪽으로는 열지 않는다.
+      - "100.122.212.25:5080:8080"
     volumes:
       - ../../TestResults:/data/TestResults
       - testmanager-keys:/data/keys

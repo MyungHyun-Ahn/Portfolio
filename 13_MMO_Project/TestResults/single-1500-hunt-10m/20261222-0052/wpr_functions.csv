@@ -1,0 +1,86 @@
+function,incl_pct,self_pct
+"ServerNetworkLib::CServer::WorkerThread",60.833,4.855
+"ServerNetworkLib::CSession::PostSend",47.829,18.789
+"std::thread::_Invoke >,0,1,2>",36.405,0
+"ContentsRuntimeLib::CContentsRuntime::runWorker",36.405,0.029
+"GameServer::Map::CMap::OnUpdate",36.134,0.766
+"Game::CServerPacketSender::sendPacket",20.649,12.81
+"GameServer::CGameServer::SendPacketToPlayers",18.033,1.948
+"GameServer::CGameServer::DrainPlayerPackets",16.357,0.223
+"GameServer::Map::CMap::SendToPlayersInView",15.814,0.746
+"GameServer::Map::CMap::movePlayerSector",14.622,0.01
+"GameServer::CGameServer::HandleReqMoveStart",14.167,0.039
+"Game::`anonymous namespace'::HandlePacket",14.167,0
+"GameServer::Map::Sector::CSectorGrid::forEachSectorInViewExcept",11.221,0
+"std::_Func_impl_no_alloc,bool,GameServer::Map::Sector::CSector const &>::_Do_call",11.211,0.097
+"std::_Func_impl_no_alloc,bool,GameServer::Object::CObject const &>::_Do_call",7.267,0.252
+"MHLib::memory::CTlsMemoryPool,256,4,1>::alloc",6.773,6.734
+"Game::MakePacketNotiSpawn",2.539,0.824
+"GameServer::Skill::CSkillManager::activate",1.667,0
+"NetworkCommonLib::CSerializableBuffer::Alloc",1.531,1.512
+"GameServer::Skill::CSkillManager::UseSkill",1.444,0
+"GameServer::CGameServer::HandleReqSkill",1.444,0
+"GameServer::Object::Character::CCharacter::MakeSpawnData",1.424,0.523
+"operator new",1.24,0.019
+"Game::MakePacketNotiDespawn",1.056,0.698
+"GameServer::Session::CPlayerSessionRegistry::GetSessionId",0.911,0.329
+"NetworkCommonLib::EncodePacket",0.795,0.64
+"GameServer::Skill::CSkillManager::completeCast",0.766,0
+"GameServer::Skill::CSkillManager::ApplyHits",0.64,0
+"GameServer::CGameServer::SendPacketToPlayer",0.591,0.019
+"std::_Func_impl_no_alloc,void,enum GameServer::PlayerId>::_Do_call",0.562,0.048
+"std::chrono::steady_clock::now",0.514,0.039
+"ServerNetworkLib::CSession::PostRecv",0.514,0
+"MHLib::utils::CLogger::WriteLog",0.455,0.039
+"std::thread::_Invoke >,0>",0.407,0.039
+"Game::SCharacterObjectData::`scalar deleting destructor'",0.407,0
+"GameServer::Map::CMap::LeaveObject",0.349,0.01
+"httplib::detail::select_impl",0.281,0.01
+"GameServer::Object::SkillObject::CAreaEffect::UpdateSkill",0.262,0.019
+"GameServer::Object::Character::CCharacter::getMoveSpeedCmPerSecond",0.213,0.213
+"MHLib::memory::CTlsMemoryPoolManager,256,4,1>::Alloc",0.213,0.136
+"GameServer::Map::Sector::CSectorGrid::ForEachObjectInBounds",0.203,0.087
+"std::basic_string,std::allocator >::~basic_string,std::allocator >",0.203,0.01
+"GameServer::Object::CObject::fillSpawnData",0.174,0.068
+"NetworkCommonLib::CEncryption::CalCheckSum",0.145,0.145
+"GameCoreLib::Movement::CMovementComponent::GetDestination",0.145,0.145
+"NetworkCommonLib::CSerializableBuffer::freePooledBuffer",0.145,0.068
+"MHLib::utils::CProfilePoint::Record",0.126,0.126
+"MHLib::containers::CLfQueue::Dequeue",0.116,0.116
+"ServerNetworkLib::CSession::RecvCompleted",0.107,0.048
+"Game::SNotiSpawn::Serialize",0.097,0.01
+"Game::SObjectData::Serialize",0.087,0.048
+"std::allocator::allocate",0.068,0.01
+"GameServer::Map::Spawner::CSpawner::Update",0.058,0.01
+"GameCoreLib::Movement::CMovementComponent::Update",0.048,0.048
+"Game::MakePacketNotiMoveStart",0.048,0.039
+"GameServer::Session::CPlayerSessionRegistry::GetOwner",0.048,0.029
+"std::_Hash,std::equal_to >,std::allocator,0> >::emplace",0.048,0.019
+"Game::MakePacketResMoveStart",0.039,0.039
+"MHLib::memory::CTlsMemoryPool::free",0.039,0.029
+"ServerNetworkLib::CSession::deliverPacket",0.039,0.019
+"Game::SCharacterObjectData::writeExtra",0.039,0.019
+"std::vector >::push_back",0.029,0.029
+"std::_Hash,std::_Uhash_compare,std::equal_to >,std::allocator > >,0> >::find",0.029,0.029
+"NetworkCommonLib::CSerializableBufferView::Free",0.029,0.029
+"_Smtx_lock_shared",0.029,0.029
+"__security_check_cookie",0.029,0.029
+"GameServer::Map::CMap::collectPlayersInView",0.029,0.019
+"std::_Hash > >,std::_Uhash_compare,std::equal_to >,std::allocator > > > >,0> >::contains",0.019,0.019
+"NetworkCommonLib::CSerializableBuffer::operator",0.019,0.019
+"MHLib::memory::CLfMemoryPool,256,4> > >::Alloc",0.019,0.019
+"GameServer::Session::CPlayerSessionRegistry::GetPlayerId",0.019,0.019
+"GameCoreLib::Movement::CMovementComponent::OnPositionCommitted",0.019,0.019
+"floor",0.019,0.019
+"_Smtx_unlock_shared",0.019,0.019
+"std::_Hash,std::_Uhash_compare,std::equal_to >,std::allocator > >,0> >::emplace const &>",0.01,0.01
+"std::_Func_impl_no_alloc,bool,MetricsLib::SMetricsSnapshot &>::_Delete_this",0.01,0.01
+"operator delete",0.01,0.01
+"MHLib::memory::CTlsSharedMemoryPool::Alloc",0.01,0.01
+"MHLib::memory::CTlsMemoryPool::alloc",0.01,0.01
+"memmove",0.01,0.01
+"GameServer::Object::SkillObject::CSkillObject::CSkillObject",0.01,0.01
+"GameServer::Map::Sector::CSectorGrid::LeaveObject",0.01,0.01
+"GameServer::Map::Sector::CSector::LeaveObject",0.01,0.01
+"GameCoreLib::Geometry::OverlapsCircle",0.01,0.01
+"ContentsRuntimeLib::SEntryTiming::Record",0.01,0.01

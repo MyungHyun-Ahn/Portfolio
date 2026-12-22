@@ -4,20 +4,36 @@
     {
       "id": "7ed1f36b",
       "name": "테스트 5 몬스터 수",
-      "parentId": null
+      "parentId": "23fae6a4"
     },
     {
       "id": "da4f9337",
       "name": "테스트 3 최대 동접 6시간",
-      "parentId": null
+      "parentId": "23fae6a4"
     },
     {
       "id": "26143529",
       "name": "테스트 4 재접속 6시간",
+      "parentId": "23fae6a4"
+    },
+    {
+      "id": "23fae6a4",
+      "name": "20261221",
+      "parentId": null
+    },
+    {
+      "id": "30c9a942",
+      "name": "Test",
+      "parentId": null
+    },
+    {
+      "id": "84dfbbda",
+      "name": "20261222_단일맵_개선",
       "parentId": null
     }
   ],
   "scenarioFolders": {
+    "single-1200-hunt-10m": "30c9a942",
     "single-1200-monster100-10m": "7ed1f36b",
     "single-1200-monster200-10m": "7ed1f36b",
     "single-1200-monster300-10m": "7ed1f36b",
@@ -28,6 +44,8 @@
     "single-1900-hunt-6h": "da4f9337",
     "single-2000-hunt-6h": "da4f9337",
     "split-10000-reconnect-6h": "26143529",
-    "split-16000-hunt-6h": "da4f9337"
+    "split-16000-hunt-6h": "da4f9337",
+    "single-1300-hunt-10m": "84dfbbda",
+    "single-1500-hunt-10m": "84dfbbda"
   }
 }
