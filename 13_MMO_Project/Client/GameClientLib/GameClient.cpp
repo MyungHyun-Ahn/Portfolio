@@ -290,17 +290,6 @@ namespace Game
 		return true;
 	}
 
-	bool GameClient::HandleNotiMoveStart(const SNotiMoveStart& packet) noexcept
-	{
-		SMoveStartData move;
-		move.m_netEntityId = packet.m_netEntityId;
-		move.m_startXCm = packet.m_startXCm;
-		move.m_startYCm = packet.m_startYCm;
-		move.m_destXCm = packet.m_destXCm;
-		move.m_destYCm = packet.m_destYCm;
-		return applyMoveStart(move);
-	}
-
 	bool GameClient::HandleNotiMoveStartList(const SNotiMoveStartList& packet) noexcept
 	{
 		// 섹터를 보는 플레이어가 모두 같은 패킷을 받으므로 내 이동도 들어 있다. 내 캐릭터는 요청할 때 이미 움직이기 시작했다.

@@ -10,7 +10,9 @@ PACKET_CODE = 0x77
 PACKET_KEY = 0x5d
 RANDOM_KEY = 0
 RES_WORLD_MOVE_COMPLETION = 6
-NOTI_SPAWN, NOTI_DESPAWN, NOTI_MOVE_START = 7, 8, 11
+NOTI_SPAWN, NOTI_DESPAWN = 7, 8
+# 이동 시작은 목록으로만 온다. 이 번호의 패킷은 없으므로 실제로 받으면 실패다. 목록의 원소를 하나씩 풀어 돌려줄 때만 쓴다.
+NOTI_MOVE_START = 11
 NOTI_SPAWN_LIST, NOTI_DESPAWN_LIST, NOTI_MOVE_START_LIST = 21, 22, 23
 # 객체 종류(EObjectType)별로 공통 필드 26바이트 뒤에 붙는 길이다. 캐릭터(1)는 닉네임 길이에 따라 다르다.
 SPAWN_COMMON_BYTES = 26
@@ -42,7 +44,7 @@ def read_exact(peer, size):
 
 
 def split_list(body):
-    """Split a list notification into the single bodies (NotiSpawn, NotiDespawn, NotiMoveStart) it carries, in order."""
+    """Split a list notification into one body per element (NotiSpawn, NotiDespawn, or a move start), in order."""
     opcode, count = struct.unpack_from('<HH', body)
     assert count > 0, 'an empty list is never sent'
     bodies = []
@@ -106,4 +108,6 @@ def read_raw_frame(peer):
         data[i] = plain ^ ((prev_plain + random_key + 1 + i) & 0xFF)
         prev_encoded, prev_plain = byte, plain
     assert data[0] == sum(data[1:]) & 0xFF, 'checksum mismatch'
-    return bytes(data[1:])
+    body = bytes(data[1:])
+    assert struct.unpack_from('<H', body)[0] != NOTI_MOVE_START, 'a move start is only sent in a list'
+    return body

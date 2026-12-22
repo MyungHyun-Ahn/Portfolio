@@ -99,7 +99,7 @@ def run(fallback):
                 tmp = out/'pending'
                 tmp.write_text('projectiles')
                 tmp.rename(out/f'input{first}')
-                send(peer,'HQiiii',11,701,start_x,220,180,220)
+                send(peer,'HHQiiii',23,1,701,start_x,220,180,220)
                 wait_log(log,rf'event=slash_command step={step} cmd=projectiles')
                 samples = [float(x) for n,x in re.findall(
                     r'event=projectile_view step=(\d+) x=([-\d.]+) y=220\.0 radius=60\.0',
@@ -108,7 +108,7 @@ def run(fallback):
                 photo('S')
                 for x, y, dest_x, dest_y, yaw, fx, fy in [(180, 220, -180, 220, 180, -1., 0.),
                                                           (-180, 220, 20, 420, 45, .707, .707)]:
-                    send(peer, 'HQiiii', 11, 701, x, y, dest_x, dest_y)
+                    send(peer, 'HHQiiii', 23, 1, 701, x, y, dest_x, dest_y)
                     deadline = time.monotonic() + 5
                     while time.monotonic() < deadline:
                         n = observe('projectiles')

@@ -20,7 +20,6 @@ namespace Game
 	struct SNotiDespawn;
 	struct SNotiDespawnList;
 	struct SResMoveStart;
-	struct SNotiMoveStart;
 	struct SNotiMoveStartList;
 	struct SResMoveStop;
 	struct SNotiMoveStop;
@@ -40,7 +39,6 @@ namespace Game
 			std::same_as<TPacket, SNotiDespawn> ||
 			std::same_as<TPacket, SNotiDespawnList> ||
 			std::same_as<TPacket, SResMoveStart> ||
-			std::same_as<TPacket, SNotiMoveStart> ||
 			std::same_as<TPacket, SNotiMoveStartList> ||
 			std::same_as<TPacket, SResMoveStop> ||
 			std::same_as<TPacket, SNotiMoveStop> ||
@@ -104,13 +102,6 @@ namespace Game
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketResMoveStart(
 		::GameData::EResultCode result) noexcept;
-	[[nodiscard]]
-	ServerNetworkLib::SendPacketPtr MakePacketNotiMoveStart(
-		std::uint64_t netEntityId,
-		std::int32_t startXCm,
-		std::int32_t startYCm,
-		std::int32_t destXCm,
-		std::int32_t destYCm) noexcept;
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketNotiMoveStartList(
 		const std::vector<SMoveStartData> &moves) noexcept;
@@ -201,13 +192,6 @@ namespace Game
 		bool SendResMoveStart(
 			UINT64 sessionId,
 			::GameData::EResultCode result) noexcept;
-		bool SendNotiMoveStart(
-			UINT64 sessionId,
-			std::uint64_t netEntityId,
-			std::int32_t startXCm,
-			std::int32_t startYCm,
-			std::int32_t destXCm,
-			std::int32_t destYCm) noexcept;
 		bool SendNotiMoveStartList(
 			UINT64 sessionId,
 			const std::vector<SMoveStartData> &moves) noexcept;

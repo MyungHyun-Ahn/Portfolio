@@ -30,7 +30,7 @@ namespace GameClientLib
 	{
 		DuplicateSpawn,	// 이미 보이는 객체의 NotiSpawn
 		UnknownDespawn,	// 보이지 않는 객체의 NotiDespawn
-		UnknownMove,	// 보이지 않는 객체의 NotiMoveStart·NotiMoveStop
+		UnknownMove,	// 보이지 않는 객체의 이동 시작·NotiMoveStop
 		UnknownSkillCaster,
 		UnknownSkillHit
 	};

@@ -118,13 +118,13 @@ class FakeServer:
         elif self.mode == 'view_unknown_despawn':
             send(peer, 'HQ', 8, UNKNOWN_ENTITY)
         elif self.mode == 'view_unknown_move':
-            send(peer, 'HQiiii', 11, UNKNOWN_ENTITY, 0, 0, 5, 5)
+            send(peer, 'HHQiiii', 23, 1, UNKNOWN_ENTITY, 0, 0, 5, 5)
         elif self.mode == 'skill_response_unexpected':
             # 사냥을 끈 봇이 보내지 않은 스킬 응답이다.
             send(peer, 'HBIIii', 17, 0, 1, 1, 0, 0)
         elif self.mode == 'observer_drift':
             # 보이는 봇이 입장 좌표에서 멀리 떨어진 곳에서 이동을 시작했다고 알린다(화면 오차 약 1414 cm).
-            send(peer, 'HQiiii', 11, BOT_ENTITY, 2000, 2000, 3000, 3000)
+            send(peer, 'HHQiiii', 23, 1, BOT_ENTITY, 2000, 2000, 3000, 3000)
         elif self.mode == 'unexpected_disconnect':
             time.sleep(0.5)
             peer.shutdown(socket.SHUT_RDWR)

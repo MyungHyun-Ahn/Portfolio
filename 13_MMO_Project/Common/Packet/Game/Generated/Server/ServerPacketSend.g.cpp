@@ -169,22 +169,6 @@ namespace Game
 		return MakePacket(packet);
 	}
 
-	ServerNetworkLib::SendPacketPtr MakePacketNotiMoveStart(
-		std::uint64_t netEntityId,
-		std::int32_t startXCm,
-		std::int32_t startYCm,
-		std::int32_t destXCm,
-		std::int32_t destYCm) noexcept
-	{
-		SNotiMoveStart packet;
-		packet.m_netEntityId = netEntityId;
-		packet.m_startXCm = startXCm;
-		packet.m_startYCm = startYCm;
-		packet.m_destXCm = destXCm;
-		packet.m_destYCm = destYCm;
-		return MakePacket(packet);
-	}
-
 	ServerNetworkLib::SendPacketPtr MakePacketNotiMoveStartList(
 		const std::vector<SMoveStartData> &moves) noexcept
 	{
@@ -347,18 +331,6 @@ namespace Game
 	{
 		const auto spPacket = MakePacketResMoveStart(result);
 		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::ResMoveStart));
-	}
-
-	bool CServerPacketSender::SendNotiMoveStart(
-		UINT64 sessionId,
-		std::uint64_t netEntityId,
-		std::int32_t startXCm,
-		std::int32_t startYCm,
-		std::int32_t destXCm,
-		std::int32_t destYCm) noexcept
-	{
-		const auto spPacket = MakePacketNotiMoveStart(netEntityId, startXCm, startYCm, destXCm, destYCm);
-		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiMoveStart));
 	}
 
 	bool CServerPacketSender::SendNotiMoveStartList(

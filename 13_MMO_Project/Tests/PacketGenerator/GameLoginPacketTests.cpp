@@ -89,6 +89,7 @@ namespace
 		}
 		bool HandleNotiMoveStartList(const Game::SNotiMoveStartList &packet) noexcept override
 		{
+			++m_moveCalls;
 			m_moveStartList = packet;
 			return true;
 		}
@@ -96,12 +97,6 @@ namespace
 		{
 			++m_moveCalls;
 			m_resMoveStart = packet;
-			return true;
-		}
-		bool HandleNotiMoveStart(const Game::SNotiMoveStart &packet) noexcept override
-		{
-			++m_moveCalls;
-			m_notiMoveStart = packet;
 			return true;
 		}
 		bool HandleResMoveStop(const Game::SResMoveStop &packet) noexcept override
@@ -162,7 +157,6 @@ namespace
 		Game::SNotiMoveStartList m_moveStartList{};
 		int m_moveCalls = 0;
 		Game::SResMoveStart m_resMoveStart{};
-		Game::SNotiMoveStart m_notiMoveStart{};
 		Game::SResMoveStop m_resMoveStop{};
 		Game::SNotiMoveStop m_notiMoveStop{};
 		Game::SNotiMoveSync m_notiMoveSync{};
@@ -630,17 +624,23 @@ namespace
 			return false;
 		}
 
-		Game::SNotiMoveStart notiStart;
-		notiStart.m_netEntityId = kMoveNetEntityId;
-		notiStart.m_startXCm = 125;
-		notiStart.m_startYCm = -250;
-		notiStart.m_destXCm = 1000;
-		notiStart.m_destYCm = -2000;
-		const auto spNotiStart = SerializeAndCompare(notiStart, std::array<unsigned char, 26>{11, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+		Game::SMoveStartData move;
+		move.m_netEntityId = kMoveNetEntityId;
+		move.m_startXCm = 125;
+		move.m_startYCm = -250;
+		move.m_destXCm = 1000;
+		move.m_destYCm = -2000;
+		Game::SNotiMoveStartList notiStart;
+		notiStart.m_moves.push_back(move);
+		const auto spNotiStart = SerializeAndCompare(notiStart, std::array<unsigned char, 28>{23, 0, 1, 0, 8, 7, 6, 5, 4, 3, 2, 1,
 			125, 0, 0, 0, 0x06, 0xff, 0xff, 0xff, 0xe8, 0x03, 0, 0, 0x30, 0xf8, 0xff, 0xff});
-		if (spNotiStart == nullptr || !Game::DispatchClientPacket(*spNotiStart, handler) ||
-			handler.m_notiMoveStart.m_netEntityId != kMoveNetEntityId || handler.m_notiMoveStart.m_startXCm != 125 ||
-			handler.m_notiMoveStart.m_startYCm != -250 || handler.m_notiMoveStart.m_destXCm != 1000 || handler.m_notiMoveStart.m_destYCm != -2000)
+		if (spNotiStart == nullptr || !Game::DispatchClientPacket(*spNotiStart, handler) || handler.m_moveStartList.m_moves.size() != 1)
+		{
+			return false;
+		}
+		const auto &receivedMove = handler.m_moveStartList.m_moves.front();
+		if (receivedMove.m_netEntityId != kMoveNetEntityId || receivedMove.m_startXCm != 125 || receivedMove.m_startYCm != -250 ||
+			receivedMove.m_destXCm != 1000 || receivedMove.m_destYCm != -2000)
 		{
 			return false;
 		}
@@ -684,7 +684,7 @@ namespace
 		{
 			return false;
 		}
-		*spBuffer << std::uint16_t{11} << kMoveNetEntityId << std::int32_t{0} << std::int32_t{0} << std::int32_t{0};
+		*spBuffer << std::uint16_t{23} << std::uint16_t{1} << kMoveNetEntityId << std::int32_t{0} << std::int32_t{0} << std::int32_t{0};
 		CLoginHandler truncated;
 		if (!spBuffer->IsValid() || Game::DispatchClientPacket(*spBuffer, truncated) || truncated.m_moveCalls != 0)
 		{

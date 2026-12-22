@@ -44,8 +44,6 @@ namespace Game
 				HandlePacket<SNotiDespawnList, &IClientPacketHandler::HandleNotiDespawnList>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResMoveStart)] =
 				HandlePacket<SResMoveStart, &IClientPacketHandler::HandleResMoveStart>;
-			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMoveStart)] =
-				HandlePacket<SNotiMoveStart, &IClientPacketHandler::HandleNotiMoveStart>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMoveStartList)] =
 				HandlePacket<SNotiMoveStartList, &IClientPacketHandler::HandleNotiMoveStartList>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResMoveStop)] =

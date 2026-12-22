@@ -11,7 +11,6 @@ namespace Game
 	struct SNotiDespawn;
 	struct SNotiDespawnList;
 	struct SResMoveStart;
-	struct SNotiMoveStart;
 	struct SNotiMoveStartList;
 	struct SResMoveStop;
 	struct SNotiMoveStop;
@@ -32,7 +31,6 @@ namespace Game
 		virtual bool HandleNotiDespawn(const SNotiDespawn &packet) noexcept = 0;
 		virtual bool HandleNotiDespawnList(const SNotiDespawnList &packet) noexcept = 0;
 		virtual bool HandleResMoveStart(const SResMoveStart &packet) noexcept = 0;
-		virtual bool HandleNotiMoveStart(const SNotiMoveStart &packet) noexcept = 0;
 		virtual bool HandleNotiMoveStartList(const SNotiMoveStartList &packet) noexcept = 0;
 		virtual bool HandleResMoveStop(const SResMoveStop &packet) noexcept = 0;
 		virtual bool HandleNotiMoveStop(const SNotiMoveStop &packet) noexcept = 0;

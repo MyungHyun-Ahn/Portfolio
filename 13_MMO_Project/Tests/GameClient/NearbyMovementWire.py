@@ -87,24 +87,24 @@ def scenario(conn, log):
     send(conn, 'HBQii', 6, 0, SELF, -121, 212)
     until('self possessed', lambda r, f: pawn is not None)
 
-    send(conn, 'HQiiii', 11, REMOTE, 140, -700, 140, 3000)
+    send(conn, 'HHQiiii', 23, 1, REMOTE, 140, -700, 140, 3000)
     first = until('start', lambda r, f: r[0] == 140 and -700 <= r[1] < 3000)
     assert first is not None
     until('start displacement', lambda r, f: r[0] == 140 and first[1] < r[1] < 3000)
-    send(conn, 'HQiiii', 11, REMOTE, 380, -230, -3000, -230)
+    send(conn, 'HHQiiii', 23, 1, REMOTE, 380, -230, -3000, -230)
     first = until('retarget', lambda r, f: r[1] == -230 and -3000 < r[0] <= 380)
     assert first is not None
     until('retarget displacement', lambda r, f: r[1] == -230 and -3000 < r[0] < first[0])
     send(conn, 'HQii', 14, REMOTE, -347, 91)
     until('authoritative stop', lambda r, f: r == (-347, 91))
     stable((-347, 91), 'FenceStop')
-    send(conn, 'HQiiii', 11, REMOTE, -347, 91, -247, 91)
+    send(conn, 'HHQiiii', 23, 1, REMOTE, -347, 91, -247, 91)
     until('arrival', lambda r, f: r == (-247, 91))
     stable((-247, 91), 'FenceArrival')
     send(conn, 'HQ', 8, REMOTE)
     until('despawn', lambda r, f: r is None and f == 'FenceArrival')
     despawned = True
-    send(conn, 'HQiiii', 11, REMOTE, -411, 312, 100, 100)
+    send(conn, 'HHQiiii', 23, 1, REMOTE, -411, 312, 100, 100)
     send(conn, 'HQii', 14, REMOTE, -555, -222)
     send(conn, 'HQ', 8, REMOTE)
     stable(None, 'FenceUnknown')

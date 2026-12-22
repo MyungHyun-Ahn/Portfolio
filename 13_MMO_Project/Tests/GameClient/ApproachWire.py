@@ -99,7 +99,7 @@ def run(exe, case, data=None):
                             send(c, 'HB', 10, 1)
                         elif case == 'moving':
                             send(c, 'HB', 10, 0)
-                            send(c, 'HQiiii', 11, 55, 700, 0, 850, 0)
+                            send(c, 'HHQiiii', 23, 1, 55, 700, 0, 850, 0)
                             monster(57, 1200)
                             expect('Hiiii', 9, 850, 0, 225, 0)
                             send(c, 'HB', 10, 0)

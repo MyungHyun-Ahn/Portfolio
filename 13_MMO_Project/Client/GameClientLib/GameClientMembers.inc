@@ -109,7 +109,7 @@ protected:
 	virtual void onObservedInconsistency(GameClientLib::EObservedInconsistency, std::uint64_t) noexcept
 	{
 	}
-	// 보이는 객체의 NotiMoveStart·NotiMoveStop을 적용한 뒤 부른다. simulated는 적용 직전까지 시뮬레이션한 좌표,
+	// 보이는 객체의 이동 시작·NotiMoveStop을 적용한 뒤 부른다. simulated는 적용 직전까지 시뮬레이션한 좌표,
 	// notified는 통지 좌표(출발·정지 좌표)다. isStop은 NotiMoveStop인지다.
 	virtual void onObservedCorrection(std::uint64_t, GameCoreLib::Geometry::SCoord2D, GameCoreLib::Geometry::SCoord2D, bool) noexcept
 	{

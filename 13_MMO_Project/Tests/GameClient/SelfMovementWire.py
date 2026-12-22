@@ -33,7 +33,7 @@ with socket.socket() as listener:
 
                 spawn(nearby, 1, 4, 0, 80, 70)
                 spawn(7, 8, 3, 1, 8, 18)
-                send(conn, 'HQiiii', 11, nearby, -30, 17, 5, 17)
+                send(conn, 'HHQiiii', 23, 1, nearby, -30, 17, 5, 17)
                 send(conn, 'HBQii', 6, 0, 9000000055, -5, 2)
                 # Start -> stop twice: stale start sync in both branches. Only
                 # the second stop receives a correction of its own before Res.
@@ -44,7 +44,7 @@ with socket.socket() as listener:
                     if not correct_stop:
                         send(conn, 'HQii', 14, nearby, -11, -9)
                         send(conn, 'HQ', 8, 7)
-                        send(conn, 'HQiiii', 11, 7, 0, 0, 1, 1)
+                        send(conn, 'HHQiiii', 23, 1, 7, 0, 0, 1, 1)
                         send(conn, 'HQii', 14, 7, 10, 10)
                         # 모순 통지: 퇴장한 객체의 재퇴장, 이미 보이는 객체의 재입장(같은 정지 좌표라 이후 상태는 같다).
                         send(conn, 'HQ', 8, 7)

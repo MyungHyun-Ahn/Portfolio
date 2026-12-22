@@ -1,4 +1,4 @@
-# NotiMoveStartList의 원소다. 필드는 NotiMoveStart와 같다.
+# NotiMoveStartList의 원소다. 객체 하나가 start에서 dest로 이동을 시작했다.
 struct:
   name: MoveStartData
   namespace: Game

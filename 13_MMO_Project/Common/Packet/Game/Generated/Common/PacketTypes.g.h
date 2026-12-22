@@ -15,7 +15,6 @@ namespace Game
 		NotiDespawn = 8,
 		ReqMoveStart = 9,
 		ResMoveStart = 10,
-		NotiMoveStart = 11,
 		ReqMoveStop = 12,
 		ResMoveStop = 13,
 		NotiMoveStop = 14,
@@ -58,8 +57,6 @@ namespace Game
 			return "ReqMoveStart";
 		case EPacketType::ResMoveStart:
 			return "ResMoveStart";
-		case EPacketType::NotiMoveStart:
-			return "NotiMoveStart";
 		case EPacketType::ReqMoveStop:
 			return "ReqMoveStop";
 		case EPacketType::ResMoveStop:
