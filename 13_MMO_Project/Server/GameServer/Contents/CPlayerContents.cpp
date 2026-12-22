@@ -2,6 +2,7 @@
 #include "Session/CPlayerSessionRegistry.h"
 #include "Map/CMapManager.h"
 #include "CGameServer.h"
+#include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
 #include "Contents/CPlayerContents.h"

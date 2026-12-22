@@ -75,6 +75,13 @@
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- 시험이 실제 맵을 만들 때 읽는 서버 게임 데이터다. -->
+  <Target Name="CopyServerGameData" AfterTargets="Build">
+    <ItemGroup>
+      <ServerGameData Include="$(MmoRoot)GameData\Generated\Data\Server\**\*.sdat" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ServerGameData)" DestinationFiles="@(ServerGameData->'$(OutDir)Data\Server\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
   <Target Name="RunTests" DependsOnTargets="Build">
     <Exec Command="&quot;$(TargetPath)&quot;" WorkingDirectory="$(OutDir)" Timeout="30000" />
   </Target>

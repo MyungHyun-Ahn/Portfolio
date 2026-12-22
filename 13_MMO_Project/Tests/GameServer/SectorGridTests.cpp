@@ -3,17 +3,34 @@
 #include "GameDataEnums.h"
 #include "IncludeDbAll.h"
 #include "Server/GameDataAll.g.h"
+#include "Config/SWorldSettings.h"
+#include "Config/SProfileSettings.h"
+#include "Config/SGameServerConfig.h"
+#include "Session/CPlayerSessionRegistry.h"
 #include "Object/CObject.h"
 #include "Skill/CSkillManager.h"
 #include "Object/Character/CCharacter.h"
+#include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
+#include "Contents/CPlayerContents.h"
+#include "Map/CMap.h"
+#include "Map/CMapManager.h"
+#include "CGameServer.h"
 
 #define CHECK(...) do { if (!(__VA_ARGS__)) { std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #__VA_ARGS__); return 1; } } while (false)
 
 namespace
 {
 	using namespace GameServer;
+
+	// 빌드가 실행 파일 옆에 복사한 서버 게임 데이터를 읽는다.
+	std::unique_ptr<GameData::Server::CGameDataTables> LoadGameData()
+	{
+		std::wstring path(MAX_PATH, wchar_t{});
+		path.resize(GetModuleFileNameW(nullptr, path.data(), MAX_PATH));
+		return GameData::Server::CGameDataTables::Load(std::filesystem::path(path).parent_path() / "Data" / "Server");
+	}
 
 	// 플레이어가 아닌 객체. 수신자 명단과 조회자 수에 들어가지 않아야 한다.
 	class CTestProp final : public Object::CObject
@@ -97,13 +114,13 @@ namespace
 		return result;
 	}
 
-	int CheckMembership()
+	int CheckMembership(Map::CMap &ownerMap)
 	{
 		using namespace GameData::Server::World;
 		// 4열 3행 격자, 한 변 10 cm.
 		const auto layout = SMapSectorLayout::FromRow(
 			SMapRow{.m_minXCm = -20, .m_minYCm = -10, .m_maxXCm = 20, .m_maxYCm = 15, .m_sectorSizeCm = 10});
-		Map::Sector::CSectorGrid grid(layout, 1);
+		Map::Sector::CSectorGrid grid(ownerMap, layout, 1);
 		const auto spFirst = MakeCharacter(1);
 		const auto spSecond = MakeCharacter(2);
 
@@ -185,14 +202,14 @@ namespace
 		CHECK(IsEmpty(grid, 4, 3));
 
 		// 반경 0은 자기 섹터만, 반경 4는 이 격자 전체다.
-		Map::Sector::CSectorGrid selfOnly(layout, 0);
+		Map::Sector::CSectorGrid selfOnly(ownerMap, layout, 0);
 		CHECK(selfOnly.EnterObject(spFirst, {0, 0}));
 		CHECK(IsActiveOnlyIn(selfOnly, 4, 3, {2, 1}, {2, 1}));
 		CHECK(PlayersInView(selfOnly, {2, 1}) == PlayerIdUSet{static_cast<PlayerId>(1)});
 		CHECK(PlayersInView(selfOnly, {1, 1}).empty() && ObjectsInView(selfOnly, {3, 1}).empty());
 		CHECK(selfOnly.LeaveObject(spFirst->GetNetEntityId()));
 		CHECK(IsEmpty(selfOnly, 4, 3));
-		Map::Sector::CSectorGrid wide(layout, 4);
+		Map::Sector::CSectorGrid wide(ownerMap, layout, 4);
 		CHECK(wide.EnterObject(spFirst, {0, 0}));
 		CHECK(IsActiveOnlyIn(wide, 4, 3, {0, 0}, {3, 2}));
 		CHECK(wide.LeaveObject(spFirst->GetNetEntityId()));
@@ -218,12 +235,12 @@ namespace
 		return result;
 	}
 
-	int CheckSectorMove()
+	int CheckSectorMove(Map::CMap &ownerMap)
 	{
 		using namespace GameData::Server::World;
 		// 5열 5행 격자, 한 변 10 cm, 반경 1.
 		const auto layout = SMapSectorLayout::FromRow(SMapRow{.m_maxXCm = 50, .m_maxYCm = 50, .m_sectorSizeCm = 10});
-		Map::Sector::CSectorGrid grid(layout, 1);
+		Map::Sector::CSectorGrid grid(ownerMap, layout, 1);
 		CHECK(IsCell(grid.FindCell(CellCenter(4, 4)), 4, 4) && IsCell(grid.FindCell({50, 50}), 4, 4));
 		const auto spPlayer = MakeCharacter(1);
 		const auto player = spPlayer->GetNetEntityId();
@@ -312,13 +329,13 @@ namespace
 		return result;
 	}
 
-	int CheckBoundsQuery()
+	int CheckBoundsQuery(Map::CMap &ownerMap)
 	{
 		using namespace GameData::Server::World;
 		// 4열 3행 격자, 한 변 10 cm. 열 경계 x = -10, 0, 10, 행 경계 y = 0, 10.
 		const auto layout = SMapSectorLayout::FromRow(
 			SMapRow{.m_minXCm = -20, .m_minYCm = -10, .m_maxXCm = 20, .m_maxYCm = 15, .m_sectorSizeCm = 10});
-		Map::Sector::CSectorGrid grid(layout, 1);
+		Map::Sector::CSectorGrid grid(ownerMap, layout, 1);
 		const auto spCorner = std::make_shared<CTestProp>();
 		const auto spLeft = std::make_shared<CTestProp>();
 		const auto spRight = std::make_shared<CTestProp>();
@@ -366,8 +383,24 @@ int main(void)
 {
 	using namespace GameServer;
 	using namespace GameData::Server::World;
+
+	// 격자의 섹터는 통지를 보낼 맵을 참조한다. 서버와 런타임은 만들기만 하고 시작하지 않는다.
+	MHLib::utils::CLogger::GetInstance()->SetLogLevel(MHLib::utils::ELogLevel::Error);
+	const auto upTables = LoadGameData();
+	CHECK(upTables != nullptr);
+	const std::chrono::milliseconds frameInterval{50};
+	Config::SGameServerConfig config{};
+	config.m_contents.m_workerCount = 1;
+	config.m_contents.m_frameInterval = frameInterval;
+	const auto upServer = std::make_unique<CGameServer>(config);
+	ContentsRuntimeLib::CContentsRuntime runtime(1, frameInterval);
+	Map::CMapManager mapManager(runtime, *upServer, 1, 1);
+	const auto *pMapRow = CMapTable::Find(1);
+	CHECK(pMapRow != nullptr);
+	Map::CMap ownerMap(1, *pMapRow, *upServer, mapManager);
+
 	const SMapRow map{.m_minXCm = -20, .m_minYCm = -10, .m_maxXCm = 20, .m_maxYCm = 15, .m_sectorSizeCm = 10};
-	const Map::Sector::CSectorGrid grid(SMapSectorLayout::FromRow(map), 1);
+	const Map::Sector::CSectorGrid grid(ownerMap, SMapSectorLayout::FromRow(map), 1);
 	CHECK(IsCell(grid.FindCell({-20, -10}), 0, 0));
 	CHECK(IsCell(grid.FindCell({20, 15}), 3, 2));
 	CHECK(IsCell(grid.FindCell({-10, 0}), 1, 1));
@@ -384,8 +417,8 @@ int main(void)
 	constexpr auto low = (std::numeric_limits<int32>::min)();
 	constexpr auto high = (std::numeric_limits<int32>::max)();
 	const SMapRow wide{.m_minXCm = low, .m_minYCm = low, .m_maxXCm = high, .m_maxYCm = high, .m_sectorSizeCm = (std::numeric_limits<uint32>::max)()};
-	CHECK(IsCell(Map::Sector::CSectorGrid(SMapSectorLayout::FromRow(wide), 4).FindCell({high, high}), 0, 0));
-	if (CheckMembership() != 0 || CheckSectorMove() != 0 || CheckBoundsQuery() != 0)
+	CHECK(IsCell(Map::Sector::CSectorGrid(ownerMap, SMapSectorLayout::FromRow(wide), 4).FindCell({high, high}), 0, 0));
+	if (CheckMembership(ownerMap) != 0 || CheckSectorMove(ownerMap) != 0 || CheckBoundsQuery(ownerMap) != 0)
 	{
 		return 1;
 	}

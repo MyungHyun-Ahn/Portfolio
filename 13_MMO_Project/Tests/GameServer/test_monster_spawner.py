@@ -1,4 +1,5 @@
-"""Exercise monster spawners: fill at map creation, the list for a late player, and view filtering of a wide radius."""
+"""Exercise monster spawners: fill at map creation, the list for a late player, view filtering of a wide radius,
+and list packets that split at their maximum count."""
 import contextlib
 import csv
 from pathlib import Path
@@ -11,9 +12,9 @@ import sys
 import tempfile
 import time
 
-from net_frame import read_frame
+from net_frame import NOTI_DESPAWN_LIST, NOTI_SPAWN_LIST, read_frame, read_raw_frame, split_list
 from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, read_login, send_login, world_move_frame)
-from test_movement import move_start_frame
+from test_movement import assert_silent, move_start_frame
 
 CHARACTER = 1
 MONSTER = 2
@@ -29,6 +30,11 @@ VIEW_RADIUS = 1
 NEAR = (200001, 0, 0, 0)
 FAR = (200002, 850, 0, 100)
 WIDE = (200003, 550, 1300, 700)
+# 목록 패킷이 나뉘는지 보는 배치다. 스포너 하나가 넷을 낸다.
+# - 서쪽 128마리: x 섹터 15(-500..-200). 입장 좌표(섹터 16)에서 보이고, x 섹터 17로 넘어가면 보이지 않는다.
+# - 동쪽 16마리: x 섹터 18(400..700). 입장 좌표에서는 보이지 않고, 같은 경계를 넘을 때 보인다.
+LIST_WEST = tuple((200601 + index, -350, 0, 0) for index in range(32))
+LIST_EAST = tuple((200701 + index, 550, 0, 0) for index in range(4))
 MAP_MIN_CM = -5000
 SECTOR_SIZE_CM = 300
 # 그룹 1의 구성: 하이에나(1) 3 + 우두머리(2) 1.
@@ -278,6 +284,69 @@ def run(executable, workspace, worker_count, data):
           f'no notification for monsters outside the view ({hidden} of {len(COMPOSITION)} of the wide spawner hidden this run)')
 
 
+def run_lists(executable, workspace, data):
+    """One player enters next to 128 monsters and crosses one sector boundary: lists split at 14 spawns and 126 despawns."""
+    workspace.mkdir()
+    shutil.copy2(executable, workspace / executable.name)
+    shutil.copytree(data, workspace / 'Data/Server')
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    write_config(executable, workspace, port, 1)
+    log_path = workspace / 'server.log'
+    with log_path.open('wb') as log:
+        server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            with connect(port, server) as peer:
+                peer.settimeout(5)
+                send_login(peer, '411')
+                assert read_login(peer)[0] == 0
+                peer.sendall(world_move_frame(FIELD_MAP_ID, 0))
+                assert read_packet(peer)[:2] == ('world_move', 0)
+                west, east = ({entity for spawner in spawners
+                               for _, entity, _, _ in wait_spawn_logs(server, log_path, spawner[0], len(COMPOSITION))}
+                              for spawners in (LIST_WEST, LIST_EAST))
+                assert (len(west), len(east)) == (128, 16)
+
+                def read_lists(opcode, counts):
+                    """Read consecutive list packets of one kind with these element counts and return every entity ID."""
+                    entities = []
+                    for count in counts:
+                        body = read_raw_frame(peer)
+                        assert struct.unpack_from('<HH', body) == (opcode, count), (body[:4], opcode, count)
+                        # 제거는 opcode 바로 뒤, 생성은 객체 종류 1바이트 뒤에 객체 ID가 있다.
+                        entities += [struct.unpack_from('<Q', single, 2 if opcode == NOTI_DESPAWN_LIST else 3)[0]
+                                     for single in split_list(body)]
+                    assert len(set(entities)) == len(entities), 'an object is announced once'
+                    return set(entities)
+
+                # 입장: 주변 객체 128개가 14개씩 나뉘어 오고, 마지막 목록 뒤에 완료 응답이 온다.
+                peer.sendall(completion_frame())
+                assert read_lists(NOTI_SPAWN_LIST, [14] * 9 + [2]) == west
+                assert read_packet(peer)[:2] == ('completion', 0)
+
+                # 섹터 이동: 한 번의 경계 통과로 서쪽이 사라지고 동쪽이 나타난다. 제거가 모두 온 뒤에 생성이 온다.
+                peer.sendall(move_start_frame((200, 0), SPAWN))
+                assert read_packet(peer) == ('other', 10)
+                assert read_lists(NOTI_DESPAWN_LIST, [126, 2]) == west
+                assert read_lists(NOTI_SPAWN_LIST, [14, 2]) == east
+                assert_silent(peer, 'one crossing sends nothing else')
+            server.stdin.write(b'/exit\n')
+            server.stdin.flush()
+            assert server.wait(timeout=10) == 0
+        except Exception:
+            print(log_path.read_text(encoding='utf-8', errors='replace')[-4000:], file=sys.stderr)
+            raise
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.wait(timeout=5)
+            server.stdin.close()
+    print(f'PASS: {executable.parent.parent.name}: entry list split into 14s before the completion, '
+          'despawn lists (126, 2) before spawn lists (14, 2) on one sector crossing')
+
+
 if __name__ == '__main__':
     configurations = sys.argv[1:] or ['Debug', 'Release']
     with tempfile.TemporaryDirectory(prefix='game-server-monster-spawner-') as temp:
@@ -286,9 +355,11 @@ if __name__ == '__main__':
         data = create_fixture(workspace / 'accepted', (NEAR, FAR, WIDE))
         # 스폰 범위가 맵 경계(±5000)를 1 cm라도 넘으면 게임 데이터 검증이 거절한다.
         outside = create_fixture(workspace / 'outside', ((NEAR[0], 4801, 0, 200),))
+        lists = create_fixture(workspace / 'lists', (*LIST_WEST, *LIST_EAST))
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')
             executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
             check_start_rejected(executable, workspace / f'{configuration}-outside', outside, 'event=game_data_start_failed |')
+            run_lists(executable, workspace / f'{configuration}-lists', lists)
             for worker_count in (1, 2):
                 run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)

@@ -7,6 +7,7 @@
 #include "Object/Character/CCharacter.h"
 #include "Map/Spawner/CSpawner.h"
 #include "Object/Monster/CMonster.h"
+#include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
 #include "Contents/CPlayerContents.h"
@@ -21,7 +22,7 @@ namespace GameServer::Map
 		, m_spawnPosition{static_cast<double>(mapData.GetSpawnXCm()), static_cast<double>(mapData.GetSpawnYCm())}
 		, m_mapData(mapData)
 		, m_mapManager(mapManager)
-		, m_sectorGrid(*GameData::Server::World::CMapTable::FindSectorLayout(mapData.GetMapId()), mapManager.GetSectorViewRadius())
+		, m_sectorGrid(*this, *GameData::Server::World::CMapTable::FindSectorLayout(mapData.GetMapId()), mapManager.GetSectorViewRadius())
 		, m_emptySince(std::chrono::steady_clock::now())
 	{
 		loadSpawners();
@@ -211,8 +212,8 @@ namespace GameServer::Map
 			static_cast<uint64>(playerId), static_cast<uint64>(netEntityId), oldCell.m_x, oldCell.m_y, newCell.m_x, newCell.m_y);
 
 		// 이동한 플레이어 자신은 건너뛴다. 조회 반경보다 멀리 건너뛰면 새 범위에 자기 섹터가 들어간다.
-		// 상대 객체마다 이동한 플레이어에게 보내고, 상대가 플레이어면 받을 명단에 모아 이동한 쪽의 통지를 한 번에 보낸다.
-		bool isAllSent = true;
+		// 상대 객체는 이동한 플레이어가 받을 목록에 더하고, 상대가 플레이어면 받을 명단에 모아 이동한 쪽의 통지를 한 번에 보낸다.
+		auto &listPacketManager = m_sectorGrid.GetListPacketManager(newCell);
 		PlayerIdVec leavingPlayerIds;
 		m_sectorGrid.ForEachObjectInViewExcept(oldCell, newCell, [&](const Object::CObject &object)
 		{
@@ -221,8 +222,7 @@ namespace GameServer::Map
 				return true;
 			}
 
-			const auto objectId = static_cast<uint64>(object.GetNetEntityId());
-			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiDespawn(objectId));
+			listPacketManager.AddDespawn(object.GetNetEntityId(), playerId);
 			if (object.GetObjectType() == GameData::EObjectType::Character)
 			{
 				leavingPlayerIds.push_back(static_cast<const Object::Character::CCharacter &>(object).GetPlayerId());
@@ -242,26 +242,19 @@ namespace GameServer::Map
 				return true;
 			}
 
-			isAllSent = isAllSent && m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiSpawn(object.MakeSpawnData()));
+			listPacketManager.AddSpawn(object.MakeSpawnData(), playerId);
 			if (object.GetObjectType() == GameData::EObjectType::Character)
 			{
 				enteringPlayerIds.push_back(static_cast<const Object::Character::CCharacter &>(object).GetPlayerId());
 			}
 			return true;
 		});
+		listPacketManager.Flush(playerId);
+
 		// 이동 중이므로 목적지가 함께 간다. 받는 쪽은 이어서 시뮬레이션한다.
 		if (!enteringPlayerIds.empty())
 		{
 			m_server.SendPacketToPlayers(enteringPlayerIds, Game::MakePacketNotiSpawn(character.MakeSpawnData()));
-		}
-
-		// 한 번 실패하면 남은 통지는 이동한 플레이어에게 보내지 않는다. 화면이 서버와 어긋난 채로 남으므로 연결을 끊는다.
-		// 섹터에는 새 섹터로 등록돼 있으므로, 단절 콜백이 새 범위의 플레이어에게 퇴장을 알린다.
-		if (!isAllSent && m_server.DisconnectPlayer(playerId))
-		{
-			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
-				L"event=sector_move_send_failed player_id=%llu instance_id=%llu | 섹터 이동 통지를 보내지 못해 연결을 끊습니다.",
-				static_cast<uint64>(playerId), static_cast<uint64>(GetInstanceId()));
 		}
 	}
 
@@ -334,20 +327,19 @@ namespace GameServer::Map
 		return spCharacter;
 	}
 
-	bool CMap::SendObjectsInViewTo(const Object::Character::CCharacter &character)
+	void CMap::SendObjectsInViewTo(const Object::Character::CCharacter &character)
 	{
 		// 스폰 좌표가 맵 안인 것은 맵 표 검증이 확인했다.
 		const auto cell = *m_sectorGrid.FindCell(character.GetPosition());
 		const auto playerId = character.GetPlayerId();
 
-		// 한 번 실패하면 남은 객체는 보내지 않는다. 호출부가 이 연결을 끊는다.
-		bool isAllSent = true;
-		m_sectorGrid.ForEachObjectInView(cell, [this, playerId, &isAllSent](const Object::CObject &object)
-		{
-			isAllSent = m_server.SendPacketToPlayer(playerId, Game::MakePacketNotiSpawn(object.MakeSpawnData()));
-			return isAllSent;
-		});
-		return isAllSent;
+		auto &listPacketManager = m_sectorGrid.GetListPacketManager(cell);
+		m_sectorGrid.ForEachObjectInView(cell, [playerId, &listPacketManager](const Object::CObject &object)
+			{
+				listPacketManager.AddSpawn(object.MakeSpawnData(), playerId);
+				return true;
+			});
+		listPacketManager.Flush(playerId);
 	}
 
 	bool CMap::ActivatePlayer(const CCharacterPtr &spCharacter)

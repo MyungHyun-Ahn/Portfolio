@@ -67,6 +67,8 @@
     <ClCompile Include="Contents\CPlayerContents.cpp" />
     <ClInclude Include="Contents\CWorldHubContents.h" />
     <ClCompile Include="Contents\CWorldHubContents.cpp" />
+    <ClInclude Include="Map\CListPacketManager.h" />
+    <ClCompile Include="Map\CListPacketManager.cpp" />
     <ClInclude Include="Map\CMap.h" />
     <ClCompile Include="Map\CMap.cpp" />
     <ClInclude Include="Map\CMapManager.h" />

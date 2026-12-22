@@ -6,6 +6,7 @@
 #include "Object/CObject.h"
 #include "Skill/CSkillManager.h"
 #include "Object/Character/CCharacter.h"
+#include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
 #include "Contents/CPlayerContents.h"
@@ -386,10 +387,7 @@ namespace GameServer
 		const auto spawnYCm = static_cast<int32>(position.m_yCm);
 
 		// 1. 주변에 있는 다른 객체의 정보를 나에게 보낸다.
-		if (!map.SendObjectsInViewTo(*spCharacter))
-		{
-			return false;
-		}
+		map.SendObjectsInViewTo(*spCharacter);
 
 		// 2. 나에게 완료 응답을 보낸다.
 		if (!SendResWorldMoveCompletion(sessionId, GameData::EResultCode::Success, netEntityId, spawnXCm, spawnYCm))

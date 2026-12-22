@@ -56,6 +56,7 @@ namespace GameServer
 	}
 	namespace Map
 	{
+		class CListPacketManager;
 		class CMap;
 		class CMapManager;
 	}

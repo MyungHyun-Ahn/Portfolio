@@ -68,6 +68,12 @@
     <ClCompile Include="Contents\CWorldHubContents.cpp">
       <Filter>Contents</Filter>
     </ClCompile>
+    <ClInclude Include="Map\CListPacketManager.h">
+      <Filter>Map</Filter>
+    </ClInclude>
+    <ClCompile Include="Map\CListPacketManager.cpp">
+      <Filter>Map</Filter>
+    </ClCompile>
     <ClInclude Include="Map\CMap.h">
       <Filter>Map</Filter>
     </ClInclude>

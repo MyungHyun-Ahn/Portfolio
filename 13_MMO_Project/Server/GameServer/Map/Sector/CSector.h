@@ -5,11 +5,11 @@ namespace GameServer::Map::Sector
 	class CSector
 	{
 	public:
-		CSector() = default;
+		explicit CSector(CMap &map);
 		CSector(const CSector &) = delete;
 		CSector &operator=(const CSector &) = delete;
 		CSector(CSector &&) = default;
-		CSector &operator=(CSector &&) = default;
+		CSector &operator=(CSector &&) = delete;
 
 		[[nodiscard]]
 		bool 					EnterObject(const CObjectPtr &spObject);
@@ -27,9 +27,14 @@ namespace GameServer::Map::Sector
 		[[nodiscard]]
 		bool 					IsActive() const noexcept;
 
+		// 섹터는 목록을 갖고만 있다. 등록, 받는 사람, Flush 시점은 CMap이 정한다.
+		[[nodiscard]]
+		CListPacketManager 		&GetListPacketManager() noexcept;
+
 	private:
 		SectorObjectUMap 		m_objects;
 		PlayerIdUSet 			m_playerIds;
-		uint32 					m_viewerCount;
+		uint32 					m_viewerCount{0};
+		CListPacketManager 		m_listPacketManager;
 	};
 }

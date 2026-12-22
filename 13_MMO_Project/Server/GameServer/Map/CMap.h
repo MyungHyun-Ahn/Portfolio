@@ -37,10 +37,8 @@ namespace GameServer::Map
 		[[nodiscard]]
 		CCharacterPtr SpawnPendingPlayer(PlayerId playerId);
 		// - SpawnPendingPlayer가 반환한 캐릭터를 넘긴다.
-		// - 스폰한 플레이어에게 주변에 있는 객체를 하나씩 알린다(NotiSpawn). 아직 섹터에 등록하기 전이라 본인은 들어가지 않는다.
-		//   하나라도 송신 큐에 접수되지 않으면 false를 반환한다.
-		[[nodiscard]]
-		bool SendObjectsInViewTo(const Object::Character::CCharacter &character);
+		// - 스폰한 플레이어에게 주변에 있는 객체를 목록으로 알린다(NotiSpawnList). 아직 섹터에 등록하기 전이라 본인은 들어가지 않는다.
+		void SendObjectsInViewTo(const Object::Character::CCharacter &character);
 		// - 완료 응답이 송신 큐에 접수된 뒤 호출한다. 스폰 좌표의 섹터에 등록하고 입장 대기를 끝낸 다음,
 		//   주변 플레이어에게 이 플레이어의 입장을 알린다(NotiSpawn).
 		[[nodiscard]]
@@ -118,8 +116,8 @@ namespace GameServer::Map
 		void loadSpawners();
 		// 스포너를 한 번씩 갱신한다. 나올 시각이 지난 몬스터를 스포너가 이 맵에 넣는다.
 		void updateSpawners();
-		// 플레이어를 oldCell에서 newCell로 옮기고 두 조회 범위의 차이로 통지한다(NotiSpawn·NotiDespawn).
-		// 이동한 플레이어에게 보내는 통지가 송신 큐에 접수되지 않으면 그 연결을 끊는다. 명단은 뒤따르는 단절 콜백이 정리한다.
+		// 플레이어를 oldCell에서 newCell로 옮기고 두 조회 범위의 차이로 통지한다.
+		// 이동한 플레이어는 여러 객체를 받으므로 목록(NotiDespawnList, NotiSpawnList)으로, 상대 플레이어는 하나만 받으므로 NotiDespawn·NotiSpawn으로 보낸다.
 		void movePlayerSector(PlayerId playerId, const Object::Character::CCharacter &character, Map::Sector::SSectorCell oldCell, Map::Sector::SSectorCell newCell);
 		// 틱 시작에 받은 인계만 입장 대기로 등록한다. 이후 도착한 인계는 다음 틱에서 처리한다.
 		void acceptIncomingPlayers();

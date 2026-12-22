@@ -2,6 +2,7 @@
 #include "Object/CObject.h"
 #include "Skill/CSkillManager.h"
 #include "Object/Character/CCharacter.h"
+#include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
 #include "Contents/CPlayerContents.h"

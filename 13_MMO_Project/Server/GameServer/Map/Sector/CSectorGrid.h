@@ -11,8 +11,8 @@ namespace GameServer::Map::Sector
 	class CSectorGrid
 	{
 	public:
-		// 테이블과 서버 설정에서 검증한 값으로만 생성한다.
-		CSectorGrid(const GameData::Server::World::SMapSectorLayout &layout, uint32 viewRadius);
+		// 테이블과 서버 설정에서 검증한 값으로만 생성한다. map은 이 격자를 가진 맵이고, 섹터의 통지 목록이 보낼 때 쓴다.
+		CSectorGrid(CMap &map, const GameData::Server::World::SMapSectorLayout &layout, uint32 viewRadius);
 
 		[[nodiscard]]
 		std::optional<SSectorCell> FindCell(GameCoreLib::Geometry::SCoord2D position) const noexcept
@@ -48,6 +48,9 @@ namespace GameServer::Map::Sector
 
 		[[nodiscard]]
 		const CSector &GetSector(SSectorCell cell) const noexcept;
+		// 섹터가 가진 통지 목록이다(CSector::GetListPacketManager). cell은 이 격자의 FindCell()이 돌려준 유효한 섹터여야 한다.
+		[[nodiscard]]
+		CListPacketManager &GetListPacketManager(SSectorCell cell) noexcept;
 
 		// 중심 섹터에서 조회 반경 안에 있는 섹터들을 돌며 등록된 객체마다 visit을 부른다. 맵 가장자리에서는 유효한 섹터 번호로 자른다.
 		// 중심 섹터의 객체도 포함한다. visit이 false를 돌려주면 그 자리에서 멈춘다. visit 안에서 이 격자에 객체를 등록하거나 제거하면 안 된다.

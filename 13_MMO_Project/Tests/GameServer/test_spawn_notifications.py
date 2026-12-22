@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from net_frame import read_frame
+from net_frame import has_pending, read_frame
 from test_dynamic_maps import SECOND_SPAWN, TOWN_SPAWN, create_fixture
 from test_login import (ROOT, completion_frame, connect, read_login, send_login, wait_player_disconnected,
                         world_move_frame)
@@ -38,6 +38,7 @@ def read_packet(peer):
 
 
 def assert_silent(peer, reason):
+    assert not has_pending(peer), reason
     peer.settimeout(0.3)
     try:
         data = peer.recv(1)

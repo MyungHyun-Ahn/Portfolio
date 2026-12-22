@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
 #include "Contents/CPlayerContents.h"

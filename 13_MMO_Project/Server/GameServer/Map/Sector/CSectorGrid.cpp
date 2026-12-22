@@ -1,15 +1,21 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
 
 namespace GameServer::Map::Sector
 {
-	CSectorGrid::CSectorGrid(const GameData::Server::World::SMapSectorLayout &layout, uint32 viewRadius)
+	CSectorGrid::CSectorGrid(CMap &map, const GameData::Server::World::SMapSectorLayout &layout, uint32 viewRadius)
 		: m_layout(layout)
 		, m_viewRadius(viewRadius)
-		, m_sectors(static_cast<std::size_t>(layout.m_columns) * layout.m_rows)
 	{
+		const auto sectorCount = static_cast<std::size_t>(layout.m_columns) * layout.m_rows;
+		m_sectors.reserve(sectorCount);
+		for (std::size_t slot = 0; slot < sectorCount; ++slot)
+		{
+			m_sectors.emplace_back(map);
+		}
 	}
 
 	bool CSectorGrid::EnterObject(const CObjectPtr &spObject, GameCoreLib::Geometry::SCoord2D position)
@@ -114,6 +120,11 @@ namespace GameServer::Map::Sector
 	const CSector &CSectorGrid::GetSector(SSectorCell cell) const noexcept
 	{
 		return m_sectors[getSectorSlot(cell)];
+	}
+
+	CListPacketManager &CSectorGrid::GetListPacketManager(SSectorCell cell) noexcept
+	{
+		return getSector(cell).GetListPacketManager();
 	}
 
 	void CSectorGrid::ForEachObjectInView(SSectorCell center, const ObjectVisitor &visit) const

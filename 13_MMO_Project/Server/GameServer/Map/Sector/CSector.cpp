@@ -2,10 +2,16 @@
 #include "Object/CObject.h"
 #include "Skill/CSkillManager.h"
 #include "Object/Character/CCharacter.h"
+#include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 
 namespace GameServer::Map::Sector
 {
+	CSector::CSector(CMap &map)
+		: m_listPacketManager(map)
+	{
+	}
+
 	bool CSector::EnterObject(const CObjectPtr &spObject)
 	{
 		if (!spObject)
@@ -65,5 +71,10 @@ namespace GameServer::Map::Sector
 	bool CSector::IsActive() const noexcept
 	{
 		return m_viewerCount > 0;
+	}
+
+	CListPacketManager &CSector::GetListPacketManager() noexcept
+	{
+		return m_listPacketManager;
 	}
 }
