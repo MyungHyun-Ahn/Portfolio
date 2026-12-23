@@ -14,8 +14,8 @@ namespace GameCoreLib::Navigation
 			const Geometry::SCoord2D end = Geometry::ToCoord2D(link.m_end);
 			const Geometry::SCoord2D offset{end.m_xCm - start.m_xCm, end.m_yCm - start.m_yCm};
 			// 두 점이 링크를 따라 간 정도(along)와 링크에서 떨어진 정도(away)다. 모두 링크의 길이가 곱해져 있다.
-			const double fromAlong = (from.m_xCm - start.m_xCm) * offset.m_xCm + (from.m_yCm - start.m_yCm) * offset.m_yCm;
-			const double goalAlong = (goal.m_xCm - start.m_xCm) * offset.m_xCm + (goal.m_yCm - start.m_yCm) * offset.m_yCm;
+			const double fromAlong = Geometry::GetDot(start, end, from);
+			const double goalAlong = Geometry::GetDot(start, end, goal);
 			const double fromAway = std::abs((from.m_xCm - start.m_xCm) * offset.m_yCm - (from.m_yCm - start.m_yCm) * offset.m_xCm);
 			const double goalAway = std::abs((goal.m_xCm - start.m_xCm) * offset.m_yCm - (goal.m_yCm - start.m_yCm) * offset.m_xCm);
 			if (fromAway + goalAway == 0.0)

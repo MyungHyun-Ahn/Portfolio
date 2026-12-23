@@ -43,10 +43,11 @@ namespace GameClientLib
 			return m_objects;
 		}
 
-		std::optional<GameCoreLib::Geometry::SCoord2D> GetDestination(std::uint64_t id) const noexcept
+		// 이동 중이면 지금 걸어가는 점을 반환한다. 거쳐 갈 점이 없으면 목적지다. 바라볼 방향을 구할 때 쓴다.
+		std::optional<GameCoreLib::Geometry::SCoord2D> GetNextPoint(std::uint64_t id) const noexcept
 		{
 			const auto it = m_moving.find(id);
-			return it == m_moving.end() ? std::nullopt : it->second.GetDestination();
+			return it == m_moving.end() || it->second.GetPath().empty() ? std::nullopt : std::optional(it->second.GetPath().front());
 		}
 
 		// true + nullptr: 유효한 통지지만 현재 단계에서는 표시하지 않는다.
@@ -145,6 +146,8 @@ namespace GameClientLib
 			Clear();
 			return true;
 		}
+		// 시작 좌표는 서버에서 새 목적지로 방향을 바꾼 자리다. 걷던 길의 앞에 있으면 거기까지 걸어간 뒤 목적지로 간다.
+		// 바로 옮기면 모서리에 조금 못 미친 객체가 모서리를 가로질러 보인다.
 		bool ApplyMoveStart(const Game::SMoveStartData& move, const CWorldEntryState& world) noexcept
 		{
 			auto it = m_objects.find(move.m_netEntityId);
@@ -152,23 +155,28 @@ namespace GameClientLib
 			{
 				return true;
 			}
+			const GameCoreLib::Geometry::SCoord2D start{static_cast<double>(move.m_startXCm), static_cast<double>(move.m_startYCm)};
+			const GameCoreLib::Geometry::SCoord2D destination{static_cast<double>(move.m_destXCm), static_cast<double>(move.m_destYCm)};
+			auto& object = it->second;
 			try
 			{
-				if (move.m_startXCm == move.m_destXCm && move.m_startYCm == move.m_destYCm)
+				auto& movement = m_moving[it->first];
+				if (!canWalkTo(object, movement, start))
+				{
+					movement.ClearDestination();
+					object.m_xCm = start.m_xCm;
+					object.m_yCm = start.m_yCm;
+				}
+				movement.SetDestinationVia({object.m_xCm, object.m_yCm}, start, destination);
+				if (!movement.GetDestination())
 				{
 					m_moving.erase(it->first);
-				}
-				else
-				{
-					m_moving[it->first].SetDestination({static_cast<double>(move.m_destXCm), static_cast<double>(move.m_destYCm)});
 				}
 			}
 			catch (const std::bad_alloc&)
 			{
 				return false;
 			}
-			it->second.m_xCm = move.m_startXCm;
-			it->second.m_yCm = move.m_startYCm;
 			return true;
 		}
 		void ApplyMoveStop(const Game::SNotiMoveStop& packet, const CWorldEntryState& world) noexcept
@@ -215,6 +223,18 @@ namespace GameClientLib
 		{
 			m_moving.clear();
 			m_objects.clear();
+		}
+
+	private:
+		// 걸어서 따라잡을 수 있는 최대 거리다. 이보다 뒤처졌으면 바로 옮긴다. 걸어서는 멈출 때까지 뒤처진 채로 남는다.
+		static constexpr double kMaxWalkDistanceCm = 150.0;
+
+		static bool canWalkTo(const SObservedObject& object, const GameCoreLib::Movement::CMovementComponent& movement,
+			GameCoreLib::Geometry::SCoord2D start) noexcept
+		{
+			// 앞에 있지 않은 자리로 걸으면 뒤로 돌아 걷는 것이 보인다.
+			const GameCoreLib::Geometry::SCoord2D position{object.m_xCm, object.m_yCm};
+			return movement.IsViaAhead(position, start) && movement.GetDistanceToVia(position, start) <= kMaxWalkDistanceCm;
 		}
 
 	private:

@@ -91,7 +91,8 @@ with socket.socket() as listener:
 
                 spawn(nearby, 1, 4, 0, 80, 70)
                 spawn(7, 8, 3, 1, 8, 18)
-                send(conn, 'HHQiiii', 23, 1, nearby, -30, 17, 5, 17)
+                # 서 있던 객체는 시작 좌표로 바로 옮기고, 걷던 7은 앞에 있는 시작 좌표까지 걸어간다.
+                send(conn, 'HHQiiiiQiiii', 23, 2, nearby, -30, 17, 5, 17, 7, 8, 5, 8, 18)
                 send(conn, 'HBQii', 6, 0, 9000000055, -5, 2)
                 # Start -> stop twice: stale start sync in both branches. Only
                 # the second stop receives a correction of its own before Res.

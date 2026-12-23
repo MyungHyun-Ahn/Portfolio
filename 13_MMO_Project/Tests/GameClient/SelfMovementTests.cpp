@@ -28,6 +28,7 @@ namespace
 		std::vector<SSyncCall> m_syncCalls;
 		std::vector<std::pair<GameClientLib::EObservedInconsistency, std::uint64_t>> m_inconsistencies;
 		std::vector<std::pair<std::uint64_t, SSyncCall>> m_corrections;	// m_isApplied 자리에 isStop을 담는다.
+		std::vector<std::pair<std::uint64_t, bool>> m_observedPositions;	// 객체 ID와 isCorrection
 		std::vector<std::uint64_t> m_spawnedIds;
 		std::vector<std::uint64_t> m_despawnedIds;
 	private:
@@ -45,6 +46,10 @@ namespace
 		void onObservedInconsistency(GameClientLib::EObservedInconsistency kind, std::uint64_t id) noexcept override
 		{
 			m_inconsistencies.emplace_back(kind, id);
+		}
+		void onObservedPosition(std::uint64_t id, double, double, bool isCorrection) noexcept override
+		{
+			m_observedPositions.push_back({id, isCorrection});
 		}
 		void onObservedCorrection(std::uint64_t id, GameCoreLib::Geometry::SCoord2D simulated, GameCoreLib::Geometry::SCoord2D notified,
 			bool isStop) noexcept override
@@ -190,7 +195,9 @@ int main(void)
 	const auto& objects = client.GetObservedObjects();
 	Check(objects.size() == 2 && objects.at(nearbyId).m_xCm == -30 && objects.at(nearbyId).m_yCm == 17,
 		"awaiting-completion move start did not commit server start");
-	Check(objects.at(7).m_xCm == 8, "aliased nearby ID");
+	Check(objects.at(7).m_xCm == 8 && objects.at(7).m_yCm == 3, "aliased nearby ID");
+	const std::vector<std::pair<std::uint64_t, bool>> expectedPositions{{nearbyId, true}, {7, false}};
+	Check(client.m_observedPositions == expectedPositions, "walking to the start was reported as a correction");
 	client.StepNearbyMovement(0.1);
 	Check(objects.at(nearbyId).m_xCm == -20 && objects.at(7).m_yCm == 13, "first observed movement step");
 	client.StepNearbyMovement(0.1);
@@ -279,7 +286,7 @@ int main(void)
 	Check(has(client.m_despawnedIds, areaEffectId) && has(client.m_despawnedIds, projectileId) &&
 		!objects.contains(areaEffectId) && !objects.contains(projectileId), "skill effect despawn was not applied");
 	const std::pair<std::uint64_t, SSyncCall> expectedCorrections[]{
-		{nearbyId, {{1, 4}, {-30, 17}, false}}, {nearbyId, {{0, 17}, {-11, -9}, true}}};
+		{nearbyId, {{1, 4}, {-30, 17}, false}}, {7, {{8, 3}, {8, 5}, false}}, {nearbyId, {{0, 17}, {-11, -9}, true}}};
 	Check(client.m_corrections.size() == std::size(expectedCorrections), "observed correction hook count");
 	for (size_t index = 0; index < std::size(expectedCorrections); ++index)
 	{

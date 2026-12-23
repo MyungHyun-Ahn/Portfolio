@@ -150,7 +150,7 @@ namespace GameClientLib
 				{
 					return;
 				}
-				const auto velocity = TravelVelocity(x, y, GetObservedDestination(id), GetObservedObjects().at(id).m_moveSpeedCmPerSecond);
+				const auto velocity = TravelVelocity(x, y, GetObservedNextPoint(id), GetObservedObjects().at(id).m_moveSpeedCmPerSecond);
 				m_pNearby->Move(id, x, y, isCorrection, velocity.m_xCm, velocity.m_yCm);
 			}
 			void onObservedClear() noexcept override

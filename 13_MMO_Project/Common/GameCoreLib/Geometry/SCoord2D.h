@@ -6,6 +6,8 @@ namespace GameCoreLib::Geometry
 	{
 		double m_xCm{};
 		double m_yCm{};
+
+		bool operator==(const SCoord2D&) const = default;
 	};
 
 	// 정수 cm 좌표다. 패킷에 담는 좌표와 같은 단위이고, 계산 오차 없이 판정할 때 쓴다.
@@ -50,13 +52,20 @@ namespace GameCoreLib::Geometry
 			(static_cast<std::int64_t>(b.m_yCm) - a.m_yCm) * (static_cast<std::int64_t>(c.m_xCm) - a.m_xCm);
 	}
 
+	// c가 a에서 b로 가는 방향의 앞쪽이면 양수, 뒤쪽이면 음수, 직각이면 0이다.
+	[[nodiscard]]
+	inline double GetDot(SCoord2D a, SCoord2D b, SCoord2D c) noexcept
+	{
+		return (b.m_xCm - a.m_xCm) * (c.m_xCm - a.m_xCm) + (b.m_yCm - a.m_yCm) * (c.m_yCm - a.m_yCm);
+	}
+
 	// start와 end를 잇는 선분에서 point와 가장 가까운 점이다.
 	[[nodiscard]]
 	inline SCoord2D FindNearestOnSegment(SCoord2D start, SCoord2D end, SCoord2D point) noexcept
 	{
 		const SCoord2D offset{end.m_xCm - start.m_xCm, end.m_yCm - start.m_yCm};
 		const double lengthSquared = offset.m_xCm * offset.m_xCm + offset.m_yCm * offset.m_yCm;
-		const double along = (point.m_xCm - start.m_xCm) * offset.m_xCm + (point.m_yCm - start.m_yCm) * offset.m_yCm;
+		const double along = GetDot(start, end, point);
 		if (along <= 0.0)
 		{
 			return start;

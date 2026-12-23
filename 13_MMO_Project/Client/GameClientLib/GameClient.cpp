@@ -348,7 +348,9 @@ namespace Game
 			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownMove, move.m_netEntityId);
 			return true;
 		}
-		onObservedPosition(move.m_netEntityId, move.m_startXCm, move.m_startYCm, true);
+		// 시작 좌표까지 걸어가면 좌표가 그대로라 보정이 아니다.
+		const auto applied = *findObservedPosition(move.m_netEntityId);
+		onObservedPosition(move.m_netEntityId, applied.m_xCm, applied.m_yCm, applied != *simulated);
 		onObservedCorrection(move.m_netEntityId, *simulated,
 			{static_cast<double>(move.m_startXCm), static_cast<double>(move.m_startYCm)}, false);
 		return true;
@@ -377,7 +379,8 @@ namespace Game
 			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownMove, packet.m_netEntityId);
 			return true;
 		}
-		onObservedPosition(packet.m_netEntityId, packet.m_xCm, packet.m_yCm, true);
+		const auto applied = *findObservedPosition(packet.m_netEntityId);
+		onObservedPosition(packet.m_netEntityId, applied.m_xCm, applied.m_yCm, applied != *simulated);
 		onObservedCorrection(packet.m_netEntityId, *simulated,
 			{static_cast<double>(packet.m_xCm), static_cast<double>(packet.m_yCm)}, true);
 		return true;

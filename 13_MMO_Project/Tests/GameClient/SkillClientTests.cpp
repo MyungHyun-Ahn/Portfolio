@@ -32,7 +32,7 @@ namespace
 	public:
 		explicit CClientFixture(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
 		using GameClient::m_skillState;
-		using GameClient::GetObservedDestination;
+		using GameClient::GetObservedNextPoint;
 		using Point = GameCoreLib::Geometry::SCoord2D;
 		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{};
 		Point origin{}, aim{};
@@ -169,7 +169,7 @@ int main()
 	client.StepNearbyMovement(.25);
 	CHECK(client.GetObservedObjects().at(90).m_xCm == 322);
 	client.StepNearbyMovement(.5);
-	CHECK(client.GetObservedObjects().at(90).m_xCm == 622 && !client.GetObservedDestination(90));
+	CHECK(client.GetObservedObjects().at(90).m_xCm == 622 && !client.GetObservedNextPoint(90));
 	CHECK(!client.RequestSkill(2, 55, 22, 14) && !client.RequestSkill(3, 55, 22, 14));
 	CHECK(client.RequestSkill(2, 55, 22, 700));
 	CHECK(client.starts==3 && client.fires==3 && client.aim.m_yCm==700 && client.m_skillState.IsMoveLockedBy(3));
@@ -224,6 +224,6 @@ int main()
 	client.Disconnect();
 	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==8 && client.m_skillState.GetRemainingCooldownMs(1)==0);
 	pump([&]{return !client.IsActive();});
-	CHECK(client.GetObservedObjects().empty() && !client.GetObservedDestination(91));
+	CHECK(client.GetObservedObjects().empty() && !client.GetObservedNextPoint(91));
 	network.Stop();
 }

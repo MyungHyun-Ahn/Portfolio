@@ -89,9 +89,9 @@ protected:
 	{
 		return m_characterMoveSpeedCmPerSecond;
 	}
-	std::optional<GameCoreLib::Geometry::SCoord2D> GetObservedDestination(std::uint64_t id) const noexcept
+	std::optional<GameCoreLib::Geometry::SCoord2D> GetObservedNextPoint(std::uint64_t id) const noexcept
 	{
-		return m_observedObjects.GetDestination(id);
+		return m_observedObjects.GetNextPoint(id);
 	}
 	virtual void onObservedPosition(std::uint64_t, double, double, bool) noexcept
 	{

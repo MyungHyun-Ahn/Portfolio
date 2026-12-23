@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <optional>
+#include <vector>
 #include "Geometry/SCoord2D.h"
 #include "Movement/CMovementComponent.h"
 
@@ -115,5 +116,60 @@ int main(void)
 		std::fprintf(stderr, "FAIL committed arrival: destination was not cleared\n");
 		++failures;
 	}
+
+	// 거쳐 갈 점. 속도 10으로 (0, 0)에서 (10, 0)으로 가다가 방향을 바꾼다.
+	auto expect = [&failures](bool ok, const char *pMessage)
+		{
+			if (!ok)
+			{
+				std::fprintf(stderr, "FAIL via: %s\n", pMessage);
+				++failures;
+			}
+		};
+	auto isSame = [](std::optional<GameCoreLib::Geometry::SCoord2D> actual, double xCm, double yCm)
+		{
+			return actual && std::hypot(actual->m_xCm - xCm, actual->m_yCm - yCm) < 1e-12;
+		};
+	movement.SetDestination({10, 0});
+	movement.SetDestinationVia({4, 0}, {10, 0}, {10, 5});
+	movement.SetDestinationVia({4, 0}, {10, 5}, {0, 5});
+	expect(isSame(movementView.GetDestination(), 0, 5) && movementView.GetPath().size() == 3, "destination is the last point");
+	expect(movementView.GetDistanceToVia({4, 0}, {3, 5}) == 18, "distance follows the remaining points and replaces the destination");
+	auto walked = movement.Update({4, 0}, 10, 0.5);
+	expect(isSame(walked, 9, 0) && movementView.GetPath().size() == 3, "point ahead is kept");
+	walked = movement.Update(*walked, 10, 0.8);
+	expect(isSame(walked, 8, 5) && movementView.GetPath().size() == 1, "one step passes two points without losing distance");
+	movement.SetDestinationVia(*walked, {5, 5}, {8, 5});
+	walked = movement.Update(*walked, 10, 0);
+	movement.OnPositionCommitted(*walked);
+	expect(isSame(movementView.GetDestination(), 8, 5), "standing on the destination is not an arrival while a point remains");
+	walked = movement.Update(*walked, 10, 1);
+	movement.OnPositionCommitted(*walked);
+	expect(isSame(walked, 8, 5) && !movementView.GetDestination(), "arrival after the last point");
+	movement.SetDestinationVia({0, 0}, {1, 0}, {2, 0});
+	movement.SetDestination({0, 9});
+	expect(movementView.GetPath().size() == 1, "direct destination drops the points");
+	movement.ClearDestination();
+	expect(movementView.GetPath().empty() && movementView.GetDistanceToVia({0, 0}, {3, 4}) == 5, "clear drops the points");
+
+	// 길이가 0인 구간은 넣지 않는다.
+	movement.SetDestinationVia({0, 0}, {0, 0}, {10, 0});
+	expect(movementView.GetPath().size() == 1, "via at the current position is not kept");
+	movement.SetDestinationVia({0, 0}, {10, 0}, {10, 5});
+	movement.SetDestinationVia({0, 0}, {10, 0}, {10, 9});
+	expect(movementView.GetPath().size() == 2 && isSame(movementView.GetDestination(), 10, 9), "via at the last remaining point is not repeated");
+	movement.SetDestinationVia({0, 0}, {10, 9}, {10, 9});
+	expect(movementView.GetPath().size() == 2, "destination at via is not repeated");
+	movement.ClearDestination();
+	movement.SetDestinationVia({3, 3}, {3, 3}, {3, 3});
+	expect(!movementView.GetDestination(), "nowhere to go is a stop");
+
+	// 앞으로 지나갈 자리인지는 마지막 구간으로 본다.
+	expect(!movementView.IsViaAhead({0, 0}, {1, 0}), "nothing is ahead while stopped");
+	movement.SetDestination({10, 0});
+	expect(movementView.IsViaAhead({4, 0}, {5, 0}) && !movementView.IsViaAhead({4, 0}, {3, 0}), "ahead on a direct path");
+	movement.SetDestinationVia({4, 0}, {10, 0}, {-5, 0});
+	expect(movementView.IsViaAhead({4, 0}, {3, 0}) && !movementView.IsViaAhead({4, 0}, {11, 0}), "ahead on the leg after the remaining point");
+
 	return failures == 0 ? 0 : 1;
 }
