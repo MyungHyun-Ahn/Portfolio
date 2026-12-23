@@ -1,0 +1,10 @@
+숲 필드(Lvl_HyenaForest) 에셋의 출처
+
+직접 만든 것(블렌더 스크립트)
+  나무, 고목, 잎, 풀, 꽃, 버섯, 반딧불, 유적, 룬 석, 뼈, 바닥 메시, 모든 재질
+
+Poly Haven (https://polyhaven.com, CC0 1.0)
+  텍스처: forest_leaves_03, leafy_grass, forest_ground_04, mud_forest, jolcham_oak_bark_01, mossy_rock
+  모델:   rock_moss_set_01, rock_moss_set_02, dead_tree_trunk_02, tree_stump_01, tree_stump_02,
+          dry_branches_medium_01, fern_02, shrub_02, periwinkle_plant, shrub_sorrel_01, nettle_plant
+  하이에나 굴과 길가 자갈은 위 바위 모델을 다시 조합했다.

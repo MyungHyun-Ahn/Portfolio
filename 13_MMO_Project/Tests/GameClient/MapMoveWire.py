@@ -66,7 +66,7 @@ def run():
     assert text.count('event=world_move_requested map=9 ') == 1 and text.count('event=world_move_requested map=2 ') == 1, text[-3000:]
     assert text.count('event=world_move_rejected') == 1
     assert 'event=world_travel_requested map=1 instance=9000000001 package=/Game/Maps/Lvl_FlatTest' in text
-    assert 'event=world_travel_requested map=2 instance=9000000002 package=/Game/Maps/Lvl_FieldTest' in text
+    assert 'event=world_travel_requested map=2 instance=9000000002 package=/Game/Maps/Lvl_HyenaForest' in text
     assert text.count('event=world_ready') == 2 and 'submitted=0' not in text
     assert 'event=world_package_missing' not in text and 'event=world_level_missing' not in text
     # 마을의 본인 캐릭터는 필드로 떠날 때 한 번 정리되고, 필드에서 새 ID로 다시 만들어진다.
