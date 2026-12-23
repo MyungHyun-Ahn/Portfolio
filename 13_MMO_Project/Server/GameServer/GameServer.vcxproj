@@ -125,5 +125,9 @@
     </ItemGroup>
     <Copy SourceFiles="@(ServerGameData->'$(MmoRoot)GameData\Generated\Data\Server\%(Identity)')"
           DestinationFiles="@(ServerGameData->'$(OutDir)Data\Server\%(Identity)')" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <NavMeshData Include="$(MmoRoot)GameData\NavMesh\*.navmesh" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NavMeshData)" DestinationFolder="$(OutDir)Data\NavMesh" SkipUnchangedFiles="true" />
   </Target>
 </Project>

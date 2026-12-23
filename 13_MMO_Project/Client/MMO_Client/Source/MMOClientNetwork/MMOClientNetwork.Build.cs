@@ -34,6 +34,11 @@ public class MMOClientNetwork : ModuleRules
 			RuntimeDependencies.Add("$(ProjectDir)/Content/GameData/" + Table,
 				Path.Combine(Root, "GameData/Generated/Data/Client", Table), StagedFileType.NonUFS);
 		}
+		foreach (string NavMeshPath in Directory.GetFiles(Path.Combine(Root, "GameData/NavMesh"), "*.navmesh"))
+		{
+			RuntimeDependencies.Add("$(ProjectDir)/Content/GameData/NavMesh/" + Path.GetFileName(NavMeshPath), NavMeshPath,
+				StagedFileType.NonUFS);
+		}
 		foreach (string FileName in new[] { "NanumGothicBold.ttf", "K_Damage.ttf", "NOTICE.txt" })
 		{
 			RuntimeDependencies.Add("$(ProjectDir)/Content/Fonts/" + FileName, StagedFileType.NonUFS);

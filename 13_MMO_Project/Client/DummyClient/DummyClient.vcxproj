@@ -112,5 +112,9 @@
     </ItemGroup>
     <Copy SourceFiles="@(ClientGameData->'$(Root)\GameData\Generated\Data\Client\%(Identity)')"
           DestinationFiles="@(ClientGameData->'$(OutDir)Data\Client\%(Identity)')" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <NavMeshData Include="$(Root)\GameData\NavMesh\*.navmesh" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NavMeshData)" DestinationFolder="$(OutDir)Data\NavMesh" SkipUnchangedFiles="true" />
   </Target>
 </Project>

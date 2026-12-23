@@ -1,4 +1,5 @@
 #include "MMOExportPlacementCommandlet.h"
+#include "MMOGameDataCsv.h"
 #include "Components/SceneComponent.h"
 #include "Placement/MMOPlacedObject.h"
 #include "Placement/MMOSpawnerActor.h"
@@ -23,24 +24,11 @@ namespace
 		return 1;
 	}
 
-	// 게임 데이터 CSV는 BOM 없는 UTF-8이다.
-	bool LoadLines(const FString& Path, TArray<FString>& OutLines)
-	{
-		TArray<uint8> Bytes;
-		if (!FFileHelper::LoadFileToArray(Bytes, *Path))
-		{
-			return false;
-		}
-		const FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()), Bytes.Num());
-		FString(Text.Length(), Text.Get()).ParseIntoArrayLines(OutLines, false);
-		return true;
-	}
-
 	// 머리글(# 줄)만 남긴다. 열 구성이 이 코드가 쓰는 것과 다르면 false다.
 	bool LoadHeader(const FString& Path, const TCHAR* Fields, TArray<FString>& OutLines)
 	{
 		TArray<FString> Lines;
-		if (!LoadLines(Path, Lines))
+		if (!MMOGameDataCsv::LoadLines(Path, Lines))
 		{
 			return false;
 		}
@@ -63,34 +51,21 @@ namespace
 	// Map.csv에서 (MapId, 레벨 패키지 경로)를 읽는다.
 	bool LoadMaps(const FString& Path, TArray<TPair<uint32, FString>>& OutMaps)
 	{
-		TArray<FString> Lines;
-		if (!LoadLines(Path, Lines))
+		TArray<TArray<FString>> Rows;
+		if (!MMOGameDataCsv::LoadColumns(Path, {TEXT("MapId"), TEXT("LevelAssetPath")}, Rows))
 		{
 			return false;
 		}
-		int32 MapIdColumn = INDEX_NONE;
-		int32 LevelColumn = INDEX_NONE;
-		for (const FString& Line : Lines)
+		for (const TArray<FString>& Row : Rows)
 		{
-			TArray<FString> Cells;
-			Line.ParseIntoArray(Cells, TEXT(","), false);
-			if (Line.StartsWith(TEXT("#Field,")))
+			uint32 MapId = 0;
+			if (!LexTryParseString(MapId, *Row[0]) || MapId == 0 || Row[1].IsEmpty())
 			{
-				MapIdColumn = Cells.IndexOfByKey(TEXT("MapId"));
-				LevelColumn = Cells.IndexOfByKey(TEXT("LevelAssetPath"));
+				return false;
 			}
-			else if (!Line.StartsWith(TEXT("#")) && !Line.IsEmpty())
-			{
-				uint32 MapId = 0;
-				if (!Cells.IsValidIndex(MapIdColumn) || !Cells.IsValidIndex(LevelColumn) ||
-					!LexTryParseString(MapId, *Cells[MapIdColumn]) || MapId == 0 || Cells[LevelColumn].IsEmpty())
-				{
-					return false;
-				}
-				OutMaps.Emplace(MapId, Cells[LevelColumn]);
-			}
+			OutMaps.Emplace(MapId, Row[1]);
 		}
-		return !OutMaps.IsEmpty();
+		return true;
 	}
 }
 
