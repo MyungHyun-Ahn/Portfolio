@@ -114,8 +114,7 @@ namespace DummyClient::View
 		{
 			return;
 		}
-		const double driftCm = std::hypot(event.m_notified.m_xCm - event.m_simulated.m_xCm,
-			event.m_notified.m_yCm - event.m_simulated.m_yCm);
+		const double driftCm = GameCoreLib::Geometry::GetDistance(event.m_simulated, event.m_notified);
 		m_stats.RecordDrift(driftCm);
 		if (driftCm > m_config.m_view.m_observerDriftLimitCm)
 		{

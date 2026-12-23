@@ -70,6 +70,12 @@ namespace
 		if (!ok) Fail(message);
 	}
 
+	// 걸어서 도달한 좌표는 마지막 자리에 계산 오차가 있다.
+	bool IsNear(GameCoreLib::Geometry::SCoord2D actual, GameCoreLib::Geometry::SCoord2D expected)
+	{
+		return GameCoreLib::Geometry::GetDistance(actual, expected) < 1e-9;
+	}
+
 	template<typename Predicate>
 	void Wait(CTestClient& client, const char* timeoutMessage, Predicate ready)
 	{
@@ -98,8 +104,7 @@ static void CheckPath(ClientNetworkLib::CClientManager& network, USHORT port)
 	Wait(client, "path client: Completed", [&]() { return client.GetWorldEntry().GetState() == State::Completed; });
 	const auto isAt = [&](double x, double y)
 	{
-		const auto position = client.GetSelfMovement()->GetPosition();
-		return position.m_xCm == x && position.m_yCm == y;
+		return IsNear(client.GetSelfMovement()->GetPosition(), {x, y});
 	};
 	const auto waitForReplies = [&]() { Wait(client, "path client: replies", [&]() { return client.GetPendingMoveCount() == 0; }); };
 	const auto& path = client.GetSelfMovement()->GetPath();
@@ -177,7 +182,7 @@ int main(void)
 	auto position = [&](int x, int y) {
 		Check(client.GetSelfMovement().has_value(), "expected self movement to exist");
 		const auto pos = client.GetSelfMovement()->GetPosition();
-		if (pos.m_xCm != x || pos.m_yCm != y)
+		if (!IsNear(pos, GameCoreLib::Geometry::ToCoord2D({x, y})))
 		{
 			std::fprintf(stderr, "Expected (%d, %d), got (%.17g, %.17g)\n", x, y, pos.m_xCm, pos.m_yCm);
 			Fail("position mismatch");
@@ -193,16 +198,20 @@ int main(void)
 	};
 	const auto nearbyId = 0x100000007ULL;
 	const auto& objects = client.GetObservedObjects();
+	const auto isObjectAt = [&](std::uint64_t id, double x, double y)
+	{
+		return IsNear({objects.at(id).m_xCm, objects.at(id).m_yCm}, {x, y});
+	};
 	Check(objects.size() == 2 && objects.at(nearbyId).m_xCm == -30 && objects.at(nearbyId).m_yCm == 17,
 		"awaiting-completion move start did not commit server start");
 	Check(objects.at(7).m_xCm == 8 && objects.at(7).m_yCm == 3, "aliased nearby ID");
 	const std::vector<std::pair<std::uint64_t, bool>> expectedPositions{{nearbyId, true}, {7, false}};
 	Check(client.m_observedPositions == expectedPositions, "walking to the start was reported as a correction");
 	client.StepNearbyMovement(0.1);
-	Check(objects.at(nearbyId).m_xCm == -20 && objects.at(7).m_yCm == 13, "first observed movement step");
+	Check(isObjectAt(nearbyId, -20, 17) && isObjectAt(7, 8, 13), "first observed movement step");
 	client.StepNearbyMovement(0.1);
 	client.StepNearbyMovement(0.1);
-	Check(objects.at(7).m_yCm == 18 && objects.at(nearbyId).m_xCm == 0, "moving spawn overshot or stopped early");
+	Check(isObjectAt(7, 8, 18) && isObjectAt(nearbyId, 0, 17), "moving spawn overshot or stopped early");
 	position(-5, 2);
 	Check(client.GetPendingMoveCount() == 0, "expected pending move count: 0");
 
@@ -263,7 +272,7 @@ int main(void)
 	{
 		const auto& actual = client.m_syncCalls[index];
 		const auto& expected = expectedSyncs[index];
-		Check(actual.m_before.m_xCm == expected.m_before.m_xCm && actual.m_before.m_yCm == expected.m_before.m_yCm &&
+		Check(IsNear(actual.m_before, expected.m_before) &&
 			actual.m_synced.m_xCm == expected.m_synced.m_xCm && actual.m_synced.m_yCm == expected.m_synced.m_yCm &&
 			actual.m_isApplied == expected.m_isApplied, "self move sync hook arguments");
 	}
@@ -292,8 +301,7 @@ int main(void)
 	{
 		const auto& [actualId, actual] = client.m_corrections[index];
 		const auto& [expectedId, expected] = expectedCorrections[index];
-		Check(actualId == expectedId && actual.m_before.m_xCm == expected.m_before.m_xCm &&
-			actual.m_before.m_yCm == expected.m_before.m_yCm && actual.m_synced.m_xCm == expected.m_synced.m_xCm &&
+		Check(actualId == expectedId && IsNear(actual.m_before, expected.m_before) && actual.m_synced.m_xCm == expected.m_synced.m_xCm &&
 			actual.m_synced.m_yCm == expected.m_synced.m_yCm && actual.m_isApplied == expected.m_isApplied,
 			"observed correction hook arguments");
 	}

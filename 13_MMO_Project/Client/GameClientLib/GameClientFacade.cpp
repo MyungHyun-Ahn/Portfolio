@@ -32,14 +32,12 @@ namespace GameClientLib
 			{
 				return {};
 			}
-			const double dx = destination->m_xCm - x;
-			const double dy = destination->m_yCm - y;
-			const double distance = std::hypot(dx, dy);
-			if (distance <= 0)
+			const auto direction = GameCoreLib::Geometry::FindDirection({x, y}, *destination);
+			if (!direction)
 			{
 				return {};
 			}
-			return GameCoreLib::Geometry::SCoord2D{speedCmPerSecond * dx / distance, speedCmPerSecond * dy / distance};
+			return GameCoreLib::Geometry::SCoord2D{direction->m_xCm * speedCmPerSecond, direction->m_yCm * speedCmPerSecond};
 		}
 
 		class CSessionPacketClient final : public Game::GameClient

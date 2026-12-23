@@ -88,8 +88,7 @@ namespace Game
 		if (!m_selfMovement && m_characterMoveSpeedCmPerSecond > 0 &&
 			m_worldEntry.GetState() == GameClientLib::CWorldEntryState::EState::Completed)
 		{
-			m_selfMovement.emplace(GameCoreLib::Geometry::SCoord2D{static_cast<double>(packet.m_spawnXCm),
-				static_cast<double>(packet.m_spawnYCm)},
+			m_selfMovement.emplace(GameCoreLib::Geometry::ToCoord2D({packet.m_spawnXCm, packet.m_spawnYCm}),
 				m_characterMoveSpeedCmPerSecond);
 		}
 		if (m_observedObjects.ClearIfRejected(m_worldEntry))
@@ -247,8 +246,9 @@ namespace Game
 
 	bool GameClient::requestMoveStart(GameCoreLib::Geometry::SCoord2D start, GameCoreLib::Geometry::SCoord2D destination) noexcept
 	{
-		if (!SendReqMoveStart(static_cast<int>(destination.m_xCm), static_cast<int>(destination.m_yCm),
-			static_cast<int>(start.m_xCm), static_cast<int>(start.m_yCm)))
+		const auto to = GameCoreLib::Geometry::RoundToCm(destination);
+		const auto from = GameCoreLib::Geometry::RoundToCm(start);
+		if (!SendReqMoveStart(to.m_xCm, to.m_yCm, from.m_xCm, from.m_yCm))
 		{
 			return false;
 		}
@@ -286,14 +286,12 @@ namespace Game
 		{
 			return false;
 		}
-		const auto p = m_selfMovement->GetPosition();
-		const int x = static_cast<int>(std::round(p.m_xCm));
-		const int y = static_cast<int>(std::round(p.m_yCm));
-		if (!SendReqMoveStop(x, y))
+		const auto position = GameCoreLib::Geometry::RoundToCm(m_selfMovement->GetPosition());
+		if (!SendReqMoveStop(position.m_xCm, position.m_yCm))
 		{
 			return false;
 		}
-		m_selfMovement->StopAt({static_cast<double>(x), static_cast<double>(y)});
+		m_selfMovement->StopAt(GameCoreLib::Geometry::ToCoord2D(position));
 		m_lastMoveDestination.reset();
 		++m_pendingMoves;
 		return true;
@@ -351,8 +349,7 @@ namespace Game
 		// 시작 좌표까지 걸어가면 좌표가 그대로라 보정이 아니다.
 		const auto applied = *findObservedPosition(move.m_netEntityId);
 		onObservedPosition(move.m_netEntityId, applied.m_xCm, applied.m_yCm, applied != *simulated);
-		onObservedCorrection(move.m_netEntityId, *simulated,
-			{static_cast<double>(move.m_startXCm), static_cast<double>(move.m_startYCm)}, false);
+		onObservedCorrection(move.m_netEntityId, *simulated, GameCoreLib::Geometry::ToCoord2D({move.m_startXCm, move.m_startYCm}), false);
 		return true;
 	}
 
@@ -381,8 +378,7 @@ namespace Game
 		}
 		const auto applied = *findObservedPosition(packet.m_netEntityId);
 		onObservedPosition(packet.m_netEntityId, applied.m_xCm, applied.m_yCm, applied != *simulated);
-		onObservedCorrection(packet.m_netEntityId, *simulated,
-			{static_cast<double>(packet.m_xCm), static_cast<double>(packet.m_yCm)}, true);
+		onObservedCorrection(packet.m_netEntityId, *simulated, GameCoreLib::Geometry::ToCoord2D({packet.m_xCm, packet.m_yCm}), true);
 		return true;
 	}
 
@@ -396,7 +392,7 @@ namespace Game
 			return true;
 		}
 		const auto before = m_selfMovement->GetPosition();
-		const GameCoreLib::Geometry::SCoord2D synced{static_cast<double>(packet.m_xCm), static_cast<double>(packet.m_yCm)};
+		const auto synced = GameCoreLib::Geometry::ToCoord2D({packet.m_xCm, packet.m_yCm});
 		const bool isApplied = m_pendingMoves == 1;
 		if (isApplied)
 		{
@@ -479,7 +475,7 @@ namespace Game
 			{
 				continue;
 			}
-			const double distance = std::hypot(object.m_xCm - aimX, object.m_yCm - aimY);
+			const double distance = GameCoreLib::Geometry::GetDistance({object.m_xCm, object.m_yCm}, {aimX, aimY});
 			if (distance < best || (distance == best && id < outTargetId))
 			{
 				best = distance;
@@ -604,7 +600,7 @@ namespace Game
 			return false;
 		}
 		const auto origin = m_selfMovement->GetPosition();
-		GameCoreLib::Geometry::SCoord2D aim{static_cast<double>(aimXCm), static_cast<double>(aimYCm)};
+		auto aim = GameCoreLib::Geometry::ToCoord2D({aimXCm, aimYCm});
 		std::vector<std::uint64_t> targetIds;
 		const auto& objects = GetObservedObjects();
 		switch (skill->GetTargeting())
@@ -633,7 +629,7 @@ namespace Game
 		{
 			if (skill->GetSkillObjectType() == GameData::EObjectType::Projectile)
 			{
-				if (aimXCm == std::round(origin.m_xCm) && aimYCm == std::round(origin.m_yCm))
+				if (GameCoreLib::Geometry::SIntCoord2D{aimXCm, aimYCm} == GameCoreLib::Geometry::RoundToCm(origin))
 				{
 					return false;
 				}
@@ -665,8 +661,8 @@ namespace Game
 
 		const auto requestId = m_lastSkillRequestId + 1u;
 		if (!m_skillState.TryUseAndSend(*skill, requestId, origin, aim, [&]() noexcept {
-			return SendReqSkill(requestId, skillId, targetId, static_cast<int>(std::round(aim.m_xCm)),
-				static_cast<int>(std::round(aim.m_yCm)), targetIds);
+			return SendReqSkill(requestId, skillId, targetId, GameCoreLib::Geometry::RoundToCm(aim.m_xCm),
+				GameCoreLib::Geometry::RoundToCm(aim.m_yCm), targetIds);
 		})) return false;
 		m_lastSkillRequestId = requestId;
 		if (skill->GetMoveLockMs() != 0)

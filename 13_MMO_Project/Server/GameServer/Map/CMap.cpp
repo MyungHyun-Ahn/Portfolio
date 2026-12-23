@@ -19,7 +19,7 @@ namespace GameServer::Map
 		CMapManager &mapManager)
 		: Contents::CPlayerContents(instanceId, server)
 		, m_mapId(mapData.GetMapId())
-		, m_spawnPosition{static_cast<double>(mapData.GetSpawnXCm()), static_cast<double>(mapData.GetSpawnYCm())}
+		, m_spawnPosition(GameCoreLib::Geometry::ToCoord2D({mapData.GetSpawnXCm(), mapData.GetSpawnYCm()}))
 		, m_mapData(mapData)
 		, m_mapManager(mapManager)
 		, m_sectorGrid(*this, *GameData::Server::World::CMapTable::FindSectorLayout(mapData.GetMapId()), mapManager.GetSectorViewRadius())
@@ -413,7 +413,7 @@ namespace GameServer::Map
 				monsterIds.insert(monsterIds.end(), pMember->GetCount(), pMember->GetMonsterId());
 			}
 			m_spawners.emplace_back(pPlacement->GetPlacementId(),
-				GameCoreLib::Geometry::SCoord2D{static_cast<double>(pPlacement->GetXCm()), static_cast<double>(pPlacement->GetYCm())},
+				GameCoreLib::Geometry::ToCoord2D({pPlacement->GetXCm(), pPlacement->GetYCm()}),
 				spawnerPlacement.GetRadiusCm(), spawnerData.GetRespawnSeconds(), monsterIds, now);
 		}
 	}
@@ -497,8 +497,8 @@ namespace GameServer::Map
 	GameCoreLib::Geometry::SCoord2D CMap::ClipRayToBounds(GameCoreLib::Geometry::SCoord2D start, GameCoreLib::Geometry::SCoord2D direction,
 		double lengthCm) const noexcept
 	{
-		const GameCoreLib::Geometry::SCoord2D min{static_cast<double>(m_mapData.GetMinXCm()), static_cast<double>(m_mapData.GetMinYCm())};
-		const GameCoreLib::Geometry::SCoord2D max{static_cast<double>(m_mapData.GetMaxXCm()), static_cast<double>(m_mapData.GetMaxYCm())};
+		const auto min = GameCoreLib::Geometry::ToCoord2D({m_mapData.GetMinXCm(), m_mapData.GetMinYCm()});
+		const auto max = GameCoreLib::Geometry::ToCoord2D({m_mapData.GetMaxXCm(), m_mapData.GetMaxYCm()});
 		return GameCoreLib::Geometry::ClipRayToBounds(start, direction, lengthCm, min, max);
 	}
 

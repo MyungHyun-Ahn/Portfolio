@@ -12,20 +12,19 @@ namespace GameCoreLib::Navigation
 		{
 			const Geometry::SCoord2D start = Geometry::ToCoord2D(link.m_start);
 			const Geometry::SCoord2D end = Geometry::ToCoord2D(link.m_end);
-			const Geometry::SCoord2D offset{end.m_xCm - start.m_xCm, end.m_yCm - start.m_yCm};
 			// 두 점이 링크를 따라 간 정도(along)와 링크에서 떨어진 정도(away)다. 모두 링크의 길이가 곱해져 있다.
 			const double fromAlong = Geometry::GetDot(start, end, from);
 			const double goalAlong = Geometry::GetDot(start, end, goal);
-			const double fromAway = std::abs((from.m_xCm - start.m_xCm) * offset.m_yCm - (from.m_yCm - start.m_yCm) * offset.m_xCm);
-			const double goalAway = std::abs((goal.m_xCm - start.m_xCm) * offset.m_yCm - (goal.m_yCm - start.m_yCm) * offset.m_xCm);
+			const double fromAway = std::abs(Geometry::GetSide(start, end, from));
+			const double goalAway = std::abs(Geometry::GetSide(start, end, goal));
 			if (fromAway + goalAway == 0.0)
 			{
 				return Geometry::FindNearestOnSegment(start, end, from);
 			}
 			// 두 점이 링크의 같은 쪽에 있으면 goal을 반대쪽으로 접어 직선을 긋는 것과 같다. 떨어진 정도의 비로 나누면 된다.
-			const double lengthSquared = offset.m_xCm * offset.m_xCm + offset.m_yCm * offset.m_yCm;
+			const double lengthSquared = Geometry::GetDot(start, end, end);
 			const double ratio = std::clamp((fromAlong * goalAway + goalAlong * fromAway) / ((fromAway + goalAway) * lengthSquared), 0.0, 1.0);
-			return Geometry::SCoord2D{start.m_xCm + offset.m_xCm * ratio, start.m_yCm + offset.m_yCm * ratio};
+			return Geometry::Lerp(start, end, ratio);
 		}
 	}
 

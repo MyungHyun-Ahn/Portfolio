@@ -1,5 +1,4 @@
 #include "pch.h"
-#include <cmath>
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
@@ -92,7 +91,6 @@ namespace DummyClient::Move
 
 	void CMoveValidator::onSelfMoveSync(const Interface::SSelfMoveSyncEvent &event) noexcept
 	{
-		const double distanceCm = std::hypot(event.m_synced.m_xCm - event.m_before.m_xCm, event.m_synced.m_yCm - event.m_before.m_yCm);
-		m_stats.RecordSync(distanceCm, event.m_isApplied);
+		m_stats.RecordSync(GameCoreLib::Geometry::GetDistance(event.m_before, event.m_synced), event.m_isApplied);
 	}
 }

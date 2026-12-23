@@ -20,15 +20,12 @@ namespace GameCoreLib::Movement
 		}
 
 		const Geometry::SCoord2D target = m_path.front();
-		const double deltaXCm = target.m_xCm - current.m_xCm;
-		const double deltaYCm = target.m_yCm - current.m_yCm;
-		const double distanceCm = std::hypot(deltaXCm, deltaYCm);
+		const double distanceCm = Geometry::GetDistance(current, target);
 		if (distanceCm <= stepCm)
 		{
 			return target;
 		}
-		const double ratio = stepCm / distanceCm;
-		return Geometry::SCoord2D{ current.m_xCm + deltaXCm * ratio, current.m_yCm + deltaYCm * ratio };
+		return Geometry::Lerp(current, target, stepCm / distanceCm);
 	}
 
 	bool CMovementComponent::IsAtDestination(Geometry::SCoord2D position) const noexcept

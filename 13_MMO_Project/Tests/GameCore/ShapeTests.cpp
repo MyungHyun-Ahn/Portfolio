@@ -56,6 +56,16 @@ namespace
 		Expect(false, GameCoreLib::Geometry::FindDirection({7.0, -3.0}, {7.0, -3.0}).has_value(), "no direction between equal points");
 	}
 
+	void CheckLerp()
+	{
+		// 계산 오차가 나는 좌표에서도 양 끝은 정확히 그 점이다.
+		constexpr SCoord2D from{24.3, -225.6};
+		constexpr SCoord2D to{-9.0, 100.0};
+		Expect(true, GameCoreLib::Geometry::Lerp(from, to, 0.0) == from, "lerp starts exactly at from");
+		Expect(true, GameCoreLib::Geometry::Lerp(from, to, 1.0) == to, "lerp ends exactly at to");
+		Expect(true, GameCoreLib::Geometry::Lerp({0.0, 100.0}, {200.0, -100.0}, 0.25) == SCoord2D{50.0, 50.0}, "lerp quarter");
+	}
+
 	void CheckCircle()
 	{
 		// 반지름 300, 대상 반지름 40이면 중심 거리 340까지 맞는다.
@@ -329,6 +339,7 @@ namespace
 int main(void)
 {
 	CheckDirection();
+	CheckLerp();
 	CheckCircle();
 	CheckCone();
 	CheckRectangle();

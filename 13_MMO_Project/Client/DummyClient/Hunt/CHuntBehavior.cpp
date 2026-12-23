@@ -1,6 +1,5 @@
 #include "pch.h"
 #include <algorithm>
-#include <cmath>
 #include "CClientManager.h"
 #include "CClient.h"
 #include "GameClient.g.h"
@@ -134,16 +133,15 @@ namespace DummyClient::Hunt
 		const size_t count = m_config.m_skillIds.size();
 		const size_t start = std::uniform_int_distribution<size_t>(0, count - 1)(m_random);
 		const auto self = client.GetSelfMovement()->GetPosition();
-		int aimXCm = static_cast<int>(std::round(target.m_xCm));
-		const int aimYCm = static_cast<int>(std::round(target.m_yCm));
-		if (aimXCm == static_cast<int>(std::round(self.m_xCm)) && aimYCm == static_cast<int>(std::round(self.m_yCm)))
+		auto aim = GameCoreLib::Geometry::RoundToCm({target.m_xCm, target.m_yCm});
+		if (aim == GameCoreLib::Geometry::RoundToCm(self))
 		{
-			++aimXCm;
+			++aim.m_xCm;
 		}
 		for (size_t index = 0; index < count; ++index)
 		{
 			// 보낸 요청은 CSkillValidator가 센다.
-			if (client.RequestSkill(m_config.m_skillIds[(start + index) % count], m_targetId, aimXCm, aimYCm))
+			if (client.RequestSkill(m_config.m_skillIds[(start + index) % count], m_targetId, aim.m_xCm, aim.m_yCm))
 			{
 				return;
 			}

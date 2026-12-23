@@ -103,8 +103,7 @@ namespace GameClientLib
 				auto it = m_objects.insert_or_assign(object.m_netEntityId, std::move(observed)).first;
 				if (object.m_isMoving && (object.m_xCm != object.m_destXCm || object.m_yCm != object.m_destYCm))
 				{
-					m_moving[object.m_netEntityId].SetDestination(
-						{static_cast<double>(object.m_destXCm), static_cast<double>(object.m_destYCm)});
+					m_moving[object.m_netEntityId].SetDestination(GameCoreLib::Geometry::ToCoord2D({object.m_destXCm, object.m_destYCm}));
 				}
 				else
 				{
@@ -155,8 +154,8 @@ namespace GameClientLib
 			{
 				return true;
 			}
-			const GameCoreLib::Geometry::SCoord2D start{static_cast<double>(move.m_startXCm), static_cast<double>(move.m_startYCm)};
-			const GameCoreLib::Geometry::SCoord2D destination{static_cast<double>(move.m_destXCm), static_cast<double>(move.m_destYCm)};
+			const auto start = GameCoreLib::Geometry::ToCoord2D({move.m_startXCm, move.m_startYCm});
+			const auto destination = GameCoreLib::Geometry::ToCoord2D({move.m_destXCm, move.m_destYCm});
 			auto& object = it->second;
 			try
 			{

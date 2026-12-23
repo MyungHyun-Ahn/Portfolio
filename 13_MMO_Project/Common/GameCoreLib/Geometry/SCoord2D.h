@@ -26,6 +26,7 @@ namespace GameCoreLib::Geometry
 	{
 		return static_cast<std::int32_t>(std::lround(valueCm));
 	}
+
 	[[nodiscard]]
 	inline SIntCoord2D RoundToCm(SCoord2D point) noexcept
 	{
@@ -44,12 +45,25 @@ namespace GameCoreLib::Geometry
 		return std::hypot(to.m_xCm - from.m_xCm, to.m_yCm - from.m_yCm);
 	}
 
+	// from과 to를 잇는 선분에서 ratio만큼 간 점이다. 0이면 from, 1이면 to다.
+	[[nodiscard]]
+	inline SCoord2D Lerp(SCoord2D from, SCoord2D to, double ratio) noexcept
+	{
+		return SCoord2D{std::lerp(from.m_xCm, to.m_xCm, ratio), std::lerp(from.m_yCm, to.m_yCm, ratio)};
+	}
+
 	// c가 a에서 b로 가는 직선의 왼쪽이면 양수, 오른쪽이면 음수, 직선 위면 0이다.
 	[[nodiscard]]
 	inline std::int64_t GetSide(SIntCoord2D a, SIntCoord2D b, SIntCoord2D c) noexcept
 	{
 		return (static_cast<std::int64_t>(b.m_xCm) - a.m_xCm) * (static_cast<std::int64_t>(c.m_yCm) - a.m_yCm) -
 			(static_cast<std::int64_t>(b.m_yCm) - a.m_yCm) * (static_cast<std::int64_t>(c.m_xCm) - a.m_xCm);
+	}
+	// 직선에 아주 가까운 점은 계산 오차로 부호가 틀릴 수 있다. 정확히 판정하려면 정수 좌표로 부른다.
+	[[nodiscard]]
+	inline double GetSide(SCoord2D a, SCoord2D b, SCoord2D c) noexcept
+	{
+		return (b.m_xCm - a.m_xCm) * (c.m_yCm - a.m_yCm) - (b.m_yCm - a.m_yCm) * (c.m_xCm - a.m_xCm);
 	}
 
 	// c가 a에서 b로 가는 방향의 앞쪽이면 양수, 뒤쪽이면 음수, 직각이면 0이다.
@@ -63,18 +77,18 @@ namespace GameCoreLib::Geometry
 	[[nodiscard]]
 	inline SCoord2D FindNearestOnSegment(SCoord2D start, SCoord2D end, SCoord2D point) noexcept
 	{
-		const SCoord2D offset{end.m_xCm - start.m_xCm, end.m_yCm - start.m_yCm};
-		const double lengthSquared = offset.m_xCm * offset.m_xCm + offset.m_yCm * offset.m_yCm;
+		const double lengthSquared = GetDot(start, end, end);
 		const double along = GetDot(start, end, point);
 		if (along <= 0.0)
 		{
 			return start;
 		}
+
 		if (along >= lengthSquared)
 		{
 			return end;
 		}
-		const double ratio = along / lengthSquared;
-		return SCoord2D{start.m_xCm + offset.m_xCm * ratio, start.m_yCm + offset.m_yCm * ratio};
+
+		return Lerp(start, end, along / lengthSquared);
 	}
 }

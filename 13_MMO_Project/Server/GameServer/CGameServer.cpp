@@ -382,15 +382,13 @@ namespace GameServer
 		}
 
 		const auto netEntityId = static_cast<uint64>(spCharacter->GetNetEntityId());
-		const auto position = spCharacter->GetPosition();
-		const auto spawnXCm = static_cast<int32>(position.m_xCm);
-		const auto spawnYCm = static_cast<int32>(position.m_yCm);
+		const auto spawn = GameCoreLib::Geometry::RoundToCm(spCharacter->GetPosition());
 
 		// 1. 주변에 있는 다른 객체의 정보를 나에게 보낸다.
 		map.SendObjectsInViewTo(*spCharacter);
 
 		// 2. 나에게 완료 응답을 보낸다.
-		if (!SendResWorldMoveCompletion(sessionId, GameData::EResultCode::Success, netEntityId, spawnXCm, spawnYCm))
+		if (!SendResWorldMoveCompletion(sessionId, GameData::EResultCode::Success, netEntityId, spawn.m_xCm, spawn.m_yCm))
 		{
 			return false;
 		}
@@ -403,7 +401,7 @@ namespace GameServer
 
 		g_pLogger->WriteLog(ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=world_entered player_id=%llu instance_id=%llu net_entity_id=%llu spawn_x_cm=%d spawn_y_cm=%d | 맵 입장을 확정했습니다.",
-			static_cast<uint64>(*playerId), static_cast<uint64>(*ownerId), netEntityId, spawnXCm, spawnYCm);
+			static_cast<uint64>(*playerId), static_cast<uint64>(*ownerId), netEntityId, spawn.m_xCm, spawn.m_yCm);
 		return true;
 	}
 

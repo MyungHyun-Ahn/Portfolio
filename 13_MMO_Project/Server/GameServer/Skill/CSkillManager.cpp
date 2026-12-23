@@ -417,7 +417,7 @@ namespace GameServer::Skill
 
 	GameCoreLib::Geometry::SCoord2D CSkillManager::getAim(const Game::SReqSkill &request) noexcept
 	{
-		return {static_cast<double>(request.m_aimXCm), static_cast<double>(request.m_aimYCm)};
+		return GameCoreLib::Geometry::ToCoord2D({request.m_aimXCm, request.m_aimYCm});
 	}
 
 	bool CSkillManager::isValidTargetIds(const GameData::Server::Skill::SSkillRow &skill, const std::vector<uint64> &targetIds) noexcept
