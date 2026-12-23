@@ -46,7 +46,7 @@ namespace GameServer::Object
 		// 이 객체가 지금 등록된 맵이다. 어느 맵에도 없으면(입장 대기, 맵 이동 대기) nullptr이다.
 		[[nodiscard]]
 		Map::CMap *GetMap() const noexcept;
-		// 맵의 입장·퇴장 경로(CMap::EnterObject, OnPlayerDisconnected, MovePlayerTo)만 부른다.
+		// 맵의 입장·퇴장 경로(CMap::EnterObject, removeDisconnectedPlayers, MovePlayerTo)만 부른다.
 		void SetMap(Map::CMap *pMap) noexcept;
 
 		// 맵 워커에서 활성 객체의 자기 상태만 갱신한다. 이동 중이면 객체의 이동 속도로 한 스텝 움직이고, 목적지에 닿으면 멈춘다.

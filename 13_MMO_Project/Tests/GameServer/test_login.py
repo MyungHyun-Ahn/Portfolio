@@ -142,9 +142,16 @@ def check_world_move_routing_boundary():
         r'if \(cell\)\s*\{\s*notifyDespawn\(netEntityId, \*cell\);\s*\}\s*',
         leave[1]), 'leaving uses only the entity ID, so it is safe after the character was handed to another map'
     update = re.search(r'void CMap::updateFrame\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
-    assert update and re.match(r'\s*acceptIncomingPlayers\(\);\s*disconnectExpiredPendingPlayers\(\);\s*Contents::CPlayerContents::OnUpdate\(frameInterval\);',
+    assert update and re.match(r'\s*removeDisconnectedPlayers\(\);\s*acceptIncomingPlayers\(\);\s*disconnectExpiredPendingPlayers\(\);\s*'
+                               r'Contents::CPlayerContents::OnUpdate\(frameInterval\);',
                                re.sub(r'//[^\n]*', '', update[1])), (
-        'adopt the captured batch before reading player packets')
+        'remove disconnected players and adopt the captured batch before reading player packets')
+    disconnect = re.search(r'void CMap::OnPlayerDisconnected\([^)]*\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
+    disconnect_code = re.sub(r'//[^\n]*', '', disconnect[1]) if disconnect else ''
+    assert 'm_disconnectedPlayerIds.push_back(playerId);' in disconnect_code and 'LeaveObject(' not in disconnect_code, (
+        'the disconnect callback runs outside the frame, where every despawn would call WSASend on the map worker')
+    remove = re.search(r'void CMap::removeDisconnectedPlayers\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
+    assert remove and 'LeaveObject(' in re.sub(r'//[^\n]*', '', remove[1]), 'the frame removes disconnected players and notifies the departure'
     batch = re.search(r'void CMap::acceptIncomingPlayers\(\)\s*\{(.*?)^\t\}', destination, re.M | re.S)
     assert batch and re.search(r'\{\s*std::lock_guard worldMoveQueueLock\(m_worldMoveQueueLock\);\s*'
                                 r'incoming\.swap\(m_worldMoveQueue\);\s*\}[^;]*'

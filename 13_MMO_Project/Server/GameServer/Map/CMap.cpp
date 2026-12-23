@@ -131,7 +131,8 @@ namespace GameServer::Map
 
 	void CMap::updateFrame(std::chrono::milliseconds frameInterval)
 	{
-		// 1. 인계 큐 수령: 틱 시작에 받은 캐릭터를 명단에 넣고 입장 대기로 둔다. 대기 기한이 지난 플레이어는 연결을 끊는다.
+		// 1. 끊긴 플레이어 제거와 인계 큐 수령: 틱 시작에 받은 캐릭터를 명단에 넣고 입장 대기로 둔다. 대기 기한이 지난 플레이어는 연결을 끊는다.
+		removeDisconnectedPlayers();
 		acceptIncomingPlayers();
 		disconnectExpiredPendingPlayers();
 
@@ -285,8 +286,8 @@ namespace GameServer::Map
 				continue;
 			}
 
-			// 여기서 명단을 고치지 않는다. 연결을 끊으면 단절 콜백이 프레임 사이에 대기 표시·캐릭터·점유를 정리한다.
-			// 콜백이 실행되기 전에 다시 검사되면 세션이 이미 없어 false가 나오고 로그는 한 번만 남는다.
+			// 여기서 명단을 고치지 않는다. 연결을 끊으면 단절 콜백을 받은 다음 프레임이 대기 표시·캐릭터·점유를 정리한다.
+			// 정리되기 전에 다시 검사되면 세션이 이미 없어 false가 나오고 로그는 한 번만 남는다.
 			if (m_server.DisconnectPlayer(playerId))
 			{
 				MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
@@ -612,23 +613,32 @@ namespace GameServer::Map
 
 	void CMap::OnPlayerDisconnected(PlayerId playerId)
 	{
-		const auto player = m_players.find(playerId);
-		if (player != m_players.end())
-		{
-			// 입장 대기 중이었다면 섹터에 등록된 적이 없어 빈 값이 정상이고, 공개된 적이 없으므로 퇴장도 알리지 않는다.
-			player->second->OnLeaveMap();
-			player->second->SetMap(nullptr);
-			LeaveObject(player->second->GetNetEntityId());
-		}
+		m_disconnectedPlayerIds.push_back(playerId);
+	}
 
-		m_pendingPlayers.erase(playerId);
-		if (m_players.erase(playerId) != 0)
+	void CMap::removeDisconnectedPlayers()
+	{
+		for (const PlayerId playerId : m_disconnectedPlayerIds)
 		{
-			m_occupancy.fetch_sub(1);
-			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
-				L"event=player_disconnected player_id=%llu had_character=1 owner=map | 맵 플레이어 상태를 정리했습니다.",
-				static_cast<uint64>(playerId));
+			const auto player = m_players.find(playerId);
+			if (player != m_players.end())
+			{
+				// 입장 대기 중이었다면 섹터에 등록된 적이 없어 빈 값이 정상이고, 공개된 적이 없으므로 퇴장도 알리지 않는다.
+				player->second->OnLeaveMap();
+				player->second->SetMap(nullptr);
+				LeaveObject(player->second->GetNetEntityId());
+			}
+
+			m_pendingPlayers.erase(playerId);
+			if (m_players.erase(playerId) != 0)
+			{
+				m_occupancy.fetch_sub(1);
+				MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+					L"event=player_disconnected player_id=%llu had_character=1 owner=map | 맵 플레이어 상태를 정리했습니다.",
+					static_cast<uint64>(playerId));
+			}
 		}
+		m_disconnectedPlayerIds.clear();
 	}
 
 	bool CMap::MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve)

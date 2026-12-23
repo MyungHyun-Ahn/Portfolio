@@ -104,6 +104,7 @@ namespace GameServer::Map
 		// - cell을 조회 범위에 둔 플레이어 모두에게 같은 패킷을 보낸다. 섹터의 통지 목록(CListPacketManager)이 부른다.
 		void SendToSectorViewers(Map::Sector::SSectorCell cell, const ServerNetworkLib::SendPacketPtr &spPacket);
 
+		// 단절 콜백은 프레임 밖에서 온다. ID만 모아 두고 다음 프레임 시작에 뺀다(removeDisconnectedPlayers).
 		void OnPlayerDisconnected(PlayerId playerId) override;
 		[[nodiscard]]
 		bool MovePlayerTo(PlayerId playerId, CMap &target, WorldMoveApproval &&approve) override;
@@ -125,9 +126,11 @@ namespace GameServer::Map
 		// 플레이어를 oldCell에서 newCell로 옮기고 두 조회 범위의 차이로 통지한다.
 		// 이동한 플레이어는 여러 객체를 받으므로 목록(NotiDespawnList, NotiSpawnList)으로, 상대 플레이어는 하나만 받으므로 NotiDespawn·NotiSpawn으로 보낸다.
 		void movePlayerSector(PlayerId playerId, const Object::Character::CCharacter &character, Map::Sector::SSectorCell oldCell, Map::Sector::SSectorCell newCell);
+		// 끊긴 플레이어를 맵에서 빼고 주변에 알린다. 프레임 밖에서 보내면 받는 사람마다 맵 워커가 WSASend를 직접 부르므로 프레임 안에서 한다.
+		void removeDisconnectedPlayers();
 		// 틱 시작에 받은 인계만 입장 대기로 등록한다. 이후 도착한 인계는 다음 틱에서 처리한다.
 		void acceptIncomingPlayers();
-		// 입장 대기 기한이 지난 플레이어의 연결을 끊는다. 명단은 뒤따르는 단절 콜백이 정리한다.
+		// 입장 대기 기한이 지난 플레이어의 연결을 끊는다. 명단은 단절 콜백을 받은 다음 프레임이 정리한다.
 		void disconnectExpiredPendingPlayers();
 		void acceptWorldMove(PlayerId playerId, CCharacterPtr spCharacter, const WorldMoveApproval &approve);
 		// 섹터의 조회 범위에 있는 플레이어를 모아 반환한다.
@@ -161,6 +164,8 @@ namespace GameServer::Map
 		// 승인만 받은 플레이어는 수신하되 새 이동을 시작하지 않는다. 완료 요청으로 입장이 확정되면 뺀다.
 		// 값은 대기가 만료되는 시각이다. 그때까지 완료 요청이 없으면 연결을 끊어 자리를 돌려받는다.
 		PendingPlayerUMap 			m_pendingPlayers;
+		// 연결이 끊겨 다음 프레임에 뺄 플레이어다. 담당 워커만 다룬다.
+		PlayerIdVec 				m_disconnectedPlayerIds;
 
 		// 월드 이동 큐와 닫힘 여부를 보호한다.
 		std::mutex 					m_worldMoveQueueLock;
