@@ -54,8 +54,8 @@ def spawn(peer, entity, nickname):
     send(peer, f'HBQiiBiiI{len(text)}s', 7, 1, entity, 1000, 1000, 0, 1000, 1000, len(nickname), text)
 
 
-def spawn_monster(peer, entity, monster_id):
-    send(peer, 'HBQiiBiiIII', 7, 2, entity, 1000, 1000, 0, 0, 0, monster_id, 50, 50)
+def spawn_monster(peer, entity, monster_id, x=1000, y=1000):
+    send(peer, 'HBQiiBiiIII', 7, 2, entity, x, y, 0, 0, 0, monster_id, 50, 50)
 
 
 class FakeServer:
@@ -85,6 +85,10 @@ class FakeServer:
                             send(peer, 'HBIQ', 4, 1, 0, 0)
                         else:
                             send(peer, 'HBIQ', 4, 0, map_id, 9000000000 + map_id)
+                    elif opcode == 5 and map_id == FIELD_MAP_ID and self.mode.startswith('corner'):
+                        # 숲의 나무를 돌아가야 닿는 몬스터다. 첫 꺾이는 점까지 약 15 m(3.3초)다.
+                        send(peer, 'HBQii', 6, 0, FIELD_SELF_ENTITY, 0, 0)
+                        spawn_monster(peer, MONSTER_ENTITY, 2, 731, -4200)
                     elif opcode == 5 and map_id == FIELD_MAP_ID:
                         # 필드: 몬스터 하나와 봇 하나가 보인다.
                         send(peer, 'HBQii', 6, 0, FIELD_SELF_ENTITY, 1000, 1000)
@@ -136,7 +140,7 @@ class FakeServer:
         elif self.mode == 'move_response_unexpected':
             send(peer, 'HB', 10, 0)
             send(peer, 'HB', 10, 0)
-        elif self.mode != 'move_response_missing':
+        elif self.mode not in ('move_response_missing', 'corner_missing'):
             send(peer, 'HB', 10, 0)
 
 
@@ -242,6 +246,21 @@ def check_failure_paths(workspace, base_config):
     server.thread.join(10)
     assert exit_code == 1 and 'field_move_rejected' in [failure['reason'] for failure in summary['failures']], summary['failures']
     print('PASS failure path field_move_rejected', flush=True)
+
+    # 꺾이는 점에서는 본체가 다음 구간을 요청한다. 종료 정리 중에는 응답만 기다려야 하므로 걷던 봇도 새 요청을 내지 않는다.
+    # 첫 실행은 그 길에 꺾이는 점이 있음을 확인하고, 둘째 실행은 첫 꺾이는 점에 닿기 전에 정리를 시작해 응답 없이 4초를 기다린다.
+    for mode, run_ms, drain_ms in (('corner', 6000, 1000), ('corner_missing', 2000, 4000)):
+        server = FakeServer(mode)
+        exit_code, summary = run_dummy(workspace, base_config, **{
+            'PORT': server.port, 'CLIENT_COUNT': 1, 'RUN_DURATION_MS': run_ms, 'DRAIN_TIMEOUT_MS': drain_ms,
+            'DISCONNECT_COUNT_PER_INTERVAL': 0, 'FIELD_MAP_ID': FIELD_MAP_ID, 'Move.ENABLED': 0, 'Hunt.ENABLED': 1})
+        server.thread.join(10)
+        requested = summary['move']['requested']
+        if mode == 'corner':
+            assert exit_code == 0 and requested >= 2, (exit_code, requested, summary['failures'])
+        else:
+            assert exit_code == 1 and requested == 1, ('requested a segment while draining', requested, summary['failures'])
+        print(f'PASS {mode} requested={requested}', flush=True)
 
     # Hunt 설정 거절: 이동 행동과 같이 켜기, 마을에 머물기, 잘못된 목록, 표에 없는 스킬. 접속 전에 끝난다.
     cases = (

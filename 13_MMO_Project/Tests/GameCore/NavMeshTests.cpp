@@ -235,6 +235,24 @@ namespace
 		Expect(toCorner.size() == 2 && IsSame(toCorner[0], {400, 400}), "path to a corner");
 	}
 
+	// 3 x 3칸의 가운데 칸이 막혀 있다. 목적지와 조금 어긋난 방향의 통행 선분을 지나야 가까운 쪽으로 돈다.
+	void CheckRing()
+	{
+		std::vector<SNavPolygon> polygons;
+		for (std::int32_t index = 0; index < 9; ++index)
+		{
+			const std::int32_t xCm = index % 3 * 1000;
+			const std::int32_t yCm = index / 3 * 1000;
+			if (index != 4)
+			{
+				polygons.push_back(MakeRectangle(xCm, yCm, xCm + 1000, yCm + 1000));
+			}
+		}
+		const CNavMesh navMesh = MakeNavMesh(polygons);
+		const std::vector<SCoord2D> path = navMesh.FindPath({2400, 1300}, {500, 1400});
+		Expect(path.size() == 3 && IsSame(path[0], {2000, 1000}) && IsSame(path[1], {1000, 1000}), "path takes the shorter side of the ring");
+	}
+
 	void CheckPocket()
 	{
 		// ㄷ자 벽. 오른쪽(x 800)이 열려 있고 벽의 두께는 100이다. 안쪽은 300~800 x 300~700이다.
@@ -449,6 +467,7 @@ int main(void)
 	CheckLoad();
 	CheckStraight();
 	CheckOneObstacle();
+	CheckRing();
 	CheckPocket();
 	CheckProjectPoint();
 	CheckForest();

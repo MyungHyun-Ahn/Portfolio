@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstdio>
+#include <vector>
 #include "GameCoreLibPch.h"
 #include "Geometry/SCoord2D.h"
 #include "Movement/CMovementComponent.h"
@@ -13,7 +14,7 @@ namespace
 		GameCoreLib::Movement::CMovementComponent reference;
 		GameClientLib::CSelfMovement client(start, speed);
 		reference.SetDestination(target);
-		client.SetDestination(target);
+		client.SetPath({target});
 		auto position = start;
 		for (int tick = 1; tick <= expectedTick + 1; ++tick)
 		{
@@ -46,8 +47,8 @@ namespace
 	{
 		GameClientLib::CSelfMovement coarse(start, speed);
 		GameClientLib::CSelfMovement fine(start, speed);
-		coarse.SetDestination(target);
-		fine.SetDestination(target);
+		coarse.SetPath({target});
+		fine.SetPath({target});
 		while (coarse.GetDestination())
 		{
 			const auto coarseResult = coarse.Step(seconds);

@@ -55,7 +55,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `CONNECT_TIMEOUT_MS`, `LOGIN_TIMEOUT_MS`, `WORLD_ENTRY_TIMEOUT_MS` | `5000` | 단계별 기한 |
 | `DRAIN_TIMEOUT_MS` | `5000` | 종료 정리(입장·미응답 정리)와 연결 종료 대기에 각각 적용. 정상 종료 재접속의 대기 한도로도 쓴다. |
 | `TICK_INTERVAL_MS` | `1` | 앱 워커가 한 바퀴 돌고 쉬는 시간 |
-| `MOVE_TICK_MS` | `50` | 본인·주변 이동을 진행하고 보이는 인원 표본을 뜨는 간격. 직선 등속 이동이라 서버 `CONTENTS_FPS`와 같을 필요는 없다. |
+| `MOVE_TICK_MS` | `50` | 본인·주변 이동을 진행하고 보이는 인원 표본을 뜨는 간격. 한 구간 안에서는 직선 등속 이동이라 서버 `CONTENTS_FPS`와 같을 필요는 없다. 본인은 꺾일 때마다 최대 이 간격만큼 늦어진다. |
 | `RUN_DURATION_MS` | `60000` | 프로세스 시작부터 새 접속·요청을 멈추고 정리를 시작할 때까지의 시간 |
 | `TEST_MODE` | `Consistency` | 시험 목적. `Consistency`는 품질 실패도 실패로 끝내고, `Load`는 품질 실패를 세기만 하고 끝까지 같은 부하를 유지한다. 정합성 실패는 두 모드 모두 실패로 끝낸다(아래 "실패 분류"). 그 밖의 값이면 `config_test_mode_invalid`. |
 | `FIELD_MAP_ID` | `0` | 0이 아니면 첫 입장(마을)을 마친 뒤 이 맵으로 한 번 옮긴다(필드는 `2`). 마을에서는 행동을 시작하지 않고 바로 옮기며, 재접속할 때마다 다시 마을을 거쳐 옮긴다. 0이면 마을에 머문다. 배포 설정은 `2`다. |
@@ -65,7 +65,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | 키 | 기본값 | 의미 |
 | --- | --- | --- |
 | `ENABLED` | `1` | 0이면 이동하지 않고 서 있는다. |
-| `MOVE_MIN_DISTANCE_CM`, `MOVE_MAX_DISTANCE_CM` | `300`, `1500` | 한 번 클릭할 목적지까지의 거리. 맵 밖은 경계로 잘린다. |
+| `MOVE_MIN_DISTANCE_CM`, `MOVE_MAX_DISTANCE_CM` | `300`, `1500` | 한 번 클릭할 목적지까지의 직선거리. 맵 밖이나 장애물이면 가장 가까운 땅으로 옮긴다. |
 | `DECISION_INTERVAL_MS` | `500` | 이동 중 정지·방향 전환 판정 간격 |
 | `REDIRECT_PROBABILITY_BPS` | `2000` | 판정마다 방향을 바꿀 확률(10000 = 100 %) |
 | `STOP_PROBABILITY_BPS` | `1000` | 판정마다 그 자리에서 멈출 확률(`ReqMoveStop`). 멈춘 뒤에는 도착과 같이 쉰다. 방향 전환 확률과의 합은 10000 이하다. |
@@ -211,7 +211,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 `ConnectRequested → Connected → LoginPending → WorldEntryPending → WorldEntryCompletionPending → Ready → Closing → Terminal`
 
 - 공용 응답 핸들러는 `final`이라 끼어들 수 없다. 단계 전이는 `Pump()`에서 `Tick()` 직후 공용 상태(`GetLoginState`, `GetWorldEntry`)를 조회해 정한다.
-- `Ready`인 동안 `Pump()`는 위치를 고정 스텝으로 진행하고(도착하면 행동에 `SelfArrived` 이벤트) 행동에 `Update` 이벤트를 보낸다. 행동은 `Ready`인 동안에만 돈다. 행동이 새 요청을 보내도 되는지는 `CanStartAction()`으로 확인한다(실행 정리 중이거나 정상 종료 재접속을 기다리는 중이면 false).
+- `Ready`인 동안 `Pump()`는 위치를 고정 스텝으로 진행하고(도착하면 행동에 `SelfArrived` 이벤트, 정리 중에는 꺾이는 점의 새 요청이 나가지 않도록 본인은 걷지 않는다) 행동에 `Update` 이벤트를 보낸다. 행동은 `Ready`인 동안에만 돈다. 행동이 새 요청을 보내도 되는지는 `CanStartAction()`으로 확인한다(실행 정리 중이거나 정상 종료 재접속을 기다리는 중이면 false).
 
 ## 새 행동 추가하기
 

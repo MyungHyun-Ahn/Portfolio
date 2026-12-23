@@ -12,12 +12,70 @@ def expect(conn, fmt, *values):
     print('wire', actual.hex(), flush=True)
 
 
+def ring():
+    """3x3 cells of 1000 cm without the middle one. Same layout as GameData/NavMesh (MMOExportNavMeshCommandlet.h)."""
+    cells = [(c, r) for r in range(3) for c in range(3) if (c, r) != (1, 1)]
+    vertices, body, links = [], [], 0
+    for c, r in cells:
+        corners = [((c + dx) * 1000, (r + dy) * 1000) for dx, dy in ((0, 0), (1, 0), (1, 1), (0, 1))]
+        first = len(vertices)
+        vertices += corners
+        # Edge i runs from corner i to corner i + 1: bottom, right, top, left.
+        near = [(cells.index((c + dx, r + dy)), *corners[i], *corners[(i + 1) % 4])
+                for i, (dx, dy) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))) if (c + dx, r + dy) in cells]
+        body += [4, *range(first, first + 4), len(near), *(value for link in near for value in link)]
+        links += len(near)
+    values = [0x56414E4D, 1, 7, len(vertices), len(cells), links, *(v for vertex in vertices for v in vertex), *body]
+    return struct.pack(f'<{len(values)}i', *values)
+
+
+def path(conn):
+    """The peer of CheckPath: every segment starts where the previous one ended."""
+    entity = 9000000055
+
+    def move(x, y, from_x, from_y, result=0, sync=None):
+        expect(conn, 'Hiiii', 9, x, y, from_x, from_y)
+        if sync:
+            send(conn, 'HQii', 15, entity, *sync)
+        send(conn, 'HB', 10, result)
+
+    assert frame(conn).endswith('407'.encode('utf-16le'))
+    send(conn, 'HBQI', 2, 0, 23, 7)
+    expect(conn, 'HIQ', 3, 7, 0)
+    send(conn, 'HBIQ', 4, 0, 7, 9000000001)
+    expect(conn, 'H', 5)
+    send(conn, 'HBQii', 6, 0, entity, 500, 1400)
+    # 1. Both requests are out before the first reply; the rejection of the first one must not stop the walk.
+    expect(conn, 'Hiiii', 9, 1000, 1000, 500, 1400)
+    expect(conn, 'Hiiii', 9, 2000, 1000, 1000, 1000)
+    send(conn, 'HB', 10, 1)
+    send(conn, 'HQii', 15, entity, 1100, 1000)
+    send(conn, 'HB', 10, 0)
+    move(2500, 1400, 2000, 1000)
+    # 2. The last request is rejected.
+    move(2000, 1000, 2500, 1400, result=1, sync=(2400, 1300))
+    # 3. No segment request while the map move is pending.
+    move(2000, 1000, 2400, 1300)
+    expect(conn, 'HIQ', 3, 9, 0)
+    send(conn, 'HBIQ', 4, 1, 0, 0)
+    send(conn, 'HBQiiBiiIII', 7, 2, 55, 500, 1400, 0, 0, 0, 1, 100, 100)
+    # 4. Approach around the obstacle, then stop at the corner.
+    move(1000, 1000, 2000, 1000)
+    move(500, 1400, 1000, 1000)
+    expect(conn, 'Hii', 12, 1000, 1000)
+    send(conn, 'HB', 13, 0)
+    # 5. A click inside the obstacle goes to its edge.
+    move(1500, 1000, 1000, 1000)
+
+
+navmesh = ROOT / 'Build/Tests/SelfMovement/ring.navmesh'
+navmesh.write_bytes(ring())
 with socket.socket() as listener:
     listener.bind(('127.0.0.1', 0))
     listener.listen(1)
     listener.settimeout(8)
     with subprocess.Popen([ROOT / 'Build/Tests/SelfMovement/SelfMovementTests.exe'],
-                          env=dict(os.environ, TEST_PORT=str(listener.getsockname()[1]))) as proc:
+                          env=dict(os.environ, TEST_PORT=str(listener.getsockname()[1]), TEST_NAVMESH=str(navmesh))) as proc:
         try:
             conn, _ = listener.accept()
             with conn:
@@ -78,6 +136,10 @@ with socket.socket() as listener:
                 # 거절 처리로 정지 요청을 보내지 않는다. 다음 패킷은 새 클릭이다.
                 expect(conn, 'Hiiii', 9, 0, 22, 18, 12)
                 # Close with that final request still pending.
+            conn, _ = listener.accept()
+            with conn:
+                conn.settimeout(8)
+                path(conn)
             assert proc.wait(timeout=8) == 0
         finally:
             if proc.poll() is None:

@@ -13,7 +13,8 @@ public:
 	void UpdateLocomotion(double VX, double VY);
 	void SetGameplayDebug(bool bEnabled);
 	bool IsGameplayDebugEnabled() const { return bGameplayDebug; }
-	void UpdateGameplayDebug(const TOptional<FVector2D>& Destination);
+	// Path는 앞으로 지날 점들이다. 발밑부터 차례로 초록 선으로 잇는다.
+	void UpdateGameplayDebug(const TArray<FVector2D>& Path);
 	uint64 GetNetEntityId() const { return NetEntityId; }
 private:
 	UPROPERTY()

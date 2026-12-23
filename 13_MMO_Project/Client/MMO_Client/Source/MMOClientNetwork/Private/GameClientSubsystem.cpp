@@ -453,9 +453,15 @@ void UGameClientSubsystem::DrawSkillAreas(const UWorld* World, ULineBatchCompone
 	if (Nearby && IsEnteredWorld(World)) Nearby->DrawSkillAreas(Lines, FloorZ);
 }
 
-bool UGameClientSubsystem::GetSelfDestination(const UWorld* World, FVector2D& Destination) const
+TArray<FVector2D> UGameClientSubsystem::GetSelfPath(const UWorld* World) const
 {
-	return IsGameplayReady(World) && Session->GetSelfDestination(Destination.X, Destination.Y);
+	TArray<FVector2D> Path;
+	FVector2D Point;
+	while (IsGameplayReady(World) && Session->GetSelfPathPoint(Path.Num(), Point.X, Point.Y))
+	{
+		Path.Add(Point);
+	}
+	return Path;
 }
 
 bool UGameClientSubsystem::GetSelfMotion(const UWorld* World, double& X, double& Y, double& VX, double& VY) const

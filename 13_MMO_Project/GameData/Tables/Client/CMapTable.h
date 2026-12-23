@@ -35,7 +35,7 @@ namespace GameData::Client::World
 			return true;
 		}
 
-		// 프로젝트 레벨의 패키지 경로 형식과 목적지를 자를 맵 경계를 확인한다.
+		// 프로젝트 레벨의 패키지 경로 형식과 맵 경계를 확인한다.
 		[[nodiscard]]
 		bool Validate() const override
 		{

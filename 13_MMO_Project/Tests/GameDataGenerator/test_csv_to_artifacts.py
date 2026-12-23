@@ -395,7 +395,7 @@ class CsvToArtifactsTests(unittest.TestCase):
                 ('Client', {'LevelAssetPath': '/Game/'}, False),
                 ('Client', {'LevelAssetPath': '/Game//Town'}, False),
                 ('Client', {'LevelAssetPath': '/Game/World/Town.umap'}, False),
-                # 클라이언트는 목적지를 맵 경계로 자르므로 경계도 검증한다.
+                # 맵 경계는 두 대상에 모두 들어가므로 클라이언트도 검증한다.
                 ('Client', {'MinXCm': '5001'}, False), ('Client', {'MaxYCm': '-5000'}, False)):
             with self.subTest(target=target, changes=changes):
                 second = rows[-1].copy()

@@ -15,11 +15,14 @@ public:
 				onObservedPosition(id, position.m_xCm, position.m_yCm, false);
 			});
 	}
-	bool ConfigureWorldMovement(double speedCmPerSecond, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept;
-	// 로드된 클라이언트 테이블에서 이동 속도와 현재 맵의 경계를 읽어 위 함수로 설정한다. 입장 대기(Loading) 중에만 성공한다.
+	// navMesh는 이 맵에 있는 동안 유효해야 한다.
+	bool ConfigureWorldMovement(double speedCmPerSecond, const GameCoreLib::Navigation::CNavMesh& navMesh) noexcept;
+	// 로드된 클라이언트 테이블에서 이동 속도와 현재 맵의 내비메시를 찾아 위 함수로 설정한다. 입장 대기(Loading) 중에만 성공한다.
 	// 테이블 묶음(CGameDataTables)은 프로세스에 하나만 둘 수 있으므로 앱이 시작할 때 한 번 로드해 끝까지 들고 있어야 한다.
 	[[nodiscard]]
 	bool ConfigureWorldMovement() noexcept;
+	// 갈 수 없는 곳이면 가장 가까운 땅을 목적지로 한다. 장애물이 있으면 돌아가는 길을 구해 첫 구간을 보낸다.
+	// 나머지 구간은 StepSelfMovement가 꺾이는 점에 닿을 때마다 보낸다.
 	// isHeld는 누르고 있는 동안의 주기 전송이다. 이전 이동 요청의 응답이 모두 오기 전에는 보내지 않는다(016).
 	// 클릭 한 번(isHeld가 false)은 응답을 기다리지 않고 보낸다.
 	bool StartSelfMove(double x, double y, bool isHeld) noexcept;
@@ -30,10 +33,8 @@ public:
 	[[nodiscard]] bool GetSkillCooldown(std::uint32_t skillId, double& outRemain, double& outTotal) const noexcept;
 	[[nodiscard]] bool IsMoveLocked() const noexcept { return m_skillState.IsMoveLocked(); }
 	void StepSkills(double deltaSeconds) noexcept;
-	GameClientLib::EMovementStep StepSelfMovement(double deltaSeconds) noexcept
-	{
-		return m_selfMovement ? m_selfMovement->Step(deltaSeconds) : GameClientLib::EMovementStep::Idle;
-	}
+	// 꺾이는 점에 닿으면 다음 구간의 이동을 요청하고 계속 걷는다. 요청하지 못하면 그 점에서 멈추고 Interrupted를 돌려준다.
+	GameClientLib::EMovementStep StepSelfMovement(double deltaSeconds) noexcept;
 	std::size_t GetPendingMoveCount() const noexcept
 	{
 		return m_pendingMoves;
@@ -114,6 +115,10 @@ protected:
 	virtual void onObservedCorrection(std::uint64_t, GameCoreLib::Geometry::SCoord2D, GameCoreLib::Geometry::SCoord2D, bool) noexcept
 	{
 	}
+	// ReqMoveStart를 보낸 직후 부른다. 꺾이는 점에서 다음 구간을 보낼 때도 부른다. 응답은 요청마다 하나씩 온다.
+	virtual void onMoveStartRequested() noexcept
+	{
+	}
 	// 이동 시작 응답을 공통 처리(미응답 수 감소)한 뒤 부른다.
 	virtual void onMoveStartResponse(GameData::EResultCode) noexcept
 	{
@@ -132,8 +137,9 @@ protected:
 private:
 	void onDisconnect(bool wasConnected, DWORD error) noexcept override final;
 	void resetSelfMovement() noexcept;
-	GameCoreLib::Geometry::SCoord2D clampDestination(double x, double y) const noexcept;
 	bool startSelfMove(double x, double y, bool isHeld) noexcept;
+	// start에서 destination까지 한 구간의 이동을 요청한다. 두 점은 정수 cm다.
+	bool requestMoveStart(GameCoreLib::Geometry::SCoord2D start, GameCoreLib::Geometry::SCoord2D destination) noexcept;
 	bool updateApproach(std::uint32_t skillId, std::uint64_t targetId, bool isStarting) noexcept;
 	// 객체 하나의 생성·제거·이동 시작을 처리한다. 단일 통지와 목록 통지가 같이 쓴다. false면 잘못된 패킷이다.
 	[[nodiscard]]
@@ -155,14 +161,12 @@ private:
 	double m_approachMarginCm{};
 	double m_approachHoldIntervalSeconds{};
 	std::optional<GameClientLib::CSelfMovement> m_selfMovement;
+	// 마지막 이동의 최종 목적지다. 도착한 뒤에도 남아 있고, 정지하거나 거절되면 비운다.
 	std::optional<GameCoreLib::Geometry::SCoord2D> m_lastMoveDestination;
 	std::size_t m_pendingMoves{};
 	std::uint32_t m_lastSkillRequestId{};
 	double m_characterMoveSpeedCmPerSecond{};
-	int m_minXCm{};
-	int m_minYCm{};
-	int m_maxXCm{};
-	int m_maxYCm{};
+	const GameCoreLib::Navigation::CNavMesh* m_pNavMesh{};
 	GameClientLib::CLoginState m_loginState;
 	GameClientLib::CWorldEntryState m_worldEntry;
 	GameClientLib::CObservedObjects m_observedObjects;

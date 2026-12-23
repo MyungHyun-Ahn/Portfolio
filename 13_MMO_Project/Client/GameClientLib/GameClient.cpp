@@ -192,18 +192,15 @@ namespace Game
 		}
 	}
 
-	bool GameClient::ConfigureWorldMovement(double speedCmPerSecond, int minXCm, int minYCm, int maxXCm, int maxYCm) noexcept
+	bool GameClient::ConfigureWorldMovement(double speedCmPerSecond, const GameCoreLib::Navigation::CNavMesh& navMesh) noexcept
 	{
 		if (m_worldEntry.GetState() != GameClientLib::CWorldEntryState::EState::Loading || !std::isfinite(speedCmPerSecond) ||
-			speedCmPerSecond <= 0 || minXCm >= maxXCm || minYCm >= maxYCm)
+			speedCmPerSecond <= 0)
 		{
 			return false;
 		}
 		m_characterMoveSpeedCmPerSecond = speedCmPerSecond;
-		m_minXCm = minXCm;
-		m_minYCm = minYCm;
-		m_maxXCm = maxXCm;
-		m_maxYCm = maxYCm;
+		m_pNavMesh = &navMesh;
 		return true;
 	}
 
@@ -211,21 +208,15 @@ namespace Game
 	{
 		namespace Data = GameData::Client;
 		const auto *pStats = Data::Player::CCharacterBaseStatsTable::FindDefault();
-		const auto *pMap = Data::World::CMapTable::Find(m_worldEntry.GetMapId());
-		if (pStats == nullptr || pMap == nullptr)
+		const auto *pNavMesh = Data::World::CMapTable::FindNavMesh(m_worldEntry.GetMapId());
+		if (pStats == nullptr || pNavMesh == nullptr)
 		{
 			return false;
 		}
 
-		return ConfigureWorldMovement(pStats->GetMoveSpeedCmPerSecond(),
-			pMap->GetMinXCm(), pMap->GetMinYCm(), pMap->GetMaxXCm(), pMap->GetMaxYCm());
+		return ConfigureWorldMovement(pStats->GetMoveSpeedCmPerSecond(), *pNavMesh);
 	}
 
-	GameCoreLib::Geometry::SCoord2D GameClient::clampDestination(double x, double y) const noexcept
-	{
-		return {std::clamp(std::round(x), static_cast<double>(m_minXCm), static_cast<double>(m_maxXCm)),
-			std::clamp(std::round(y), static_cast<double>(m_minYCm), static_cast<double>(m_maxYCm))};
-	}
 	bool GameClient::StartSelfMove(double x, double y, bool isHeld) noexcept
 	{
 		CancelApproach();
@@ -241,17 +232,51 @@ namespace Game
 		{
 			return false;
 		}
-		const auto destination = clampDestination(x, y);
-		const auto p = m_selfMovement->GetPosition();
-		if (!SendReqMoveStart(static_cast<int>(destination.m_xCm), static_cast<int>(destination.m_yCm),
-			static_cast<int>(std::round(p.m_xCm)), static_cast<int>(std::round(p.m_yCm))))
+		// 경로를 구한 점과 서버에 알리는 점이 같아야 서버도 같은 구간을 본다.
+		const auto start = m_pNavMesh->ProjectPoint(m_selfMovement->GetPosition());
+		const auto destination = m_pNavMesh->ProjectPoint({x, y});
+		auto path = m_pNavMesh->FindPath(start, destination);
+		if (!requestMoveStart(start, path.front()))
 		{
 			return false;
 		}
 		m_lastMoveDestination = destination;
-		m_selfMovement->SetDestination(*m_lastMoveDestination);
-		++m_pendingMoves;
+		m_selfMovement->SetPath(std::move(path));
 		return true;
+	}
+
+	bool GameClient::requestMoveStart(GameCoreLib::Geometry::SCoord2D start, GameCoreLib::Geometry::SCoord2D destination) noexcept
+	{
+		if (!SendReqMoveStart(static_cast<int>(destination.m_xCm), static_cast<int>(destination.m_yCm),
+			static_cast<int>(start.m_xCm), static_cast<int>(start.m_yCm)))
+		{
+			return false;
+		}
+		++m_pendingMoves;
+		onMoveStartRequested();
+		return true;
+	}
+
+	GameClientLib::EMovementStep GameClient::StepSelfMovement(double deltaSeconds) noexcept
+	{
+		if (!m_selfMovement)
+		{
+			return GameClientLib::EMovementStep::Idle;
+		}
+		const auto step = m_selfMovement->Step(deltaSeconds);
+		if (step != GameClientLib::EMovementStep::ReachedCorner)
+		{
+			return step;
+		}
+		// 맵 이동의 응답을 기다리는 동안에는 다음 구간을 보내지 않는다. 서버 캐릭터도 이 점에서 멈추므로 여기서 이동을 끝낸다.
+		const auto corner = m_selfMovement->GetPosition();
+		if (m_worldEntry.IsMovePending() || !requestMoveStart(corner, *m_selfMovement->GetDestination()))
+		{
+			m_selfMovement->StopAt(corner);
+			m_lastMoveDestination.reset();
+			return GameClientLib::EMovementStep::Interrupted;
+		}
+		return GameClientLib::EMovementStep::Moving;
 	}
 
 	bool GameClient::StopSelfMove() noexcept
@@ -372,10 +397,11 @@ namespace Game
 		const bool isApplied = m_pendingMoves == 1;
 		if (isApplied)
 		{
-			m_selfMovement->StopAt(synced);
-			if (m_lastMoveDestination)
+			// 걷는 중이면 보정된 자리에서 가던 길을 계속 가고, 이미 도착했으면 목적지까지 다시 간다.
+			m_selfMovement->SetPosition(synced);
+			if (!m_selfMovement->GetDestination() && m_lastMoveDestination)
 			{
-				m_selfMovement->SetDestination(*m_lastMoveDestination);
+				m_selfMovement->SetPath({*m_lastMoveDestination});
 			}
 		}
 		onSelfMoveSync(before, synced, isApplied);
@@ -545,7 +571,7 @@ namespace Game
 			{
 				return true;
 			}
-			const auto destination = clampDestination(target.m_xCm, target.m_yCm);
+			const auto destination = m_pNavMesh->ProjectPoint({target.m_xCm, target.m_yCm});
 			if (m_lastMoveDestination && m_lastMoveDestination->m_xCm == destination.m_xCm &&
 				m_lastMoveDestination->m_yCm == destination.m_yCm)
 			{
@@ -749,10 +775,7 @@ namespace Game
 		m_pendingMoves = 0;
 		m_lastMoveDestination.reset();
 		m_characterMoveSpeedCmPerSecond = 0;
-		m_minXCm = 0;
-		m_minYCm = 0;
-		m_maxXCm = 0;
-		m_maxYCm = 0;
+		m_pNavMesh = nullptr;
 	}
 
 	void GameClient::onDisconnect(bool wasConnected, DWORD error) noexcept

@@ -235,12 +235,7 @@ namespace DummyClient
 
 	bool CDummyClient::RequestSelfMove(double targetXCm, double targetYCm) noexcept
 	{
-		if (!StartSelfMove(targetXCm, targetYCm, false))
-		{
-			return false;
-		}
-		notifyValidators(Interface::SMoveRequestedEvent{{}, TClock::now()});
-		return true;
+		return StartSelfMove(targetXCm, targetYCm, false);
 	}
 
 	bool CDummyClient::RequestSelfStop() noexcept
@@ -275,6 +270,11 @@ namespace DummyClient
 		std::uint32_t hp) noexcept
 	{
 		notifyValidators(Interface::SObservedSkillHitEvent{{}, casterId, skillId, targetId, damage, hp});
+	}
+
+	void CDummyClient::onMoveStartRequested() noexcept
+	{
+		notifyValidators(Interface::SMoveRequestedEvent{{}, TClock::now()});
 	}
 
 	void CDummyClient::onMoveStartResponse(GameData::EResultCode result) noexcept
@@ -320,7 +320,7 @@ namespace DummyClient
 		notifyValidators(Interface::SObservedInconsistencyEvent{{}, kind, id});
 	}
 
-	// MOVE_TICK_MS 간격으로 위치를 진행하고 시야 표본을 뜬다. 직선 등속 이동이라 서버 틱과 달라도 위치는 같다.
+	// MOVE_TICK_MS 간격으로 위치를 진행하고 시야 표본을 뜬다. 한 구간 안에서는 직선 등속 이동이라 서버 틱과 달라도 위치는 같다.
 	void CDummyClient::stepMovement(TClock::time_point now) noexcept
 	{
 		m_unsteppedTime += now - m_lastStepTime;
@@ -330,9 +330,16 @@ namespace DummyClient
 		{
 			m_unsteppedTime -= m_moveTick;
 			StepNearbyMovement(tickSeconds);
-			const bool isArrived = StepSelfMovement(tickSeconds) == GameClientLib::EMovementStep::Arrived;
+			// 정리 중에는 걷지 않는다. 걷다가 꺾이는 점에 닿으면 다음 구간을 요청해 미응답이 비지 않는다.
+			const auto step = CanStartAction() ? StepSelfMovement(tickSeconds) : GameClientLib::EMovementStep::Idle;
 			notifyValidators(Interface::SStepEvent{});
-			if (!isArrived)
+			// Ready에서는 맵 이동을 기다리지 않으므로 중단은 송신 실패뿐이다. 행동의 상태는 닫으면서 보내는 Leave가 정리한다.
+			if (step == GameClientLib::EMovementStep::Interrupted)
+			{
+				Fail("move_start_send_failed");
+				return;
+			}
+			if (step != GameClientLib::EMovementStep::Arrived)
 			{
 				continue;
 			}
@@ -440,13 +447,12 @@ namespace DummyClient
 			return ConfigureWorldMovement();
 		}
 		const auto *pStats = GameData::Client::Player::CCharacterBaseStatsTable::FindDefault();
-		const auto *pMap = GameData::Client::World::CMapTable::Find(GetWorldEntry().GetMapId());
-		if (pStats == nullptr || pMap == nullptr)
+		const auto *pNavMesh = GameData::Client::World::CMapTable::FindNavMesh(GetWorldEntry().GetMapId());
+		if (pStats == nullptr || pNavMesh == nullptr)
 		{
 			return false;
 		}
-		return ConfigureWorldMovement(pStats->GetMoveSpeedCmPerSecond() * speedPercent / kPercentScale,
-			pMap->GetMinXCm(), pMap->GetMinYCm(), pMap->GetMaxXCm(), pMap->GetMaxYCm());
+		return ConfigureWorldMovement(pStats->GetMoveSpeedCmPerSecond() * speedPercent / kPercentScale, *pNavMesh);
 	}
 
 	void CDummyClient::enterReady(TClock::time_point now) noexcept

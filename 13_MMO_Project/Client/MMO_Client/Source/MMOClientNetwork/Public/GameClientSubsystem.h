@@ -51,7 +51,8 @@ public:
 	float SkillReadyFraction(const UWorld* World, uint32 SkillId) const;
 	void StopSelfMove(const UWorld* World);
 	void DrawSkillAreas(const UWorld* World, class ULineBatchComponent& Lines, double FloorZ) const;
-	bool GetSelfDestination(const UWorld* World, FVector2D& Destination) const;
+	// 내 캐릭터가 앞으로 지날 점들이다. 마지막이 최종 목적지다. 멈춰 있으면 비어 있다.
+	TArray<FVector2D> GetSelfPath(const UWorld* World) const;
 	bool GetSelfMotion(const UWorld* World, double& X, double& Y, double& VX, double& VY) const;
 	// 입장을 마친 맵에서 MapId 맵으로 옮기기를 요청한다. 승인되면 그 맵의 레벨을 열고 첫 입장과 같은 순서로 들어간다.
 	// 거절되면 지금 맵에 그대로 있고 event=world_move_rejected를 남긴다. 응답 전에는 다시 요청할 수 없다.

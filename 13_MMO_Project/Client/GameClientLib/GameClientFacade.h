@@ -90,7 +90,8 @@ namespace GameClientLib
 		// 경과 시간(초)만큼 본인과 주변 이동을 진행한다. 렌더 프레임마다 불러도 된다. deltaSeconds는 유한한 0 이상 값이어야 한다(호출자 계약).
 		virtual void StepMovement(IGameClientListener* pNearby, double deltaSeconds) noexcept = 0;
 		virtual unsigned long long GetPendingMoveCount() const noexcept = 0;
-		virtual bool GetSelfDestination(double& outX, double& outY) const noexcept = 0;
+		// 내 캐릭터가 앞으로 지날 점들이다. 0번이 지금 가는 점이고 마지막이 최종 목적지다. 범위를 벗어나거나 멈춰 있으면 false다.
+		virtual bool GetSelfPathPoint(unsigned int index, double& outX, double& outY) const noexcept = 0;
 		virtual bool GetSelfMotion(double& outX, double& outY, double& outVx, double& outVy) const noexcept = 0;
 		virtual bool RequestWorldMoveCompletion() noexcept = 0;
 		// 입장을 마친 맵에서 mapId 맵으로 옮기기를 요청한다. 성공하면 GetApprovedWorld가 새 맵을 돌려주고 첫 입장과 같은 순서를 밟는다.

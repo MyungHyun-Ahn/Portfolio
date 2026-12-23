@@ -46,7 +46,7 @@ namespace DummyClient
 		[[nodiscard]]
 		bool IsEntering() const noexcept;
 
-		// 행동이 이동을 보내는 통로. 보냈으면 검증기에 MoveRequested 이벤트를 알린다.
+		// 행동이 이동을 보내는 통로. 장애물이 있으면 돌아가며, 꺾이는 점마다 본체가 다음 구간을 보낸다.
 		[[nodiscard]]
 		bool RequestSelfMove(double targetXCm, double targetYCm) noexcept;
 		// 이동 중 정지를 보낸다. 보냈으면 검증기에 MoveRequested 이벤트를 알린다.
@@ -76,6 +76,7 @@ namespace DummyClient
 		void onSkillResponse(GameData::EResultCode result, std::uint32_t requestId, std::uint32_t skill) noexcept override;
 		void onObservedSkillHit(std::uint64_t casterId, std::uint32_t skillId, std::uint64_t targetId, std::uint32_t damage,
 			std::uint32_t hp) noexcept override;
+		void onMoveStartRequested() noexcept override;
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
 		void onMoveStopResponse(GameData::EResultCode result) noexcept override;
 		void onSelfMoveSync(GameCoreLib::Geometry::SCoord2D before, GameCoreLib::Geometry::SCoord2D synced,

@@ -8,9 +8,10 @@ namespace GameClientLib
 	{
 	}
 
-	void CSelfMovement::SetDestination(GameCoreLib::Geometry::SCoord2D destination) noexcept
+	void CSelfMovement::SetPath(std::vector<GameCoreLib::Geometry::SCoord2D> path) noexcept
 	{
-		m_movement.SetDestination(destination);
+		m_path = std::move(path);
+		m_movement.SetDestination(m_path.front());
 	}
 
 	EMovementStep CSelfMovement::Step(double deltaSeconds) noexcept
@@ -23,6 +24,17 @@ namespace GameClientLib
 
 		m_position = *next;
 		m_movement.OnPositionCommitted(m_position);
-		return m_movement.GetDestination() ? EMovementStep::Moving : EMovementStep::Arrived;
+		if (m_movement.GetDestination())
+		{
+			return EMovementStep::Moving;
+		}
+
+		m_path.erase(m_path.begin());
+		if (m_path.empty())
+		{
+			return EMovementStep::Arrived;
+		}
+		m_movement.SetDestination(m_path.front());
+		return EMovementStep::ReachedCorner;
 	}
 }

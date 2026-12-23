@@ -59,13 +59,12 @@ void AMMOWorldGameMode::Tick(float DeltaSeconds)
 		}
 		if (Pawn->IsGameplayDebugEnabled())
 		{
-			FVector2D Destination;
-			TOptional<FVector2D> PathEnd;
-			if (PC && PC->GetPawn() == Pawn && Session->GetSelfDestination(World, Destination))
+			TArray<FVector2D> Path;
+			if (PC && PC->GetPawn() == Pawn)
 			{
-				PathEnd = Destination;
+				Path = Session->GetSelfPath(World);
 			}
-			Pawn->UpdateGameplayDebug(PathEnd);
+			Pawn->UpdateGameplayDebug(Path);
 		}
 		return;
 	}

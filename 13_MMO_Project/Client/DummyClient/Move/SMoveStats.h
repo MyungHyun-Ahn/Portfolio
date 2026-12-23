@@ -9,7 +9,7 @@ namespace DummyClient::Move
 		inline static constexpr std::array<UINT64, 14> kResponseTimeBucketUpperMicroseconds{
 			250, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 333000, 500000, 1000000, 2000000};
 
-		UINT64 m_requested = 0;		// 보낸 이동 요청 (방향 전환 포함)
+		UINT64 m_requested = 0;		// 보낸 이동 요청 (방향 전환, 꺾이는 점의 다음 구간 포함)
 		UINT64 m_redirected = 0;	// 그중 이동 중에 보낸 방향 전환
 		UINT64 m_stopped = 0;		// 이동 중에 보낸 정지 (requested에 포함)
 		UINT64 m_arrived = 0;

@@ -58,6 +58,57 @@ def check_edges(text, stage, expected):
     assert not remaining, ('missing red edges', stage, remaining[:2])
 
 
+def run_path():
+    """Forest: the green line follows the path around the obstacles, corner by corner."""
+    out = ROOT / 'Build/Tests/GameplayDebugWire'
+    out.mkdir(parents=True, exist_ok=True)
+    log = Path(tempfile.mkdtemp(dir=out)) / 'UE.log'
+    print(log, flush=True)
+    moves = []
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(1)
+        listener.settimeout(90)
+        cmd = [arg.replace('MMO.Test.WorldEntry', 'MMO.Test.WorldEntry,MMO.Test.GameplayDebug') for arg in command(listener, log)] + ['-GameplayDebugWire']
+        with subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT) as proc:
+            try:
+                conn, _ = listener.accept()
+                with conn:
+                    conn.settimeout(60)
+                    assert frame(conn) == struct.pack('<HI', 1, 3) + '407'.encode('utf-16le')
+                    send(conn, 'HBQI', 2, 0, 23, 2)
+                    assert frame(conn) == struct.pack('<HIQ', 3, 2, 0)
+                    send(conn, 'HBIQ', 4, 0, 2, 9000000001)
+                    assert frame(conn) == struct.pack('<H', 5)
+                    send(conn, 'HBQii', 6, 0, 9000000055, 0, 0)
+                    while True:
+                        try:
+                            data = frame(conn)
+                        except (EOFError, ConnectionResetError):
+                            break
+                        if data[:2] == struct.pack('<H', 12):
+                            send(conn, 'HB', 13, 0)
+                            continue
+                        moves.append(struct.unpack('<Hiiii', data))
+                        assert moves[-1][0] == 9, moves
+                        send(conn, 'HB', 10, 0)
+                assert proc.wait(timeout=30) == 0
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    text = log.read_text(encoding='utf-8-sig', errors='replace')
+    for stage in (2, 5):
+        lines = [tuple(map(float, m)) for m in re.findall(
+            rf'event=debug_line stage={stage} green=1 origin=\d offset=\S+ level=1 end=([-\d.]+):([-\d.]+) start=([-\d.]+):([-\d.]+)', text)]
+        assert len(lines) >= 2, (stage, lines)
+        assert re.search(rf'event=debug_line stage={stage} green=1 origin=1', text), stage
+        assert all(a[:2] == b[2:] for a, b in zip(lines, lines[1:])), ('broken line', lines)
+        assert lines[0][:2] in [move[1:3] for move in moves], ('the current segment was not requested', lines[0], moves)
+        print(f'stage {stage}: path {[line[:2] for line in lines]}')
+    assert not re.search(r'event=debug_line stage=6 green=1', text), 'F3 off keeps the line'
+    print('PASS forest path line', moves)
+
+
 def run():
     out = ROOT / 'Build/Tests/GameplayDebugWire'
     out.mkdir(parents=True, exist_ok=True)
@@ -84,7 +135,7 @@ def run():
                         send(conn, 'HBQiiBiiIH', 7, 1, caster, 0, 0, 0, 0, 0, 1, ord('a'))
                         send(conn, 'HQIiiii', 18, caster, skill, 1000 * skill, -50, 1000 * skill, 450)
                     send(conn, 'HBQii', 6, 0, 9000000055, -121, 212)
-                    for dest in [(5000, 212), (731, -4200)]:
+                    for dest in [(4956, 212), (731, -4200)]:  # The navmesh ends 44 cm inside the floor.
                         move = struct.unpack('<Hiiii', frame(conn))
                         assert move[:3] == (9, *dest), move
                         if dest[0] == 731:
@@ -123,7 +174,7 @@ def run():
         line = re.search(rf'event=debug_line stage={i} green=1 origin=1 offset=([\d.]+) level=1 end=([-\d.]+):([-\d.]+)', text)
         assert line, i
         z, x, y = map(float, line.groups())
-        assert 0 < z <= 5 and (x, y) == ((5000, 212) if i < 4 else (731, -4200)), line.group()
+        assert 0 < z <= 5 and (x, y) == ((4956, 212) if i < 4 else (731, -4200)), line.group()
     print('PASS local debug geometry and packet sequence')
 
 
@@ -131,3 +182,4 @@ if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('assertions required')
     run()
+    run_path()

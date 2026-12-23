@@ -87,7 +87,7 @@ namespace DummyClient::Move
 		startIdle(now);
 	}
 
-	// 현재 위치에서 최소~최대 거리 안의 무작위 지점을 클릭한다. 맵 밖 좌표는 공용 StartSelfMove가 경계로 자른다.
+	// 현재 위치에서 최소~최대 거리 안의 무작위 지점을 클릭한다. 맵 밖이나 장애물이면 공용 StartSelfMove가 가장 가까운 땅으로 옮긴다.
 	// 반경을 설정하면 입장 위치 중심 원 안에서 고른다(면적 균등).
 	void CMoveBehavior::startMove(CDummyClient &client, TClock::time_point now) noexcept
 	{

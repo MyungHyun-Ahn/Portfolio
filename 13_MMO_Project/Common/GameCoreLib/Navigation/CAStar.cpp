@@ -5,23 +5,27 @@ namespace GameCoreLib::Navigation
 {
 	namespace
 	{
-		// from에서 goal로 가는 직선이 링크를 지나는 자리다. 링크를 벗어나면 가까운 쪽 끝이다.
+		// from에서 링크를 지나 goal까지 가장 짧게 가는 자리다. 곧장 갈 수 있으면 직선이 링크를 지나는 자리다.
 		// A*가 거리를 재는 기준이다. 링크의 가운데로 재면 넓은 폴리곤에서 돌아가는 길을 고르기 쉽다.
 		[[nodiscard]]
 		Geometry::SCoord2D findCrossing(const SNavLink& link, Geometry::SCoord2D from, Geometry::SCoord2D goal) noexcept
 		{
 			const Geometry::SCoord2D start = Geometry::ToCoord2D(link.m_start);
 			const Geometry::SCoord2D end = Geometry::ToCoord2D(link.m_end);
-			const Geometry::SCoord2D direction{goal.m_xCm - from.m_xCm, goal.m_yCm - from.m_yCm};
-			// 링크의 두 끝이 직선에서 떨어진 정도다. 왼쪽이 양수다.
-			const double startSide = direction.m_xCm * (start.m_yCm - from.m_yCm) - direction.m_yCm * (start.m_xCm - from.m_xCm);
-			const double endSide = direction.m_xCm * (end.m_yCm - from.m_yCm) - direction.m_yCm * (end.m_xCm - from.m_xCm);
-			if (startSide == endSide)
+			const Geometry::SCoord2D offset{end.m_xCm - start.m_xCm, end.m_yCm - start.m_yCm};
+			// 두 점이 링크를 따라 간 정도(along)와 링크에서 떨어진 정도(away)다. 모두 링크의 길이가 곱해져 있다.
+			const double fromAlong = (from.m_xCm - start.m_xCm) * offset.m_xCm + (from.m_yCm - start.m_yCm) * offset.m_yCm;
+			const double goalAlong = (goal.m_xCm - start.m_xCm) * offset.m_xCm + (goal.m_yCm - start.m_yCm) * offset.m_yCm;
+			const double fromAway = std::abs((from.m_xCm - start.m_xCm) * offset.m_yCm - (from.m_yCm - start.m_yCm) * offset.m_xCm);
+			const double goalAway = std::abs((goal.m_xCm - start.m_xCm) * offset.m_yCm - (goal.m_yCm - start.m_yCm) * offset.m_xCm);
+			if (fromAway + goalAway == 0.0)
 			{
 				return Geometry::FindNearestOnSegment(start, end, from);
 			}
-			const double ratio = std::clamp(startSide / (startSide - endSide), 0.0, 1.0);
-			return Geometry::SCoord2D{start.m_xCm + (end.m_xCm - start.m_xCm) * ratio, start.m_yCm + (end.m_yCm - start.m_yCm) * ratio};
+			// 두 점이 링크의 같은 쪽에 있으면 goal을 반대쪽으로 접어 직선을 긋는 것과 같다. 떨어진 정도의 비로 나누면 된다.
+			const double lengthSquared = offset.m_xCm * offset.m_xCm + offset.m_yCm * offset.m_yCm;
+			const double ratio = std::clamp((fromAlong * goalAway + goalAlong * fromAway) / ((fromAway + goalAway) * lengthSquared), 0.0, 1.0);
+			return Geometry::SCoord2D{start.m_xCm + offset.m_xCm * ratio, start.m_yCm + offset.m_yCm * ratio};
 		}
 	}
 

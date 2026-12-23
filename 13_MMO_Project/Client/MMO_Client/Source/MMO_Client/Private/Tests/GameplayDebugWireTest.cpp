@@ -49,9 +49,9 @@ FAutoConsoleCommandWithWorld DebugWire(TEXT("MMO.Test.GameplayDebug"), TEXT("Obs
             if (Line.Color == FLinearColor::Green) ++Green;
 
             const double Floor = Pos.Z - Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-            UE_LOG(LogTemp, Display, TEXT("event=debug_line stage=%d green=%d origin=%d offset=%.2f level=%d end=%.2f:%.2f"),
+            UE_LOG(LogTemp, Display, TEXT("event=debug_line stage=%d green=%d origin=%d offset=%.2f level=%d end=%.2f:%.2f start=%.2f:%.2f"),
                 Stage, Line.Color == FLinearColor::Green, FVector::Dist2D(Line.Start, Pos) < .01, Line.Start.Z - Floor,
-                Line.End.Z == Line.Start.Z, Line.End.X, Line.End.Y);
+                Line.End.Z == Line.Start.Z, Line.End.X, Line.End.Y, Line.Start.X, Line.Start.Y);
         }
         UE_LOG(LogTemp, Display, TEXT("event=debug_probe stage=%d lines=%d cursor=%d"), Stage, Green, PC->bShowMouseCursor);
         UE_LOG(LogTemp, Display, TEXT("event=debug_edges stage=%d red=%d total=%d"), Stage, Red, Count);

@@ -416,19 +416,19 @@ namespace GameClientLib
 			{
 				return m_upClient ? m_upClient->GetPendingMoveCount() : 0;
 			}
-			bool GetSelfDestination(double& outX, double& outY) const noexcept override
+			bool GetSelfPathPoint(unsigned int index, double& outX, double& outY) const noexcept override
 			{
 				if (!m_upClient || !m_upClient->GetSelfMovement())
 				{
 					return false;
 				}
-				const auto destination = m_upClient->GetSelfMovement()->GetDestination();
-				if (!destination)
+				const auto& path = m_upClient->GetSelfMovement()->GetPath();
+				if (index >= path.size())
 				{
 					return false;
 				}
-				outX = destination->m_xCm;
-				outY = destination->m_yCm;
+				outX = path[index].m_xCm;
+				outY = path[index].m_yCm;
 				return true;
 			}
 			bool GetSelfMotion(double& outX, double& outY, double& outVx, double& outVy) const noexcept override

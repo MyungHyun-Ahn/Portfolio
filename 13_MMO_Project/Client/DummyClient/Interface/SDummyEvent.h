@@ -11,7 +11,7 @@ namespace DummyClient::Interface
 		SelfArrived,			// 본체의 고정 스텝에서 자기 이동이 목적지에 도착했을 때
 		Leave,					// Ready에서 벗어날 때 (단절, 재접속, 종료). 강제 종료 여부는 client.IsAbruptClose()
 		Step,					// 본체가 위치를 고정 스텝 하나만큼 진행한 뒤
-		MoveRequested,			// 행동이 RequestSelfMove·RequestSelfStop으로 이동 요청을 보낸 직후
+		MoveRequested,			// 이동 시작(꺾이는 점의 다음 구간 포함)이나 정지 요청을 보낸 직후
 		MoveStartResponse,		// 공용 훅: 이동 시작 응답
 		MoveStopResponse,		// 공용 훅: 이동 정지 응답
 		SelfMoveSync,			// 공용 훅: 내 캐릭터 보정

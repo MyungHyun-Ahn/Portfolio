@@ -113,7 +113,8 @@ int main()
 	CHECK(tables);
 	wait(State::Loading);
 	CHECK(!client.RequestSkill(1,55,0,0));
-	CHECK(client.ConfigureWorldMovement(100,-1000,-1000,1000,1000));
+	// 이 시험의 좌표는 모두 장애물이 없는 마을(1번) 안이다.
+	CHECK(client.ConfigureWorldMovement(100, *GameData::Client::World::CMapTable::FindNavMesh(1)));
 	CHECK(client.RequestWorldMoveCompletion());
 	wait(State::Completed);
 	if (std::getenv("TEST_BAD_AREA"))

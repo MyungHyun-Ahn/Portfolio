@@ -23,6 +23,7 @@ namespace
 	{
 	public:
 		explicit CTestClient(ClientNetworkLib::CClientManager& network) : GameClient(network) {}
+		int m_moveStartRequests{};
 		std::vector<GameData::EResultCode> m_moveStartResults;
 		std::vector<SSyncCall> m_syncCalls;
 		std::vector<std::pair<GameClientLib::EObservedInconsistency, std::uint64_t>> m_inconsistencies;
@@ -32,6 +33,7 @@ namespace
 	private:
 		bool onConnect() noexcept override { return RequestLogin(L"407"); }
 		void onGameDisconnected(bool, DWORD) noexcept override {}
+		void onMoveStartRequested() noexcept override { ++m_moveStartRequests; }
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override { m_moveStartResults.push_back(result); }
 		void onSelfMoveSync(GameCoreLib::Geometry::SCoord2D before, GameCoreLib::Geometry::SCoord2D synced,
 			bool isApplied) noexcept override
@@ -76,6 +78,69 @@ namespace
 	}
 }
 
+// 가운데가 막힌 땅(SelfMovementWire.py의 RING)에서 장애물을 돌아간다. 상대는 같은 파일의 path()다.
+// 초속 1000 cm로 1초씩 걸으므로 스텝마다 구간 하나를 끝낸다.
+static void CheckPath(ClientNetworkLib::CClientManager& network, USHORT port)
+{
+	GameCoreLib::Navigation::CNavMesh navMesh;
+	Check(navMesh.Load(std::getenv("TEST_NAVMESH"), 7), "ring navmesh failed to load");
+	CTestClient client(network);
+	Check(client.Connect("127.0.0.1", port, 0x77, 5000), "path client connect failed");
+	using State = GameClientLib::CWorldEntryState::EState;
+	using Step = GameClientLib::EMovementStep;
+	Wait(client, "path client: Loading", [&]() { return client.GetWorldEntry().GetState() == State::Loading; });
+	Check(client.ConfigureWorldMovement(1000.0, navMesh) && client.RequestWorldMoveCompletion(), "path client: configuration");
+	Wait(client, "path client: Completed", [&]() { return client.GetWorldEntry().GetState() == State::Completed; });
+	const auto isAt = [&](double x, double y)
+	{
+		const auto position = client.GetSelfMovement()->GetPosition();
+		return position.m_xCm == x && position.m_yCm == y;
+	};
+	const auto waitForReplies = [&]() { Wait(client, "path client: replies", [&]() { return client.GetPendingMoveCount() == 0; }); };
+	const auto& path = client.GetSelfMovement()->GetPath();
+
+	// 1. 꺾이는 점마다 다음 구간을 보낸다. 앞 구간의 거절은 무시하고, 보정된 자리에서도 남은 길을 그대로 간다.
+	Check(client.StartSelfMove(2500, 1400, false) && path.size() == 3 && client.m_moveStartRequests == 1, "first segment");
+	Check(client.StepSelfMovement(1) == Step::Moving && isAt(1000, 1000), "first corner");
+	Check(client.m_moveStartRequests == 2 && client.GetPendingMoveCount() == 2 && path.size() == 2, "second segment was not requested");
+	waitForReplies();
+	Check(isAt(1100, 1000) && path.size() == 2, "correction dropped the remaining path");
+	Check(client.StepSelfMovement(1) == Step::Moving && isAt(2000, 1000) && client.m_moveStartRequests == 3, "second corner");
+	waitForReplies();
+	Check(client.StepSelfMovement(1) == Step::Arrived && isAt(2500, 1400) && path.empty(), "arrival");
+
+	// 2. 마지막 요청이 거절되면 남은 길을 버린다.
+	Check(client.StartSelfMove(500, 1400, false), "move back");
+	waitForReplies();
+	Check(isAt(2400, 1300) && path.empty() && client.StepSelfMovement(1) == Step::Idle, "rejection kept the path");
+
+	// 3. 맵 이동의 응답을 기다리는 동안 꺾이는 점에 닿으면 거기서 멈춘다. 도착이 아니다.
+	Check(client.StartSelfMove(500, 1400, false), "move before the map request");
+	waitForReplies();
+	Check(client.RequestWorldMove(9) && client.StepSelfMovement(1) == Step::Interrupted, "corner while the map move is pending");
+	Check(isAt(2000, 1000) && path.empty() && client.GetPendingMoveCount() == 0, "segment requested while the map move is pending");
+	Wait(client, "path client: monster", [&]() { return client.GetObservedObjects().contains(55); });
+
+	// 4. 돌아서 접근하는 동안에는 대상이 그대로면 갱신할 때마다 다시 요청하지 않는다. 정지는 남은 길을 버린다.
+	client.SetApproach(0, 0);
+	Check(client.RequestSkillOrApproach(1, 55), "approach");
+	const auto refresh = [&](int requests)
+	{
+		waitForReplies();
+		client.StepApproach();
+		client.StepApproach();
+		std::uint64_t target{};
+		return client.GetApproachTarget(target) && target == 55 && client.m_moveStartRequests == requests;
+	};
+	Check(refresh(6), "approach repeated the first segment");
+	Check(client.StepSelfMovement(1) == Step::Moving && isAt(1000, 1000) && refresh(7), "approach repeated the second segment");
+	Check(client.StopSelfMove() && path.empty(), "stop kept the path");
+
+	// 5. 장애물 안을 누르면 가장 가까운 땅으로 간다.
+	Check(client.StartSelfMove(1500, 1100, false) && path.size() == 1 && path.front().m_yCm == 1000, "click inside the obstacle");
+	Wait(client, "path client: disconnect", [&]() { return !client.GetSelfMovement(); });
+}
+
 int main(void)
 {
 	ClientNetworkLib::CClientManager network;
@@ -99,7 +164,8 @@ int main(void)
 	const auto* pStats = GameData::Client::Player::CCharacterBaseStatsTable::FindDefault();
 	Check(pStats != nullptr && pStats->GetMoveSpeedCmPerSecond() > 0, "default character stats row missing");
 	Check(!client.ConfigureWorldMovement(), "configured from data for a map missing in the client data");
-	Check(client.ConfigureWorldMovement(100.0, -100, -100, 100, 100), "self movement configuration failed");
+	// 아래 좌표는 모두 장애물이 없는 마을(1번) 안이다.
+	Check(client.ConfigureWorldMovement(100.0, *GameData::Client::World::CMapTable::FindNavMesh(1)), "self movement configuration failed");
 	Check(!client.GetSelfMovement(), "movement exists before world entry completed");
 	Check(client.RequestWorldMoveCompletion(), "world move completion request failed");
 	Wait(client, "timed out waiting for Completed", [&]() { return client.GetWorldEntry().GetState() == State::Completed; });
@@ -237,5 +303,6 @@ int main(void)
 	Check(client.GetPendingMoveCount() == 1, "expected only the new click pending");
 	Wait(client, "timed out waiting for disconnect", [&]() { return !client.GetSelfMovement(); });
 	Check(client.GetPendingMoveCount() == 0, "expected pending move count: 0");
+	CheckPath(network, static_cast<USHORT>(port));
 	network.Stop();
 }

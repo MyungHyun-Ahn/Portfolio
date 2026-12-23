@@ -51,7 +51,7 @@ void AMMOSelfCharacter::SetGameplayDebug(bool bEnabled)
 	if (!bEnabled && DebugLines) DebugLines->Flush();
 }
 
-void AMMOSelfCharacter::UpdateGameplayDebug(const TOptional<FVector2D>& Destination)
+void AMMOSelfCharacter::UpdateGameplayDebug(const TArray<FVector2D>& Path)
 {
 	if (DebugLines && !DebugLines->BatchedLines.IsEmpty()) DebugLines->Flush();
 	if (!bGameplayDebug) return;
@@ -64,7 +64,13 @@ void AMMOSelfCharacter::UpdateGameplayDebug(const TOptional<FVector2D>& Destinat
 	FVector Start = GetActorLocation();
 	Start.Z += 2.0 - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	if (auto* Session = GetGameInstance()->GetSubsystem<UGameClientSubsystem>()) Session->DrawSkillAreas(GetWorld(), *DebugLines, Start.Z);
-	if (Destination.IsSet()) DebugLines->DrawLine(Start, FVector(Destination.GetValue(), Start.Z), FLinearColor::Green, SDPG_World, 2.f, -1.f);
+	// 풀과 나무에 가리지 않게 맨 위에 그린다.
+	for (const FVector2D& Point : Path)
+	{
+		const FVector End(Point, Start.Z);
+		DebugLines->DrawLine(Start, End, FLinearColor::Green, SDPG_Foreground, 6.f, -1.f);
+		Start = End;
+	}
 }
 
 void AMMOSelfCharacter::UpdateLocomotion(double VX, double VY)

@@ -54,11 +54,12 @@ int main()
 		while (client.GetWorldEntry().GetState() != state) { CHECK(GetTickCount64() < deadline); client.Tick(); Sleep(1); }
 	};
 	wait(State::Loading);
-	CHECK(client.ConfigureWorldMovement(100, -100, -100, 100, 100));
-	CHECK(client.RequestWorldMoveCompletion());
-	wait(State::Completed);
 	const auto tables = GameData::Client::CGameDataTables::Load(std::getenv("TEST_CLIENT_DATA"));
 	CHECK(tables);
+	// 이 시험의 좌표는 모두 장애물이 없는 마을(1번) 안이다.
+	CHECK(client.ConfigureWorldMovement(100, *GameData::Client::World::CMapTable::FindNavMesh(1)));
+	CHECK(client.RequestWorldMoveCompletion());
+	wait(State::Completed);
 	const auto* thrust = GameData::Client::Skill::CSkillTable::Find(3);
 	const auto* bolt = GameData::Client::Skill::CSkillTable::Find(6);
 	CHECK(thrust && bolt);
