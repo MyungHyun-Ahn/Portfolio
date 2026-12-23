@@ -5,6 +5,7 @@
     <Filter Include="Movement" />
     <Filter Include="Combat" />
     <Filter Include="Geometry" />
+    <Filter Include="Navigation" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="GameCoreLibPch.h" />
@@ -23,6 +24,15 @@
     <ClInclude Include="Combat\Damage.h">
       <Filter>Combat</Filter>
     </ClInclude>
+    <ClInclude Include="Navigation\SNavPolygon.h">
+      <Filter>Navigation</Filter>
+    </ClInclude>
+    <ClInclude Include="Navigation\CAStar.h">
+      <Filter>Navigation</Filter>
+    </ClInclude>
+    <ClInclude Include="Navigation\CNavMesh.h">
+      <Filter>Navigation</Filter>
+    </ClInclude>
     <ClCompile Include="GameCoreLibPch.cpp" />
     <ClCompile Include="Movement\CMovementComponent.cpp">
       <Filter>Movement</Filter>
@@ -35,6 +45,12 @@
     </ClCompile>
     <ClCompile Include="Combat\Damage.cpp">
       <Filter>Combat</Filter>
+    </ClCompile>
+    <ClCompile Include="Navigation\CAStar.cpp">
+      <Filter>Navigation</Filter>
+    </ClCompile>
+    <ClCompile Include="Navigation\CNavMesh.cpp">
+      <Filter>Navigation</Filter>
     </ClCompile>
   </ItemGroup>
 </Project>

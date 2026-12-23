@@ -46,11 +46,16 @@
     <ClInclude Include="Math\Random.h" />
     <ClInclude Include="Geometry\Shape.h" />
     <ClInclude Include="Combat\Damage.h" />
+    <ClInclude Include="Navigation\SNavPolygon.h" />
+    <ClInclude Include="Navigation\CAStar.h" />
+    <ClInclude Include="Navigation\CNavMesh.h" />
     <ClCompile Include="GameCoreLibPch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClCompile Include="Movement\CMovementComponent.cpp" />
     <ClCompile Include="Math\Random.cpp" />
     <ClCompile Include="Geometry\Shape.cpp" />
     <ClCompile Include="Combat\Damage.cpp" />
+    <ClCompile Include="Navigation\CAStar.cpp" />
+    <ClCompile Include="Navigation\CNavMesh.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
