@@ -162,6 +162,7 @@ internal static class GameDataArtifacts
         text.Append("\t\t\t\t\tdataDirectory.empty() ? L\"empty_directory\" : L\"bundle_already_exists\");\n");
         text.Append("\t\t\t\treturn nullptr;\n\t\t\t}\n\n");
         text.Append("\t\t\tauto pTables = std::unique_ptr<CGameDataTables>(new CGameDataTables());\n\t\t\tsm_pTables = pTables.get();\n");
+        text.Append("\t\t\tCGameDataReader::SetDataDirectory(dataDirectory);\n");
         text.Append("\t\t\tpTables->m_tables =\n\t\t\t{{\n");
         foreach (DataTable table in projected)
         {

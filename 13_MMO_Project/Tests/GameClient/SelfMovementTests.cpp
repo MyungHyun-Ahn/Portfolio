@@ -94,8 +94,7 @@ int main(void)
 	Wait(client, "timed out waiting for Loading", [&]() { return client.GetWorldEntry().GetState() == State::Loading; });
 	// 데이터로 설정하는 경로: 테이블을 로드하기 전에는 실패하고, 로드한 뒤에는 현재 맵(7)이 클라이언트 데이터에 없어 실패한다.
 	Check(!client.ConfigureWorldMovement(), "configured from data before the client tables were loaded");
-	const auto dataRoot = std::filesystem::path(__FILE__).parent_path() / "../../GameData/Generated/Data/Client";
-	const auto upGameData = GameData::Client::CGameDataTables::Load(dataRoot);
+	const auto upGameData = GameData::Client::CGameDataTables::Load(std::getenv("TEST_CLIENT_DATA"));
 	Check(upGameData != nullptr, "client game data failed to load");
 	const auto* pStats = GameData::Client::Player::CCharacterBaseStatsTable::FindDefault();
 	Check(pStats != nullptr && pStats->GetMoveSpeedCmPerSecond() > 0, "default character stats row missing");

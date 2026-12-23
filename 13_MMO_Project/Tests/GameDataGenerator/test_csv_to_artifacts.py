@@ -342,26 +342,34 @@ class CsvToArtifactsTests(unittest.TestCase):
         exe = self.build_reader('PlayerMovementReaderTests', self.output)
         self.run_reader(exe)
 
-    def build_reader(self, name, generated):
+    def build_reader(self, name, generated, *sources):
         common = ROOT / 'Common'
         fixture = Path(__file__).with_name(f'{name}.cpp')
         reader = common / 'GameData/CGameDataReader.cpp'
         result = subprocess.run(['cl.exe', '/nologo', '/std:c++20', '/EHsc', '/utf-8', '/W4', '/WX',
                                  '/DUNICODE', '/D_UNICODE', f'/external:I{ROOT / "Server/MHLib/includes"}', '/external:W3',
                                  f'/Fe:{name}.exe', f'/I{generated}', f'/I{common}', f'/I{self.root}', f'/I{ROOT / "GameData"}',
-                                 str(fixture), str(reader)], cwd=self.root, capture_output=True, timeout=45)
+                                 f'/I{common / "GameCoreLib"}', str(fixture), str(reader), *map(str, sources)], cwd=self.root, capture_output=True, timeout=45)
         self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
         return self.root / f'{name}.exe'
 
     def run_reader(self, exe, *args):
         result = subprocess.run([exe, *args], cwd=self.root, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, f'{exe.name} {args}: {result.stdout!r} {result.stderr!r}')
+        return result.stdout
 
     @unittest.skipUnless(os.environ.get('GAME_DATA_TEST_MSVC') == '1', 'requires the MSVC x64 environment')
     def test_cpp_map_load_and_validation(self):
         generated = ROOT / 'GameData/Generated'
-        exe = self.build_reader('MapReaderTests', generated)
-        self.run_reader(exe, generated / 'Data')
+        navigation = ROOT / 'Common/GameCoreLib/Navigation'
+        exe = self.build_reader('MapReaderTests', generated, navigation / 'CNavMesh.cpp', navigation / 'CAStar.cpp')
+        # 배포할 때처럼 대상별 데이터 폴더 아래에 내비메시를 둔다.
+        authored = self.root / 'Authored'
+        shutil.copytree(generated / 'Data', authored)
+        for target in ('Server', 'Client'):
+            shutil.copytree(ROOT / 'GameData/NavMesh', authored / target / 'NavMesh')
+            shutil.copytree(ROOT / 'GameData/NavMesh', self.output / 'Data' / target / 'NavMesh')
+        self.run_reader(exe, authored)
 
         # 읽기 시험 실행 파일은 실제 생성물의 묶음 목록으로 빌드되므로 같은 표를 모두 내보낸다.
         tables = ('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey', 'GameCheckKey', 'Server', 'Monster', 'Spawner', 'SpawnGroup', 'SpawnGroupMonster',
@@ -395,7 +403,9 @@ class CsvToArtifactsTests(unittest.TestCase):
                     second[fields.index(field)] = value
                 write_csv(self.input / 'Map.csv', [*rows, second])
                 self.run_emit(*tables)
-                self.run_reader(exe, self.output / 'Data' / target, target, 'valid' if valid else 'invalid')
+                output = self.run_reader(exe, self.output / 'Data' / target, target, 'valid' if valid else 'invalid')
+                rejected = f'game_data_table_failed target={target} stage=validate file=World/Map.'.encode()
+                self.assertEqual(rejected in output, not valid, output)
 
         second = rows[-1].copy()
         second[fields.index('MapId')] = '2'
@@ -457,7 +467,8 @@ class CsvToArtifactsTests(unittest.TestCase):
                 candidate[-1][column] = '0'
                 write_csv(self.input / 'Map.csv', candidate)
                 self.run_emit(*tables)
-                self.run_reader(exe, self.output / 'Data' / 'Server', 'Server', 'invalid')
+                output = self.run_reader(exe, self.output / 'Data' / 'Server', 'Server', 'invalid')
+                self.assertIn(b'game_data_table_failed target=Server stage=validate file=World/Map.', output)
 
     def test_array_enum_string_and_optional_values_have_explicit_encoding(self):
         write_csv(self.input / 'Enum.csv', [['Type', 'Name', 'Value'], ['DamageType', 'Fire', '9'], ['DamageType', 'Ice', '2']])

@@ -128,6 +128,6 @@
     <ItemGroup>
       <NavMeshData Include="$(MmoRoot)GameData\NavMesh\*.navmesh" />
     </ItemGroup>
-    <Copy SourceFiles="@(NavMeshData)" DestinationFolder="$(OutDir)Data\NavMesh" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(NavMeshData)" DestinationFolder="$(OutDir)Data\Server\NavMesh" SkipUnchangedFiles="true" />
   </Target>
 </Project>

@@ -80,6 +80,7 @@ def build_data():
     subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release', '--', '--emit',
                     str(source), str(out / 'Generated'), *GAME_DATA_TABLES], check=True, timeout=180, cwd=ROOT,
                    stdout=subprocess.DEVNULL)
+    shutil.copytree(ROOT / 'GameData/NavMesh', out / 'Generated/Data/Server/NavMesh')
     return out / 'Generated/Data/Server'
 
 

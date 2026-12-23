@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, copy_town_csv, read_login, send_login,
+from test_login import (GAME_DATA_TABLES, ROOT, add_flat_navmesh, completion_frame, connect, copy_town_csv, read_login, send_login,
                         wait_player_disconnected, world_move_frame)
 from test_movement import CHARACTER, SUCCESS, assert_silent, move_start_frame, move_stop_frame, read_packet, wait_arrival
 
@@ -41,7 +41,7 @@ def create_fixture(workspace):
     subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',
                     '--', '--emit', str(source), str(generated), *GAME_DATA_TABLES],
                    check=True, timeout=90, cwd=ROOT, stdout=subprocess.DEVNULL)
-    return generated / 'Data/Server'
+    return add_flat_navmesh(source, generated / 'Data/Server')
 
 
 def assert_crossing(packet, net_entity_id, boundary_x, destination, name):

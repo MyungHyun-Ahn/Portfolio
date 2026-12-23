@@ -1,14 +1,37 @@
 #pragma once
 
+#include "../Common/NavMeshFile.h"
+
 namespace GameData::Client::World
 {
 	class CMapTable final : public CMapTableBase
 	{
 	public:
-		// 모든 테이블을 읽은 뒤 필요한 파생 데이터를 준비한다.
+		// 맵의 걸을 수 있는 땅이다. 없는 맵이면 nullptr이다. 묶음을 내릴 때까지 유효하고 바뀌지 않는다.
+		[[nodiscard]]
+		static const GameCoreLib::Navigation::CNavMesh* FindNavMesh(std::uint32_t mapId) noexcept
+		{
+			const auto* pTable = static_cast<const CMapTable*>(GetCurrentTable());
+			if (pTable == nullptr)
+			{
+				return nullptr;
+			}
+			const auto iter = pTable->m_navMeshes.find(mapId);
+			return iter == pTable->m_navMeshes.end() ? nullptr : &iter->second;
+		}
+
+		// 맵마다 내비메시를 읽는다.
 		[[nodiscard]]
 		bool Init() override
 		{
+			m_navMeshes.clear();
+			for (const auto& entry : GetRows())
+			{
+				if (!LoadNavMesh(CGameDataReader::GetDataDirectory(), entry.first, m_navMeshes[entry.first]))
+				{
+					return false;
+				}
+			}
 			return true;
 		}
 
@@ -40,5 +63,8 @@ namespace GameData::Client::World
 			}
 			return true;
 		}
+
+	private:
+		std::unordered_map<std::uint32_t, GameCoreLib::Navigation::CNavMesh> m_navMeshes;
 	};
 }

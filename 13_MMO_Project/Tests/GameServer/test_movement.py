@@ -12,7 +12,7 @@ import time
 
 from net_frame import encode_frame, read_frame
 from test_dynamic_maps import SECOND_SPAWN, TOWN_SPAWN
-from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, copy_town_csv, read_login,
+from test_login import (GAME_DATA_TABLES, ROOT, add_flat_navmesh, completion_frame, connect, copy_town_csv, read_login,
                         send_login, wait_player_disconnected, world_move_frame)
 
 CHARACTER = 1
@@ -53,7 +53,7 @@ def create_fixture(workspace):
     subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',
                     '--', '--emit', str(source), str(generated), *GAME_DATA_TABLES],
                    check=True, timeout=90, cwd=ROOT, stdout=subprocess.DEVNULL)
-    return generated / 'Data/Server'
+    return add_flat_navmesh(source, generated / 'Data/Server')
 
 
 def frame(body):

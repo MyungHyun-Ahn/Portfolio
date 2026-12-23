@@ -33,6 +33,18 @@ namespace GameData
 	public:
 		static constexpr std::uint16_t kSupportedFormatVersion = 1;
 
+		// CGameDataTables::Load()가 읽는 데이터 폴더다. 테이블의 Init()과 Validate()에서 쓴다.
+		static void SetDataDirectory(const std::filesystem::path& dataDirectory)
+		{
+			sm_dataDirectory = dataDirectory;
+		}
+
+		[[nodiscard]]
+		static const std::filesystem::path& GetDataDirectory() noexcept
+		{
+			return sm_dataDirectory;
+		}
+
 		// 파일이 끝까지 정상일 때만 타입별 행과 PK 인덱스를 교체한다.
 		template<typename TRow>
 		[[nodiscard]]
@@ -176,6 +188,8 @@ namespace GameData
 		}
 
 	private:
+		inline static std::filesystem::path sm_dataDirectory;
+
 		std::ifstream m_stream;
 		std::uint64_t m_remainingBytes = 0;
 		EGameDataReadResult m_result = EGameDataReadResult::Success;

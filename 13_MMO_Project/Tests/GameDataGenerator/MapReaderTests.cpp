@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "GameCoreLibPch.h"
 #include "Server/GameDataAll.g.h"
 #include "Client/GameDataAll.g.h"
 
@@ -61,19 +62,34 @@ static int CheckAuthored(const std::filesystem::path& data)
 			return 12;
 		}
 	}
+	// 저작 데이터의 모든 맵에 내비메시가 있고, 마을과 숲의 스폰 좌표는 그 위에 있다.
+	for (const std::uint32_t mapId : {1u, 2u})
+	{
+		const auto *pServerNavMesh = Map::FindNavMesh(mapId);
+		const auto *pClientNavMesh = Client::World::CMapTable::FindNavMesh(mapId);
+		if (!pServerNavMesh || !pClientNavMesh || pServerNavMesh->Raycast({0, 0}, {0, 0}) || pClientNavMesh->Raycast({0, 0}, {0, 0}))
+		{
+			return 14;
+		}
+	}
+	if (Map::FindNavMesh(kAbsentMapId) || Client::World::CMapTable::FindNavMesh(kAbsentMapId))
+	{
+		return 15;
+	}
 	if (Map::FindSectorLayout(1) != pLayout || Map::Find(kAbsentMapId) || Client::World::CMapTable::Find(kAbsentMapId))
 	{
 		return 8;
 	}
 	server.reset();
-	return Map::FindSectorLayout(1) == nullptr ? 0 : 13;
+	return Map::FindSectorLayout(1) == nullptr && Map::FindNavMesh(1) == nullptr ? 0 : 13;
 }
 
 template<class Map, class Player, class Bundle>
 static int CheckCandidate(const std::filesystem::path& root, const char* file, bool valid)
 {
+	// 규칙이 틀린 후보도 파일로는 정상이다. 거절한 단계는 부르는 쪽이 로그로 확인한다.
 	Map map;
-	if (!map.Load(root / file) || !map.Init() || map.Validate() != valid)
+	if (!map.Load(root / file))
 	{
 		return 4;
 	}

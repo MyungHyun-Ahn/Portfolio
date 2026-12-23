@@ -81,6 +81,10 @@
       <ServerGameData Include="$(MmoRoot)GameData\Generated\Data\Server\**\*.sdat" />
     </ItemGroup>
     <Copy SourceFiles="@(ServerGameData)" DestinationFiles="@(ServerGameData->'$(OutDir)Data\Server\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <NavMeshData Include="$(MmoRoot)GameData\NavMesh\*.navmesh" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NavMeshData)" DestinationFolder="$(OutDir)Data\Server\NavMesh" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="RunTests" DependsOnTargets="Build">
     <Exec Command="&quot;$(TargetPath)&quot;" WorkingDirectory="$(OutDir)" Timeout="30000" />

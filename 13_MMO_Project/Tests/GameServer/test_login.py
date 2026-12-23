@@ -242,6 +242,21 @@ def copy_town_csv(source):
             csv.writer(file).writerows(row for row in rows if row[0] != '' or keep(row, fields))
 
 
+def add_flat_navmesh(source, data):
+    """Write one walkable rectangle per map in source/Map.csv, so every point inside the map bounds is on the navmesh."""
+    with (source / 'Map.csv').open(encoding='utf-8-sig', newline='') as file:
+        rows = list(csv.reader(file))
+    fields = next(row for row in rows if row[0] == '#Field')
+    (data / 'NavMesh').mkdir()
+    for row in rows:
+        if row[0] == '' and any(row):
+            map_id, min_x, min_y, max_x, max_y = (int(row[fields.index(name)]) for name in ('MapId', 'MinXCm', 'MinYCm', 'MaxXCm', 'MaxYCm'))
+            # Layout: MMOExportNavMeshCommandlet.h. Header, 4 vertices, then one polygon of 4 vertex indices and no links.
+            values = (0x56414E4D, 1, map_id, 4, 1, 0, min_x, min_y, max_x, min_y, max_x, max_y, min_x, max_y, 4, 0, 1, 2, 3, 0)
+            (data / 'NavMesh' / f'{map_id}.navmesh').write_bytes(struct.pack(f'<{len(values)}i', *values))
+    return data
+
+
 def connect(port, server):
     deadline = time.monotonic() + 6
     while time.monotonic() < deadline and server.poll() is None:

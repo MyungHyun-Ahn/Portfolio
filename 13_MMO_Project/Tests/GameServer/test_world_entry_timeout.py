@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from test_dynamic_maps import wait_retired
-from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, copy_town_csv, read_completion, read_login,
+from test_login import (GAME_DATA_TABLES, ROOT, add_flat_navmesh, completion_frame, connect, copy_town_csv, read_completion, read_login,
                         read_world_move, send_login, wait_player_disconnected, world_move_frame)
 
 ENTRY_TIMEOUT_SECONDS = 1
@@ -38,7 +38,7 @@ def create_fixture(workspace):
     subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',
                     '--', '--emit', str(source), str(generated), *GAME_DATA_TABLES],
                    check=True, timeout=90, cwd=ROOT)
-    return generated / 'Data/Server'
+    return add_flat_navmesh(source, generated / 'Data/Server')
 
 
 def wait_closed_by_server(peer, limit_seconds):

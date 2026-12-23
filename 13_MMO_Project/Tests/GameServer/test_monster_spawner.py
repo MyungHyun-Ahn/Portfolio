@@ -13,7 +13,7 @@ import tempfile
 import time
 
 from net_frame import NOTI_DESPAWN_LIST, NOTI_MOVE_START_LIST, NOTI_SPAWN_LIST, read_frame, read_raw_frame, split_list
-from test_login import (GAME_DATA_TABLES, ROOT, completion_frame, connect, read_login, send_login, world_move_frame)
+from test_login import (GAME_DATA_TABLES, ROOT, add_flat_navmesh, completion_frame, connect, read_login, send_login, world_move_frame)
 from test_movement import assert_silent, move_start_frame
 
 CHARACTER = 1
@@ -101,7 +101,7 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
     subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',
                     '--', '--emit', str(source), str(generated), *GAME_DATA_TABLES],
                    check=True, timeout=90, cwd=ROOT, stdout=subprocess.DEVNULL)
-    return generated / 'Data/Server'
+    return add_flat_navmesh(source, generated / 'Data/Server')
 
 
 def read_packet(peer):

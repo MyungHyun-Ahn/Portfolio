@@ -39,6 +39,7 @@ namespace GameData::Client
 
 			auto pTables = std::unique_ptr<CGameDataTables>(new CGameDataTables());
 			sm_pTables = pTables.get();
+			CGameDataReader::SetDataDirectory(dataDirectory);
 			pTables->m_tables =
 			{{
 				{ "Player/CharacterBaseStats.cdat",
