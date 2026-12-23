@@ -81,23 +81,51 @@ namespace GameServer::Object::Character
 			return map.SendToPlayer(m_playerId, Game::MakePacketResMoveStart(GameData::EResultCode::Rejected));
 		}
 
-		// 1. 목적지를 맵 경계로 잘라 현재 서버 좌표에서 출발한다. 클라이언트도 같은 경계로 잘라 같은 목적지로 간다.
-		StartMove(map.ClampToBounds({static_cast<double>(request.m_destXCm), static_cast<double>(request.m_destYCm)}));
+		// 1. 출발할 자리를 정한다. 클라이언트가 방향을 바꾼 자리(client)까지 서버도 갈 수 있으면 거기이고, 갈 수 없으면 서버 좌표다.
+		const auto &navMesh = map.GetNavMesh();
+		const auto client = GameCoreLib::Geometry::ToCoord2D({request.m_clientXCm, request.m_clientYCm});
+		const auto destination = GameCoreLib::Geometry::ToCoord2D({request.m_destXCm, request.m_destYCm});
+		const bool canReachClient = canReach(client);
+		const auto start = canReachClient ? client : navMesh.ProjectPoint(GetPosition());
 
-		// 2. 필요하면 보정을 응답보다 먼저 보낸다.
-		if (!sendMoveSyncIfNeeded(request.m_clientXCm, request.m_clientYCm))
+		// 2. 거기서 목적지까지 직선이 막히지 않는지 본다. 맵 밖의 목적지도 막힌 것으로 나온다.
+		const bool isBlocked = navMesh.Raycast(start, destination);
+
+		// 3. 클라이언트가 온 길이나 갈 길을 받아들일 수 없으면 서버 좌표에 세우고 그 좌표를 응답보다 먼저 보낸다.
+		//    주변에도 정지를 알려 남은 거쳐 갈 점을 버리게 한다. 요청자는 보정을 받으므로 뺀다.
+		if (!canReachClient || isBlocked)
 		{
-			return false;
+			if (GetDestination())
+			{
+				StopMove();
+				notifyMoveStop(m_playerId);
+			}
+			if (!sendMoveSync())
+			{
+				return false;
+			}
+		}
+		if (isBlocked)
+		{
+			// 정상 클라이언트는 길을 찾아서 요청하므로 드물다. 부하 시험에서도 보이도록 Info로 남긴다.
+			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Info, L"GameServer", 0, std::source_location::current(),
+				L"event=move_start_rejected reason=blocked player_id=%llu instance_id=%llu x_cm=%d y_cm=%d client_x_cm=%d client_y_cm=%d"
+				L" dest_x_cm=%d dest_y_cm=%d | 걸어갈 수 없는 이동 시작 요청을 거절했습니다.",
+				static_cast<uint64>(m_playerId), static_cast<uint64>(map.GetInstanceId()),
+				GameCoreLib::Geometry::RoundToCm(GetPosition().m_xCm), GameCoreLib::Geometry::RoundToCm(GetPosition().m_yCm),
+				request.m_clientXCm, request.m_clientYCm, request.m_destXCm, request.m_destYCm);
+			return map.SendToPlayer(m_playerId, Game::MakePacketResMoveStart(GameData::EResultCode::Rejected));
 		}
 
-		// 3. 요청자에게 응답을 보낸다.
+		// 4. start를 거쳐 목적지로 출발하고 요청자에게 응답을 보낸다.
+		StartMoveVia(start, destination);
 		if (!map.SendToPlayer(m_playerId, Game::MakePacketResMoveStart(GameData::EResultCode::Success)))
 		{
 			return false;
 		}
 
-		// 4. 주변 플레이어에게 시작점과 목적지를 알린다. 맵이 같은 섹터의 이동 시작과 모아서 보낸다.
-		notifyMoveStart();
+		// 5. 주변 플레이어에게 시작점과 목적지를 알린다. 맵이 같은 섹터의 이동 시작과 모아서 보낸다.
+		notifyMoveStart(start, destination);
 		return true;
 	}
 
@@ -109,17 +137,28 @@ namespace GameServer::Object::Character
 			return false;
 		}
 
-		// 1. 이동 중이었을 때만 현재 서버 좌표에서 멈추고 주변 플레이어에게 알린다. 요청자는 이미 멈췄으므로 뺀다.
-		if (GetDestination())
+		const auto client = GameCoreLib::Geometry::ToCoord2D({request.m_clientXCm, request.m_clientYCm});
+		if (canReach(client))
 		{
-			StopMove();
-			notifyMoveStop(m_playerId);
+			// 1. 이동 중이면 목적지만 클라이언트가 선 자리로 바꾼다. 남은 거쳐 갈 점을 지나 거기까지 걸어가서 선다.
+			if (GetDestination())
+			{
+				StartMoveVia(client, client);
+				notifyMoveStart(client, client);
+			}
 		}
-
-		// 2. 필요하면 보정을 응답보다 먼저 보낸다.
-		if (!sendMoveSyncIfNeeded(request.m_clientXCm, request.m_clientYCm))
+		else
 		{
-			return false;
+			// 2. 거기까지 갈 수 없으면 현재 서버 좌표에 서고, 그 좌표를 응답보다 먼저 보낸다.
+			if (GetDestination())
+			{
+				StopMove();
+				notifyMoveStop(m_playerId);
+			}
+			if (!sendMoveSync())
+			{
+				return false;
+			}
 		}
 
 		// 3. 요청자에게 응답을 보낸다.
@@ -157,18 +196,24 @@ namespace GameServer::Object::Character
 		// - 취소한 시전에 대한 별도 통지는 보내지 않는다.
 	}
 
-	bool CCharacter::sendMoveSyncIfNeeded(int32 clientXCm, int32 clientYCm) const
+	bool CCharacter::canReach(GameCoreLib::Geometry::SCoord2D client) const
 	{
-		// 거리가 허용치보다 클 때만 보정한다.
-		const auto toleranceCm = static_cast<double>(GameData::Server::GameCheck::CGameCheckKeyTable::GetMoveToleranceCm());
+		const auto &movement = getMovement();
 		const auto position = GetPosition();
-		const auto distanceCm = std::hypot(position.m_xCm - clientXCm, position.m_yCm - clientYCm);
-		if (distanceCm <= toleranceCm)
+
+		// 1. 걸어갈 거리가 허용치를 넘는지 본다. 아직 지나지 않은 점을 거쳐서 잰다.
+		const auto toleranceCm = static_cast<double>(GameData::Server::GameCheck::CGameCheckKeyTable::GetMoveToleranceCm());
+		const auto distanceCm = movement.GetDistanceToVia(position, client);
+		if (distanceCm > toleranceCm)
 		{
-			return true;
+			return false;
 		}
 
-		return sendMoveSync();
+		// 2. 새로 잇는 구간이 막혔는지 본다. 그 앞은 이미 확인한 길이다.
+		const auto &navMesh = GetMap()->GetNavMesh();
+		const auto segmentStart = movement.GetLastSegmentStart(navMesh.ProjectPoint(position));
+		const bool isBlocked = navMesh.Raycast(segmentStart, client);
+		return !isBlocked;
 	}
 
 	bool CCharacter::sendMoveSync() const

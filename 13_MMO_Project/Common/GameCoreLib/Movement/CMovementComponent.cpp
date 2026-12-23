@@ -69,15 +69,19 @@ namespace GameCoreLib::Movement
 		}
 	}
 
+	Geometry::SCoord2D CMovementComponent::GetLastSegmentStart(Geometry::SCoord2D current) const noexcept
+	{
+		return m_path.size() > 1 ? m_path[m_path.size() - 2] : current;
+	}
+
 	bool CMovementComponent::IsViaAhead(Geometry::SCoord2D current, Geometry::SCoord2D via) const noexcept
 	{
 		if (m_path.empty())
 		{
 			return false;
 		}
-		// via는 마지막 구간에 있다. 그 구간의 시작점에서 목적지 쪽이면 앞이다.
-		const Geometry::SCoord2D start = m_path.size() > 1 ? m_path[m_path.size() - 2] : current;
-		return Geometry::GetDot(start, m_path.back(), via) >= 0.0;
+		// 마지막 구간의 시작점에서 목적지 쪽이면 앞이다.
+		return Geometry::GetDot(GetLastSegmentStart(current), m_path.back(), via) >= 0.0;
 	}
 
 	double CMovementComponent::GetDistanceToVia(Geometry::SCoord2D current, Geometry::SCoord2D via) const noexcept

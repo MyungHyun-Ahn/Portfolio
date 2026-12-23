@@ -78,6 +78,11 @@ namespace GameServer::Object
 		m_movement.SetDestination(destination);
 	}
 
+	void CObject::StartMoveVia(GameCoreLib::Geometry::SCoord2D via, GameCoreLib::Geometry::SCoord2D destination) noexcept
+	{
+		m_movement.SetDestinationVia(m_position, via, destination);
+	}
+
 	void CObject::StopMove() noexcept
 	{
 		m_movement.ClearDestination();
@@ -112,13 +117,17 @@ namespace GameServer::Object
 		m_movement.OnPositionCommitted(*next);
 	}
 
-	void CObject::notifyMoveStart() const
+	const GameCoreLib::Movement::CMovementComponent &CObject::getMovement() const noexcept
 	{
-		const auto destination = *m_movement.GetDestination();
+		return m_movement;
+	}
+
+	void CObject::notifyMoveStart(GameCoreLib::Geometry::SCoord2D start, GameCoreLib::Geometry::SCoord2D destination) const
+	{
 		Game::SMoveStartData moveStart;
 		moveStart.m_netEntityId = static_cast<uint64>(m_netEntityId);
-		moveStart.m_startXCm = GameCoreLib::Geometry::RoundToCm(m_position.m_xCm);
-		moveStart.m_startYCm = GameCoreLib::Geometry::RoundToCm(m_position.m_yCm);
+		moveStart.m_startXCm = GameCoreLib::Geometry::RoundToCm(start.m_xCm);
+		moveStart.m_startYCm = GameCoreLib::Geometry::RoundToCm(start.m_yCm);
 		moveStart.m_destXCm = GameCoreLib::Geometry::RoundToCm(destination.m_xCm);
 		moveStart.m_destYCm = GameCoreLib::Geometry::RoundToCm(destination.m_yCm);
 		m_pMap->GetListPacketManager(m_position).AddMoveStart(moveStart);

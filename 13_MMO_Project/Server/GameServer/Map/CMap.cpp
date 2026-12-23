@@ -21,6 +21,7 @@ namespace GameServer::Map
 		, m_mapId(mapData.GetMapId())
 		, m_spawnPosition(GameCoreLib::Geometry::ToCoord2D({mapData.GetSpawnXCm(), mapData.GetSpawnYCm()}))
 		, m_mapData(mapData)
+		, m_navMesh(*GameData::Server::World::CMapTable::FindNavMesh(mapData.GetMapId()))
 		, m_mapManager(mapManager)
 		, m_sectorGrid(*this, *GameData::Server::World::CMapTable::FindSectorLayout(mapData.GetMapId()), mapManager.GetSectorViewRadius())
 		, m_emptySince(std::chrono::steady_clock::now())
@@ -140,7 +141,7 @@ namespace GameServer::Map
 		Contents::CPlayerContents::OnUpdate(frameInterval);
 
 		// 모인 이동 시작을 섹터마다 한 번에 보낸다.
-		// - 이동하기 전이라 시작 좌표가 지금 좌표와 같고, 섹터 이동 통지보다 먼저 간다.
+		// - 이동하기 전이라 섹터 이동 통지보다 먼저 간다.
 		m_sectorGrid.FlushMoveStart();
 
 		// 3. 플레이어 Update: 이동 한 스텝과 섹터 이동.
@@ -178,7 +179,7 @@ namespace GameServer::Map
 				continue;
 			}
 
-			// 목적지가 맵 경계로 잘려 있으므로 스텝 전후 좌표 모두 맵 안이다.
+			// 거쳐 갈 점과 목적지가 모두 걸을 수 있는 땅이므로 스텝 전후 좌표 모두 맵 안이다.
 			const auto oldCell = *m_sectorGrid.FindCell(spCharacter->GetPosition());
 			spCharacter->OnUpdate(tickSeconds);
 			const auto newCell = *m_sectorGrid.FindCell(spCharacter->GetPosition());
@@ -488,10 +489,9 @@ namespace GameServer::Map
 		return m_sectorGrid.FindObject(netEntityId);
 	}
 
-	GameCoreLib::Geometry::SCoord2D CMap::ClampToBounds(GameCoreLib::Geometry::SCoord2D position) const noexcept
+	const GameCoreLib::Navigation::CNavMesh &CMap::GetNavMesh() const noexcept
 	{
-		return {std::clamp(position.m_xCm, static_cast<double>(m_mapData.GetMinXCm()), static_cast<double>(m_mapData.GetMaxXCm())),
-			std::clamp(position.m_yCm, static_cast<double>(m_mapData.GetMinYCm()), static_cast<double>(m_mapData.GetMaxYCm()))};
+		return m_navMesh;
 	}
 
 	GameCoreLib::Geometry::SCoord2D CMap::ClipRayToBounds(GameCoreLib::Geometry::SCoord2D start, GameCoreLib::Geometry::SCoord2D direction,

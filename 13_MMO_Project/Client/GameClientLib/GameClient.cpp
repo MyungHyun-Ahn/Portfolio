@@ -286,12 +286,14 @@ namespace Game
 		{
 			return false;
 		}
-		const auto position = GameCoreLib::Geometry::RoundToCm(m_selfMovement->GetPosition());
+		// 이동 시작과 같이 땅 위의 정수 점을 알린다. 벽 옆에서 반올림하면 땅 밖으로 나가 서버가 막힌 자리로 본다.
+		const auto stop = m_pNavMesh->ProjectPoint(m_selfMovement->GetPosition());
+		const auto position = GameCoreLib::Geometry::RoundToCm(stop);
 		if (!SendReqMoveStop(position.m_xCm, position.m_yCm))
 		{
 			return false;
 		}
-		m_selfMovement->StopAt(GameCoreLib::Geometry::ToCoord2D(position));
+		m_selfMovement->StopAt(stop);
 		m_lastMoveDestination.reset();
 		++m_pendingMoves;
 		return true;

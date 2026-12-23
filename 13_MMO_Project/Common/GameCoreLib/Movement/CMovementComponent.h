@@ -26,6 +26,9 @@ namespace GameCoreLib::Movement
 		// 아직 지나지 않은 점은 그대로 둔다. 버리면 모서리를 가로지른다.
 		// 길이가 0인 구간은 넣지 않는다. current에서 갈 곳이 남지 않으면 멈춘다.
 		void 		SetDestinationVia(Geometry::SCoord2D current, Geometry::SCoord2D via, Geometry::SCoord2D destination) noexcept;
+		// 지금 목적지로 가는 마지막 구간의 시작점이다. 거쳐 갈 점이 없으면 current다. via는 이 구간 위에 있다.
+		[[nodiscard]]
+		Geometry::SCoord2D GetLastSegmentStart(Geometry::SCoord2D current) const noexcept;
 		// via가 앞으로 지나갈 자리인지 본다. 이미 지나쳤거나 멈춰 있으면 false다.
 		[[nodiscard]]
 		bool 		IsViaAhead(Geometry::SCoord2D current, Geometry::SCoord2D via) const noexcept;

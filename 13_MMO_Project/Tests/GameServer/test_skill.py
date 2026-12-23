@@ -443,14 +443,13 @@ def run(executable, workspace, worker_count, data):
                 # 거절된 스킬은 잠그지도 세우지도 않는다. 재사용 대기 중의 요청 뒤에도 계속 움직이고 있다.
                 expect_rejected(first, SLASH, 999999999, SKILL_COOLDOWN)
                 assert_silent(second, 'a rejected skill does not stop the caster')
-                first.sendall(move_start_frame(town_position, (stop_x, stop_y)))
-                packet = read_packet(first)
-                if packet[0] == 'noti_move_sync':
-                    packet = read_packet(first)
-                assert packet == ('res_move_start', SUCCESS)
-                kind, entity, start_x, start_y, *turned = read_packet(second)
-                assert (kind, entity, turned) == ('noti_move_start', first_entity, list(town_position))
-                assert start_x > stop_x and start_y == stop_y, 'the caster kept moving after the rejected skill'
+                # 걸어갈 수 없는 자리에서 멈췄다고 해서 서버가 지금 자리에 세우게 한다.
+                first.sendall(move_stop_frame((stop_x - 1000, stop_y)))
+                kind, entity, end_x, end_y = read_packet(second)
+                assert (kind, entity) == ('noti_move_stop', first_entity)
+                assert read_packet(first) == ('noti_move_sync', first_entity, end_x, end_y)
+                assert read_packet(first) == ('res_move_stop', SUCCESS)
+                assert end_x > stop_x and end_y == stop_y, 'the caster kept moving after the rejected skill'
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0

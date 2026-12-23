@@ -204,9 +204,11 @@ def run(executable, workspace, worker_count, data):
 
                 # 멈춘 상태에서 오차가 허용치와 같으면 보정하지 않는다. 서버는 목적지에 도착하고 도착은 통지하지 않는다.
                 spawn_x, spawn_y = MOVE_SPAWN
-                first.sendall(move_start_frame((400, -250), (spawn_x + TOLERANCE_CM, spawn_y)))
+                # 통지의 시작 좌표는 클라이언트가 보고한 자리다. 서버 캐릭터도 그 자리를 거쳐 간다.
+                reported = (spawn_x + TOLERANCE_CM, spawn_y)
+                first.sendall(move_start_frame((400, -250), reported))
                 assert read_packet(first) == ('res_move_start', SUCCESS)
-                assert read_packet(second) == ('noti_move_start', first_entity, *MOVE_SPAWN, 400, -250)
+                assert read_packet(second) == ('noti_move_start', first_entity, *reported, 400, -250)
                 wait_arrival(server, log_path, first_entity, (400, -250))
                 for peer in (first, second):
                     assert_silent(peer, 'arrival sends nothing and the requester gets no correction')
@@ -218,11 +220,17 @@ def run(executable, workspace, worker_count, data):
                 assert read_packet(first) == ('res_skill', REJECTED, 41, 6, 0, 0)
                 assert_silent(second, 'a rejected skill notifies nobody')
 
-                # 1 cm 넘으면 보정이 응답보다 먼저 온다. 맵 밖 목적지는 경계로 잘리고 서버도 잘린 점에 도착한다.
-                first.sendall(move_start_frame((9000, -9000), (400 + TOLERANCE_CM + 1, -250)))
+                # 맵 밖 목적지는 거절한다. 서 있던 자리이므로 아무에게도 알리지 않는다.
+                first.sendall(move_start_frame((9000, -9000), (400, -250)))
+                assert read_packet(first) == ('noti_move_sync', first_entity, 400, -250), 'the correction precedes the response'
+                assert read_packet(first) == ('res_move_start', REJECTED)
+                assert_silent(second, 'a rejected move notifies nobody')
+
+                # 1 cm 넘으면 보정이 응답보다 먼저 오고, 서버 좌표에서 출발한다.
+                corner = (MAP_MAX[0], MAP_MIN[1])
+                first.sendall(move_start_frame(corner, (400 + TOLERANCE_CM + 1, -250)))
                 assert read_packet(first) == ('noti_move_sync', first_entity, 400, -250), 'the correction precedes the response'
                 assert read_packet(first) == ('res_move_start', SUCCESS)
-                corner = (MAP_MAX[0], MAP_MIN[1])
                 assert read_packet(second) == ('noti_move_start', first_entity, 400, -250, *corner)
                 wait_arrival(server, log_path, first_entity, corner)
 
@@ -243,21 +251,18 @@ def run(executable, workspace, worker_count, data):
                     assert read_packet(observer) == spawn_of(loading_id, loading_entity, MOVE_SPAWN)
                 wait_arrival(server, log_path, first_entity, (0, 0))
 
-                # 이동 중에 멈추면 관찰자 둘이 같은 정지 좌표를 받고, 서버는 그 자리에서 더 움직이지 않는다.
+                # 이동 중에 멈추면 목적지만 클라이언트가 선 자리로 바뀐다. 서버는 거기까지 걸어가서 서고 관찰자 둘도 같은 자리를 받는다.
                 first.sendall(move_start_frame((600, 0), (0, 0)))
                 assert read_packet(first) == ('res_move_start', SUCCESS)
                 for observer in (second, loading):
                     assert read_packet(observer) == ('noti_move_start', first_entity, 0, 0, 600, 0)
                 time.sleep(0.2)
-                first.sendall(move_stop_frame((90, 0)))
-                packet = read_packet(first)
-                if packet[0] == 'noti_move_sync':
-                    packet = read_packet(first)
-                assert packet == ('res_move_stop', SUCCESS)
-                stops = [read_packet(observer) for observer in (second, loading)]
-                assert stops[0] == stops[1] and stops[0][:2] == ('noti_move_stop', first_entity)
-                stopped = stops[0][2:]
-                assert 0 < stopped[0] < 600 and stopped[1] == 0, stopped
+                stopped = (180, 0)
+                first.sendall(move_stop_frame(stopped))
+                assert read_packet(first) == ('res_move_stop', SUCCESS)
+                for observer in (second, loading):
+                    assert read_packet(observer) == ('noti_move_start', first_entity, *stopped, *stopped)
+                wait_arrival(server, log_path, first_entity, stopped)
                 time.sleep(1.5)
                 assert arrivals(log_path, first_entity, (600, 0)) == 0, 'a stopped player must not keep walking'
                 first.sendall(move_stop_frame(stopped))
@@ -311,7 +316,7 @@ def run(executable, workspace, worker_count, data):
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: '
           'disconnect while loading, tolerance boundary, correction before response, arrival without packets, '
-          'clamped destination reached, moving spawn for a late entry, stop holds position, ordered requests, '
+          'destination outside the map rejected, moving spawn for a late entry, stop walks to the reported position, ordered requests, '
           'move state cleared by a map handoff')
 
 

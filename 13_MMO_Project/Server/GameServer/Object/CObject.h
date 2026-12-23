@@ -37,6 +37,8 @@ namespace GameServer::Object
 		// 아래 이동 함수는 객체를 소유한 콘텐츠의 워커에서만 호출한다. 움직이는 객체(지금은 캐릭터와 투사체)가 쓴다.
 		// - 현재 좌표에서 목적지로 이동을 시작한다. 이동 중이면 목적지만 바꾼다.
 		void StartMove(GameCoreLib::Geometry::SCoord2D destination) noexcept;
+		// - via를 거쳐 목적지로 간다. 아직 지나지 않은 거쳐 갈 점은 그대로 두고 그 뒤에 잇는다.
+		void StartMoveVia(GameCoreLib::Geometry::SCoord2D via, GameCoreLib::Geometry::SCoord2D destination) noexcept;
 		// - 현재 좌표에서 멈춘다.
 		void StopMove() noexcept;
 		// - 이동 중이면 목적지를, 멈춰 있으면 빈 값을 반환한다.
@@ -57,12 +59,15 @@ namespace GameServer::Object
 		CObject(GameData::EObjectType objectType, GameCoreLib::Geometry::SCoord2D position) noexcept;
 
 		// 아래 두 함수는 이 객체의 이동 상태가 바뀐 것을 이 객체를 보는 플레이어들에게 알린다. 맵에 등록된 객체만 부른다.
-		// - 이동을 시작했다(NotiMoveStartList). 시작점은 현재 좌표다. 이동 중일 때 부른다. 바로 보내지 않고 맵이 섹터마다 모아 보낸다.
+		// - start에서 destination으로 이동을 시작했다(NotiMoveStartList). start는 새 목적지로 방향을 바꾸는 자리라 현재 좌표보다 앞일 수 있다.
+		//   받는 쪽은 start까지 걸어간 뒤 목적지로 간다. 바로 보내지 않고 맵이 섹터마다 모아 보낸다.
 		//   모두가 같은 패킷을 받으므로 이동한 플레이어 본인도 받는다. 클라이언트는 자기 이동을 건너뛴다.
-		void notifyMoveStart() const;
-		// - 현재 좌표에서 멈췄다(NotiMoveStop). excludedPlayerId를 주면 그 플레이어는 받지 않는다. 스스로 멈춘 요청자를 뺄 때 쓴다.
+		void notifyMoveStart(GameCoreLib::Geometry::SCoord2D start, GameCoreLib::Geometry::SCoord2D destination) const;
+		// - 현재 좌표에서 멈췄다(NotiMoveStop). excludedPlayerId를 주면 그 플레이어는 받지 않는다. 보정이나 스킬 응답으로 따로 아는 본인을 뺄 때 쓴다.
 		void notifyMoveStop(std::optional<PlayerId> excludedPlayerId = std::nullopt) const;
 
+		[[nodiscard]]
+		const GameCoreLib::Movement::CMovementComponent &getMovement() const noexcept;
 		// 객체 종류마다 이동 속도를 읽는 곳이 다르다. (캐릭터는 기록, 투사체는 Skill 표, 움직이지 않는 객체는 0)
 		[[nodiscard]]
 		virtual double getMoveSpeedCmPerSecond() const noexcept = 0;

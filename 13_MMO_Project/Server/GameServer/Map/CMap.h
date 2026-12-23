@@ -67,9 +67,9 @@ namespace GameServer::Map
 		// 포인터를 쓰는 조건은 FindObject와 같다.
 		[[nodiscard]]
 		Object::Character::CCharacter	*FindCharacter(PlayerId playerId) const;
-		// 좌표를 이 맵의 경계 안으로 자른다.
+		// 이 맵의 걸을 수 있는 땅이다. 같은 MapId의 맵이 모두 하나를 함께 읽는다.
 		[[nodiscard]]
-		GameCoreLib::Geometry::SCoord2D ClampToBounds(GameCoreLib::Geometry::SCoord2D position) const noexcept;
+		const GameCoreLib::Navigation::CNavMesh &GetNavMesh() const noexcept;
 		// start에서 direction(길이 1)으로 lengthCm만큼 간 점이다. 맵 경계를 넘으면 그 직선이 경계와 만나는 점에서 자른다.
 		// start는 맵 안이어야 한다. 투사체의 목적지를 정할 때 쓴다.
 		[[nodiscard]]
@@ -149,11 +149,12 @@ namespace GameServer::Map
 		bool IsWorldMovePending(PlayerId playerId) const noexcept override;
 
 	private:
-		const uint32 							m_mapId;
+		const uint32 								m_mapId;
 		const GameCoreLib::Geometry::SCoord2D		m_spawnPosition;
 		// 생성할 때 받은 맵 행이다. 게임 데이터 테이블은 서버가 끝날 때까지 유지된다.
-		const GameData::Server::World::SMapRow 	&m_mapData;
-		CMapManager 							&m_mapManager;
+		const GameData::Server::World::SMapRow 		&m_mapData;
+		const GameCoreLib::Navigation::CNavMesh 	&m_navMesh;
+		CMapManager 								&m_mapManager;
 
 		// 이 맵에 배치된 스포너다. loadSpawners()가 한 번에 만들고 이후 크기를 바꾸지 않는다. 몬스터가 자기 스포너의 주소를 든다.
 		// 섹터(와 그 안의 몬스터)보다 먼저 선언해 나중에 파괴되게 한다. 몬스터가 살아 있는 동안 스포너가 남는다.

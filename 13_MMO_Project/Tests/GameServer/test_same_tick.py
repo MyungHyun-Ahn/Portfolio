@@ -193,11 +193,13 @@ def check_move_start_order(port, server, log_path):
         assert read_packet(west)[:3] == ('spawn', CHARACTER, mover_entity)
 
         # 1. 이동 시작 → 정지. 한 번에 보낸 이동 시작이 최대 개수마다 나뉜 목록으로 요청 순서대로 온 뒤에 정지가 온다.
+        #    걸어갈 수 없는 자리에서 멈췄다고 해야 서버가 바로 세우고 정지를 알린다.
         same_tick = 0
         position = SPAWN
         for _ in range(ROUNDS):
             targets = [(SPAWN[0] + 100 + index, SPAWN[1]) for index in range(BURST)]
-            mover.sendall(b''.join(move_start_frame(target, position) for target in targets) + move_stop_frame(position))
+            mover.sendall(b''.join(move_start_frame(target, position) for target in targets) +
+                          move_stop_frame((position[0], position[1] + 1000)))
             sizes, moves = [], []
             while len(moves) < BURST:
                 body = read_raw_frame(west)
@@ -214,8 +216,9 @@ def check_move_start_order(port, server, log_path):
                 assert sizes == [MOVE_LIST_MAX, BURST - MOVE_LIST_MAX], sizes
                 same_tick += 1
             position = tuple(stopped)
-            replies = [read_packet(mover) for _ in range(BURST + 1)]
-            assert replies == [('res_move_start', SUCCESS)] * BURST + [('res_move_stop', SUCCESS)], replies
+            replies = [read_packet(mover) for _ in range(BURST + 2)]
+            assert replies == [('res_move_start', SUCCESS)] * BURST + [('noti_move_sync', mover_entity, *stopped),
+                                                                       ('res_move_stop', SUCCESS)], replies
 
         # 2. 이동 시작 → 섹터 이동. 칸 1의 끝에서 출발하면 같은 틱의 첫 걸음에 칸 2로 넘어간다.
         #    시야에서 잃는 쪽은 이동 시작을 받은 뒤 제거를 받고, 새로 보는 쪽은 목적지가 담긴 생성만 받는다.

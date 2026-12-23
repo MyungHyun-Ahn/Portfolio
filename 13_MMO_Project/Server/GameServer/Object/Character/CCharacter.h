@@ -29,12 +29,13 @@ namespace GameServer::Object::Character
 		Skill::CSkillManager &GetSkillManager() noexcept;
 
 		// 아래 두 함수는 이 캐릭터의 플레이어가 보낸 이동 요청을 처리한다.
-		// 요청자에게는 필요하면 NotiMoveSync를 먼저, 그다음 응답을 보낸다. 주변 플레이어에게는 요청자를 빼고 통지한다.
+		// 요청자에게는 필요하면 NotiMoveSync를 먼저, 그다음 응답을 보낸다. 주변 플레이어에게도 통지한다. 이동 시작 목록은 요청자도 받고, 정지 통지는 요청자를 뺀다.
 		// false면 호출부가 연결을 끊는다: 입장 대기 중에 온 요청이거나(잘못된 요청) 송신 큐에 접수되지 않았다.
-		// - 목적지를 맵 경계로 잘라 현재 서버 좌표에서 이동을 시작한다. 이동 잠금 중이면 서버 좌표(NotiMoveSync)와 거절 응답을 보낸다.
+		// - 길은 클라이언트가 찾고 서버는 요청한 구간이 막히지 않았는지만 본다. 막히지 않았으면 클라이언트가 보고한 자리를 거쳐 목적지로 간다.
+		//   보고한 자리까지 갈 수 없으면 서버 좌표로 보정하고 거기서 바로 출발한다. 목적지까지 막혔거나 이동 잠금 중이면 보정하고 거절한다.
 		[[nodiscard]]
 		bool HandleReqMoveStart(const Game::SReqMoveStart &request);
-		// - 이동 중이면 현재 서버 좌표에서 멈추고 주변에 알린다.
+		// - 이동 중이면 목적지를 클라이언트가 멈춘 자리로 바꾼다. 거기까지 갈 수 없으면 현재 서버 좌표에 서고 보정한다.
 		[[nodiscard]]
 		bool HandleReqMoveStop(const Game::SReqMoveStop &request);
 
@@ -50,10 +51,9 @@ namespace GameServer::Object::Character
 		void OnLeaveMap() noexcept;
 
 	private:
-		// 클라이언트가 보고한 좌표가 서버 좌표에서 허용치보다 멀면 요청자에게 서버 좌표를 보낸다(NotiMoveSync).
-		// 보낼 필요가 없거나 송신 큐에 접수되면 true를 반환한다.
+		// 클라이언트가 보고한 자리(client)를 믿을 수 있는지 본다. 걸어가는 길이 막히지 않았고 거리가 허용치(GameCheckKey 1) 안이면 true다.
 		[[nodiscard]]
-		bool 		sendMoveSyncIfNeeded(int32 clientXCm, int32 clientYCm) const;
+		bool 		canReach(GameCoreLib::Geometry::SCoord2D client) const;
 		// 요청자에게 서버 좌표를 보낸다(NotiMoveSync). 송신 큐에 접수되지 않으면 false다.
 		[[nodiscard]]
 		bool 		sendMoveSync() const;
