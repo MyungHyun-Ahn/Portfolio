@@ -376,8 +376,8 @@ class CsvToArtifactsTests(unittest.TestCase):
         self.run_reader(exe, authored)
 
         # 읽기 시험 실행 파일은 실제 생성물의 묶음 목록으로 빌드되므로 같은 표를 모두 내보낸다.
-        tables = ('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey', 'GameCheckKey', 'Server', 'Monster', 'Spawner', 'SpawnGroup', 'SpawnGroupMonster',
-                  'MapPlacement', 'MapSpawnerPlacement', 'String', 'Skill', 'Effect')
+        tables = ('Enum', 'Map', 'CharacterBaseStats', 'GlobalKey', 'GameCheckKey', 'Server', 'Monster', 'MonsterSkill', 'Spawner', 'SpawnGroup',
+                  'SpawnGroupMonster', 'MapPlacement', 'MapSpawnerPlacement', 'String', 'Skill', 'Effect')
         for name in tables:
             (self.input / f'{name}.csv').write_bytes((ROOT / f'GameData/Csv/{name}.csv').read_bytes())
         # 후보 맵(MapId 2)을 시험이 정하도록 마을(MapId 1)만 남기고, 다른 맵을 가리키는 배치도 비운다.
@@ -462,6 +462,33 @@ class CsvToArtifactsTests(unittest.TestCase):
             self.run_emit(*tables)
             self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '0')
             write_csv(self.input / 'Skill.csv', skill_rows)
+        # 몬스터 표의 규칙을 어기면 서버 묶음을 거절한다. (표, 바꿀 행의 키, 바꿀 값, 이유) 순서다. 값이 없으면 행을 지운다.
+        for table, key, changes, reason in (
+                ('MonsterSkill', '1', {'SkillId': '2'}, 'AutoTarget skill'),
+                ('MonsterSkill', '1', {'SkillId': '6'}, 'projectile skill'),
+                ('MonsterSkill', '1', {'SkillId': '5'}, 'no move lock'),
+                ('MonsterSkill', '3', {'SkillId': '100001'}, 'the same skill twice'),
+                ('MonsterSkill', '1', None, 'a monster without a skill'),
+                ('Monster', '1', {'DetectRangeCm': '2501'}, 'detects beyond the chase range'),
+                ('GlobalKey', '5', {'Value': '101'}, 'stops out of the skill reach'),
+                ('GlobalKey', '3', None, 'no action interval')):
+            with self.subTest(table=table, reason=reason):
+                with (self.input / f'{table}.csv').open(encoding='utf-8', newline='') as source:
+                    table_rows = list(csv.reader(source))
+                table_fields = next(row for row in table_rows if row[0] == '#Field')
+                broken = [row.copy() for row in table_rows]
+                target_row = next(row for row in broken if row[0] == '' and row[1] == key)
+                if changes is None:
+                    broken.remove(target_row)
+                else:
+                    for field, value in changes.items():
+                        target_row[table_fields.index(field)] = value
+                write_csv(self.input / f'{table}.csv', broken)
+                self.run_emit(*tables)
+                self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '0')
+                write_csv(self.input / f'{table}.csv', table_rows)
+        self.run_emit(*tables)
+        self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '1')
         for field in ('MaxUserCount', 'IdleTimeoutSeconds'):
             with self.subTest(invalid_runtime_map_field=field):
                 # 최소값 메타데이터만 완화해 레이아웃이 같은 잘못된 바이너리를 만든다.

@@ -1,16 +1,16 @@
-#Table,Monster,,,,,,,
-#Target,Shared,,,,,,,
-#Workbook,Monster,,,,,,,
-#Key,Primary,,,,,,,
-#Scope,Shared,Client,Client,Client,Server,Server,Server,Shared
-#Type,uint32,uint32,string,uint32,uint32,uint32,uint32,uint32
-#Required,true,true,false,true,true,true,true,true
-#Min,1,,,1,1,,,1
-#Max,,,,,,,,
-#Default,,,,,,,,
-#Allowed,,,,,,,,
-#Reference,,Localization.String.StringId,,,,,,
-#Description,몬스터 ID,표시 이름의 문자열 키,스켈레탈 메시 패키지 경로. 비우면 임시 메시,표시 크기(%). 100이 메시 원래 크기,최대 체력,공격력,방어력,몸 반지름(cm). 판정에서 몬스터를 이 반지름의 원으로 본다
-#Field,MonsterId,NameStringId,MeshAssetPath,ScalePercent,MaxHp,Attack,Defense,HitRadiusCm
-,1,1000001,/Game/Fab/Hyena/Hyenas_A1,55,50,8,2,40
-,2,1000002,/Game/Fab/Hyena/Hyenas_A1,80,150,15,4,60
+#Table,Monster,,,,,,,,,,
+#Target,Shared,,,,,,,,,,
+#Workbook,Monster,,,,,,,,,,
+#Key,Primary,,,,,,,,,,
+#Scope,Shared,Client,Client,Client,Server,Server,Server,Shared,Shared,Server,Server
+#Type,uint32,uint32,string,uint32,uint32,uint32,uint32,uint32,uint32,uint32,uint32
+#Required,true,true,false,true,true,true,true,true,true,true,true
+#Min,1,,,1,1,,,1,1,1,1
+#Max,,,,,,,,,,,
+#Default,,,,,,,,,,,
+#Allowed,,,,,,,,,,,
+#Reference,,Localization.String.StringId,,,,,,,,,
+#Description,몬스터 ID,표시 이름의 문자열 키,스켈레탈 메시 패키지 경로. 비우면 임시 메시,표시 크기(%). 100이 메시 원래 크기,최대 체력,공격력,방어력,몸 반지름(cm). 판정에서 몬스터를 이 반지름의 원으로 본다,이동 속도(cm/s). 클라이언트도 이 값으로 움직인다,인식 범위(cm). 이 거리 안의 플레이어를 알아챈다,추적 한계(cm). 스폰된 자리에서 이보다 멀어지면 돌아간다. 인식 범위 이상이어야 한다
+#Field,MonsterId,NameStringId,MeshAssetPath,ScalePercent,MaxHp,Attack,Defense,HitRadiusCm,MoveSpeedCmPerSec,DetectRangeCm,ChaseRangeCm
+,1,1000001,/Game/Fab/Hyena/Hyenas_A1,55,50,8,2,40,400,800,2500
+,2,1000002,/Game/Fab/Hyena/Hyenas_A1,80,150,15,4,60,350,800,2500

@@ -123,9 +123,18 @@ namespace Game
 		double speed = 0;
 		if (m_worldEntry.AcceptsNearby())
 		{
-			if (object.m_objectType == GameData::EObjectType::Character || object.m_objectType == GameData::EObjectType::Monster)
+			if (object.m_objectType == GameData::EObjectType::Character)
 			{
 				speed = m_characterMoveSpeedCmPerSecond;
+			}
+			else if (object.m_objectType == GameData::EObjectType::Monster)
+			{
+				// Monster 표에 없는 몬스터는 속도를 모르므로 제자리에 둔다. UE는 임시 메시로 표시하고 경고를 남긴다.
+				const auto* pMonster = GameData::Client::Monster::CMonsterTable::Find(static_cast<const SMonsterObjectData&>(object).m_monsterId);
+				if (pMonster != nullptr)
+				{
+					speed = pMonster->GetMoveSpeedCmPerSec();
+				}
 			}
 			else if (object.m_objectType == GameData::EObjectType::AreaEffect)
 			{

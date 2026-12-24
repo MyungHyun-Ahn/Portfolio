@@ -63,6 +63,18 @@ namespace GameData::Server::Monster
 			{
 				return false;
 			}
+			if (!reader.ReadValue(outRow.m_moveSpeedCmPerSec))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_detectRangeCm))
+			{
+				return false;
+			}
+			if (!reader.ReadValue(outRow.m_chaseRangeCm))
+			{
+				return false;
+			}
 			return true;
 		}
 

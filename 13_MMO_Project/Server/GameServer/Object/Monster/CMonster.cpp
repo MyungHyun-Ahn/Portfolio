@@ -81,6 +81,6 @@ namespace GameServer::Object::Monster
 
 	double CMonster::getMoveSpeedCmPerSecond() const noexcept
 	{
-		return 0.0;
+		return static_cast<double>(m_pData->GetMoveSpeedCmPerSec());
 	}
 }

@@ -126,6 +126,9 @@ int main()
 		return 0;
 	}
 	pump([&]{return client.GetObservedObjects().size()==3;});
+	// 몬스터(55)는 Monster 표의 속도로, 캐릭터(57)는 ConfigureWorldMovement로 정한 캐릭터 속도로 움직인다.
+	CHECK(client.GetObservedObjects().at(55).m_moveSpeedCmPerSecond == GameData::Client::Monster::CMonsterTable::Find(1)->GetMoveSpeedCmPerSec());
+	CHECK(client.GetObservedObjects().at(57).m_moveSpeedCmPerSecond == 100);
 	std::uint64_t target{};
 	double remaining{}, total{};
 	CHECK(client.FindSkillTarget(1, 291, 0, target) && target == 55);

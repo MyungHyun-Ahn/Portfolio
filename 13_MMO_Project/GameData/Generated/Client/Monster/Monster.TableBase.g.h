@@ -63,6 +63,10 @@ namespace GameData::Client::Monster
 			{
 				return false;
 			}
+			if (!reader.ReadValue(outRow.m_moveSpeedCmPerSec))
+			{
+				return false;
+			}
 			return true;
 		}
 

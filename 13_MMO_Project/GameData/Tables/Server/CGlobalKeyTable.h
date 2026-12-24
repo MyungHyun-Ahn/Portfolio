@@ -26,7 +26,15 @@ namespace GameData::Server::Global
 				return false;
 			}
 
-			return Find(kWorldEntryTimeoutKey) != nullptr;
+			// 다가가는 거리가 100 %를 넘으면 스킬이 닿지 않는 곳에 서서 공격하지 못한다.
+			const auto *pApproachKey = Find(kMonsterApproachPercentKey);
+			if (pApproachKey == nullptr || pApproachKey->GetValue() > 100)
+			{
+				return false;
+			}
+
+			return Find(kWorldEntryTimeoutKey) != nullptr && Find(kMonsterActionIntervalKey) != nullptr &&
+				Find(kMaxMonsterActionsPerFrameKey) != nullptr;
 		}
 
 		// 아래 Get 함수들은 Validate()를 통과한 뒤에만 부른다. 항목이 없으면 서버가 시작하지 않으므로 없는 경우를 다루지 않는다.
@@ -44,9 +52,33 @@ namespace GameData::Server::Global
 			return Find(kWorldEntryTimeoutKey)->GetValue();
 		}
 
+		// - 몬스터의 행동 간격(ms)이다. 몬스터마다 이 간격으로 다음 행동을 정한다.
+		[[nodiscard]]
+		static std::uint32_t GetMonsterActionIntervalMs()
+		{
+			return Find(kMonsterActionIntervalKey)->GetValue();
+		}
+
+		// - 맵 하나에서 한 프레임에 행동할 수 있는 몬스터 수다. 걷기는 세지 않는다.
+		[[nodiscard]]
+		static std::uint32_t GetMaxMonsterActionsPerFrame()
+		{
+			return Find(kMaxMonsterActionsPerFrameKey)->GetValue();
+		}
+
+		// - 몬스터가 스킬을 쓰려고 다가가는 거리다. 스킬이 닿는 거리의 백분율이다(1~100).
+		[[nodiscard]]
+		static std::uint32_t GetMonsterApproachPercent()
+		{
+			return Find(kMonsterApproachPercentKey)->GetValue();
+		}
+
 	private:
 		// GlobalKey의 항목 번호다. 실제 MapId는 Excel의 Value에서 읽는다.
 		static constexpr std::uint32_t kDefaultTownMapKey = 1;
 		static constexpr std::uint32_t kWorldEntryTimeoutKey = 2;
+		static constexpr std::uint32_t kMonsterActionIntervalKey = 3;
+		static constexpr std::uint32_t kMaxMonsterActionsPerFrameKey = 4;
+		static constexpr std::uint32_t kMonsterApproachPercentKey = 5;
 	};
 }

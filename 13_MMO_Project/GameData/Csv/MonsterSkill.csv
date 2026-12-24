@@ -1,0 +1,17 @@
+#Table,MonsterSkill,,,
+#Target,Server,,,
+#Workbook,Monster,,,
+#Key,Primary,,,
+#Scope,Shared,Server,Server,Server
+#Type,uint32,uint32,uint32,uint32
+#Required,true,true,true,true
+#Min,1,,,1
+#Max,,,,
+#Default,,,,
+#Allowed,,,,
+#Reference,,Monster.Monster.MonsterId,Skill.Skill.SkillId,
+#Description,행 ID,스킬을 쓰는 몬스터,쓰는 스킬,뽑힐 비중. 같은 몬스터의 행끼리 비교한다
+#Field,MonsterSkillId,MonsterId,SkillId,Weight
+,1,1,100001,100
+,2,2,100001,70
+,3,2,100002,30

@@ -18,6 +18,14 @@ namespace GameData::Server::Monster
 			return pTable->m_maxHitRadiusCm;
 		}
 
+		// 현재 묶음의 모든 몬스터 행이다. 뒤에 포함되는 CMonsterSkillTable이 스킬이 없는 몬스터를 찾을 때 쓴다.
+		[[nodiscard]]
+		static const std::unordered_map<std::uint32_t, SMonsterRow>* FindAllRows() noexcept
+		{
+			const auto* pTable = static_cast<const CMonsterTable*>(GetCurrentTable());
+			return pTable == nullptr ? nullptr : &pTable->GetRows();
+		}
+
 		// 모든 테이블을 읽은 뒤 필요한 파생 데이터를 준비한다.
 		[[nodiscard]]
 		bool Init() override
@@ -31,6 +39,7 @@ namespace GameData::Server::Monster
 		}
 
 		// 체력이 0인 몬스터는 나오자마자 죽은 것이고, 몸 반지름이 0이면 판정에서 점이 된다. 둘 다 1 이상이어야 한다.
+		// 이동 속도가 0이면 쫓아가지 못한다. 추적 한계가 인식 범위보다 짧으면 알아챈 플레이어에게 닿기도 전에 돌아간다.
 		[[nodiscard]]
 		bool Validate() const override
 		{
@@ -38,6 +47,10 @@ namespace GameData::Server::Monster
 			{
 				const auto &row = entry.second;
 				if (row.GetMaxHp() == 0 || row.GetHitRadiusCm() == 0)
+				{
+					return false;
+				}
+				if (row.GetMoveSpeedCmPerSec() == 0 || row.GetChaseRangeCm() < row.GetDetectRangeCm())
 				{
 					return false;
 				}
