@@ -54,6 +54,7 @@ namespace GameClientLib
 		}
 		// 스킬 응답마다 부른다. moveLockMs는 응답한 스킬의 이동 잠금이다.
 		void OnSkillResponse(std::uint32_t requestId, bool accepted, double moveLockMs) noexcept;
+		// 시전 중인 요청의 기준점을 서버가 알린 점으로 바꾼다. 바꾸지 않았으면 false다.
 		[[nodiscard]] bool SetCastOrigin(std::uint32_t requestId, GameCoreLib::Geometry::SCoord2D origin) noexcept;
 		// 남은 재사용 대기(ms). Step의 입력은 경과 시간(초)이다.
 		[[nodiscard]] double GetRemainingCooldownMs(std::uint32_t skillId) const noexcept;

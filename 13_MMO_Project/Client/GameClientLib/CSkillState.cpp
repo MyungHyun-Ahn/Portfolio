@@ -123,6 +123,11 @@ namespace GameClientLib
 		{
 			return false;
 		}
+		// 조준점과 같으면 방향이 없어 예고도 발동도 그릴 수 없다. 요청할 때의 기준점을 그대로 쓴다.
+		if (origin == m_cast->m_aim)
+		{
+			return false;
+		}
 		m_cast->m_origin = origin;
 		return true;
 	}

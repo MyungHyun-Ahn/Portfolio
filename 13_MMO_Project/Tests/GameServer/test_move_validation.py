@@ -7,15 +7,20 @@ import sys
 import tempfile
 import time
 
+from net_frame import read_frame
 from test_login import ROOT, completion_frame, connect, read_login, send_login, wait_player_disconnected, world_move_frame
 from test_movement import (MAP_MAX, MAP_MIN, MOVE_MAP_ID, MOVE_SPAWN, REJECTED, SUCCESS, arrivals, assert_silent, create_fixture,
-                           move_start_frame, move_stop_frame, read_packet, wait_arrival)
+                           move_start_frame, move_stop_frame, read_packet, skill_frame, wait_arrival)
 from test_same_tick import start_server
 
 # 맵 (0, -600)~(600, 0)을 두께 20 cm의 벽이 좌우로 나눈다. 벽은 아래 경계에 붙어 있어 위로만 돌아갈 수 있다.
 WALL_LEFT, WALL_RIGHT, WALL_TOP = 290, 310, -200
 LEFT_CORNER = (WALL_LEFT, WALL_TOP)
 RIGHT_CORNER = (WALL_RIGHT, WALL_TOP)
+# 왼쪽 방의 위쪽 구석은 비스듬히 잘려 있다. 이 변을 따라 걷는 좌표를 반올림하면 절반은 땅 밖이다.
+SLOPE_LOW, SLOPE_HIGH = (0, -100), (270, 0)
+# 시전과 이동 잠금이 600 ms인 스킬(Skill.csv의 3)
+PIERCE = 3
 
 
 def wall_navmesh():
@@ -24,13 +29,19 @@ def wall_navmesh():
     rooms = ((min_x, min_y, WALL_LEFT, max_y), (WALL_LEFT, WALL_TOP, WALL_RIGHT, max_y), (WALL_RIGHT, min_y, max_x, max_y))
     vertices = [corner for left, bottom, right, top in rooms
                 for corner in ((left, bottom), (right, bottom), (right, top), (left, top))]
+    vertices[3] = SLOPE_LOW
+    vertices.append(SLOPE_HIGH)
     left_gap = (*LEFT_CORNER, WALL_LEFT, max_y)
     right_gap = (*RIGHT_CORNER, WALL_RIGHT, max_y)
-    polygons = [4, 0, 1, 2, 3, 1, 1, *left_gap,
+    polygons = [5, 0, 1, 2, 12, 3, 1, 1, *left_gap,
                 4, 4, 5, 6, 7, 2, 2, *right_gap, 0, *left_gap,
                 4, 8, 9, 10, 11, 1, 1, *right_gap]
     values = [0x56414E4D, 1, MOVE_MAP_ID, len(vertices), len(rooms), 4, *(value for vertex in vertices for value in vertex), *polygons]
     return struct.pack(f'<{len(values)}i', *values)
+
+
+def is_below_slope(point):
+    return (point[1] - SLOPE_LOW[1]) * SLOPE_HIGH[0] <= point[0] * -SLOPE_LOW[1]
 
 
 def distance_to_path(point, path):
@@ -190,6 +201,58 @@ def check(server, log_path, mover, observer, entity):
     expect_starts(((500, -300), (500, -300)))
     mover.sendall(move_stop_frame((500, -300)))
     expect_mover(('res_move_stop', SUCCESS))
+
+    # 11. 모서리를 스치는 길 위의 자리를 반올림하면 직선이 벽을 1 cm 안쪽으로 지난다. 정상 요청이므로 보정하지 않는다.
+    go_home()
+    grazing = (370, -80)
+    past_graze = (291, -199)
+    send((grazing, home), ((250, -100), past_graze))
+    expect_mover(success, success)
+    expect_starts((home, grazing), (past_graze, (250, -100)))
+    wait_arrival(server, log_path, entity, (250, -100))
+
+    # 12. 비스듬한 변을 따라 걷다 보정해도 알려 준 좌표는 땅 위다. 땅 밖이면 그 자리에서 다시 출발할 수 없다.
+    walk(SLOPE_HIGH, (250, -100))
+    stopped = SLOPE_HIGH
+    for _ in range(5):
+        # 한 번에 한두 틱(최대 45 cm)만 걸으므로 288 cm인 변의 끝까지 가지 않는다.
+        send((SLOPE_LOW, stopped))
+        expect_mover(success)
+        expect_starts((stopped, SLOPE_LOW))
+        time.sleep(0.03)
+        mover.sendall(move_stop_frame((590, -590)))
+        kind, _, x, y = read_packet(mover)
+        assert kind == 'noti_move_sync', kind
+        assert is_below_slope((x, y)), f'corrected to {x, y}, which is off the ground'
+        stopped = (x, y)
+        expect_mover(('res_move_stop', SUCCESS))
+        packet = read_packet(observer)
+        assert packet[:2] == ('noti_move_stop', entity) and math.dist(packet[2:], stopped) < 2, (packet, stopped)
+
+    # 13. 같은 변에서 이동 잠금이 있는 스킬을 쓴다. 한두 틱 걸은 자리는 반올림하면 땅 밖이다.
+    walk(SLOPE_LOW, stopped)
+    count = arrivals(log_path, entity, SLOPE_HIGH)
+    send((SLOPE_HIGH, SLOPE_LOW))
+    expect_mover(success)
+    expect_starts((SLOPE_LOW, SLOPE_HIGH))
+    time.sleep(0.06)
+    aim = (500, -300)
+    mover.sendall(skill_frame(1, PIERCE, 0, aim, ()))
+    #    본인은 응답의 기준점에 서므로 땅 위의 점을 받는다.
+    packet = read_packet(mover)
+    assert packet[:4] == ('res_skill', SUCCESS, 1, PIERCE), packet
+    standing = packet[4:]
+    assert is_below_slope(standing), f'the caster stands at {standing}, which is off the ground'
+    #    관찰자가 받는 정지, 시전, 발동의 자리는 모두 같다.
+    packet = read_packet(observer)
+    assert packet[:2] == ('noti_move_stop', entity), packet
+    origin = packet[2:]
+    for opcode in (18, 19):
+        assert struct.unpack('<HQIiiii', read_frame(observer)) == (opcode, entity, PIERCE, *origin, *aim), (opcode, origin)
+    #    잠금이 끝나면 선 자리에서 보정 없이 다시 걷는다.
+    walk(SLOPE_HIGH, standing)
+    assert arrivals(log_path, entity, SLOPE_HIGH) == count + 1
+
     for peer in (mover, observer):
         assert_silent(peer, 'each request produces exactly its own packets')
 
@@ -237,7 +300,8 @@ def run(executable, workspace, worker_count, data):
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: walk around the wall, no pass through a thin wall, '
           'corrected approval, rejection while walking, dropped corners, lag measured along corners, later request after a rejection, '
-          'destination outside the map, stop across a corner, click right after the stop')
+          'destination outside the map, stop across a corner, click right after the stop, grazing a corner, correction on the ground, '
+          'skill origin next to a slanted wall')
 
 
 if __name__ == '__main__':

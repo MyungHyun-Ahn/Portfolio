@@ -178,5 +178,13 @@ int main(int argc, char** argv)
 		order.OnSkillResponse(84, false, slash.GetMoveLockMs());
 		CHECK(!order.IsMoveLocked());
 	}
+	{
+		// 응답의 기준점이 조준점과 같으면 방향이 없어진다. 요청할 때의 기준점으로 예고와 발동을 그린다.
+		GameClientLib::CSkillState facing;
+		CHECK(facing.Use(thrust, 91, {21.1, -92.2}, {21, -93}));
+		CHECK(!facing.SetCastOrigin(91, {21, -93}));
+		const auto completed = facing.Step(0.600);
+		CHECK(completed && completed->m_origin.m_xCm == 21.1 && completed->m_origin.m_yCm == -92.2);
+	}
 	std::puts("SkillStateTests PASS");
 }

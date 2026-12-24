@@ -66,6 +66,8 @@ def path(conn):
     send(conn, 'HB', 13, 0)
     # 5. A click inside the obstacle goes to its edge.
     move(1500, 1000, 1000, 1000)
+    # 6. Another click while walking starts from the rounded position.
+    move(1500, 1000, 1033, 1000)
 
 
 navmesh = ROOT / 'Build/Tests/SelfMovement/ring.navmesh'

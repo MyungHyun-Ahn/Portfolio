@@ -148,6 +148,10 @@ static void CheckPath(ClientNetworkLib::CClientManager& network, USHORT port)
 
 	// 5. 장애물 안을 누르면 가장 가까운 땅으로 간다.
 	Check(client.StartSelfMove(1500, 1100, false) && path.size() == 1 && path.front().m_yCm == 1000, "click inside the obstacle");
+
+	// 6. 걷다가 다시 누르면 서버에 알린 정수 좌표에서 출발한다. 서버와 같은 직선 위를 걸어야 다음 요청이 막히지 않는다.
+	Check(client.StepSelfMovement(0.0333) == Step::Moving && isAt(1033.3, 1000), "walk to a fractional position");
+	Check(client.StartSelfMove(1500, 1100, false) && isAt(1033, 1000), "walking started off the notified position");
 	Wait(client, "path client: disconnect", [&]() { return !client.GetSelfMovement(); });
 }
 

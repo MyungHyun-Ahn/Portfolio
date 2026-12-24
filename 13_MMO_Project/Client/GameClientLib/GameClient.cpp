@@ -240,6 +240,8 @@ namespace Game
 			return false;
 		}
 		m_lastMoveDestination = destination;
+		// 서버에 알린 점에서 출발해야 서버와 같은 직선 위를 걷는다.
+		m_selfMovement->SetPosition(start);
 		m_selfMovement->SetPath(std::move(path));
 		return true;
 	}

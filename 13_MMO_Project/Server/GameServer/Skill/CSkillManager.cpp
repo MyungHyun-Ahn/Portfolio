@@ -63,10 +63,11 @@ namespace GameServer::Skill
 
 		// ReqSkill의 응답은 스킬의 승인 여부이다. 기준점은 지금 시전자의 서버 좌표이고 발동까지 고정한다.
 		const auto origin = m_owner.GetPosition();
-		const int32 originXCm = GameCoreLib::Geometry::RoundToCm(origin.m_xCm);
-		const int32 originYCm = GameCoreLib::Geometry::RoundToCm(origin.m_yCm);
+		// 서버 좌표를 반올림만 하면 벽 안일 수 있으므로 땅 위의 점을 골라 보낸다.
+		// 이동 잠금이 있는 스킬이면 클라이언트는 이 좌표에 캐릭터를 세우고, 잠금이 끝나면 여기서 다시 출발한다.
+		const auto standing = GameCoreLib::Geometry::RoundToCm(map.GetNavMesh().ProjectPoint(origin));
 		if (!map.SendToPlayer(m_owner.GetPlayerId(), Game::MakePacketResSkill(GameData::EResultCode::Success, request.m_requestId,
-			request.m_skillId, originXCm, originYCm)))
+			request.m_skillId, standing.m_xCm, standing.m_yCm)))
 		{
 			return false;
 		}
@@ -81,7 +82,8 @@ namespace GameServer::Skill
 		// 시전을 시작한다. 시전자를 보는 플레이어가 시전 동작과 범위 예고를 그리도록 알린다. 본인은 요청한 때부터 스스로 그린다.
 		// 발동은 끝나는 시각이 지난 프레임에 OnUpdate가 한다.
 		map.SendToPlayersInView(origin, Game::MakePacketNotiSkillCast(static_cast<uint64>(m_owner.GetNetEntityId()), request.m_skillId,
-			originXCm, originYCm, request.m_aimXCm, request.m_aimYCm), m_owner.GetPlayerId());
+			GameCoreLib::Geometry::RoundToCm(origin.m_xCm), GameCoreLib::Geometry::RoundToCm(origin.m_yCm),
+			request.m_aimXCm, request.m_aimYCm), m_owner.GetPlayerId());
 		m_cast = SCast{request, pSkill, now + std::chrono::milliseconds{pSkill->GetCastTimeMs()}, origin};
 		return true;
 	}

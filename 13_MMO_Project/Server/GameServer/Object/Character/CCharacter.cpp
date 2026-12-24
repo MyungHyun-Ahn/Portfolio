@@ -209,16 +209,15 @@ namespace GameServer::Object::Character
 			return false;
 		}
 
-		// 2. 새로 잇는 구간이 막혔는지 본다. 그 앞은 이미 확인한 길이다.
-		const auto &navMesh = GetMap()->GetNavMesh();
-		const auto segmentStart = movement.GetLastSegmentStart(navMesh.ProjectPoint(position));
-		const bool isBlocked = navMesh.Raycast(segmentStart, client);
-		return !isBlocked;
+		// 2. 새로 잇는 구간을 걸어갈 수 있는지 본다. 그 앞은 이미 확인한 길이다.
+		const auto segmentStart = movement.GetLastSegmentStart(position);
+		return GetMap()->GetNavMesh().CanWalkStraight(segmentStart, client);
 	}
 
 	bool CCharacter::sendMoveSync() const
 	{
-		const auto position = GetPosition();
+		// 반올림하면 벽 옆에서 땅 밖으로 나갈 수 있다. 다음 요청을 판정할 때 쓰는 점과 같은 점을 보낸다.
+		const auto position = GetMap()->GetNavMesh().ProjectPoint(GetPosition());
 		return GetMap()->SendToPlayer(m_playerId, Game::MakePacketNotiMoveSync(static_cast<uint64>(GetNetEntityId()),
 			GameCoreLib::Geometry::RoundToCm(position.m_xCm), GameCoreLib::Geometry::RoundToCm(position.m_yCm)));
 	}

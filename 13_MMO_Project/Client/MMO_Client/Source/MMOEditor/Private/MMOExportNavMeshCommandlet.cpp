@@ -1,6 +1,7 @@
 #include "MMOExportNavMeshCommandlet.h"
 #include "MMOGameDataCsv.h"
 #include "Algo/AllOf.h"
+#include "Algo/AnyOf.h"
 #include "Algo/Reverse.h"
 #include "Algo/Rotate.h"
 #include "Engine/Level.h"
@@ -17,6 +18,10 @@ namespace
 {
 	constexpr uint32 FileMagic = 0x56414E4D; // "MNAV"
 	constexpr uint32 FileVersion = 1;
+	// 게임이 땅 위의 점을 정수 점으로 옮기는 거리(CNavMesh::ProjectPoint)의 한도다. CNavMesh.h의 kMaxProjectionCm와 같다.
+	constexpr double MaxProjectionCm = 2.;
+	// 한도를 넘는지만 알면 되므로 여기까지만 잰다. 더 먼 곳은 이 값으로 나온다.
+	constexpr double MeasuredProjectionCm = MaxProjectionCm + 1.;
 
 	struct FNavLink
 	{
@@ -161,6 +166,11 @@ namespace
 			{
 				const FIntPoint Vertex = RoundToCm(Location);
 				OutMaxRoundingCm = FMath::Max(OutMaxRoundingCm, FVector2D::Distance(FVector2D(Location), FVector2D(Vertex)));
+				if (Polygon.Vertices.Contains(Vertex))
+				{
+					OutReason = FString::Printf(TEXT("vertex_duplicated x=%d y=%d"), Vertex.X, Vertex.Y);
+					return false;
+				}
 				Polygon.Vertices.Add(Vertex);
 			}
 			if (GetDoubleArea(Polygon.Vertices) < 0)
@@ -310,6 +320,136 @@ namespace
 		return false;
 	}
 
+	bool IsWalkable(const TArray<const FNavPolygon*>& Polygons, const FIntPoint& Point)
+	{
+		return Algo::AnyOf(Polygons, [&](const FNavPolygon* Polygon) { return Contains(Polygon->Vertices, Point); });
+	}
+
+	// Point에서 가장 가까운 땅 위의 정수 점까지의 거리다. MeasuredProjectionCm 안에 없으면 그 값이다.
+	double GetProjection(const TArray<const FNavPolygon*>& Polygons, const FVector2D& Point)
+	{
+		double NearestCm = MeasuredProjectionCm;
+		const int32 Reach = FMath::CeilToInt32(NearestCm);
+		const FIntPoint Rounded(FMath::RoundToInt32(Point.X), FMath::RoundToInt32(Point.Y));
+		for (int32 Y = -Reach; Y <= Reach; ++Y)
+		{
+			for (int32 X = -Reach; X <= Reach; ++X)
+			{
+				const FIntPoint Candidate = Rounded + FIntPoint(X, Y);
+				const double DistanceCm = FVector2D::Distance(Point, FVector2D(Candidate));
+				if (DistanceCm < NearestCm && IsWalkable(Polygons, Candidate))
+				{
+					NearestCm = DistanceCm;
+				}
+			}
+		}
+		return NearestCm;
+	}
+
+	// 중심이 Center이고 한 변이 (Half * 2)인 칸이 폴리곤과 만나는지 본다.
+	bool IntersectsCell(const TArray<FIntPoint>& Vertices, const FVector2D& Center, double Half)
+	{
+		FBox2D Bounds(ForceInit);
+		for (int32 Index = 0; Index < Vertices.Num(); ++Index)
+		{
+			const FVector2D Start(Vertices[Index]);
+			const FVector2D Edge = FVector2D(Vertices[(Index + 1) % Vertices.Num()]) - Start;
+			if (FVector2D::CrossProduct(Edge, Center - Start) + Half * (FMath::Abs(Edge.X) + FMath::Abs(Edge.Y)) < 0.)
+			{
+				return false;
+			}
+			Bounds += Start;
+		}
+		return Bounds.Intersect(FBox2D(Center - FVector2D(Half), Center + FVector2D(Half)));
+	}
+
+	// 칸 안의 땅에서 GetProjection의 최댓값을 찾아 InOutMaxCm을 키운다.
+	// - 점을 1 cm 옮기면 거리도 1 cm까지만 변한다. 그래서 칸 안의 값은 (중심의 값 + 중심에서 꼭짓점까지)를 넘지 않는다.
+	// - 지금 최댓값을 넘을 수 있는 칸만 넷으로 나눠 다시 본다.
+	void MeasureCell(const FNavPolygon& Polygon, const TArray<const FNavPolygon*>& Nearby, const FVector2D& Center, double Half,
+		double& InOutMaxCm, FVector2D& OutAt)
+	{
+		if (!IntersectsCell(Polygon.Vertices, Center, Half))
+		{
+			return;
+		}
+		const double RadiusCm = Half * UE_DOUBLE_SQRT_2;
+		const double UpperCm = GetProjection(Nearby, Center) + RadiusCm;
+		if (UpperCm <= InOutMaxCm)
+		{
+			return;
+		}
+		if (RadiusCm < 0.01)
+		{
+			InOutMaxCm = UpperCm;
+			OutAt = Center;
+			return;
+		}
+		const double Quarter = Half / 2.;
+		for (const FVector2D& Offset : {FVector2D(-Quarter, -Quarter), FVector2D(Quarter, -Quarter), FVector2D(-Quarter, Quarter),
+			FVector2D(Quarter, Quarter)})
+		{
+			MeasureCell(Polygon, Nearby, Center + Offset, Quarter, InOutMaxCm, OutAt);
+		}
+	}
+
+	// 땅 위의 점에서 가장 가까운 땅 위의 정수 점까지 거리의 최댓값이다.
+	// - 실제 값이 MeasuredProjectionCm 이하면 실제보다 작지 않고, 많아야 0.02 cm 크다. 넘으면 MeasuredProjectionCm쯤으로 나온다.
+	double GetMaxProjection(const TArray<FNavPolygon>& Polygons, FVector2D& OutAt)
+	{
+		const auto GetBounds = [](const FNavPolygon& Polygon)
+			{
+				FBox2D Bounds(ForceInit);
+				for (const FIntPoint& Vertex : Polygon.Vertices)
+				{
+					Bounds += FVector2D(Vertex);
+				}
+				return Bounds;
+			};
+
+		// 네 꼭짓점이 모두 땅인 1 cm 칸의 최댓값이다. 넘을 수 있는 칸은 꼭짓점이 땅 밖인 칸이고, 거기에는 폴리곤의 변이 지난다.
+		double MaxCm = UE_DOUBLE_INV_SQRT_2;
+		for (const FNavPolygon& Polygon : Polygons)
+		{
+			// 칸의 꼭짓점과 GetProjection이 살펴보는 점까지 덮는 폴리곤들이다.
+			const FBox2D Reach = GetBounds(Polygon).ExpandBy(MeasuredProjectionCm + 3.);
+			TArray<const FNavPolygon*> Nearby;
+			for (const FNavPolygon& Other : Polygons)
+			{
+				if (Reach.Intersect(GetBounds(Other)))
+				{
+					Nearby.Add(&Other);
+				}
+			}
+
+			TSet<FIntPoint> Cells;
+			for (int32 Index = 0; Index < Polygon.Vertices.Num(); ++Index)
+			{
+				const FVector2D Start(Polygon.Vertices[Index]);
+				const FVector2D End(Polygon.Vertices[(Index + 1) % Polygon.Vertices.Num()]);
+				const int32 StepCount = FMath::CeilToInt32(FVector2D::Distance(Start, End) * 2.);
+				for (int32 Step = 0; Step <= StepCount; ++Step)
+				{
+					const FVector2D Point = FMath::Lerp(Start, End, static_cast<double>(Step) / StepCount);
+					const FIntPoint Cell(FMath::FloorToInt32(Point.X), FMath::FloorToInt32(Point.Y));
+					for (int32 Side = 0; Side < 9; ++Side)
+					{
+						Cells.Add(Cell + FIntPoint(Side % 3 - 1, Side / 3 - 1));
+					}
+				}
+			}
+			for (const FIntPoint& Cell : Cells)
+			{
+				if (!IsWalkable(Nearby, Cell) || !IsWalkable(Nearby, Cell + FIntPoint(1, 0)) ||
+					!IsWalkable(Nearby, Cell + FIntPoint(0, 1)) || !IsWalkable(Nearby, Cell + FIntPoint(1, 1)))
+				{
+					MeasureCell(Polygon, Nearby, FVector2D(Cell) + FVector2D(0.5), 0.5, MaxCm, OutAt);
+				}
+			}
+		}
+		return MaxCm;
+	}
+
 	TArray<uint8> MakeFileBytes(uint32 MapId, const TArray<FNavPolygon>& Polygons)
 	{
 		TArray<FIntPoint> Vertices;
@@ -442,11 +582,19 @@ int32 UMMOExportNavMeshCommandlet::Main(const FString& Params)
 			return Fail(FString::Printf(TEXT("polygons_overlap map=%u x=%d y=%d"), MapId, OverlapAt.X, OverlapAt.Y));
 		}
 
+		FVector2D FarthestAt = FVector2D::ZeroVector;
+		const double ProjectionCm = GetMaxProjection(Polygons, FarthestAt);
+		if (ProjectionCm > MaxProjectionCm)
+		{
+			return Fail(FString::Printf(TEXT("ground_too_sharp map=%u x=%.1f y=%.1f projection_cm=%.2f measured_up_to_cm=%.1f "
+				"limit_cm=%.1f"), MapId, FarthestAt.X, FarthestAt.Y, ProjectionCm, MeasuredProjectionCm, MaxProjectionCm));
+		}
+
 		Files.Emplace(FPaths::Combine(OutDir, FString::Printf(TEXT("%u.navmesh"), MapId)),
 			MakeFileBytes(MapId, Polygons));
 		UE_LOG(LogTemp, Display, TEXT("event=navmesh_level_read map=%u level=%s polygons=%d unreachable=%d vertices_per_polygon=%.1f "
-			"max_rounding_cm=%.3f bytes=%d"), MapId, *LevelPath, Polygons.Num(), ReadCount - Polygons.Num(),
-			static_cast<double>(VertexSlots) / Polygons.Num(), MaxRoundingCm, Files.Last().Value.Num());
+			"max_rounding_cm=%.3f max_projection_cm=%.2f bytes=%d"), MapId, *LevelPath, Polygons.Num(), ReadCount - Polygons.Num(),
+			static_cast<double>(VertexSlots) / Polygons.Num(), MaxRoundingCm, ProjectionCm, Files.Last().Value.Num());
 	}
 
 	for (const TPair<FString, TArray<uint8>>& File : Files)

@@ -291,6 +291,29 @@ namespace
 		Expect(!needle.Raycast(tip, {1000, 8}), "projected needle point is inside");
 	}
 
+	void CheckWalkStraight()
+	{
+		const CNavMesh navMesh = MakeNavMesh(MakeOneObstacle());
+		Expect(navMesh.Raycast({301, 500}, {501, 300}), "cutting the corner by 1 cm is blocked");
+		Expect(navMesh.CanWalkStraight({301, 500}, {501, 300}), "cutting the corner by 1 cm is walkable");
+		Expect(!navMesh.CanWalkStraight({305, 500}, {505, 300}), "cutting the corner deeper is not walkable");
+		Expect(!navMesh.CanWalkStraight({300, 500}, {700, 500}), "through the obstacle is not walkable");
+		Expect(!navMesh.CanWalkStraight({300, 400}, {500, 401}), "end off the ground is not walkable");
+		Expect(navMesh.CanWalkStraight({399.5, 400.3}, {300, 400}), "start is a walking position");
+
+		// 뾰족한 끝이 100 cm 떨어진 땅을 가리킨다. 끝이 가늘어도 그 너머가 땅에 가깝지는 않다.
+		const CNavMesh pointed = MakeNavMesh({SNavPolygon{{{0, 0}, {1000, 5}, {0, 10}}, {}}, MakeRectangle(1100, 0, 1200, 10)});
+		Expect(!pointed.CanWalkStraight({900, 5}, {1150, 5}), "beyond a sharp tip is not walkable");
+
+		// 6시간 시험(20261224-0058)에서 거절된 두 요청의 서버 좌표와 클라이언트 좌표다. 나무 모서리를 0.05 cm 스친다.
+		CNavMesh forest;
+		Expect(forest.Load(kForestPath, 2), "forest loads");
+		Expect(forest.Raycast({897, -1205}, {881, -1190}), "grazing the first tree is blocked");
+		Expect(forest.CanWalkStraight({897, -1205}, {881, -1190}), "grazing the first tree is walkable");
+		Expect(forest.Raycast({-2513, 1830}, {-2532, 1841}), "grazing the second tree is blocked");
+		Expect(forest.CanWalkStraight({-2513, 1830}, {-2532, 1841}), "grazing the second tree is walkable");
+	}
+
 	// 숲 파일을 CNavMesh와 따로 읽는다. 폴리곤을 격자 없이 모두 비교하는 데 쓴다.
 	[[nodiscard]]
 	std::vector<SNavPolygon> ReadForest()
@@ -371,6 +394,8 @@ namespace
 		double maxProjectedCm = 0.0;
 		std::size_t cornerCount = 0;
 		std::size_t maxCornerCount = 0;
+		std::size_t grazeCount = 0;
+		std::uniform_real_distribution<double> unit(0.0, 1.0);
 		for (std::size_t index = 0; index + 1 < points.size(); ++index)
 		{
 			const SCoord2D start = points[index];
@@ -382,6 +407,20 @@ namespace
 			SCoord2D position = start;
 			for (const SCoord2D target : path)
 			{
+				// 한 구간 위에 서버와 클라이언트가 있다. 클라이언트가 ProjectPoint로 옮긴 자리를 알려도 서버가 갈 수 있어야 한다.
+				for (std::int32_t sample = 0; sample < 100; ++sample)
+				{
+					const double serverRatio = unit(random);
+					const double clientRatio = std::min(1.0, serverRatio + unit(random) * 150.0 / GetDistance(position, target));
+					const SCoord2D server = GameCoreLib::Geometry::Lerp(position, target, serverRatio);
+					const SCoord2D client = navMesh.ProjectPoint(GameCoreLib::Geometry::Lerp(position, target, clientRatio));
+					if (navMesh.Raycast(navMesh.ProjectPoint(server), client))
+					{
+						++grazeCount;
+						Expect(navMesh.CanWalkStraight(server, client), "a point on the same segment is reachable");
+					}
+				}
+
 				GameCoreLib::Movement::CMovementComponent movement;
 				movement.SetDestination(target);
 				while (const auto next = movement.Update(position, 450.0, 0.05))
@@ -399,10 +438,10 @@ namespace
 		}
 		std::printf("forest paths: %zu, corners per path %.2f (max %zu), walking position to ProjectPoint max %.3f cm\n", points.size() - 1,
 			static_cast<double>(cornerCount) / static_cast<double>(points.size() - 1), maxCornerCount, maxProjectedCm);
+		std::printf("forest segments blocked only by rounding: %zu\n", grazeCount);
 
 		// 3. 폴리곤의 모서리마다 안쪽으로 조금씩 들어간 점과 변 위의 점에서도 잰다. 뾰족한 모서리가 가장 멀다.
 		double maxCornerCm = 0.0;
-		std::uniform_real_distribution<double> unit(0.0, 1.0);
 		for (const SNavPolygon& polygon : polygons)
 		{
 			for (std::size_t index = 0; index < polygon.m_vertices.size(); ++index)
@@ -424,6 +463,7 @@ namespace
 			}
 		}
 		std::printf("forest corners: point to ProjectPoint max %.3f cm\n", maxCornerCm);
+		Expect(std::max(maxProjectedCm, maxCornerCm) <= GameCoreLib::Navigation::kMaxProjectionCm, "ProjectPoint stays within the limit");
 
 		// 4. 걸리는 시간. 두 점의 직선거리가 10 m 이내인 쌍과 100 m 이내인 쌍을 따로 잰다.
 		for (const double rangeCm : {1000.0, 10000.0})
@@ -470,6 +510,7 @@ int main(void)
 	CheckRing();
 	CheckPocket();
 	CheckProjectPoint();
+	CheckWalkStraight();
 	CheckForest();
 	if (g_failures == 0)
 	{

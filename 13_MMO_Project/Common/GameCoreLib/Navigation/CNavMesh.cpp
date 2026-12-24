@@ -438,6 +438,32 @@ namespace GameCoreLib::Navigation
 		return covered < SRatio{1, 1};
 	}
 
+	bool CNavMesh::CanWalkStraight(Geometry::SCoord2D start, Geometry::SCoord2D end) const
+	{
+		// 1. 막히지 않았으면 바로 끝난다. 대부분 여기서 끝난다.
+		if (!Raycast(ProjectPoint(start), end))
+		{
+			return true;
+		}
+
+		if (!isInside(Geometry::RoundToCm(end)))
+		{
+			return false;
+		}
+
+		// 2. 막혔으면 직선이 땅에서 얼마나 벗어나는지 1 cm보다 촘촘하게 잰다. 점 사이에서는 0.5 cm까지 더 벗어날 수 있다.
+		const std::int32_t stepCount = static_cast<std::int32_t>(Geometry::GetDistance(start, end)) + 1;
+		for (std::int32_t step = 0; step < stepCount; ++step)
+		{
+			const Geometry::SCoord2D point = Geometry::Lerp(start, end, static_cast<double>(step) / stepCount);
+			if (Geometry::GetDistance(point, findNearest(point)) > kMaxProjectionCm)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	std::vector<Geometry::SCoord2D> CNavMesh::FindPath(Geometry::SCoord2D start, Geometry::SCoord2D end) const
 	{
 		const Geometry::SIntCoord2D from = Geometry::RoundToCm(start);
