@@ -31,6 +31,16 @@ namespace GameServer::Object::Monster
 		void 		OnDeath() override;
 
 		[[nodiscard]]
+		GameData::EObjectType 		GetEnemyType() const noexcept override;
+		[[nodiscard]]
+		std::optional<PlayerId> 	GetSelfPlayerId() const noexcept override;
+		[[nodiscard]]
+		uint32 						GetSkillRangeToleranceCm() const noexcept override;
+		// 응답을 보낼 플레이어가 없으므로 늘 true다. 몬스터 AI를 붙이면 결과를 AI에 알린다.
+		[[nodiscard]]
+		bool 						OnSkillResult(GameData::EResultCode result, const Game::SReqSkill &request) override;
+
+		[[nodiscard]]
 		Game::SObjectDataUPtr MakeSpawnData() const override;
 
 	private:

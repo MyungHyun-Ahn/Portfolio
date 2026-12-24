@@ -35,9 +35,9 @@ namespace GameServer::Object::SkillObject
 		void OnTriggerExit(NetEntityId targetId) override;
 
 	protected:
-		// position은 객체의 처음 좌표다(지속 범위는 범위의 기준점, 투사체는 쏜 자리).
+		// position은 객체의 처음 좌표다(지속 범위는 범위의 기준점, 투사체는 쏜 자리). targetType은 이 객체가 맞힐 종류다(시전자의 GetEnemyType).
 		CSkillObject(GameData::EObjectType objectType, GameCoreLib::Geometry::SCoord2D position,
-			const GameData::Server::Skill::SSkillRow &skill, NetEntityId casterId, uint32 requestId);
+			const GameData::Server::Skill::SSkillRow &skill, GameData::EObjectType targetType, NetEntityId casterId, uint32 requestId);
 
 		// 스폰 내용의 공통 필드와 시전자·스킬 칸을 채운다. 파생 타입의 MakeSpawnData()에서 호출한다.
 		// 스킬 객체의 스폰 타입(S<종류>ObjectData)은 모두 m_casterId와 m_skillId를 갖는다.
@@ -50,7 +50,7 @@ namespace GameServer::Object::SkillObject
 		}
 
 		// 겹침 목록의 ID를 맞을 대상으로 바꾼다. 앞에서부터 maxCount개까지다.
-		// 방금 갱신한 겹침의 ID만 넘긴다. 이 프레임의 살아 있는 몬스터라 모두 찾는다.
+		// 방금 갱신한 겹침의 ID만 넘긴다. 이 프레임의 살아 있는 대상이라 모두 찾는다.
 		[[nodiscard]]
 		std::vector<Object::CUnit *> 	collectTargets(const Map::CMap &map, const NetEntityIdVec &targetIds, size_t maxCount) const;
 

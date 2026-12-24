@@ -1,10 +1,10 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Skill/CSkillManager.h"
 #include "Object/CUnit.h"
 #include "Object/Component/CTriggerComponent.h"
 #include "Object/SkillObject/CSkillObject.h"
 #include "Object/SkillObject/CProjectile.h"
-#include "Skill/CSkillManager.h"
 #include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
@@ -13,9 +13,9 @@
 
 namespace GameServer::Object::SkillObject
 {
-	CProjectile::CProjectile(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Geometry::SCoord2D start, NetEntityId casterId,
-		uint32 requestId)
-		: CSkillObject(GameData::EObjectType::Projectile, start, skill, casterId, requestId)
+	CProjectile::CProjectile(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Geometry::SCoord2D start,
+		GameData::EObjectType targetType, NetEntityId casterId, uint32 requestId)
+		: CSkillObject(GameData::EObjectType::Projectile, start, skill, targetType, casterId, requestId)
 		, m_remainingHitCount(skill.GetMaxTargetCount())
 	{
 	}
@@ -35,7 +35,7 @@ namespace GameServer::Object::SkillObject
 
 		// 2. 이번 스텝에 지나간 구간(캡슐)으로 겹침을 갱신하고, 새로 들어온 대상을 맞힌다.
 		//    지금 위치의 원으로 보면 한 프레임에 몸보다 멀리 나가는 빠른 투사체가 대상을 건너뛴다.
-		//    트리거는 몬스터만 찾으므로 투사체가 아직 이전 섹터에 등록돼 있어도 된다.
+		//    트리거는 맞힐 대상이 등록된 섹터만 본다. 투사체 자신은 아직 이전 섹터에 등록돼 있어도 된다.
 		const GameCoreLib::Geometry::SShape segment = GameCoreLib::Geometry::MakeCapsule(oldPosition, GetPosition(),
 			static_cast<double>(m_pSkill->GetProjectileRadiusCm()));
 		m_trigger.SetArea(segment);

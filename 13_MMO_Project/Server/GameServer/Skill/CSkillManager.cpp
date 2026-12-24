@@ -1,12 +1,11 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Skill/CSkillManager.h"
 #include "Object/CUnit.h"
 #include "Object/Component/CTriggerComponent.h"
 #include "Object/SkillObject/CSkillObject.h"
 #include "Object/SkillObject/CAreaEffect.h"
 #include "Object/SkillObject/CProjectile.h"
-#include "Skill/CSkillManager.h"
-#include "Object/Character/CCharacter.h"
 #include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
@@ -40,10 +39,10 @@ namespace GameServer::Skill
 		if (result != GameData::EResultCode::Success)
 		{
 			MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
-				L"event=skill_rejected player_id=%llu request_id=%u skill_id=%u target_id=%llu result=%u | 스킬 요청을 거절했습니다.",
-				static_cast<uint64>(m_owner.GetPlayerId()), request.m_requestId, request.m_skillId, request.m_targetId,
+				L"event=skill_rejected caster_id=%llu request_id=%u skill_id=%u target_id=%llu result=%u | 스킬 요청을 거절했습니다.",
+				static_cast<uint64>(m_owner.GetNetEntityId()), request.m_requestId, request.m_skillId, request.m_targetId,
 				static_cast<uint32>(result));
-			return map.SendToPlayer(m_owner.GetPlayerId(), Game::MakePacketResSkill(result, request.m_requestId, request.m_skillId, 0, 0));
+			return m_owner.OnSkillResult(result, request);
 		}
 
 		// 검사를 통과했는데 시전 중이면 허용 오차 안에 끝날 시전이다(checkSkill). 그 시전을 먼저 발동한 뒤 새 스킬을 승인한다.
@@ -61,13 +60,9 @@ namespace GameServer::Skill
 			m_owner.LockMove(now + std::chrono::milliseconds{pSkill->GetMoveLockMs()});
 		}
 
-		// ReqSkill의 응답은 스킬의 승인 여부이다. 기준점은 지금 시전자의 서버 좌표이고 발동까지 고정한다.
+		// 결과는 스킬의 승인 여부이다. 기준점은 지금 시전자의 서버 좌표이고 발동까지 고정한다.
 		const auto origin = m_owner.GetPosition();
-		// 서버 좌표를 반올림만 하면 벽 안일 수 있으므로 땅 위의 점을 골라 보낸다.
-		// 이동 잠금이 있는 스킬이면 클라이언트는 이 좌표에 캐릭터를 세우고, 잠금이 끝나면 여기서 다시 출발한다.
-		const auto standing = GameCoreLib::Geometry::RoundToCm(map.GetNavMesh().ProjectPoint(origin));
-		if (!map.SendToPlayer(m_owner.GetPlayerId(), Game::MakePacketResSkill(GameData::EResultCode::Success, request.m_requestId,
-			request.m_skillId, standing.m_xCm, standing.m_yCm)))
+		if (!m_owner.OnSkillResult(GameData::EResultCode::Success, request))
 		{
 			return false;
 		}
@@ -83,7 +78,7 @@ namespace GameServer::Skill
 		// 발동은 끝나는 시각이 지난 프레임에 OnUpdate가 한다.
 		map.SendToPlayersInView(origin, Game::MakePacketNotiSkillCast(static_cast<uint64>(m_owner.GetNetEntityId()), request.m_skillId,
 			GameCoreLib::Geometry::RoundToCm(origin.m_xCm), GameCoreLib::Geometry::RoundToCm(origin.m_yCm),
-			request.m_aimXCm, request.m_aimYCm), m_owner.GetPlayerId());
+			request.m_aimXCm, request.m_aimYCm), m_owner.GetSelfPlayerId());
 		m_cast = SCast{request, pSkill, now + std::chrono::milliseconds{pSkill->GetCastTimeMs()}, origin};
 		return true;
 	}
@@ -99,6 +94,11 @@ namespace GameServer::Skill
 		// 발동 뒤에 갱신하므로 방금 놓은 지속 범위도 이 프레임에 첫 틱이 나고, 방금 쏜 투사체도 이 프레임에 한 스텝 나간다.
 		// 플레이어가 이동 요청을 받은 프레임에 한 스텝 걷는 것과 같다.
 		updateSkillObjects(tickSeconds);
+	}
+
+	bool CSkillManager::IsCasting() const noexcept
+	{
+		return m_cast.has_value();
 	}
 
 	void CSkillManager::CancelCast() noexcept
@@ -144,7 +144,7 @@ namespace GameServer::Skill
 			return EResultCode::SkillCooldown;
 		}
 
-		const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
+		const double reachToleranceCm = static_cast<double>(m_owner.GetSkillRangeToleranceCm());
 
 		// 범위 스킬(AutoTarget, NonTarget 즉발) 중 방향이 필요한 모양(부채꼴, 직사각형)은 조준점으로 방향을 정한다.
 		// 조준점이 시전자의 서버 좌표와 같으면 방향이 없어 거절한다. 원은 방향이 없어 같은 좌표여도 된다.
@@ -166,7 +166,7 @@ namespace GameServer::Skill
 				return EResultCode::Rejected;
 			}
 
-			// 조준점에 놓는 범위(Point)는 조준점이 사거리 안이어야 한다. 시전자의 서버 좌표가 클라이언트가 본 위치와 다를 수 있어 허용 오차를 둔다.
+			// 조준점에 놓는 범위(Point)는 조준점이 사거리 안이어야 한다. 소유 객체의 허용 오차만큼 봐준다.
 			if (pSkill->GetAreaAnchor() == GameData::SkillAreaAnchor::Point &&
 				!GameCoreLib::Geometry::IsInCircle(m_owner.GetPosition(), static_cast<double>(pSkill->GetCastRangeCm()), aim,
 					reachToleranceCm))
@@ -177,8 +177,8 @@ namespace GameServer::Skill
 			return EResultCode::Success;
 		}
 
-		// Target: 대상이 살아 있는 몬스터이면 사거리 안이어야 한다. 몸이 사거리에 걸치면 닿는다.
-		// 대상이 맵에 없으면(방금 죽은 몬스터 등) 거절하지 않는다. 승인하고 빗나간다. 맞을지는 발동할 때 다시 본다.
+		// Target: 때릴 수 있는 살아 있는 대상이면 사거리 안이어야 한다. 몸이 사거리에 걸치면 닿는다.
+		// 대상이 맵에 없거나 죽었으면 거절하지 않는다. 승인하고 빗나간다. 맞을지는 발동할 때 다시 본다.
 		const Object::CUnit *const pTarget = findTarget(static_cast<NetEntityId>(request.m_targetId));
 		if (pTarget != nullptr && !isInCastRange(*pSkill, m_owner.GetPosition(), *pTarget))
 		{
@@ -241,11 +241,11 @@ namespace GameServer::Skill
 		map.SendToPlayersInView(m_owner.GetPosition(), Game::MakePacketNotiSkill(static_cast<uint64>(m_owner.GetNetEntityId()),
 			request.m_skillId, GameCoreLib::Geometry::RoundToCm(origin.m_xCm), GameCoreLib::Geometry::RoundToCm(origin.m_yCm),
 			aimXCm, aimYCm),
-			m_owner.GetPlayerId());
+			m_owner.GetSelfPlayerId());
 
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
-			L"event=skill_used player_id=%llu request_id=%u skill_id=%u target_id=%llu hit_count=%zu | 스킬을 사용했습니다.",
-			static_cast<uint64>(m_owner.GetPlayerId()), request.m_requestId, request.m_skillId, request.m_targetId, targets.size());
+			L"event=skill_used caster_id=%llu request_id=%u skill_id=%u target_id=%llu hit_count=%zu | 스킬을 사용했습니다.",
+			static_cast<uint64>(m_owner.GetNetEntityId()), request.m_requestId, request.m_skillId, request.m_targetId, targets.size());
 
 		// 맵에 객체를 남기는 스킬은 Skill 표의 SkillObjectType대로 객체를 만든다. 피해는 그 객체가 준다.
 		const std::optional<GameData::EObjectType> &skillObjectType = skill.GetSkillObjectType();
@@ -274,8 +274,8 @@ namespace GameServer::Skill
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
 		const GameCoreLib::Geometry::SCoord2D aim = getAim(request);
 		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
-		auto spAreaEffect = std::make_shared<Object::SkillObject::CAreaEffect>(skill, area, m_owner.GetNetEntityId(), request.m_requestId,
-			request.m_aimXCm, request.m_aimYCm);
+		auto spAreaEffect = std::make_shared<Object::SkillObject::CAreaEffect>(skill, area, m_owner.GetEnemyType(),
+			m_owner.GetNetEntityId(), request.m_requestId, request.m_aimXCm, request.m_aimYCm);
 
 		enterSkillObject(std::move(spAreaEffect));
 	}
@@ -290,7 +290,8 @@ namespace GameServer::Skill
 		const GameCoreLib::Geometry::SCoord2D direction = *GameCoreLib::Geometry::FindDirection(origin, aim);
 		const GameCoreLib::Geometry::SCoord2D destination =
 			map.ClipRayToBounds(origin, direction, static_cast<double>(skill.GetProjectileRangeCm()));
-		auto spProjectile = std::make_shared<Object::SkillObject::CProjectile>(skill, origin, m_owner.GetNetEntityId(), request.m_requestId);
+		auto spProjectile = std::make_shared<Object::SkillObject::CProjectile>(skill, origin, m_owner.GetEnemyType(),
+			m_owner.GetNetEntityId(), request.m_requestId);
 
 		// 맵에 넣기 전에 목적지를 줘서 스폰 통지에 이동 상태가 함께 간다. 받는 쪽은 주변 캐릭터처럼 시뮬레이션한다.
 		spProjectile->StartMove(destination);
@@ -333,16 +334,16 @@ namespace GameServer::Skill
 	{
 		const auto &map = *m_owner.GetMap();
 
-		// 지금 피해를 받는 것은 몬스터뿐이다.
 		Object::CObject *const pObject = map.FindObject(targetId);
-		if (pObject == nullptr || pObject->GetObjectType() != GameData::EObjectType::Monster)
+		if (pObject == nullptr || pObject->GetObjectType() != m_owner.GetEnemyType())
 		{
 			return nullptr;
 		}
 
-		// 보이지 않는 객체는 때릴 수 없다. 시전자에게는 맵에 없는 대상과 같다.
+		// 죽었거나 보이지 않는 객체는 때릴 수 없다. 시전자에게는 맵에 없는 대상과 같다.
+		// 캐릭터는 죽어도 맵에 남으므로 여기서 뺀다. 빼지 않으면 두 몬스터가 함께 때릴 때 이미 죽은 캐릭터가 또 죽는다.
 		Object::CUnit *const pUnit = static_cast<Object::CUnit *>(pObject);
-		if (!map.IsInView(m_owner.GetPosition(), pUnit->GetPosition()))
+		if (pUnit->IsDead() || !map.IsInView(m_owner.GetPosition(), pUnit->GetPosition()))
 		{
 			return nullptr;
 		}
@@ -353,12 +354,10 @@ namespace GameServer::Skill
 	std::vector<Object::CUnit *> CSkillManager::findAutoTargets(const GameData::Server::Skill::SSkillRow &skill,
 		const Game::SReqSkill &request, GameCoreLib::Geometry::SCoord2D origin) const
 	{
-		using GameData::Server::GameCheck::CGameCheckKeyTable;
-
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 범위가 만들어지는 것을 확인했다.
 		const GameCoreLib::Geometry::SCoord2D aim = getAim(request);
 		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
-		const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
+		const double reachToleranceCm = static_cast<double>(m_owner.GetSkillRangeToleranceCm());
 
 		std::vector<Object::CUnit *> targets;
 		targets.reserve(request.m_targetIds.size());
@@ -384,19 +383,19 @@ namespace GameServer::Skill
 		const GameCoreLib::Geometry::SCoord2D aim = getAim(request);
 		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 
-		// 1. 범위에 몸이 걸치는 살아 있는 몬스터를 순회 순서대로 MaxTargetCount까지 모으고 멈춘다(CMap::ForEachObjectInArea).
-		//    트리거와 같이 시전자의 시야와 상관없이 범위로만 판정한다. 시야 밖에서 맞은 몬스터의 피해 통지는 그 자리를 보는 플레이어만 받는다.
+		// 1. 범위에 몸이 걸치는 살아 있는 대상을 순회 순서대로 MaxTargetCount까지 모으고 멈춘다(CMap::ForEachObjectInArea).
+		//    트리거와 같이 시전자의 시야와 상관없이 범위로만 판정한다. 시야 밖에서 맞은 대상의 피해 통지는 그 자리를 보는 플레이어만 받는다.
 		//    도는 동안에는 객체를 바꾸지 않고 ID만 모은다.
 		const size_t maxCount = skill.GetMaxTargetCount();
 		std::vector<NetEntityId> targetIds;
 		targetIds.reserve(maxCount);
-		map.ForEachObjectInArea(area, GameData::EObjectType::Monster, [maxCount, &targetIds](const Object::CObject &object)
+		map.ForEachObjectInArea(area, m_owner.GetEnemyType(), [maxCount, &targetIds](const Object::CObject &object)
 		{
 			targetIds.push_back(object.GetNetEntityId());
 			return targetIds.size() < maxCount;
 		});
 
-		// 2. 모은 ID를 대상으로 바꾼다. 같은 상태에서 고른 살아 있는 몬스터이므로 모두 찾는다.
+		// 2. 모은 ID를 대상으로 바꾼다. 같은 상태에서 골랐으므로 모두 찾는다.
 		//    시야 밖 대상도 있으므로 시야를 보는 findTarget이 아니라 맵에서 바로 찾는다.
 		std::vector<Object::CUnit *> targets;
 		targets.reserve(targetIds.size());
@@ -409,10 +408,9 @@ namespace GameServer::Skill
 	}
 
 	bool CSkillManager::isInCastRange(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Geometry::SCoord2D origin,
-		const Object::CUnit &target) noexcept
+		const Object::CUnit &target) const noexcept
 	{
-		const double reachToleranceCm =
-			static_cast<double>(GameData::Server::GameCheck::CGameCheckKeyTable::GetSkillRangeToleranceCm());
+		const double reachToleranceCm = static_cast<double>(m_owner.GetSkillRangeToleranceCm());
 		return GameCoreLib::Geometry::IsInCircle(origin, static_cast<double>(skill.GetCastRangeCm()), target.GetPosition(),
 			static_cast<double>(target.GetBodyRadiusCm()) + reachToleranceCm);
 	}
@@ -493,14 +491,17 @@ namespace GameServer::Skill
 		}
 
 		// 3. 체력이 0이 된 대상은 죽는다. 피해 통지를 모두 보낸 뒤라 보는 플레이어는 hp 0을 퇴장보다 먼저 받는다.
-		//    리스폰을 예약하고 맵에서 빼서 퇴장을 알린다. 같은 프레임의 뒤따르는 요청은 이 대상을 찾지 못한다.
-		//    뺀 뒤에는 대상이 소멸할 수 있으므로 더 쓰지 않는다.
+		//    몬스터는 맵에서 빼서 퇴장을 알린다. 뺀 뒤에는 대상이 소멸할 수 있으므로 더 쓰지 않는다.
+		//    캐릭터는 쓰러진 채 맵에 남아 부활을 기다린다. 어느 쪽이든 같은 프레임의 뒤따르는 요청은 이 대상을 찾지 못한다.
 		for (size_t index = 0; index < targets.size(); ++index)
 		{
 			if (targets[index]->IsDead())
 			{
 				targets[index]->OnDeath();
-				map.LeaveObject(targets[index]->GetNetEntityId());
+				if (targets[index]->GetObjectType() == GameData::EObjectType::Monster)
+				{
+					map.LeaveObject(targets[index]->GetNetEntityId());
+				}
 			}
 		}
 	}

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Skill/CSkillManager.h"
 #include "Object/CUnit.h"
 #include "Object/Monster/CMonster.h"
 #include "Map/Spawner/CSpawner.h"
@@ -46,6 +47,26 @@ namespace GameServer::Object::Monster
 		{
 			m_pSpawner->EnqueueRespawn(GetMonsterId(), std::chrono::steady_clock::now());
 		}
+	}
+
+	GameData::EObjectType CMonster::GetEnemyType() const noexcept
+	{
+		return GameData::EObjectType::Character;
+	}
+
+	std::optional<PlayerId> CMonster::GetSelfPlayerId() const noexcept
+	{
+		return std::nullopt;
+	}
+
+	uint32 CMonster::GetSkillRangeToleranceCm() const noexcept
+	{
+		return 0;
+	}
+
+	bool CMonster::OnSkillResult(GameData::EResultCode, const Game::SReqSkill &)
+	{
+		return true;
 	}
 
 	Game::SObjectDataUPtr CMonster::MakeSpawnData() const

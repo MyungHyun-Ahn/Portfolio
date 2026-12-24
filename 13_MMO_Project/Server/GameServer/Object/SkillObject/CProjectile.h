@@ -17,13 +17,13 @@ namespace GameServer::Object::SkillObject
 	public:
 		// start는 시전을 승인할 때 고정한 시전자 좌표다. 만든 뒤 StartMove로 목적지를 주고 맵에 넣는다.
 		// 남은 관통 수는 Skill 표의 MaxTargetCount에서 시작한다.
-		CProjectile(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Geometry::SCoord2D start, NetEntityId casterId,
-			uint32 requestId);
+		CProjectile(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Geometry::SCoord2D start,
+			GameData::EObjectType targetType, NetEntityId casterId, uint32 requestId);
 
 		[[nodiscard]]
 		Game::SObjectDataUPtr 	MakeSpawnData() const override;
 
-		// 한 스텝 움직이고, 지나간 구간에 새로 들어온 몬스터를 맞힌다. 관통 수를 다 썼으면 섹터를 옮기지 않고 Finished다.
+		// 한 스텝 움직이고, 지나간 구간에 새로 들어온 대상을 맞힌다. 관통 수를 다 썼으면 섹터를 옮기지 않고 Finished다.
 		// 아니면 섹터가 바뀌었을 때 옮기고, 목적지에 닿았으면 Finished다.
 		[[nodiscard]]
 		EUpdateResult 			UpdateSkill(Skill::CSkillManager &manager, Map::CMap &map, double tickSeconds) override;
@@ -32,7 +32,7 @@ namespace GameServer::Object::SkillObject
 		void OnTriggerEnter(NetEntityId targetId) override;
 
 	private:
-		// 겹침에 새로 들어온 몬스터를 이번에 지나간 구간(segment)에서 몸이 먼저 닿은 순으로 남은 관통 수만큼 맞힌다.
+		// 겹침에 새로 들어온 대상을 이번에 지나간 구간(segment)에서 몸이 먼저 닿은 순으로 남은 관통 수만큼 맞힌다.
 		// 트리거를 갱신한 바로 뒤에 부른다.
 		void 					hitEnteredTargets(Skill::CSkillManager &manager, const Map::CMap &map,
 								const GameCoreLib::Geometry::SShape &segment);

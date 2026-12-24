@@ -2,7 +2,7 @@
 
 namespace GameServer::Object
 {
-	// 체력이 있고 스킬에 맞을 수 있는 객체(캐릭터, 몬스터)의 공통 부모다. 스킬의 대상은 이 타입으로만 다룬다.
+	// 체력이 있고 스킬을 쓰고 맞는 객체(캐릭터, 몬스터)의 공통 부모다. 스킬의 시전자와 대상은 이 타입으로만 다룬다.
 	// 능력치는 종류와 상관없이 여기서 관리한다. 만들 때 캐릭터는 기록에서, 몬스터는 Monster 표에서 읽은 값을 받는다.
 	// 객체를 소유한 콘텐츠의 워커에서만 쓴다.
 	class CUnit : public CObject
@@ -31,6 +31,34 @@ namespace GameServer::Object
 		// 피해로 체력이 0이 되면 부른다. 죽었을 때 할 일은 종류마다 다르다.
 		virtual void 	OnDeath() = 0;
 
+		// 이 객체의 스킬 상태와 스킬 사용을 맡는다.
+		[[nodiscard]]
+		Skill::CSkillManager &GetSkillManager() noexcept;
+
+		// 지금 자리에 세우고 until까지 움직이지 못하게 한다(스킬의 이동 잠금). 맵에 등록된 객체만 부른다.
+		// 이동 중이었으면 주변 플레이어에게 정지를 알린다. 본인은 뺀다. 본인은 잠근 쪽의 응답(ResSkill의 기준점)으로 멈춘 자리를 안다.
+		void 			LockMove(TimePoint until);
+		void 			UnlockMove() noexcept;
+		// 이동 잠금이 끝나는 시각이다. 잠근 적이 없으면 처음 값(과거)이다. 잠겼는지는 부르는 쪽이 판단한다.
+		// 플레이어의 이동 요청은 도착 시각의 차이만큼 봐주고, 서버가 직접 움직이는 객체는 이 시각을 그대로 쓴다.
+		[[nodiscard]]
+		TimePoint 		GetMoveLockedUntil() const noexcept;
+
+		// 아래 네 함수는 CSkillManager가 부른다. 스킬 처리에서 소유 객체의 종류마다 다른 부분이다.
+		// - 스킬로 때릴 수 있는 객체 종류다. CUnit을 상속한 종류(캐릭터, 몬스터)여야 한다.
+		[[nodiscard]]
+		virtual GameData::EObjectType 		GetEnemyType() const noexcept = 0;
+		// - 자기 행동을 알리는 통지에서 뺄 본인이다. 플레이어가 아니면 빈 값이다.
+		[[nodiscard]]
+		virtual std::optional<PlayerId> 	GetSelfPlayerId() const noexcept = 0;
+		// - 사거리와 범위 판정의 허용 오차다. 클라이언트가 본 위치와 서버 좌표의 차이를 봐주는 값이라, 서버가 직접 움직이는 객체는 0이다.
+		[[nodiscard]]
+		virtual uint32 						GetSkillRangeToleranceCm() const noexcept = 0;
+		// - 스킬을 승인했는지(Success) 거절했는지(그 밖의 값) 알린다. 승인은 이동을 잠근 뒤, 발동하기 전에 알린다.
+		//   false면 호출부가 연결을 끊는다: 플레이어에게 보낼 응답이 송신 큐에 접수되지 않았다.
+		[[nodiscard]]
+		virtual bool 						OnSkillResult(GameData::EResultCode result, const Game::SReqSkill &request) = 0;
+
 	protected:
 		CUnit(GameData::EObjectType objectType, GameCoreLib::Geometry::SCoord2D position, uint32 hp, uint32 maxHp,
 			uint32 attack, uint32 defense) noexcept;
@@ -41,5 +69,9 @@ namespace GameServer::Object
 		uint32 			m_maxHp;
 		uint32 			m_attack;
 		uint32 			m_defense;
+
+		Skill::CSkillManager 	m_skillManager;
+		// 이 시각까지 움직이지 못한다. 잠근 적이 없으면 처음 값(과거)이다.
+		TimePoint 				m_moveLockedUntil{};
 	};
 }

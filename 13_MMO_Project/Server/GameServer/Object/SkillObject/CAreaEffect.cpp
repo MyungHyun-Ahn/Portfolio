@@ -8,8 +8,8 @@
 namespace GameServer::Object::SkillObject
 {
 	CAreaEffect::CAreaEffect(const GameData::Server::Skill::SSkillRow &skill, const GameCoreLib::Geometry::SShape &area,
-		NetEntityId casterId, uint32 requestId, int32 aimXCm, int32 aimYCm)
-		: CSkillObject(GameData::EObjectType::AreaEffect, area.m_origin, skill, casterId, requestId)
+		GameData::EObjectType targetType, NetEntityId casterId, uint32 requestId, int32 aimXCm, int32 aimYCm)
+		: CSkillObject(GameData::EObjectType::AreaEffect, area.m_origin, skill, targetType, casterId, requestId)
 		, m_aimXCm(aimXCm)
 		, m_aimYCm(aimYCm)
 		, m_nextTickAt(std::chrono::steady_clock::now())
@@ -37,8 +37,8 @@ namespace GameServer::Object::SkillObject
 			return EUpdateResult::Finished;
 		}
 
-		// 2. 겹침을 갱신한다. 틱 시각이 지났으면 지금 겹친 몬스터에게 순회 순서대로 MaxTargetCount까지 피해를 준다.
-		//    장판마다 겹침 갱신과 틱을 이어서 하므로, 앞 장판이 죽인 몬스터는 뒤 장판의 겹침에서 빠진다.
+		// 2. 겹침을 갱신한다. 틱 시각이 지났으면 지금 겹친 대상에게 순회 순서대로 MaxTargetCount까지 피해를 준다.
+		//    장판마다 겹침 갱신과 틱을 이어서 하므로, 앞 장판이 죽인 대상은 뒤 장판의 겹침에서 빠진다.
 		m_trigger.Update(map);
 		if (consumeTick(now))
 		{

@@ -482,6 +482,15 @@ def run_hidden_target(executable, workspace, data):
         server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
                                   stdout=log, stderr=subprocess.STDOUT)
         try:
+            # 먼저 한 명이 필드를 만들고 나간다. 몬스터가 NetEntityId를 먼저 받아, 아래 시전자의 PlayerId와 NetEntityId가 달라진다.
+            with connect(port, server) as opener:
+                opener.settimeout(5)
+                send_login(opener, '410')
+                assert read_login(opener)[0] == 0
+                opener.sendall(world_move_frame(FIELD_MAP_ID, 0))
+                assert read_packet(opener)[:3] == ('world_move', 0, FIELD_MAP_ID)
+                for spawner in (VISIBLE, HIDDEN):
+                    wait_spawn_logs(server, log_path, spawner[0], 4)
             with connect(port, server) as peer:
                 peer.settimeout(5)
                 send_login(peer, '411')
@@ -497,6 +506,7 @@ def run_hidden_target(executable, workspace, data):
                 assert {packet[1] for packet in listed} == {entity for _, entity, _, _ in spawned[VISIBLE[0]]}, listed
                 kind, result, entity, x_cm, y_cm = read_packet(peer)
                 assert (kind, result, x_cm, y_cm) == ('completion', 0, *SPAWN)
+                assert entity != player_id, 'the caster_id check below needs different ids'
 
                 # 보이지 않는 몬스터: 승인되고 빗나간다. 시전자는 그 몬스터의 피해 통지를 받을 수 없으므로 서버 로그로 확인한다.
                 peer.sendall(skill_frame(1, SLASH, hyena[HIDDEN[0]], (0, 0), []))
@@ -520,9 +530,9 @@ def run_hidden_target(executable, workspace, data):
                 assert_silent(peer, 'hits on monsters out of view go only to their viewers')
                 # 숨은 몬스터의 피해 통지는 그 섹터로 가므로 시전자가 받지 못한다. 맞은 수는 서버 로그로 확인한다(보이는 4 + 숨은 4).
                 # 로그는 따로 쓰이므로 종료 전에 세 줄이 다 나올 때까지 기다린다.
-                expected = (f'event=skill_used player_id={player_id} request_id=1 skill_id=1 target_id={hyena[HIDDEN[0]]} hit_count=0',
-                            f'event=skill_used player_id={player_id} request_id=2 skill_id=1 target_id={hyena[VISIBLE[0]]} hit_count=1',
-                            f'event=skill_used player_id={player_id} request_id=3 skill_id={SPIN} target_id=0 hit_count=8')
+                expected = (f'event=skill_used caster_id={entity} request_id=1 skill_id=1 target_id={hyena[HIDDEN[0]]} hit_count=0',
+                            f'event=skill_used caster_id={entity} request_id=2 skill_id=1 target_id={hyena[VISIBLE[0]]} hit_count=1',
+                            f'event=skill_used caster_id={entity} request_id=3 skill_id={SPIN} target_id=0 hit_count=8')
                 deadline = time.monotonic() + 5
                 while not all(line in log_path.read_text(encoding='utf-8', errors='replace') for line in expected):
                     assert time.monotonic() < deadline, 'the skill logs did not appear'

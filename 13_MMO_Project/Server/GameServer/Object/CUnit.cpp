@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Skill/CSkillManager.h"
 #include "Object/CUnit.h"
 
 namespace GameServer::Object
@@ -11,6 +12,7 @@ namespace GameServer::Object
 		, m_maxHp(maxHp)
 		, m_attack(attack)
 		, m_defense(defense)
+		, m_skillManager(*this)
 	{
 	}
 
@@ -43,5 +45,31 @@ namespace GameServer::Object
 	bool CUnit::IsDead() const noexcept
 	{
 		return m_hp == 0;
+	}
+
+	Skill::CSkillManager &CUnit::GetSkillManager() noexcept
+	{
+		return m_skillManager;
+	}
+
+	void CUnit::LockMove(TimePoint until)
+	{
+		// 잠금이 겹치면 늦게 끝나는 쪽을 남긴다. 긴 잠금 뒤에 짧은 잠금 스킬을 써도 앞의 잠금이 줄지 않는다. 클라이언트도 더 긴 잠금을 유지한다.
+		m_moveLockedUntil = (std::max)(m_moveLockedUntil, until);
+		if (GetDestination())
+		{
+			StopMove();
+			notifyMoveStop(GetSelfPlayerId());
+		}
+	}
+
+	void CUnit::UnlockMove() noexcept
+	{
+		m_moveLockedUntil = {};
+	}
+
+	TimePoint CUnit::GetMoveLockedUntil() const noexcept
+	{
+		return m_moveLockedUntil;
 	}
 }
