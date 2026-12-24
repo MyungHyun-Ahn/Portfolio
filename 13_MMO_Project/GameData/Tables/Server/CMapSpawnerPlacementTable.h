@@ -14,6 +14,7 @@ namespace GameData::Server::Placement
 
 		// 확장 행은 종류가 Spawner인 공통 배치 행과 있는 스포너 종류를 가리켜야 한다.
 		// 스폰 범위(중심 ± 반경)는 맵 경계 안에 들어가야 한다. 스포너는 뽑은 좌표를 경계로 자르지 않는다.
+		// 중심은 걸을 수 있는 땅 위여야 한다. 스포너는 땅 위의 점이 나올 때까지 다시 뽑으므로, 범위 안에 땅이 있어야 끝난다.
 		[[nodiscard]]
 		bool Validate() const override
 		{
@@ -31,6 +32,10 @@ namespace GameData::Server::Placement
 				if (pMap == nullptr ||
 					pPlacement->GetXCm() - radius < pMap->GetMinXCm() || pPlacement->GetXCm() + radius > pMap->GetMaxXCm() ||
 					pPlacement->GetYCm() - radius < pMap->GetMinYCm() || pPlacement->GetYCm() + radius > pMap->GetMaxYCm())
+				{
+					return false;
+				}
+				if (!World::CMapTable::FindNavMesh(pPlacement->GetMapId())->IsWalkable({pPlacement->GetXCm(), pPlacement->GetYCm()}))
 				{
 					return false;
 				}

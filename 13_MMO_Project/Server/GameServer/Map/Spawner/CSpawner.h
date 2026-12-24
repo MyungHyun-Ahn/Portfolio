@@ -20,10 +20,10 @@ namespace GameServer::Map::Spawner
 		void 					EnqueueRespawn(uint32 monsterId, TimePoint now);
 
 	private:
-		// 반경 안의 정수 cm 좌표를 고르게 하나 뽑는다. 반경이 0이면 중심이다.
-		// 좌표가 패킷에 싣는 정수 cm와 그대로 같다. 범위가 맵 안에 들어가는 것은 테이블 검증이 확인한다.
+		// 반경 안의 걸을 수 있는 땅에서 정수 cm 좌표를 고르게 하나 뽑는다. 반경이 0이면 중심이다.
+		// 좌표가 패킷에 싣는 정수 cm와 그대로 같다. 범위가 맵 안에 들어가고 중심이 땅 위인 것은 테이블 검증이 확인한다.
 		[[nodiscard]]
-		GameCoreLib::Geometry::SCoord2D	pickSpawnPosition() const;
+		GameCoreLib::Geometry::SCoord2D	pickSpawnPosition(const GameCoreLib::Navigation::CNavMesh &navMesh) const;
 
 	private:
 		const uint32 								m_placementId;

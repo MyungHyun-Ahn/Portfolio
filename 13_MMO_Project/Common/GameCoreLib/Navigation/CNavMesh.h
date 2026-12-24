@@ -18,6 +18,10 @@ namespace GameCoreLib::Navigation
 		[[nodiscard]]
 		bool Load(const std::filesystem::path& path, std::uint32_t mapId);
 
+		// point가 걸을 수 있는 땅 위면 true다.
+		[[nodiscard]]
+		bool IsWalkable(Geometry::SIntCoord2D point) const noexcept;
+
 		// point에서 가장 가까운 땅을 찾아, 거기서 가장 가까운 땅 위의 정수 cm 점을 돌려준다. 항상 찾는다.
 		// point가 땅 밖이면 point에서 가장 가까운 정수 점과 조금 다를 수 있다.
 		[[nodiscard]]
@@ -52,8 +56,6 @@ namespace GameCoreLib::Navigation
 		[[nodiscard]]
 		std::int32_t getRow(double yCm) const noexcept;
 
-		[[nodiscard]]
-		bool isInside(Geometry::SIntCoord2D point) const noexcept;
 		// 땅 위에서 point와 가장 가까운 점(실수)이다.
 		[[nodiscard]]
 		Geometry::SCoord2D findNearest(Geometry::SCoord2D point) const noexcept;

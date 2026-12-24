@@ -284,7 +284,7 @@ namespace GameCoreLib::Navigation
 		return static_cast<std::int32_t>(std::floor((yCm - m_min.m_yCm) / kCellSizeCm));
 	}
 
-	bool CNavMesh::isInside(Geometry::SIntCoord2D point) const noexcept
+	bool CNavMesh::IsWalkable(Geometry::SIntCoord2D point) const noexcept
 	{
 		for (const std::int32_t index : getCell(point))
 		{
@@ -337,7 +337,7 @@ namespace GameCoreLib::Navigation
 	{
 		// 1. 갈 수 있는 좌표를 찍은 경우 바로 그 좌표를 향해 간다.
 		const Geometry::SIntCoord2D rounded = Geometry::RoundToCm(point);
-		if (isInside(rounded))
+		if (IsWalkable(rounded))
 		{
 			return Geometry::ToCoord2D(rounded);
 		}
@@ -356,7 +356,7 @@ namespace GameCoreLib::Navigation
 				for (std::int32_t xCm = -ring; xCm <= ring; ++xCm)
 				{
 					const Geometry::SIntCoord2D candidate{center.m_xCm + xCm, center.m_yCm + yCm};
-					if (std::max(std::abs(xCm), std::abs(yCm)) != ring || !isInside(candidate))
+					if (std::max(std::abs(xCm), std::abs(yCm)) != ring || !IsWalkable(candidate))
 					{
 						continue;
 					}
@@ -378,7 +378,7 @@ namespace GameCoreLib::Navigation
 	{
 		const Geometry::SIntCoord2D from = Geometry::RoundToCm(start);
 		const Geometry::SIntCoord2D to = Geometry::RoundToCm(end);
-		if (!isInside(from) || !isInside(to))
+		if (!IsWalkable(from) || !IsWalkable(to))
 		{
 			return true;
 		}
@@ -446,7 +446,7 @@ namespace GameCoreLib::Navigation
 			return true;
 		}
 
-		if (!isInside(Geometry::RoundToCm(end)))
+		if (!IsWalkable(Geometry::RoundToCm(end)))
 		{
 			return false;
 		}

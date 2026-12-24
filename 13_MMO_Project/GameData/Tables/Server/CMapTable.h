@@ -92,7 +92,7 @@ namespace GameData::Server::World
 			return true;
 		}
 
-		// 모든 맵의 경계, 스폰 위치, 정원과 유휴 회수 시간을 확인한다.
+		// 모든 맵의 경계, 스폰 위치, 정원과 유휴 회수 시간을 확인한다. 스폰 위치는 걸을 수 있는 땅 위여야 한다.
 		[[nodiscard]]
 		bool Validate() const override
 		{
@@ -104,6 +104,10 @@ namespace GameData::Server::World
 					row.GetSpawnXCm() < row.GetMinXCm() || row.GetSpawnXCm() > row.GetMaxXCm() ||
 					row.GetSpawnYCm() < row.GetMinYCm() || row.GetSpawnYCm() > row.GetMaxYCm() ||
 					row.GetMaxUserCount() == 0 || row.GetIdleTimeoutSeconds() == 0)
+				{
+					return false;
+				}
+				if (!m_navMeshes.at(entry.first).IsWalkable({row.GetSpawnXCm(), row.GetSpawnYCm()}))
 				{
 					return false;
 				}

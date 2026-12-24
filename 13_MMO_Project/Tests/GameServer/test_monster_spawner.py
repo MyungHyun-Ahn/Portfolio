@@ -1,4 +1,4 @@
-"""Exercise monster spawners: fill at map creation, the list for a late player, view filtering of a wide radius,
+"""Exercise monster spawners: fill at map creation on the ground, the list for a late player, view filtering of a wide radius,
 and list packets that split at their maximum count."""
 import contextlib
 import csv
@@ -30,6 +30,8 @@ VIEW_RADIUS = 1
 NEAR = (200001, 0, 0, 0)
 FAR = (200002, 850, 0, 100)
 WIDE = (200003, 550, 1300, 700)
+# 필드에서 걸을 수 있는 땅의 위쪽 끝이다. 넓은 스포너의 중심은 땅 위에 있고, 원의 위쪽 40%쯤은 땅 밖이다.
+GROUND_TOP = 1400
 # 목록 패킷이 나뉘는지 보는 배치다. 스포너 하나가 넷을 낸다.
 # - 서쪽 128마리: x 섹터 15(-500..-200). 입장 좌표(섹터 16)에서 보이고, x 섹터 17로 넘어가면 보이지 않는다.
 # - 동쪽 16마리: x 섹터 18(400..700). 입장 좌표에서는 보이지 않고, 같은 경계를 넘을 때 보인다.
@@ -102,6 +104,14 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
                     '--', '--emit', str(source), str(generated), *GAME_DATA_TABLES],
                    check=True, timeout=90, cwd=ROOT, stdout=subprocess.DEVNULL)
     return add_flat_navmesh(source, generated / 'Data/Server')
+
+
+def write_ground(data, bottom_cm, top_cm):
+    """Replace the navmesh of the field map with one rectangle over the full width. Everything else is off the ground."""
+    # Layout: MMOExportNavMeshCommandlet.h. Header, 4 vertices, then one polygon of 4 vertex indices and no links.
+    values = (0x56414E4D, 1, FIELD_MAP_ID, 4, 1, 0, MAP_MIN_CM, bottom_cm, -MAP_MIN_CM, bottom_cm, -MAP_MIN_CM, top_cm, MAP_MIN_CM, top_cm,
+              4, 0, 1, 2, 3, 0)
+    (data / 'NavMesh' / f'{FIELD_MAP_ID}.navmesh').write_bytes(struct.pack(f'<{len(values)}i', *values))
 
 
 def read_packet(peer):
@@ -208,6 +218,7 @@ def run(executable, workspace, worker_count, data):
                     assert sorted(monster for monster, *_ in logged[placement_id]) == COMPOSITION
                     for _, _, spawned_x_cm, spawned_y_cm in logged[placement_id]:
                         assert (spawned_x_cm - x_cm) ** 2 + (spawned_y_cm - y_cm) ** 2 <= radius_cm ** 2, logged[placement_id]
+                        assert spawned_y_cm <= GROUND_TOP, f'a monster is off the ground: {logged[placement_id]}'
                 assert len({(x_cm, y_cm) for _, _, x_cm, y_cm in logged[WIDE[0]]}) > 1, 'positions are drawn inside the radius'
 
                 def packets_of(placement_id):
@@ -280,7 +291,7 @@ def run(executable, workspace, worker_count, data):
                 server.wait(timeout=5)
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: '
-          'fill at map creation without a viewer, list on entry and for a late player, monsters received on approach, '
+          'fill at map creation without a viewer and on the ground, list on entry and for a late player, monsters received on approach, '
           f'no notification for monsters outside the view ({hidden} of {len(COMPOSITION)} of the wide spawner hidden this run)')
 
 
@@ -355,6 +366,15 @@ if __name__ == '__main__':
         workspace = Path(temp)
         # 반경에는 시야와 묶인 상한이 없다. 여러 섹터에 걸치는 반경 700도 서버가 시작한다.
         data = create_fixture(workspace / 'accepted', (NEAR, FAR, WIDE))
+        # 맵의 스폰 좌표나 스포너의 중심이 땅 밖이면 게임 데이터 검증이 거절한다.
+        off_ground = []
+        for table, bottom_cm, top_cm in (('World/Map.sdat', SPAWN[1] + 1, -MAP_MIN_CM),
+                                         ('Placement/MapSpawnerPlacement.sdat', MAP_MIN_CM, WIDE[2] - 1)):
+            rejected = workspace / f'off-ground-{len(off_ground)}'
+            shutil.copytree(data, rejected)
+            write_ground(rejected, bottom_cm, top_cm)
+            off_ground.append((rejected, f'event=game_data_table_failed target=Server stage=validate file={table} |'))
+        write_ground(data, MAP_MIN_CM, GROUND_TOP)
         # 스폰 범위가 맵 경계(±5000)를 1 cm라도 넘으면 게임 데이터 검증이 거절한다.
         outside = create_fixture(workspace / 'outside', ((NEAR[0], 4801, 0, 200),))
         lists = create_fixture(workspace / 'lists', (*LIST_WEST, *LIST_EAST))
@@ -362,6 +382,8 @@ if __name__ == '__main__':
             assert configuration in ('Debug', 'Release')
             executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
             check_start_rejected(executable, workspace / f'{configuration}-outside', outside, 'event=game_data_start_failed |')
+            for index, (rejected, expected) in enumerate(off_ground):
+                check_start_rejected(executable, workspace / f'{configuration}-off-ground-{index}', rejected, expected)
             run_lists(executable, workspace / f'{configuration}-lists', lists)
             for worker_count in (1, 2):
                 run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)

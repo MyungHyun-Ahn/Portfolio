@@ -369,6 +369,10 @@ class CsvToArtifactsTests(unittest.TestCase):
         for target in ('Server', 'Client'):
             shutil.copytree(ROOT / 'GameData/NavMesh', authored / target / 'NavMesh')
             shutil.copytree(ROOT / 'GameData/NavMesh', self.output / 'Data' / target / 'NavMesh')
+            # 후보 맵(MapId 2)은 맵 전체가 땅이다. 스폰 좌표가 맵 경계 위여도 되는지를 지형과 따로 본다.
+            # 형식은 MMOExportNavMeshCommandlet.h에 있다. 헤더, 정점 4개, 정점 번호 4개로 된 폴리곤 하나, 이웃 없음.
+            values = (0x56414E4D, 1, 2, 4, 1, 0, -5000, -5000, 5000, -5000, 5000, 5000, -5000, 5000, 4, 0, 1, 2, 3, 0)
+            (self.output / 'Data' / target / 'NavMesh/2.navmesh').write_bytes(struct.pack(f'<{len(values)}i', *values))
         self.run_reader(exe, authored)
 
         # 읽기 시험 실행 파일은 실제 생성물의 묶음 목록으로 빌드되므로 같은 표를 모두 내보낸다.
