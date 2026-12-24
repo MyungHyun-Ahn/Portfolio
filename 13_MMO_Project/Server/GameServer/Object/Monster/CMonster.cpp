@@ -1,15 +1,21 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Object/CUnit.h"
 #include "Object/Monster/CMonster.h"
 #include "Map/Spawner/CSpawner.h"
 
 namespace GameServer::Object::Monster
 {
 	CMonster::CMonster(uint32 monsterId, GameCoreLib::Geometry::SCoord2D position, Map::Spawner::CSpawner *pSpawner) noexcept
-		: CObject(GameData::EObjectType::Monster, position)
-		, m_pData(GameData::Server::Monster::CMonsterTable::Find(monsterId))
+		: CMonster(*GameData::Server::Monster::CMonsterTable::Find(monsterId), position, pSpawner)
+	{
+	}
+
+	CMonster::CMonster(const GameData::Server::Monster::SMonsterRow &data, GameCoreLib::Geometry::SCoord2D position,
+		Map::Spawner::CSpawner *pSpawner) noexcept
+		: CUnit(GameData::EObjectType::Monster, position, data.GetMaxHp(), data.GetMaxHp(), data.GetAttack(), data.GetDefense())
+		, m_pData(&data)
 		, m_pSpawner(pSpawner)
-		, m_hp(m_pData->GetMaxHp())
 	{
 	}
 
@@ -25,30 +31,9 @@ namespace GameServer::Object::Monster
 		return m_pSpawner;
 	}
 
-	uint32 CMonster::GetDefense() const noexcept
-	{
-		return m_pData->GetDefense();
-	}
-
 	uint32 CMonster::GetBodyRadiusCm() const noexcept
 	{
 		return m_pData->GetHitRadiusCm();
-	}
-
-	uint32 CMonster::ApplyDamage(uint32 damage) noexcept
-	{
-		m_hp -= (std::min)(m_hp, damage);
-		return m_hp;
-	}
-
-	bool CMonster::IsDead() const noexcept
-	{
-		return m_hp == 0;
-	}
-
-	bool CMonster::CanBeDetected() const noexcept
-	{
-		return true;
 	}
 
 	void CMonster::OnDeath()
@@ -68,8 +53,8 @@ namespace GameServer::Object::Monster
 		auto upData = std::make_unique<Game::SMonsterObjectData>();
 		fillSpawnData(*upData);
 		upData->m_monsterId = m_pData->GetMonsterId();
-		upData->m_hp = m_hp;
-		upData->m_maxHp = m_pData->GetMaxHp();
+		upData->m_hp = GetHp();
+		upData->m_maxHp = GetMaxHp();
 		return upData;
 	}
 

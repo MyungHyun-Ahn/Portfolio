@@ -7,7 +7,7 @@ namespace GameData::Server::Monster
 
 namespace GameServer::Object::Monster
 {
-	class CMonster final : public CObject
+	class CMonster final : public CUnit
 	{
 	public:
 		// monsterId는 Monster 표에 있는 값이어야 한다.
@@ -22,39 +22,29 @@ namespace GameServer::Object::Monster
 		uint32 		GetMonsterId() const noexcept;
 		[[nodiscard]]
 		Map::Spawner::CSpawner	*GetSpawner() const noexcept;
-		// 방어력과 몸 반지름은 Monster 표의 값이다.
-		[[nodiscard]]
-		uint32 		GetDefense() const noexcept;
+		// 몸 반지름은 Monster 표의 값이다.
 		[[nodiscard]]
 		uint32 		GetBodyRadiusCm() const noexcept override;
 
-		// 피해를 받아 체력을 깎고 남은 체력을 반환한다. 0 아래로 내려가지 않는다. 통지는 부르는 쪽이 보낸다.
-		uint32 		ApplyDamage(uint32 damage) noexcept;
-		// 체력이 0이다.
-		[[nodiscard]]
-		bool 		IsDead() const noexcept;
-		// 늘 걸린다. 체력이 0이 된 몬스터는 같은 피해 처리(CSkillManager::ApplyHits) 안에서 맵에서 빠지므로 맵에 있는 몬스터는 살아 있다.
-		[[nodiscard]]
-		bool 		CanBeDetected() const noexcept override;
-		// 체력이 0이 되면 부른다. 스포너가 낸 몬스터면 리스폰을 예약한다. 맵에서 빼는 것(CMap::LeaveObject)은 부르는 쪽이 한다.
-		void 		OnDeath();
+		// 스포너가 낸 몬스터면 리스폰을 예약한다. 맵에서 빼는 것(CMap::LeaveObject)은 부르는 쪽이 한다.
+		// 같은 피해 처리(CSkillManager::ApplyHits) 안에서 빠지므로 맵에 있는 몬스터는 살아 있다.
+		void 		OnDeath() override;
 
 		[[nodiscard]]
 		Game::SObjectDataUPtr MakeSpawnData() const override;
 
 	private:
+		// 공개 생성자가 표에서 찾은 행으로 부른다. 능력치를 CUnit에 넘기려면 행이 먼저 있어야 한다.
+		CMonster(const GameData::Server::Monster::SMonsterRow &data, GameCoreLib::Geometry::SCoord2D position,
+			Map::Spawner::CSpawner *pSpawner) noexcept;
 		// 지금은 움직이지 않는다. 몬스터가 움직이게 되면 이동 속도를 Monster 표에 둔다.
 		[[nodiscard]]
 		double getMoveSpeedCmPerSecond() const noexcept override;
 
 	private:
-		// Monster 표의 행이다. 변하지 않는 값(최대 체력, 방어력, 몸 반지름)은 여기서 읽는다.
+		// Monster 표의 행이다. 몬스터 ID와 몸 반지름은 여기서 읽는다. 능력치는 만들 때 CUnit에 옮겼으므로 여기서 읽지 않는다.
 		// 표는 서버가 떠 있는 동안 바뀌지 않는다.
 		const GameData::Server::Monster::SMonsterRow *const 	m_pData;
 		Map::Spawner::CSpawner *const							m_pSpawner;
-
-		// 변하는 값이다. 현재 체력은 표의 MaxHp로 시작한다.
-		// - TODO: 추후 스텟 관리 클래스를 만들어 관리한다.
-		uint32 				m_hp;
 	};
 }

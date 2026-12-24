@@ -81,6 +81,7 @@ namespace GameServer
 	namespace Object
 	{
 		class CObject;
+		class CUnit;
 	}
 	namespace Object::Character
 	{

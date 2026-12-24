@@ -79,6 +79,8 @@
     <ClCompile Include="Map\Sector\CSectorGrid.cpp" />
     <ClInclude Include="Object\CObject.h" />
     <ClCompile Include="Object\CObject.cpp" />
+    <ClInclude Include="Object\CUnit.h" />
+    <ClCompile Include="Object\CUnit.cpp" />
     <ClInclude Include="Object\Character\CCharacter.h" />
     <ClCompile Include="..\..\Common\GameData\CGameDataReader.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="Object\Character\CCharacter.cpp" />

@@ -17,17 +17,6 @@ namespace GameServer::Object
 		GameCoreLib::Geometry::SCoord2D GetPosition() const noexcept;
 		// 객체를 소유한 콘텐츠의 워커에서만 호출한다.
 		void SetPosition(GameCoreLib::Geometry::SCoord2D position) noexcept;
-		// 판정에서 이 객체를 이 반지름의 원으로 본다. 객체 종류마다 읽는 곳이 다르다. (캐릭터는 CharacterBaseStats 표, 몬스터는 Monster 표)
-		// 몸은 원으로 한정한다. 판정은 범위 모양 대 원(OverlapsCircle)뿐이다. 원이 아닌 몸(큰 보스, 벽, 투사체끼리 충돌)이 생기면
-		// 반지름 대신 모양을 반환하게 바꾸고 모양 대 모양 판정을 더한다.
-		// 기본은 몸이 없다(0). 감지하는 쪽(스킬 객체)은 자기 크기를 판정 모양에 담으므로 재정의하지 않는다.
-		[[nodiscard]]
-		virtual uint32 	GetBodyRadiusCm() const noexcept;
-		// 트리거와 범위 판정에 걸릴 수 있는 상태다. 기본은 걸리지 않는다.
-		// 감지되는 종류(캐릭터, 몬스터)는 GetBodyRadiusCm과 함께 재정의한다. 잊으면 그 종류가 아예 걸리지 않아 바로 드러난다.
-		// 감지되는 종류를 더하면 그 종류의 가장 큰 몸 반지름도 GameData::Server::GetMaxBodyRadiusCm에 더한다.
-		[[nodiscard]]
-		virtual bool 	CanBeDetected() const noexcept;
 
 		// 이 객체를 처음 보게 된 플레이어에게 보낼 내용을 만든다. 객체 종류마다 자기 타입(S<종류>ObjectData)을 채운다.
 		// 객체를 소유한 콘텐츠의 워커에서만 호출한다.

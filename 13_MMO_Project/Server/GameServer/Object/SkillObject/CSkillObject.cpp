@@ -1,8 +1,8 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Object/CUnit.h"
 #include "Object/Component/CTriggerComponent.h"
 #include "Object/SkillObject/CSkillObject.h"
-#include "Object/Monster/CMonster.h"
 #include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
@@ -29,11 +29,11 @@ namespace GameServer::Object::SkillObject
 	{
 	}
 
-	std::vector<Object::Monster::CMonster *> CSkillObject::collectTargets(const Map::CMap &map, const NetEntityIdVec &targetIds,
+	std::vector<Object::CUnit *> CSkillObject::collectTargets(const Map::CMap &map, const NetEntityIdVec &targetIds,
 		size_t maxCount) const
 	{
 		// 트리거는 살아 있는 몬스터만 겹침에 넣는다.
-		std::vector<Object::Monster::CMonster *> targets;
+		std::vector<Object::CUnit *> targets;
 		targets.reserve((std::min)(targetIds.size(), maxCount));
 		for (const NetEntityId targetId : targetIds)
 		{
@@ -41,7 +41,7 @@ namespace GameServer::Object::SkillObject
 			{
 				break;
 			}
-			targets.push_back(static_cast<Object::Monster::CMonster *>(map.FindObject(targetId)));
+			targets.push_back(static_cast<Object::CUnit *>(map.FindObject(targetId)));
 		}
 		return targets;
 	}

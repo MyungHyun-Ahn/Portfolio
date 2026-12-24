@@ -1,12 +1,12 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Object/CUnit.h"
 #include "Object/Component/CTriggerComponent.h"
 #include "Object/SkillObject/CSkillObject.h"
 #include "Object/SkillObject/CAreaEffect.h"
 #include "Object/SkillObject/CProjectile.h"
 #include "Skill/CSkillManager.h"
 #include "Object/Character/CCharacter.h"
-#include "Object/Monster/CMonster.h"
 #include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
@@ -179,7 +179,7 @@ namespace GameServer::Skill
 
 		// Target: 대상이 살아 있는 몬스터이면 사거리 안이어야 한다. 몸이 사거리에 걸치면 닿는다.
 		// 대상이 맵에 없으면(방금 죽은 몬스터 등) 거절하지 않는다. 승인하고 빗나간다. 맞을지는 발동할 때 다시 본다.
-		const Object::Monster::CMonster *const pTarget = findTarget(static_cast<NetEntityId>(request.m_targetId));
+		const Object::CUnit *const pTarget = findTarget(static_cast<NetEntityId>(request.m_targetId));
 		if (pTarget != nullptr && !isInCastRange(*pSkill, m_owner.GetPosition(), *pTarget))
 		{
 			return EResultCode::SkillOutOfRange;
@@ -205,8 +205,8 @@ namespace GameServer::Skill
 		// - Target: 대상이 보이고 살아 있으며 기준점에서 사거리 안이면 맞는다.
 		// - AutoTarget: 요청 목록에서 기준점에 놓은 범위 안의 대상만 맞는다.
 		// - NonTarget 즉발: 범위 안의 대상을 찾는다. 지속 범위와 투사체는 여기서 찾지 않고 아래에서 객체를 만든다.
-		std::vector<Object::Monster::CMonster *> targets;
-		Object::Monster::CMonster *pTarget = nullptr;
+		std::vector<Object::CUnit *> targets;
+		Object::CUnit *pTarget = nullptr;
 		if (skill.GetTargeting() == GameData::SkillTargeting::AutoTarget)
 		{
 			targets = findAutoTargets(skill, request, origin);
@@ -329,7 +329,7 @@ namespace GameServer::Skill
 		}
 	}
 
-	Object::Monster::CMonster *CSkillManager::findTarget(NetEntityId targetId) const
+	Object::CUnit *CSkillManager::findTarget(NetEntityId targetId) const
 	{
 		const auto &map = *m_owner.GetMap();
 
@@ -341,16 +341,16 @@ namespace GameServer::Skill
 		}
 
 		// 보이지 않는 객체는 때릴 수 없다. 시전자에게는 맵에 없는 대상과 같다.
-		Object::Monster::CMonster *const pMonster = static_cast<Object::Monster::CMonster *>(pObject);
-		if (!map.IsInView(m_owner.GetPosition(), pMonster->GetPosition()))
+		Object::CUnit *const pUnit = static_cast<Object::CUnit *>(pObject);
+		if (!map.IsInView(m_owner.GetPosition(), pUnit->GetPosition()))
 		{
 			return nullptr;
 		}
 
-		return pMonster;
+		return pUnit;
 	}
 
-	std::vector<Object::Monster::CMonster *> CSkillManager::findAutoTargets(const GameData::Server::Skill::SSkillRow &skill,
+	std::vector<Object::CUnit *> CSkillManager::findAutoTargets(const GameData::Server::Skill::SSkillRow &skill,
 		const Game::SReqSkill &request, GameCoreLib::Geometry::SCoord2D origin) const
 	{
 		using GameData::Server::GameCheck::CGameCheckKeyTable;
@@ -360,12 +360,12 @@ namespace GameServer::Skill
 		const GameCoreLib::Geometry::SShape area = *GameData::MakeSkillHitArea(skill, origin, aim);
 		const double reachToleranceCm = static_cast<double>(CGameCheckKeyTable::GetSkillRangeToleranceCm());
 
-		std::vector<Object::Monster::CMonster *> targets;
+		std::vector<Object::CUnit *> targets;
 		targets.reserve(request.m_targetIds.size());
 		for (const uint64 targetId : request.m_targetIds)
 		{
 			// 보이지 않거나 죽었거나 범위 밖인 대상은 그 대상만 뺀다. 몸이 범위에 걸치면 맞는다.
-			Object::Monster::CMonster *const pTarget = findTarget(static_cast<NetEntityId>(targetId));
+			Object::CUnit *const pTarget = findTarget(static_cast<NetEntityId>(targetId));
 			if (pTarget != nullptr && GameCoreLib::Geometry::OverlapsCircle(area, pTarget->GetPosition(),
 				static_cast<double>(pTarget->GetBodyRadiusCm()) + reachToleranceCm))
 			{
@@ -375,7 +375,7 @@ namespace GameServer::Skill
 		return targets;
 	}
 
-	std::vector<Object::Monster::CMonster *> CSkillManager::findAreaTargets(const GameData::Server::Skill::SSkillRow &skill,
+	std::vector<Object::CUnit *> CSkillManager::findAreaTargets(const GameData::Server::Skill::SSkillRow &skill,
 		const Game::SReqSkill &request, GameCoreLib::Geometry::SCoord2D origin) const
 	{
 		const auto &map = *m_owner.GetMap();
@@ -398,18 +398,18 @@ namespace GameServer::Skill
 
 		// 2. 모은 ID를 대상으로 바꾼다. 같은 상태에서 고른 살아 있는 몬스터이므로 모두 찾는다.
 		//    시야 밖 대상도 있으므로 시야를 보는 findTarget이 아니라 맵에서 바로 찾는다.
-		std::vector<Object::Monster::CMonster *> targets;
+		std::vector<Object::CUnit *> targets;
 		targets.reserve(targetIds.size());
 		for (const NetEntityId targetId : targetIds)
 		{
-			targets.push_back(static_cast<Object::Monster::CMonster *>(map.FindObject(targetId)));
+			targets.push_back(static_cast<Object::CUnit *>(map.FindObject(targetId)));
 		}
 		
 		return targets;
 	}
 
 	bool CSkillManager::isInCastRange(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Geometry::SCoord2D origin,
-		const Object::Monster::CMonster &target) noexcept
+		const Object::CUnit &target) noexcept
 	{
 		const double reachToleranceCm =
 			static_cast<double>(GameData::Server::GameCheck::CGameCheckKeyTable::GetSkillRangeToleranceCm());
@@ -444,10 +444,10 @@ namespace GameServer::Skill
 	}
 
 	void CSkillManager::ApplyHits(const GameData::Server::Skill::SSkillRow &skill, uint32 requestId,
-		const std::vector<Object::Monster::CMonster *> &targets)
+		const std::vector<Object::CUnit *> &targets)
 	{
 		auto &map = *m_owner.GetMap();
-		const uint32 attack = static_cast<uint32>(m_owner.GetRecord().m_attack);
+		const uint32 attack = m_owner.GetAttack();
 		const uint64 casterId = static_cast<uint64>(m_owner.GetNetEntityId());
 
 		// 1. 모든 대상에게 피해를 준다. 대상마다 타수(AttackCount)만큼 피해를 따로 계산해 타마다 통지 항목 하나를 둔다.
@@ -457,7 +457,7 @@ namespace GameServer::Skill
 		std::vector<std::pair<size_t, size_t>> hitRanges(targets.size());
 		for (size_t index = 0; index < targets.size(); ++index)
 		{
-			Object::Monster::CMonster *const pTarget = targets[index];
+			Object::CUnit *const pTarget = targets[index];
 			hitRanges[index].first = hits.size();
 			for (uint32 attackIndex = 0; attackIndex < skill.GetAttackCount(); ++attackIndex)
 			{

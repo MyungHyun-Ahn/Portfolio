@@ -4,6 +4,7 @@
 #include "Map/CMapManager.h"
 #include "CGameServer.h"
 #include "Object/CObject.h"
+#include "Object/CUnit.h"
 #include "Skill/CSkillManager.h"
 #include "Object/Character/CCharacter.h"
 #include "Contents/CPlayerContents.h"
@@ -48,12 +49,11 @@ namespace GameServer::Contents
 	{
 		const auto player = m_players.find(playerId);
 		player->second = std::move(spCharacter);
-		const auto &record = player->second->GetRecord();
+		const auto &character = *player->second;
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
-			L"event=character_attached player_id=%llu current_hp=%lld max_hp=%lld attack=%lld defense=%lld move_speed_cm_per_second=%lld"
+			L"event=character_attached player_id=%llu current_hp=%u max_hp=%u attack=%u defense=%u move_speed_cm_per_second=%lld"
 			L" | 허브가 초기 스탯을 복사한 캐릭터를 등록했습니다.",
-			static_cast<uint64>(playerId), static_cast<int64>(record.m_currentHp), static_cast<int64>(record.m_maxHp),
-			static_cast<int64>(record.m_attack), static_cast<int64>(record.m_defense),
-			static_cast<int64>(record.m_moveSpeedCmPerSecond));
+			static_cast<uint64>(playerId), character.GetHp(), character.GetMaxHp(), character.GetAttack(), character.GetDefense(),
+			static_cast<int64>(character.GetRecord().m_moveSpeedCmPerSecond));
 	}
 }

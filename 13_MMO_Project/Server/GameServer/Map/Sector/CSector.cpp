@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Object/CUnit.h"
 #include "Skill/CSkillManager.h"
 #include "Object/Character/CCharacter.h"
 #include "Map/CListPacketManager.h"

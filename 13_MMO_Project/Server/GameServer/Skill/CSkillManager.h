@@ -47,7 +47,7 @@ namespace GameServer::Skill
 		// 체력이 0이 된 대상은 통지를 모두 보낸 뒤 죽이고 맵에서 뺀다.
 		// 즉발 스킬의 발동과, 이 매니저가 가진 스킬 객체(CSkillObject::UpdateSkill)가 부른다. 소유 객체가 맵에 있을 때만 부른다.
 		void ApplyHits(const GameData::Server::Skill::SSkillRow &skill, uint32 requestId,
-			const std::vector<Object::Monster::CMonster *> &targets);
+			const std::vector<Object::CUnit *> &targets);
 
 	private:
 		// 요청을 검사한다. 쓸 수 있으면 Success, 아니면 거절 사유다. 아무것도 바꾸지 않는다.
@@ -65,23 +65,23 @@ namespace GameServer::Skill
 								GameCoreLib::Geometry::SCoord2D origin);
 		// 스킬의 대상 후보를 찾는다. 소유 객체에게 보이는 살아 있는 몬스터가 아니면 nullptr이다. 사거리와 범위는 보지 않는다.
 		[[nodiscard]]
-		Object::Monster::CMonster	*findTarget(NetEntityId targetId) const;
+		Object::CUnit	*findTarget(NetEntityId targetId) const;
 		// AutoTarget 요청의 목록에서 맞을 대상을 찾는다. 후보가 아니거나 범위 밖인 대상만 빼고 목록의 순서를 지킨다.
 		// 범위는 origin(승인할 때 고정한 기준점)에 놓는다. checkSkill이 승인한 요청만 넘긴다(범위를 만들 수 있다).
 		[[nodiscard]]
-		std::vector<Object::Monster::CMonster *>	findAutoTargets(const GameData::Server::Skill::SSkillRow &skill,
+		std::vector<Object::CUnit *>	findAutoTargets(const GameData::Server::Skill::SSkillRow &skill,
 													const Game::SReqSkill &request, GameCoreLib::Geometry::SCoord2D origin) const;
 		// NonTarget 즉발 스킬의 대상을 찾는다. 범위를 origin(승인할 때 고정한 기준점)에 놓고, 시야와 상관없이 살아 있는 몬스터 중
 		// 몸이 범위에 걸치는 것을 순회 순서대로 MaxTargetCount까지 고른다. 상한을 넘으면 어느 대상이 맞는지는 정하지 않는다. 허용 오차는 쓰지 않는다.
 		// checkSkill이 승인한 요청만 넘긴다(범위를 만들 수 있다).
 		[[nodiscard]]
-		std::vector<Object::Monster::CMonster *>	findAreaTargets(const GameData::Server::Skill::SSkillRow &skill,
+		std::vector<Object::CUnit *>	findAreaTargets(const GameData::Server::Skill::SSkillRow &skill,
 													const Game::SReqSkill &request, GameCoreLib::Geometry::SCoord2D origin) const;
 		// Target 대상의 몸이 origin에서 사거리 안에 걸친다. 시전자 좌표가 클라이언트가 본 위치와 다를 수 있어 허용 오차를 둔다.
 		// 승인(시전자의 지금 좌표)과 발동(승인할 때 고정한 기준점)이 같이 쓴다.
 		[[nodiscard]]
 		static bool 				isInCastRange(const GameData::Server::Skill::SSkillRow &skill, GameCoreLib::Geometry::SCoord2D origin,
-								const Object::Monster::CMonster &target) noexcept;
+								const Object::CUnit &target) noexcept;
 		// 요청에 실린 조준점이다.
 		[[nodiscard]]
 		static GameCoreLib::Geometry::SCoord2D 	getAim(const Game::SReqSkill &request) noexcept;

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Object/CUnit.h"
 #include "Skill/CSkillManager.h"
 #include "Object/Character/CCharacter.h"
 #include "Map/CListPacketManager.h"
@@ -11,7 +12,8 @@
 namespace GameServer::Object::Character
 {
 	CCharacter::CCharacter(PlayerId playerId, Database::GameDB::Player::SDbCharacterUPtr upRecord) noexcept
-		: CObject(GameData::EObjectType::Character, {})
+		: CUnit(GameData::EObjectType::Character, {}, static_cast<uint32>(upRecord->m_currentHp), static_cast<uint32>(upRecord->m_maxHp),
+			static_cast<uint32>(upRecord->m_attack), static_cast<uint32>(upRecord->m_defense))
 		, m_playerId(playerId)
 		, m_upRecord(std::move(upRecord))
 		, m_skillManager(*this)
@@ -40,9 +42,8 @@ namespace GameServer::Object::Character
 		return GameData::Server::Player::CCharacterBaseStatsTable::FindDefault()->GetBodyRadiusCm();
 	}
 
-	bool CCharacter::CanBeDetected() const noexcept
+	void CCharacter::OnDeath()
 	{
-		return true;
 	}
 
 	Skill::CSkillManager &CCharacter::GetSkillManager() noexcept

@@ -3,6 +3,7 @@
 #include "Map/CMapManager.h"
 #include "CGameServer.h"
 #include "Object/CObject.h"
+#include "Object/CUnit.h"
 #include "Skill/CSkillManager.h"
 #include "Object/Character/CCharacter.h"
 #include "Map/Spawner/CSpawner.h"
@@ -549,12 +550,19 @@ namespace GameServer::Map
 		min = {min.m_xCm - marginCm, min.m_yCm - marginCm};
 		max = {max.m_xCm + marginCm, max.m_yCm + marginCm};
 
-		// 2. 사각형이 닿는 섹터에서 종류가 맞고, 감지될 수 있고, 몸이 모양에 걸치는 객체만 visit에 넘긴다.
+		// 2. 사각형이 닿는 섹터에서 종류가 맞고, 살아 있고, 몸이 모양에 걸치는 객체만 visit에 넘긴다.
 		//    서버 좌표끼리의 판정이라 허용 오차는 쓰지 않는다. 시야로 자르지 않는다.
 		m_sectorGrid.ForEachObjectInBounds(min, max, [&area, targetType, &visit](const Object::CObject &object)
 		{
-			if (object.GetObjectType() != targetType || !object.CanBeDetected() ||
-				!GameCoreLib::Geometry::OverlapsCircle(area, object.GetPosition(), static_cast<double>(object.GetBodyRadiusCm())))
+			if (object.GetObjectType() != targetType)
+			{
+				return true;
+			}
+
+			// targetType은 캐릭터나 몬스터이므로 종류가 같으면 CUnit이다.
+			const auto &unit = static_cast<const Object::CUnit &>(object);
+			if (unit.IsDead() ||
+				!GameCoreLib::Geometry::OverlapsCircle(area, unit.GetPosition(), static_cast<double>(unit.GetBodyRadiusCm())))
 			{
 				return true;
 			}

@@ -104,6 +104,12 @@
     <ClCompile Include="Object\CObject.cpp">
       <Filter>Object</Filter>
     </ClCompile>
+    <ClInclude Include="Object\CUnit.h">
+      <Filter>Object</Filter>
+    </ClInclude>
+    <ClCompile Include="Object\CUnit.cpp">
+      <Filter>Object</Filter>
+    </ClCompile>
     <ClInclude Include="Object\Character\CCharacter.h">
       <Filter>Object\Character</Filter>
     </ClInclude>

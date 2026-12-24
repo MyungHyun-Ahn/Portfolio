@@ -84,7 +84,8 @@ namespace GameServer::Map
 		// position에서 보이는 섹터(조회 범위)에 등록된 객체마다 visit을 부른다. position이 맵 밖이면 아무것도 부르지 않는다.
 		// visit 안에서 이 맵에 객체를 넣거나 빼면 안 된다(EnterObject, LeaveObject). 고른 객체는 돌고 난 뒤에 다룬다.
 		void			ForEachObjectInView(GameCoreLib::Geometry::SCoord2D position, const ObjectVisitor &visit) const;
-		// area에 몸(원)이 걸치는 targetType 객체마다 visit을 부른다. 감지될 수 없는 객체(CanBeDetected가 false)는 뺀다.
+		// area에 몸(원)이 걸치는 targetType 객체마다 visit을 부른다. 죽은 객체는 뺀다.
+		// targetType은 몸이 있는 종류(CUnit을 상속한 캐릭터, 몬스터)여야 한다.
 		// 트리거와 즉발 범위 스킬이 쓴다. 순서는 섹터 순회 순서이고 거리순이 아니다. visit의 조건은 ForEachObjectInView와 같다.
 		void			ForEachObjectInArea(const GameCoreLib::Geometry::SShape &area, GameData::EObjectType targetType,
 							const ObjectVisitor &visit) const;

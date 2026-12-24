@@ -49,11 +49,10 @@ namespace GameServer::Object::SkillObject
 			data.m_skillId = m_pSkill->GetSkillId();
 		}
 
-		// 겹침 목록의 ID를 몬스터로 바꾼다. 앞에서부터 maxCount개까지다.
+		// 겹침 목록의 ID를 맞을 대상으로 바꾼다. 앞에서부터 maxCount개까지다.
 		// 방금 갱신한 겹침의 ID만 넘긴다. 이 프레임의 살아 있는 몬스터라 모두 찾는다.
 		[[nodiscard]]
-		std::vector<Object::Monster::CMonster *> 	collectTargets(const Map::CMap &map, const NetEntityIdVec &targetIds,
-													size_t maxCount) const;
+		std::vector<Object::CUnit *> 	collectTargets(const Map::CMap &map, const NetEntityIdVec &targetIds, size_t maxCount) const;
 
 	protected:
 		// Skill 표의 행이다. 표는 서버가 떠 있는 동안 바뀌지 않는다.

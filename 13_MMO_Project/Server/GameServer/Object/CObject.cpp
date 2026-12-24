@@ -63,16 +63,6 @@ namespace GameServer::Object
 		m_position = position;
 	}
 
-	uint32 CObject::GetBodyRadiusCm() const noexcept
-	{
-		return 0;
-	}
-
-	bool CObject::CanBeDetected() const noexcept
-	{
-		return false;
-	}
-
 	void CObject::StartMove(GameCoreLib::Geometry::SCoord2D destination) noexcept
 	{
 		m_movement.SetDestination(destination);

@@ -2,7 +2,7 @@
 
 namespace GameServer::Object::Character
 {
-	class CCharacter final : public CObject
+	class CCharacter final : public CUnit
 	{
 	public:
 		CCharacter(PlayerId playerId, Database::GameDB::Player::SDbCharacterUPtr upRecord) noexcept;
@@ -12,14 +12,14 @@ namespace GameServer::Object::Character
 		PlayerId GetPlayerId() const noexcept;
 		[[nodiscard]]
 		Game::SCharacterData GetCharacterData() const noexcept;
+		// 불러온 기록이다. 체력, 공격력, 방어력은 만들 때 CUnit에 옮겼으므로 여기서 읽지 않는다.
 		[[nodiscard]]
 		const Database::GameDB::Player::SDbCharacter &GetRecord() const noexcept;
 		// 몸 반지름은 CharacterBaseStats 표의 값이다.
 		[[nodiscard]]
 		uint32 	GetBodyRadiusCm() const noexcept override;
-		// 캐릭터는 늘 걸린다. 죽음이 생기고 죽은 채로 맵에 남게 되면 죽은 동안은 걸리지 않게 한다.
-		[[nodiscard]]
-		bool 	CanBeDetected() const noexcept override;
+		// 아직 플레이어를 때리는 것이 없어 불리지 않는다. 몬스터가 공격하게 되면 시전과 이동을 끝내고 부활을 준비한다.
+		void 	OnDeath() override;
 
 		[[nodiscard]]
 		Game::SObjectDataUPtr MakeSpawnData() const override;

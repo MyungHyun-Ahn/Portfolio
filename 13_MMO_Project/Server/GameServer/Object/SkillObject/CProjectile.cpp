@@ -1,9 +1,9 @@
 #include "pch.h"
 #include "Object/CObject.h"
+#include "Object/CUnit.h"
 #include "Object/Component/CTriggerComponent.h"
 #include "Object/SkillObject/CSkillObject.h"
 #include "Object/SkillObject/CProjectile.h"
-#include "Object/Monster/CMonster.h"
 #include "Skill/CSkillManager.h"
 #include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
@@ -72,13 +72,13 @@ namespace GameServer::Object::SkillObject
 			return;
 		}
 
-		std::vector<Object::Monster::CMonster *> targets = collectTargets(map, enteredIds, enteredIds.size());
+		std::vector<Object::CUnit *> targets = collectTargets(map, enteredIds, enteredIds.size());
 
 		// 트리거는 섹터 순회 순서로 알린다. 투사체는 몸에 먼저 닿는 대상부터 맞아야 하므로 구간 시작점에서 처음 닿는 지점까지의
 		// 거리로 고른다. 중심 거리로 고르면 몸이 큰 옆의 대상이 경로 위에서 먼저 닿은 대상보다 앞설 수 있다.
 		// 관통 수가 남은 수보다 많이 들어왔으면 먼저 닿은 쪽만 맞힌다.
 		std::sort(targets.begin(), targets.end(),
-			[&segment](const Object::Monster::CMonster *pLeft, const Object::Monster::CMonster *pRight)
+			[&segment](const Object::CUnit *pLeft, const Object::CUnit *pRight)
 			{
 				const double leftCm = GameCoreLib::Geometry::GetCapsuleContactDistance(segment, pLeft->GetPosition(),
 					static_cast<double>(pLeft->GetBodyRadiusCm()));
