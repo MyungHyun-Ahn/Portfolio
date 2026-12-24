@@ -23,7 +23,21 @@ public:
 	void SetHovered(bool bHovered);
 	void BeginDespawn();
 	void ApplyHit(uint32 Damage, uint32 NewHp);
+
+	void ApplyMovement(double xCm, double yCm, bool isCorrection, double velocityXCmPerSecond, double velocityYCmPerSecond);
+
 private:
+	void Tick(float deltaSeconds) override;
+	void updateMovementPosition();
+
+	void updatePresentation();
+	void updateDamageRows(double nowSeconds);
+
+private:
+	FVector m_movementTargetCm = FVector::ZeroVector;
+	FVector m_correctionOffsetCm = FVector::ZeroVector;
+	float m_correctionRemainingSeconds = 0.f;
+
 	uint64 EntityId = 0;
 	uint32 Hp = 0;
 	uint32 MaxHp = 0;
@@ -45,9 +59,6 @@ private:
 	TSharedPtr<class SVerticalBox> DamageRows;
 	TSharedPtr<SVerticalBox> HealthPanel;
 	bool bDeparting = false;
-	void Tick(float DeltaSeconds) override;
-	void UpdatePresentation();
-	void UpdateDamageRows(double Now);
 	UPROPERTY()
 	TObjectPtr<class UAnimSequence> DeathAnimation;
 	double DeathEndsAt = 0.;

@@ -21,6 +21,7 @@ namespace
 	// 임시 도형의 한 변(cm)과 이름표를 머리 위로 띄우는 간격(cm).
 	constexpr float PlaceholderSizeCm = 60.f;
 	constexpr float LabelGapCm = 30.f;
+	constexpr float kCorrectionSeconds = 0.1f;
 }
 
 ANearbyMonster::ANearbyMonster()
@@ -116,6 +117,8 @@ void ANearbyMonster::InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float S
 {
 	DamageNumbers.Reset();
 	bDeparting = false;
+	m_correctionRemainingSeconds = 0.f;
+	SetActorRotation(FRotator::ZeroRotator);
 	SetActorTickEnabled(false);
 	Body->SetVisibility(true);
 	EntityId = Id;
@@ -179,6 +182,40 @@ void ANearbyMonster::InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float S
 		.FillColorAndOpacity(FLinearColor(.75f,.05f,.025f))]]]);
 }
 
+void ANearbyMonster::ApplyMovement(double xCm, double yCm, bool isCorrection, double velocityXCmPerSecond, double velocityYCmPerSecond)
+{
+	if (Hp == 0)
+	{
+		return;
+	}
+
+	const FVector currentCm = GetActorLocation();
+	m_movementTargetCm = FVector(xCm, yCm, currentCm.Z);
+	if (isCorrection)
+	{
+		// 보정 도중 다시 보정되면 화면에 보이는 자리에서 새로 시작한다.
+		m_correctionOffsetCm = currentCm - m_movementTargetCm;
+		m_correctionRemainingSeconds = m_correctionOffsetCm.IsZero() ? 0.f : kCorrectionSeconds;
+		if (m_correctionRemainingSeconds > 0.f)
+		{
+			SetActorTickEnabled(true);
+		}
+	}
+	updateMovementPosition();
+
+	// 긴 몸과 마우스 선택 상자가 같은 방향을 보도록 액터를 돌린다.
+	if (velocityXCmPerSecond != 0. || velocityYCmPerSecond != 0.)
+	{
+		SetActorRotation(FVector(velocityXCmPerSecond, velocityYCmPerSecond, 0.).Rotation());
+	}
+}
+void ANearbyMonster::updateMovementPosition()
+{
+	// 공용 클라이언트의 이동은 그대로 따르고 화면에 남은 차이만 줄인다.
+	const float remainingRatio = m_correctionRemainingSeconds / kCorrectionSeconds;
+	SetActorLocation(m_movementTargetCm + m_correctionOffsetCm * remainingRatio);
+}
+
 void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
 {
 	Hp = NewHp;
@@ -190,7 +227,7 @@ void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
 		DamageRows->AddSlot().AutoHeight().HAlign(HAlign_Center)[Label];
 		const float OffsetX = FMath::FRandRange(4.f, 12.f) * (FMath::RandBool() ? 1.f : -1.f);
 		Label->SetRenderTransform(FSlateRenderTransform(FVector2f(OffsetX, 0.f)));
-		// 앞 숫자가 아직 뜨는 중이면 간격을 두고 이어 띄운다. 뜰 때까지는 접어 둔다(UpdateDamageRows가 편다).
+		// 앞 숫자가 아직 뜨는 중이면 간격을 두고 이어 띄운다. 뜰 때까지는 접어 둔다(updateDamageRows가 편다).
 		const double Now = GetWorld()->GetTimeSeconds();
 		double HitTime = Now;
 		if (!DamageNumbers.IsEmpty())
@@ -207,6 +244,7 @@ void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
 	// 체력 0 뒤의 타도 오므로 사망 연출은 처음 0이 된 타에서 한 번만 시작한다.
 	if (Hp == 0 && DeathEndsAt <= 0.)
 	{
+		m_correctionRemainingSeconds = 0.f;
 		SetHovered(false);
 		Selection->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		DeathEndsAt = GetWorld()->GetTimeSeconds() + (DeathAnimation ? DeathAnimation->GetPlayLength() : .65f);
@@ -225,24 +263,24 @@ void ANearbyMonster::BeginDespawn()
 	}
 	bDeparting = true;
 	SetActorTickEnabled(true);
-	UpdatePresentation();
+	updatePresentation();
 }
 
-void ANearbyMonster::UpdateDamageRows(double Now)
+void ANearbyMonster::updateDamageRows(double nowSeconds)
 {
 	int32 Expired = 0;
 	for (const FDamageNumber& Row : DamageNumbers)
 	{
-		const double Age = Now - Row.HitTime;
-		if (Age >= DamageNumberLifetimeSeconds)
+		const double ageSeconds = nowSeconds - Row.HitTime;
+		if (ageSeconds >= DamageNumberLifetimeSeconds)
 		{
 			DamageRows->RemoveSlot(Row.Label);
 			++Expired;
 		}
-		else if (Age >= 0.)
+		else if (ageSeconds >= 0.)
 		{
 			Row.Label->SetVisibility(EVisibility::Visible);
-			Row.Label->SetRenderTransform(FSlateRenderTransform(FVector2f(Row.OffsetX, -24.f * Age / DamageNumberLifetimeSeconds)));
+			Row.Label->SetRenderTransform(FSlateRenderTransform(FVector2f(Row.OffsetX, -24.f * ageSeconds / DamageNumberLifetimeSeconds)));
 		}
 	}
 	if (Expired > 0)
@@ -251,17 +289,22 @@ void ANearbyMonster::UpdateDamageRows(double Now)
 	}
 }
 
-void ANearbyMonster::Tick(float DeltaSeconds)
+void ANearbyMonster::Tick(float deltaSeconds)
 {
-	Super::Tick(DeltaSeconds);
-	UpdatePresentation();
+	Super::Tick(deltaSeconds);
+	if (m_correctionRemainingSeconds > 0.f)
+	{
+		m_correctionRemainingSeconds = FMath::Max(0.f, m_correctionRemainingSeconds - deltaSeconds);
+		updateMovementPosition();
+	}
+	updatePresentation();
 }
 
-void ANearbyMonster::UpdatePresentation()
+void ANearbyMonster::updatePresentation()
 {
-	const double Now = GetWorld()->GetTimeSeconds();
-	UpdateDamageRows(Now);
-	if (bDeparting && Now >= DeathEndsAt)
+	const double nowSeconds = GetWorld()->GetTimeSeconds();
+	updateDamageRows(nowSeconds);
+	if (bDeparting && nowSeconds >= DeathEndsAt)
 	{
 		if (DamageNumbers.IsEmpty())
 		{
@@ -272,5 +315,5 @@ void ANearbyMonster::UpdatePresentation()
 		Placeholder->SetVisibility(false);
 		HealthPanel->SetVisibility(EVisibility::Hidden);
 	}
-	SetActorTickEnabled(bDeparting || !DamageNumbers.IsEmpty());
+	SetActorTickEnabled(m_correctionRemainingSeconds > 0.f || bDeparting || !DamageNumbers.IsEmpty());
 }

@@ -158,8 +158,7 @@ def run():
                 assert all(0 < gap < 12 and abs(center) < 1 for _, gap, center in visible), visible
                 assert all(int(s) == active_step for s, shown, *_ in samples if shown == '1'), samples
                 assert len({y for _, _, _, _, y, _, _ in samples}) == 1, 'hotbar moved' 
-                # Keep LMB held and its first request pending across A. After the ACK,
-                # another start must come from held sampling, not another press.
+                # 좌클릭을 누른 채 첫 이동 응답을 A 요청 뒤까지 보류한다. 응답을 받은 뒤에도 홀드 이동이 재개되면 안 된다.
                 send(c, 'HBQiiBiiIII', 7, 2, 101, 100, 0, 0, 0, 0, 1, 100, 100)
                 wait_log(log, 'event=nearby_monster_spawned id=101')
                 if strict_fx:
@@ -190,12 +189,14 @@ def run():
                 wait_log(log, rf'event=spin_icon step={spin_step} quarter=0')
                 key('a')  # new press during cooldown, not just key repeat
                 send(c, 'HB', 10, 0)
-                op, final_x, final_y, rx, ry = struct.unpack('<Hiiii', frame(c))
-                assert op == 9 and rx > ax and ry == ay, (op, rx, ry, ax, ay)
-                print('held A', (seq, skill, ax, ay), 'resumed move', (op, final_x, final_y, rx, ry), flush=True)
-                key('release')
-                send(c, 'HB', 10, 0)
+                # A는 새 목적지 입력만 끊는다. 기존 목적지까지 도착하고 쿨다운이 끝날 때까지 추가 요청이 없어야 한다.
+                wait_log(log, rf'(?s)event=slash_command step={step} cmd=a\b.*?event=entry_test_observation '
+                              rf'[^\n]*pawn=1 [^\n]* x={dest_x}\.00 y={dest_y}\.00\b')
                 wait_log(log, rf'(?s)event=spin_icon step={spin_step} quarter=0.*?event=spin_icon step=\d+ quarter=4')
+                assert not select.select([c], [], [], 0)[0], 'unexpected packet after A cancelled held movement'
+                final_x, final_y = dest_x, dest_y
+                print('held A', (seq, skill, ax, ay), 'arrived without another request', (final_x, final_y), flush=True)
+                key('release')
                 key('repeat')  # ready, but not a press edge
                 assert not select.select([c], [], [], .2)[0], 'repeat-only A sent a packet'
                 # S uses the cursor even with a selected monster. Separate cast and spawn by a peer barrier.
