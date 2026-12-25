@@ -139,6 +139,22 @@ namespace GameServer::Map::Sector
 		}
 	}
 
+	void CSectorGrid::ForEachActiveObject(const ActiveObjectVisitor &visit) const
+	{
+		for (const auto &sector : m_sectors)
+		{
+			if (!sector.IsActive())
+			{
+				continue;
+			}
+
+			for (const auto &[netEntityId, spObject] : sector.GetObjects())
+			{
+				visit(*spObject);
+			}
+		}
+	}
+
 	void CSectorGrid::ForEachObjectInView(SSectorCell center, const ObjectVisitor &visit) const
 	{
 		uint32 viewMinY = getViewMin(center.m_y);
@@ -236,8 +252,7 @@ namespace GameServer::Map::Sector
 		});
 	}
 
-	void CSectorGrid::forEachSectorInViewExcept(SSectorCell center, SSectorCell exceptCenter,
-		const std::function<bool(const CSector &)> &visit) const
+	void CSectorGrid::forEachSectorInViewExcept(SSectorCell center, SSectorCell exceptCenter, const SectorVisitor &visit) const
 	{
 		uint32 viewMinY = getViewMin(center.m_y);
 		uint32 viewMaxY = getViewMax(center.m_y, m_layout.m_rows);

@@ -28,6 +28,8 @@ namespace GameServer::Object
 		// 체력이 0이다. 죽은 객체는 트리거와 범위 판정에 걸리지 않는다.
 		[[nodiscard]]
 		bool 			IsDead() const noexcept;
+		// 피해를 받고 살아 있으면 부른다. attacker는 때린 객체다. 맞았을 때 할 일이 있는 종류만 재정의한다.
+		virtual void 	OnDamaged(const CUnit &attacker);
 		// 피해로 체력이 0이 되면 부른다. 죽었을 때 할 일은 종류마다 다르다.
 		virtual void 	OnDeath() = 0;
 

@@ -63,6 +63,10 @@ namespace GameServer::Map::Sector
 		void ForEachObjectInViewExcept(SSectorCell center, SSectorCell exceptCenter, const ObjectVisitor &visit) const;
 		// 같은 범위 차이의 섹터들을 돌며 등록된 플레이어마다 visit을 부른다. 객체의 섹터 이동 통지를 받을 대상을 모을 때 쓴다.
 		void ForEachPlayerInViewExcept(SSectorCell center, SSectorCell exceptCenter, const PlayerVisitor &visit) const;
+		// 활성 섹터(조회 범위에 둔 플레이어가 있는 섹터)를 모두 돌며 등록된 객체마다 visit을 부른다. 프레임마다 갱신할 객체를 모을 때 쓴다.
+		// 모은 객체를 고칠 수 있도록 const가 아닌 객체를 넘긴다. visit 안에서는 모으기만 하고, 고치는 것은 다 돈 뒤에 한다.
+		// 객체가 움직여 섹터를 옮기면 돌고 있는 목록이 바뀐다.
+		void ForEachActiveObject(const ActiveObjectVisitor &visit) const;
 
 	private:
 		// 좌표로 섹터의 인덱스를 찾는 함수
@@ -110,7 +114,7 @@ namespace GameServer::Map::Sector
 		CSector &getSector(SSectorCell cell) noexcept;
 		// center의 조회 범위에서 exceptCenter의 조회 범위를 뺀 섹터마다 visit을 부른다. visit이 false를 돌려주면 그 자리에서 멈춘다.
 		void forEachSectorInViewExcept(SSectorCell center, SSectorCell exceptCenter,
-			const std::function<bool(const CSector &)> &visit) const;
+			const SectorVisitor &visit) const;
 		// 중심 섹터에서 조회 반경 안에 있는 섹터들의 조회자 수를 올리거나 내린다. 맵 가장자리에서는 유효한 섹터 번호로 자른다.
 		void updateViewerCounts(SSectorCell center, bool isEntering) noexcept;
 

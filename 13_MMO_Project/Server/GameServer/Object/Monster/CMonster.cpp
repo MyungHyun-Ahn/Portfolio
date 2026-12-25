@@ -2,6 +2,7 @@
 #include "Object/CObject.h"
 #include "Skill/CSkillManager.h"
 #include "Object/CUnit.h"
+#include "Object/Monster/CMonsterAI.h"
 #include "Object/Monster/CMonster.h"
 #include "Map/Spawner/CSpawner.h"
 
@@ -17,6 +18,7 @@ namespace GameServer::Object::Monster
 		: CUnit(GameData::EObjectType::Monster, position, data.GetMaxHp(), data.GetMaxHp(), data.GetAttack(), data.GetDefense())
 		, m_pData(&data)
 		, m_pSpawner(pSpawner)
+		, m_ai(*this, data)
 	{
 	}
 
@@ -35,6 +37,16 @@ namespace GameServer::Object::Monster
 	uint32 CMonster::GetBodyRadiusCm() const noexcept
 	{
 		return m_pData->GetHitRadiusCm();
+	}
+
+	CMonsterAI &CMonster::GetAI() noexcept
+	{
+		return m_ai;
+	}
+
+	void CMonster::OnDamaged(const CUnit &attacker)
+	{
+		m_ai.OnDamaged(attacker);
 	}
 
 	void CMonster::OnDeath()

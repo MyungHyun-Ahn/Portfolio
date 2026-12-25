@@ -47,6 +47,10 @@ namespace GameServer::Object
 		return m_hp == 0;
 	}
 
+	void CUnit::OnDamaged(const CUnit &)
+	{
+	}
+
 	Skill::CSkillManager &CUnit::GetSkillManager() noexcept
 	{
 		return m_skillManager;

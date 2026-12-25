@@ -131,6 +131,12 @@
     <ClCompile Include="Object\Monster\CMonster.cpp">
       <Filter>Object\Monster</Filter>
     </ClCompile>
+    <ClInclude Include="Object\Monster\CMonsterAI.h">
+      <Filter>Object\Monster</Filter>
+    </ClInclude>
+    <ClCompile Include="Object\Monster\CMonsterAI.cpp">
+      <Filter>Object\Monster</Filter>
+    </ClCompile>
     <ClInclude Include="Map\Spawner\CSpawner.h">
       <Filter>Map\Spawner</Filter>
     </ClInclude>

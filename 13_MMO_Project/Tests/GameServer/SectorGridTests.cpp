@@ -115,6 +115,50 @@ namespace
 		return result;
 	}
 
+	// 활성 섹터의 객체를 방문한 순서대로 모은다. 같은 객체를 두 번 방문하면 두 번 들어간다.
+	NetEntityIdVec ActiveObjects(const Map::Sector::CSectorGrid &grid)
+	{
+		NetEntityIdVec result;
+		grid.ForEachActiveObject([&result](Object::CObject &object)
+			{
+				result.push_back(object.GetNetEntityId());
+			});
+		std::sort(result.begin(), result.end());
+		return result;
+	}
+
+	int CheckActiveObjects(Map::CMap &ownerMap)
+	{
+		using namespace GameData::Server::World;
+		// 4열 3행 격자, 한 변 10 cm.
+		const auto layout = SMapSectorLayout::FromRow(
+			SMapRow{.m_minXCm = -20, .m_minYCm = -10, .m_maxXCm = 20, .m_maxYCm = 15, .m_sectorSizeCm = 10});
+		Map::Sector::CSectorGrid grid(ownerMap, layout, 1);
+		const auto spNear = std::make_shared<CTestProp>();
+		const auto spFar = std::make_shared<CTestProp>();
+		CHECK(grid.EnterObject(spNear, {-5, 5}));	// (1, 1)
+		CHECK(grid.EnterObject(spFar, {15, 12}));	// (3, 2)
+
+		// 보는 플레이어가 없으면 아무 객체도 방문하지 않는다.
+		CHECK(ActiveObjects(grid).empty());
+
+		// 모서리 (0, 0)의 플레이어는 (1, 1)까지 본다. 두 플레이어가 함께 보는 섹터의 객체도 한 번만 방문한다. ID는 만든 순서로 커진다.
+		const auto spFirst = MakeCharacter(1);
+		const auto spSecond = MakeCharacter(2);
+		CHECK(grid.EnterObject(spFirst, {-20, -10}));
+		CHECK(grid.EnterObject(spSecond, {-20, -10}));
+		CHECK(ActiveObjects(grid) == NetEntityIdVec{spNear->GetNetEntityId(), spFirst->GetNetEntityId(), spSecond->GetNetEntityId()});
+
+		// 플레이어가 (3, 2)로 옮기면 그 주변의 객체만 방문한다.
+		CHECK(grid.LeaveObject(spFirst->GetNetEntityId()));
+		grid.MoveObject(spSecond->GetNetEntityId(), {3, 2});
+		CHECK(ActiveObjects(grid) == NetEntityIdVec{spFar->GetNetEntityId(), spSecond->GetNetEntityId()});
+
+		CHECK(grid.LeaveObject(spSecond->GetNetEntityId()));
+		CHECK(ActiveObjects(grid).empty());
+		return 0;
+	}
+
 	int CheckMembership(Map::CMap &ownerMap)
 	{
 		using namespace GameData::Server::World;
@@ -419,10 +463,11 @@ int main(void)
 	constexpr auto high = (std::numeric_limits<int32>::max)();
 	const SMapRow wide{.m_minXCm = low, .m_minYCm = low, .m_maxXCm = high, .m_maxYCm = high, .m_sectorSizeCm = (std::numeric_limits<uint32>::max)()};
 	CHECK(IsCell(Map::Sector::CSectorGrid(ownerMap, SMapSectorLayout::FromRow(wide), 4).FindCell({high, high}), 0, 0));
-	if (CheckMembership(ownerMap) != 0 || CheckSectorMove(ownerMap) != 0 || CheckBoundsQuery(ownerMap) != 0)
+	if (CheckMembership(ownerMap) != 0 || CheckSectorMove(ownerMap) != 0 || CheckBoundsQuery(ownerMap) != 0 ||
+		CheckActiveObjects(ownerMap) != 0)
 	{
 		return 1;
 	}
 	std::puts("PASS: sector grid geometry, membership, viewer counts, view queries, sector moves, view differences, "
-		"bounds queries");
+		"bounds queries, active objects");
 }

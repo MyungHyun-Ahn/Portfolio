@@ -95,6 +95,7 @@ namespace GameServer
 	namespace Object::Monster
 	{
 		class CMonster;
+		class CMonsterAI;
 	}
 	namespace Object::SkillObject
 	{
@@ -166,8 +167,12 @@ namespace GameServer
 	using WorldMoveApproval = std::function<bool(uint32, ContentsRuntimeLib::ContentsInstanceId)>;
 	// - 주변 조회가 조회 범위의 객체마다 부른다. 부르는 동안 섹터 명단을 고치지 않는다. false를 돌려주면 남은 객체를 돌지 않고 멈춘다.
 	using ObjectVisitor = std::function<bool(const Object::CObject &)>;
+	// - 활성 섹터의 객체마다 부른다. 갱신할 객체를 모을 때 쓰므로 고칠 수 있는 객체를 받는다. 부르는 동안에는 모으기만 한다.
+	using ActiveObjectVisitor = std::function<void(Object::CObject &)>;
 	// - 주변 조회가 조회 범위의 플레이어마다 부른다. 부르는 동안 섹터 명단을 고치지 않는다.
 	using PlayerVisitor = std::function<void(PlayerId)>;
+	// - 주변 조회가 조회 범위의 섹터마다 부른다. false를 돌려주면 남은 섹터를 돌지 않고 멈춘다.
+	using SectorVisitor = std::function<bool(const Map::Sector::CSector &)>;
 	using SectorObjectUMap = std::unordered_map<NetEntityId, CObjectPtr>;
 	using SectorVec = std::vector<Map::Sector::CSector>;
 	using EntityCellUMap = std::unordered_map<NetEntityId, Map::Sector::SSectorCell>;
@@ -185,6 +190,8 @@ namespace GameServer
 	// - 맵을 소유하지 않는 목록. 맵의 소유권은 런타임에 있다.
 	using MapUMultiMap = std::unordered_multimap<uint32, Map::CMap *>;
 	using MapUMap = std::unordered_map<ContentsRuntimeLib::ContentsInstanceId, Map::CMap *>;
+	// - 한 프레임 동안만 쓰는 몬스터 목록. 몬스터의 소유권은 섹터에 있다. 프레임을 넘겨 갖고 있지 않는다.
+	using MonsterVec = std::vector<Object::Monster::CMonster *>;
 	using SessionPlayerUMap = std::unordered_map<uint64, PlayerId>;
 	using PlayerSessionUMap = std::unordered_map<PlayerId, uint64>;
 	using PlayerOwnerUMap = std::unordered_map<PlayerId, ContentsRuntimeLib::ContentsInstanceId>;

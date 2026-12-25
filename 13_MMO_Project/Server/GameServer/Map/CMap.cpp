@@ -7,6 +7,7 @@
 #include "Object/CUnit.h"
 #include "Object/Character/CCharacter.h"
 #include "Map/Spawner/CSpawner.h"
+#include "Object/Monster/CMonsterAI.h"
 #include "Object/Monster/CMonster.h"
 #include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
@@ -141,20 +142,23 @@ namespace GameServer::Map
 		// 2. 플레이어 패킷 처리: 입장 확정(스폰, 섹터 등록)과 맵 인계(섹터 제거)는 처리하는 그 자리에서 반영한다.
 		Contents::CPlayerContents::OnUpdate(frameInterval);
 
+		// 3. 몬스터 행동: 활성 섹터의 몬스터가 대상과 쓸 스킬을 정한다.
+		updateMonsterStates(collectActiveMonsters());
+
 		// 모인 이동 시작을 섹터마다 한 번에 보낸다.
 		// - 이동하기 전이라 섹터 이동 통지보다 먼저 간다.
 		m_sectorGrid.FlushMoveStart();
 
-		// 3. 플레이어 Update: 이동 한 스텝과 섹터 이동.
+		// 4. 플레이어 Update: 이동 한 스텝과 섹터 이동.
 		updatePlayers(std::chrono::duration<double>(frameInterval).count());
 
-		// 4. 활성 섹터의 몬스터 AI와 이동. (미구현)
+		// 5. 활성 섹터의 몬스터 이동. (미구현)
 
-		// 5. 스킬 갱신: 끝나는 시각이 지난 시전을 발동한다. 이동과 섹터 반영이 모두 끝난 좌표와 시야로 판정하고 알리므로,
+		// 6. 스킬 갱신: 끝나는 시각이 지난 시전을 발동한다. 이동과 섹터 반영이 모두 끝난 좌표와 시야로 판정하고 알리므로,
 		//    같은 프레임에 시야에 들어온 플레이어도 시전자의 스폰을 발동보다 먼저 받는다. 시전자가 놓은 지속 범위와 투사체도 여기서 갱신한다.
 		updateSkills(std::chrono::duration<double>(frameInterval).count());
 
-		// 6. 몬스터 생성: 리스폰 시각이 된 몬스터를 스포너가 낸다. 소멸(사망)은 피해를 준 자리(스킬 발동)에서 바로 맵에서 뺀다.
+		// 7. 몬스터 생성: 리스폰 시각이 된 몬스터를 스포너가 낸다. 소멸(사망)은 피해를 준 자리(스킬 발동)에서 바로 맵에서 뺀다.
 		updateSpawners();
 
 		// 유휴 판정: 자리가 차 있는 동안에는 유휴 시작 시각을 미룬다.
@@ -165,6 +169,51 @@ namespace GameServer::Map
 		else if (IsIdle())
 		{
 			m_mapManager.RequestRetireMap(*this);
+		}
+	}
+
+	MonsterVec CMap::collectActiveMonsters() const
+	{
+		MonsterVec monsters;
+		m_sectorGrid.ForEachActiveObject([&monsters](Object::CObject &object)
+		{
+			if (object.GetObjectType() == GameData::EObjectType::Monster)
+			{
+				monsters.push_back(static_cast<Object::Monster::CMonster *>(&object));
+			}
+		});
+
+		return monsters;
+	}
+
+	void CMap::updateMonsterStates(const MonsterVec &monsters)
+	{
+		const auto now = std::chrono::steady_clock::now();
+		MonsterVec readyMonsters;
+		for (auto *pMonster : monsters)
+		{
+			if (pMonster->GetAI().GetNextActionAt() <= now)
+			{
+				readyMonsters.push_back(pMonster);
+			}
+		}
+
+		// 상한을 넘으면 판단할 시각이 가장 오래 지난 몬스터부터 상한만큼 남긴다.
+		const size_t maxActionCount = GameData::Server::Global::CGlobalKeyTable::GetMaxMonsterActionsPerFrame();
+		if (readyMonsters.size() > maxActionCount)
+		{
+			// 몬스터를 오래 기다린 순으로 정렬한다.
+			std::partial_sort(readyMonsters.begin(), readyMonsters.begin() + maxActionCount, readyMonsters.end(),
+				[](Object::Monster::CMonster *pLeft, Object::Monster::CMonster *pRight)
+				{
+					return pLeft->GetAI().GetNextActionAt() < pRight->GetAI().GetNextActionAt();
+				});
+			readyMonsters.resize(maxActionCount);
+		}
+
+		for (auto *pMonster : readyMonsters)
+		{
+			pMonster->GetAI().UpdateState();
 		}
 	}
 

@@ -469,6 +469,7 @@ class CsvToArtifactsTests(unittest.TestCase):
                 ('MonsterSkill', '1', {'SkillId': '5'}, 'no move lock'),
                 ('MonsterSkill', '3', {'SkillId': '100001'}, 'the same skill twice'),
                 ('MonsterSkill', '1', None, 'a monster without a skill'),
+                ('MonsterSkill', '2', {'Weight': '2147483647'}, 'the weights of one monster do not fit in int32'),
                 ('Monster', '1', {'DetectRangeCm': '2501'}, 'detects beyond the chase range'),
                 ('GlobalKey', '5', {'Value': '101'}, 'stops out of the skill reach'),
                 ('GlobalKey', '3', None, 'no action interval')):

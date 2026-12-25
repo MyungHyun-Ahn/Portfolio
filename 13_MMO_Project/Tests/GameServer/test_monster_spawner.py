@@ -45,12 +45,13 @@ COMPOSITION = [1, 1, 1, 2]
 MAX_HP = {1: 50, 2: 150}
 
 
-def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_seconds=None, skills=(), check_values=None):
+def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_seconds=None, skills=(), check_values=None, global_values=None):
     """Copy the game data and replace the placements of the field map with the given spawners.
 
     respawn_seconds replaces the respawn time of every spawner kind to shorten tests that wait for a respawn.
     skills are extra Skill rows (field values in the Skill.csv column order) for combinations the real table does not have.
     check_values replaces GameCheckKey values by KeyId to widen tolerances that a test must measure.
+    global_values replaces GlobalKey values by KeyId.
     """
     source = workspace / 'Csv'
     shutil.copytree(ROOT / 'GameData/Csv', source)
@@ -72,16 +73,18 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
                 row[spawner_fields.index('RespawnSeconds')] = str(respawn_seconds)
         with spawner_csv.open('w', encoding='utf-8', newline='') as file:
             csv.writer(file).writerows(spawner_rows)
-    if check_values:
-        check_csv = source / 'GameCheckKey.csv'
-        with check_csv.open(encoding='utf-8-sig', newline='') as file:
-            check_rows = list(csv.reader(file))
-        check_fields = next(row for row in check_rows if row[0] == '#Field')
-        for row in check_rows:
-            if row[0] == '' and int(row[check_fields.index('KeyId')]) in check_values:
-                row[check_fields.index('Value')] = str(check_values[int(row[check_fields.index('KeyId')])])
-        with check_csv.open('w', encoding='utf-8', newline='') as file:
-            csv.writer(file).writerows(check_rows)
+    for name, values in (('GameCheckKey.csv', check_values), ('GlobalKey.csv', global_values)):
+        if not values:
+            continue
+        key_csv = source / name
+        with key_csv.open(encoding='utf-8-sig', newline='') as file:
+            key_rows = list(csv.reader(file))
+        key_fields = next(row for row in key_rows if row[0] == '#Field')
+        for row in key_rows:
+            if row[0] == '' and int(row[key_fields.index('KeyId')]) in values:
+                row[key_fields.index('Value')] = str(values[int(row[key_fields.index('KeyId')])])
+        with key_csv.open('w', encoding='utf-8', newline='') as file:
+            csv.writer(file).writerows(key_rows)
     if skills:
         skill_csv = source / 'Skill.csv'
         with skill_csv.open(encoding='utf-8-sig', newline='') as file:

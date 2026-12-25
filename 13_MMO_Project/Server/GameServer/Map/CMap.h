@@ -115,6 +115,13 @@ namespace GameServer::Map
 		void OnUpdate(std::chrono::milliseconds frameInterval) override;
 		void updateFrame(std::chrono::milliseconds frameInterval);
 
+		// 활성 섹터의 몬스터를 모은다. 보는 플레이어가 없는 섹터의 몬스터는 갱신하지 않는다.
+		// 몬스터가 죽어 맵에서 빠지면 포인터가 끊기므로 모은 프레임 안에서만 쓴다.
+		[[nodiscard]]
+		MonsterVec collectActiveMonsters() const;
+		// 판단할 시각이 된 몬스터에게 다음 행동을 정하게 한다(CMonsterAI::UpdateState). 한 프레임에 정해진 수(GlobalKey 4)까지만 하고,
+		// 넘으면 오래 기다린 몬스터부터 한다. 남은 몬스터는 다음 프레임에 먼저 차례가 온다.
+		void updateMonsterStates(const MonsterVec &monsters);
 		// 이동 중인 플레이어를 한 스텝씩 움직인다. 섹터가 바뀌면 섹터를 옮기고, 도착하면 로그만 남긴다.
 		void updatePlayers(double tickSeconds);
 		// 플레이어마다 스킬을 갱신한다(끝나는 시각이 지난 시전의 발동, 스킬 객체). 이동과 섹터 반영이 모두 끝난 뒤에 부른다.

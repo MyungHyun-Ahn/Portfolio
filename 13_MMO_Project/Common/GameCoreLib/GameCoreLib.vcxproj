@@ -44,6 +44,7 @@
     <ClInclude Include="Geometry\SCoord2D.h" />
     <ClInclude Include="Movement\CMovementComponent.h" />
     <ClInclude Include="Math\Random.h" />
+    <ClInclude Include="Math\CRandomSelector.h" />
     <ClInclude Include="Geometry\Shape.h" />
     <ClInclude Include="Combat\Damage.h" />
     <ClInclude Include="Navigation\SNavPolygon.h" />

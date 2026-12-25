@@ -88,6 +88,8 @@
     <ClCompile Include="Skill\CSkillManager.cpp" />
     <ClInclude Include="Object\Monster\CMonster.h" />
     <ClCompile Include="Object\Monster\CMonster.cpp" />
+    <ClInclude Include="Object\Monster\CMonsterAI.h" />
+    <ClCompile Include="Object\Monster\CMonsterAI.cpp" />
     <ClInclude Include="Map\Spawner\CSpawner.h" />
     <ClCompile Include="Map\Spawner\CSpawner.cpp" />
     <ClInclude Include="Object\Component\CTriggerComponent.h" />

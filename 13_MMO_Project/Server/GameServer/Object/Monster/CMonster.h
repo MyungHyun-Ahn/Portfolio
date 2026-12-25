@@ -25,7 +25,12 @@ namespace GameServer::Object::Monster
 		// 몸 반지름은 Monster 표의 값이다.
 		[[nodiscard]]
 		uint32 		GetBodyRadiusCm() const noexcept override;
+		// 이 몬스터의 판단을 맡는다.
+		[[nodiscard]]
+		CMonsterAI 	&GetAI() noexcept;
 
+		// 때린 객체를 AI에 알린다.
+		void 		OnDamaged(const CUnit &attacker) override;
 		// 스포너가 낸 몬스터면 리스폰을 예약한다. 맵에서 빼는 것(CMap::LeaveObject)은 부르는 쪽이 한다.
 		// 같은 피해 처리(CSkillManager::ApplyHits) 안에서 빠지므로 맵에 있는 몬스터는 살아 있다.
 		void 		OnDeath() override;
@@ -41,7 +46,7 @@ namespace GameServer::Object::Monster
 		bool 						OnSkillResult(GameData::EResultCode result, const Game::SReqSkill &request) override;
 
 		[[nodiscard]]
-		Game::SObjectDataUPtr MakeSpawnData() const override;
+		Game::SObjectDataUPtr 		MakeSpawnData() const override;
 
 	private:
 		// 공개 생성자가 표에서 찾은 행으로 부른다. 능력치를 CUnit에 넘기려면 행이 먼저 있어야 한다.
@@ -56,5 +61,6 @@ namespace GameServer::Object::Monster
 		// 표는 서버가 떠 있는 동안 바뀌지 않는다.
 		const GameData::Server::Monster::SMonsterRow *const 	m_pData;
 		Map::Spawner::CSpawner *const							m_pSpawner;
+		CMonsterAI 												m_ai;
 	};
 }

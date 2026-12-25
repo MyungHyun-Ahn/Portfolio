@@ -2,6 +2,7 @@
 #include "Object/CObject.h"
 #include "Skill/CSkillManager.h"
 #include "Object/CUnit.h"
+#include "Object/Monster/CMonsterAI.h"
 #include "Object/Monster/CMonster.h"
 #include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"

@@ -199,6 +199,34 @@ namespace
 		return area.has_value() && GameCoreLib::Geometry::OverlapsCircle(*area, target, targetRadiusCm);
 	}
 
+	// 스킬이 닿는 거리를 표의 어느 열에서 읽는지 본다.
+	void CheckSkillReach()
+	{
+		SRow target;
+		target.m_areaShape = SkillAreaShape::None;
+		target.m_castRangeCm = 150;
+		Expect(true, GameData::GetSkillReachCm(target) == 150, "target skill reaches its cast range");
+
+		SRow cone;
+		cone.m_areaShape = SkillAreaShape::Cone;
+		cone.m_areaRadiusCm = 200;
+		Expect(true, GameData::GetSkillReachCm(cone) == 200, "cone reaches its radius");
+
+		SRow rectangle;
+		rectangle.m_areaShape = SkillAreaShape::Rectangle;
+		rectangle.m_areaWidthCm = 150;
+		rectangle.m_areaLengthCm = 600;
+		Expect(true, GameData::GetSkillReachCm(rectangle) == 600, "rectangle reaches its length");
+
+		// 조준점에 놓는 원은 반지름이 아니라 조준할 수 있는 거리다.
+		SRow point;
+		point.m_areaShape = SkillAreaShape::Circle;
+		point.m_areaAnchor = SkillAreaAnchor::Point;
+		point.m_areaRadiusCm = 100;
+		point.m_castRangeCm = 800;
+		Expect(true, GameData::GetSkillReachCm(point) == 800, "point circle reaches its cast range");
+	}
+
 	// 스킬 행이 모양과 기준점에 맞는 범위를 만드는지 본다.
 	void CheckSkillRow()
 	{
@@ -344,6 +372,7 @@ int main(void)
 	CheckCone();
 	CheckRectangle();
 	CheckCapsule();
+	CheckSkillReach();
 	CheckSkillRow();
 	CheckBounds();
 	CheckClipRay();

@@ -493,6 +493,7 @@ namespace GameServer::Skill
 		// 3. 체력이 0이 된 대상은 죽는다. 피해 통지를 모두 보낸 뒤라 보는 플레이어는 hp 0을 퇴장보다 먼저 받는다.
 		//    몬스터는 맵에서 빼서 퇴장을 알린다. 뺀 뒤에는 대상이 소멸할 수 있으므로 더 쓰지 않는다.
 		//    캐릭터는 쓰러진 채 맵에 남아 부활을 기다린다. 어느 쪽이든 같은 프레임의 뒤따르는 요청은 이 대상을 찾지 못한다.
+		//    살아 있는 대상에게는 누가 때렸는지 알린다. 몬스터는 때린 사람을 쫓을 수 있다.
 		for (size_t index = 0; index < targets.size(); ++index)
 		{
 			if (targets[index]->IsDead())
@@ -502,6 +503,10 @@ namespace GameServer::Skill
 				{
 					map.LeaveObject(targets[index]->GetNetEntityId());
 				}
+			}
+			else
+			{
+				targets[index]->OnDamaged(m_owner);
 			}
 		}
 	}
