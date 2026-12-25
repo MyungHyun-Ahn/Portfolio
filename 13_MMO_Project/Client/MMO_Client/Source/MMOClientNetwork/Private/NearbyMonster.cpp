@@ -2,6 +2,7 @@
 #include "Components/BoxComponent.h"
 #include "MMOGameFonts.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Misc/PackageName.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -22,6 +23,17 @@ namespace
 	constexpr float PlaceholderSizeCm = 60.f;
 	constexpr float LabelGapCm = 30.f;
 	constexpr float kCorrectionSeconds = 0.1f;
+
+	// 하이에나 원본은 동작이 끝난 뒤에도 정지 자세가 16.5초까지 이어진다.
+	constexpr float kIdleSeconds = 2.5f;
+	constexpr float kRunSeconds = 0.5f;
+	constexpr float kDieSeconds = 1.67f;
+	constexpr double kRunPawSpeedCmPerSecond = 900.;
+
+	UAnimSequence* LoadHyenaAnimation(const TCHAR* pPackage)
+	{
+		return FPackageName::DoesPackageExist(pPackage) ? LoadObject<UAnimSequence>(nullptr, pPackage) : nullptr;
+	}
 }
 
 ANearbyMonster::ANearbyMonster()
@@ -38,6 +50,7 @@ ANearbyMonster::ANearbyMonster()
 	Selection->SetGenerateOverlapEvents(false);
 	Body = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Body"));
 	Body->SetupAttachment(GetRootComponent());
+	Body->OnTickPose.AddUObject(this, &ANearbyMonster::advanceAnimationRange);
 	// 메시는 +Y를 보고 만들어져 있다. 주변 캐릭터와 같이 돌려 +X를 보게 한다.
 	Body->SetRelativeRotation(FRotator(0, -90, 0));
 	// 본인 카메라의 호버 외곽선은 스텐실 1만 읽는다.
@@ -60,10 +73,10 @@ ANearbyMonster::ANearbyMonster()
 
 void ANearbyMonster::SetHovered(bool bHovered)
 {
-	const bool bShow = bHovered && Hp > 0 && !bDeparting && !IsActorBeingDestroyed() && GetWorld() && !GetWorld()->bIsTearingDown;
+	const bool shouldShow = bHovered && Hp > 0 && !IsActorBeingDestroyed() && GetWorld() && !GetWorld()->bIsTearingDown;
 	const bool bHasMesh = Body->GetSkeletalMeshAsset() != nullptr;
-	Placeholder->SetRenderCustomDepth(bShow && !bHasMesh);
-	if (!bShow || !bHasMesh)
+	Placeholder->SetRenderCustomDepth(shouldShow && !bHasMesh);
+	if (!shouldShow || !bHasMesh)
 	{
 		if (HoverDepth)
 		{
@@ -116,7 +129,7 @@ FText ANearbyMonster::GetHealthLabel() const
 void ANearbyMonster::InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float Scale, const FText& Name, uint32 InitialHp, uint32 MaximumHp)
 {
 	DamageNumbers.Reset();
-	bDeparting = false;
+	m_corpseEndsAtSeconds = 0.;
 	m_correctionRemainingSeconds = 0.f;
 	SetActorRotation(FRotator::ZeroRotator);
 	SetActorTickEnabled(false);
@@ -125,8 +138,9 @@ void ANearbyMonster::InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float S
 	Hp = InitialHp;
 	MaxHp = MaximumHp;
 	float HeightCm = PlaceholderSizeCm * Scale;
-	DeathAnimation = nullptr;
-	DeathEndsAt = 0.;
+	m_pIdleAnimation = nullptr;
+	m_pRunAnimation = nullptr;
+	m_pDeathAnimation = nullptr;
 	Body->SetRelativeRotation(FRotator(0, -90, 0));
 	Placeholder->SetRelativeRotation(FRotator::ZeroRotator);
 	Selection->SetCollisionEnabled(Hp ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
@@ -138,12 +152,12 @@ void ANearbyMonster::InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float S
 	}
 	if (Mesh && Mesh->GetOutermost()->GetName() == TEXT("/Game/Fab/Hyena/Hyenas_A1"))
 	{
-		auto Clip = [](const TCHAR* Package) -> UAnimSequence*
-		{
-			return FPackageName::DoesPackageExist(Package) ? LoadObject<UAnimSequence>(nullptr, Package) : nullptr;
-		};
-		if (auto* Idle = Clip(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Idle"))) Body->PlayAnimation(Idle, true);
-		DeathAnimation = Clip(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Die"));
+		m_pIdleAnimation = LoadHyenaAnimation(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Idle"));
+		m_pRunAnimation = LoadHyenaAnimation(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Run"));
+		m_pDeathAnimation = LoadHyenaAnimation(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Die"));
+		Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		// 자동 재생을 끄고 자세를 평가하기 전에 유효 구간 안에서만 재생 시각을 진행한다.
+		Body->SetAnimation(m_pIdleAnimation);
 	}
 	Body->SetRelativeScale3D(FVector(Scale));
 	Placeholder->SetVisibility(Mesh == nullptr);
@@ -203,6 +217,8 @@ void ANearbyMonster::ApplyMovement(double xCm, double yCm, bool isCorrection, do
 	}
 	updateMovementPosition();
 
+	// 보정으로 화면에서 움직인 거리가 아니라 공용 클라이언트의 이동 속도에 발을 맞춘다.
+	updateLocomotion(FVector2D(velocityXCmPerSecond, velocityYCmPerSecond).Size());
 	// 긴 몸과 마우스 선택 상자가 같은 방향을 보도록 액터를 돌린다.
 	if (velocityXCmPerSecond != 0. || velocityYCmPerSecond != 0.)
 	{
@@ -214,6 +230,50 @@ void ANearbyMonster::updateMovementPosition()
 	// 공용 클라이언트의 이동은 그대로 따르고 화면에 남은 차이만 줄인다.
 	const float remainingRatio = m_correctionRemainingSeconds / kCorrectionSeconds;
 	SetActorLocation(m_movementTargetCm + m_correctionOffsetCm * remainingRatio);
+}
+
+void ANearbyMonster::updateLocomotion(double speedCmPerSecond)
+{
+	auto* pNode = Body->GetSingleNodeInstance();
+	if (!pNode)
+	{
+		return;
+	}
+
+	const bool isRunning = speedCmPerSecond > 0. && m_pRunAnimation != nullptr;
+	UAnimSequence* pAnimation = isRunning ? m_pRunAnimation.Get() : m_pIdleAnimation.Get();
+	// 같은 동작에 SetAnimationAsset을 다시 호출하면 매 프레임 첫 자세로 돌아간다.
+	if (pNode->GetCurrentAsset() == pAnimation)
+	{
+		return;
+	}
+
+	const double scale = Body->GetRelativeScale3D().X;
+	const float playRate = isRunning ? static_cast<float>(speedCmPerSecond / (kRunPawSpeedCmPerSecond * scale)) : 1.f;
+	pNode->SetAnimationAsset(pAnimation, false, playRate);
+}
+void ANearbyMonster::advanceAnimationRange(USkinnedMeshComponent*, float deltaSeconds, bool)
+{
+	auto* pNode = Body->GetSingleNodeInstance();
+	if (!pNode || !pNode->GetCurrentAsset())
+	{
+		return;
+	}
+
+	// 자세를 평가한 뒤에 되감으면 반복 경계에서 원본의 멈춘 자세가 한 프레임 보인다.
+	const float currentSeconds = pNode->GetCurrentTime();
+	const float nextSeconds = currentSeconds + deltaSeconds * pNode->GetPlayRate();
+	if (Hp == 0)
+	{
+		if (currentSeconds < kDieSeconds)
+		{
+			pNode->SetPosition(FMath::Min(nextSeconds, kDieSeconds), false);
+		}
+		return;
+	}
+
+	const float durationSeconds = pNode->GetCurrentAsset() == m_pRunAnimation ? kRunSeconds : kIdleSeconds;
+	pNode->SetPosition(FMath::Fmod(nextSeconds, durationSeconds), false);
 }
 
 void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
@@ -242,28 +302,33 @@ void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
 		SetActorTickEnabled(true);
 	}
 	// 체력 0 뒤의 타도 오므로 사망 연출은 처음 0이 된 타에서 한 번만 시작한다.
-	if (Hp == 0 && DeathEndsAt <= 0.)
+	if (Hp == 0 && m_corpseEndsAtSeconds <= 0.)
 	{
 		m_correctionRemainingSeconds = 0.f;
 		SetHovered(false);
 		Selection->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		DeathEndsAt = GetWorld()->GetTimeSeconds() + (DeathAnimation ? DeathAnimation->GetPlayLength() : .65f);
-		if (DeathAnimation) Body->PlayAnimation(DeathAnimation, false);
-		else Body->SetRelativeRotation(FRotator(0, -90, 80));
+		m_corpseEndsAtSeconds = GetWorld()->GetTimeSeconds() + m_corpseLifetimeSeconds;
+		SetActorTickEnabled(true);
+		if (m_pDeathAnimation)
+		{
+			Body->SetAnimation(m_pDeathAnimation);
+		}
+		else
+		{
+			Body->SetAnimation(nullptr);
+			Body->SetRelativeRotation(FRotator(0, -90, 80));
+		}
 		Placeholder->SetRelativeRotation(FRotator(0, 0, 80));
 	}
 }
 
 void ANearbyMonster::BeginDespawn()
 {
-	if (Hp != 0 || DeathEndsAt <= 0.)
+	// 살아서 시야를 벗어나면 바로 지우고, 시체는 첫 사망 때 시작한 표시 시간을 지킨다.
+	if (m_corpseEndsAtSeconds <= 0.)
 	{
 		Destroy();
-		return;
 	}
-	bDeparting = true;
-	SetActorTickEnabled(true);
-	updatePresentation();
 }
 
 void ANearbyMonster::updateDamageRows(double nowSeconds)
@@ -304,7 +369,8 @@ void ANearbyMonster::updatePresentation()
 {
 	const double nowSeconds = GetWorld()->GetTimeSeconds();
 	updateDamageRows(nowSeconds);
-	if (bDeparting && nowSeconds >= DeathEndsAt)
+	const bool isCorpse = m_corpseEndsAtSeconds > 0.;
+	if (isCorpse && nowSeconds >= m_corpseEndsAtSeconds)
 	{
 		if (DamageNumbers.IsEmpty())
 		{
@@ -315,5 +381,5 @@ void ANearbyMonster::updatePresentation()
 		Placeholder->SetVisibility(false);
 		HealthPanel->SetVisibility(EVisibility::Hidden);
 	}
-	SetActorTickEnabled(m_correctionRemainingSeconds > 0.f || bDeparting || !DamageNumbers.IsEmpty());
+	SetActorTickEnabled(m_correctionRemainingSeconds > 0.f || isCorpse || !DamageNumbers.IsEmpty());
 }

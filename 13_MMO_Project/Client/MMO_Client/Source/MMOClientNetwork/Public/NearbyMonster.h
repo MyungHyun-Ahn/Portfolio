@@ -30,6 +30,9 @@ private:
 	void Tick(float deltaSeconds) override;
 	void updateMovementPosition();
 
+	void updateLocomotion(double speedCmPerSecond);
+	void advanceAnimationRange(class USkinnedMeshComponent*, float deltaSeconds, bool);
+
 	void updatePresentation();
 	void updateDamageRows(double nowSeconds);
 
@@ -58,10 +61,17 @@ private:
 	TArray<FDamageNumber> DamageNumbers;
 	TSharedPtr<class SVerticalBox> DamageRows;
 	TSharedPtr<SVerticalBox> HealthPanel;
-	bool bDeparting = false;
-	UPROPERTY()
-	TObjectPtr<class UAnimSequence> DeathAnimation;
-	double DeathEndsAt = 0.;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UAnimSequence> m_pIdleAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> m_pRunAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> m_pDeathAnimation;
+	UPROPERTY(Config)
+	float m_corpseLifetimeSeconds;
+	double m_corpseEndsAtSeconds = 0.;
+
 	UPROPERTY()
 	TObjectPtr<USkeletalMeshComponent> Body;
 	UPROPERTY(Transient)

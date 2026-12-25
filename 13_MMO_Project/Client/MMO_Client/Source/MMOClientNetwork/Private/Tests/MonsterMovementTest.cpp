@@ -1,7 +1,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "NearbyActors.h"
 #include "NearbyMonster.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Components/BoxComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "UnrealClient.h"
 #include "Components/StaticMeshComponent.h"
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
@@ -11,6 +14,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -19,6 +23,24 @@
 
 namespace
 {
+	// 화면이 없는 시험에서도 뼈를 평가한다. 재생 시각을 시험에서 직접 바꾸지 않는다.
+	void AppendMotionSample(ANearbyMonster& monster, FString& outSample)
+	{
+		auto* pBody = monster.FindComponentByClass<USkeletalMeshComponent>();
+		if (!FApp::CanEverRender())
+		{
+			pBody->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+		}
+		auto* pNode = pBody->GetSingleNodeInstance();
+		if (!pNode)
+		{
+			return;
+		}
+		const auto pawCm = pBody->GetSocketTransform(TEXT("bip01_l_finger0"), RTS_Component).GetLocation();
+		// 구간 끝 직전의 float 시각이 반올림으로 끝 시각과 같아지지 않도록 유효 숫자 9자리로 남긴다.
+		outSample.Appendf(TEXT(",%.6f,%s,%.9g,%.6f,%.3f"), monster.GetWorld()->GetTimeSeconds(),
+			*GetNameSafe(pNode->GetCurrentAsset()), pNode->GetCurrentTime(), pNode->GetPlayRate(), pawCm.Z);
+	}
 	// MonsterMovementWire.py가 보낸 통지가 실제 월드의 액터와 선택 상자에 반영됐는지 관찰한다.
 	void ObserveMonsterMovement(UWorld* pWorld)
 	{
@@ -30,7 +52,10 @@ namespace
 
 		auto* pInstance = pWorld->GetGameInstance();
 		const FString samplesPath = logPath + TEXT(".positions.csv");
-		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(pInstance, [pInstance, samplesPath](float)
+		const bool shouldObserveMotion = FParse::Param(FCommandLine::Get(), TEXT("MonsterMotion"));
+		const bool shouldCapture = FParse::Param(FCommandLine::Get(), TEXT("MonsterMotionShots"));
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(pInstance,
+			[pInstance, samplesPath, shouldObserveMotion, shouldCapture](float)
 			{
 				UWorld* pCurrent = pInstance->GetWorld();
 				if (!pCurrent || !pCurrent->HasBegunPlay() || !pCurrent->URL.HasOption(TEXT("MMOEntry=")))
@@ -38,13 +63,23 @@ namespace
 					return true;
 				}
 
+				if (shouldCapture && !FScreenshotRequest::IsScreenshotRequested())
+				{
+					const FString path = samplesPath + FString::Printf(TEXT("-%.3f.png"), pCurrent->GetTimeSeconds());
+					FScreenshotRequest::RequestScreenshot(path, false, false);
+				}
 				for (TActorIterator<ANearbyMonster> it(pCurrent); it; ++it)
 				{
 					const FVector positionCm = it->GetActorLocation();
 					const auto* pSelection = it->FindComponentByClass<UBoxComponent>();
-					const FString sample = FString::Printf(TEXT("%llu,%u,%.6f,%.6f,%.3f,%.3f,%u\n"),
+					FString sample = FString::Printf(TEXT("%llu,%u,%.6f,%.6f,%.3f,%.3f,%u"),
 						it->GetEntityId(), it->GetUniqueID(), positionCm.X, positionCm.Y, it->GetActorRotation().Yaw,
 						pSelection->GetComponentRotation().Yaw, it->GetHp());
+					if (shouldObserveMotion)
+					{
+						AppendMotionSample(**it, sample);
+					}
+					sample += TEXT("\n");
 					if (!FFileHelper::SaveStringToFile(sample, *samplesPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
 						&IFileManager::Get(), FILEWRITE_Append | FILEWRITE_AllowRead))
 					{

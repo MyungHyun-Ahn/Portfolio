@@ -116,10 +116,19 @@ bool FMonsterDamageNumbersTest::RunTest(const FString&)
 	if (TestTrue(TEXT("Killing hit lasts full interval"), IsValid(A)))
 	{
 		TestEqual(TEXT("Killing hit still visible"), RowsOn(*A).Num(), 1);
-		TestFalse(TEXT("Death visual ends on original schedule"), A->FindComponentByClass<UStaticMeshComponent>()->IsVisible());
 	}
 	Step(2);
-	TestFalse(TEXT("Departing actor cleaned up"), IsValid(A));
+	if (TestTrue(TEXT("피해 숫자가 끝나도 시체는 유지"), IsValid(A)))
+	{
+		TestEqual(TEXT("마지막 피해 숫자 제거"), RowsOn(*A).Num(), 0);
+	}
+	Step(348);
+	if (TestTrue(TEXT("사망 후 4.99초까지 임시 도형 유지"), IsValid(A)))
+	{
+		TestTrue(TEXT("시체 표시"), A->FindComponentByClass<UStaticMeshComponent>()->IsVisible());
+	}
+	Step(2);
+	TestFalse(TEXT("사망 후 5초가 지나면 임시 도형 제거"), IsValid(A));
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);
 	return true;
