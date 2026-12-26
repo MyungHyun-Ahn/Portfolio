@@ -24,7 +24,7 @@
 namespace
 {
 	// 화면이 없는 시험에서도 뼈를 평가한다. 재생 시각을 시험에서 직접 바꾸지 않는다.
-	void AppendMotionSample(ANearbyMonster& monster, FString& outSample)
+	void AppendMotionSample(ANearbyMonster& monster, bool shouldObserveAttack, FString& outSample)
 	{
 		auto* pBody = monster.FindComponentByClass<USkeletalMeshComponent>();
 		if (!FApp::CanEverRender())
@@ -40,6 +40,12 @@ namespace
 		// 구간 끝 직전의 float 시각이 반올림으로 끝 시각과 같아지지 않도록 유효 숫자 9자리로 남긴다.
 		outSample.Appendf(TEXT(",%.6f,%s,%.9g,%.6f,%.3f"), monster.GetWorld()->GetTimeSeconds(),
 			*GetNameSafe(pNode->GetCurrentAsset()), pNode->GetCurrentTime(), pNode->GetPlayRate(), pawCm.Z);
+		if (shouldObserveAttack)
+		{
+			// 메시의 앞쪽은 +Y다. 재생 시각만 맞고 실제 자세가 멈춘 경우를 구분한다.
+			const auto headCm = pBody->GetSocketTransform(TEXT("bip01_head"), RTS_Component).GetLocation();
+			outSample.Appendf(TEXT(",%.3f,%.3f"), headCm.Y, pawCm.Y);
+		}
 	}
 	// MonsterMovementWire.py가 보낸 통지가 실제 월드의 액터와 선택 상자에 반영됐는지 관찰한다.
 	void ObserveMonsterMovement(UWorld* pWorld)
@@ -52,10 +58,11 @@ namespace
 
 		auto* pInstance = pWorld->GetGameInstance();
 		const FString samplesPath = logPath + TEXT(".positions.csv");
-		const bool shouldObserveMotion = FParse::Param(FCommandLine::Get(), TEXT("MonsterMotion"));
+		const bool shouldObserveAttack = FParse::Param(FCommandLine::Get(), TEXT("MonsterAttack"));
+		const bool shouldObserveMotion = shouldObserveAttack || FParse::Param(FCommandLine::Get(), TEXT("MonsterMotion"));
 		const bool shouldCapture = FParse::Param(FCommandLine::Get(), TEXT("MonsterMotionShots"));
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(pInstance,
-			[pInstance, samplesPath, shouldObserveMotion, shouldCapture](float)
+			[pInstance, samplesPath, shouldObserveMotion, shouldObserveAttack, shouldCapture](float)
 			{
 				UWorld* pCurrent = pInstance->GetWorld();
 				if (!pCurrent || !pCurrent->HasBegunPlay() || !pCurrent->URL.HasOption(TEXT("MMOEntry=")))
@@ -77,7 +84,7 @@ namespace
 						pSelection->GetComponentRotation().Yaw, it->GetHp());
 					if (shouldObserveMotion)
 					{
-						AppendMotionSample(**it, sample);
+						AppendMotionSample(**it, shouldObserveAttack, sample);
 					}
 					sample += TEXT("\n");
 					if (!FFileHelper::SaveStringToFile(sample, *samplesPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
@@ -145,6 +152,22 @@ bool CMonsterMovementTest::RunTest(const FString&)
 		return false;
 	}
 	TestTrue(TEXT("처음에는 +X"), pMonster->GetActorForwardVector().Equals(FVector::ForwardVector));
+
+	// 메시가 없어도 시전 좌표에서 조준 좌표로 몸과 선택 상자를 돌린다.
+	constexpr uint32 kBiteSkillId = 100001;
+	constexpr uint32 kClawSkillId = 100002;
+	nearby.SkillCastStarted(kEntityId, kBiteSkillId, -20, 50, -20, -50);
+	TestTrue(TEXT("물기 시전 방향"), pMonster->GetActorForwardVector().Equals(-FVector::RightVector));
+	nearby.SkillActivated(kEntityId, kBiteSkillId, -20, 50, -120, 50);
+	TestTrue(TEXT("물기 발동 때 방향 갱신"), pMonster->GetActorForwardVector().Equals(-FVector::ForwardVector));
+	TestTrue(TEXT("선택 상자도 새 조준 방향"), pSelection->GetForwardVector().Equals(-FVector::ForwardVector));
+	nearby.SkillCastStarted(kEntityId, kBiteSkillId, -20, 50, -20, 50);
+	nearby.SkillActivated(kEntityId, kBiteSkillId, -20, 50, -20, 50);
+	TestTrue(TEXT("조준 방향이 없으면 유지"), pMonster->GetActorForwardVector().Equals(-FVector::ForwardVector));
+	nearby.SkillCastStarted(kEntityId, kClawSkillId, -20, 50, -20, -50);
+	nearby.SkillActivated(kEntityId, kClawSkillId, -20, 50, 80, 50);
+	TestTrue(TEXT("할퀴기는 시전 방향 유지"), pMonster->GetActorForwardVector().Equals(-FVector::RightVector));
+
 	nearby.Move(kEntityId, -20, 80, false, 0, 400);
 	TestEqual(TEXT("일반 이동은 즉시 반영"), pMonster->GetActorLocation(), FVector(-20, 80, 0));
 	TestTrue(TEXT("임시 도형도 이동"), pBody->IsVisible() && pBody->GetComponentLocation().Y == 80.);
@@ -193,6 +216,8 @@ bool CMonsterMovementTest::RunTest(const FString&)
 	TestEqual(TEXT("정지 보정 도중"), pMonster->GetActorLocation(), FVector(0, 20, 0));
 	nearby.SkillHit(23, 1, kEntityId, 50, 0);
 	nearby.Move(kEntityId, 120, 250, false, 0, 400);
+	nearby.SkillCastStarted(kEntityId, kBiteSkillId, 0, 20, 0, 120);
+	nearby.SkillActivated(kEntityId, kBiteSkillId, 0, 20, 100, 20);
 	++GFrameCounter;
 	pWorld->Tick(LEVELTICK_All, .1f);
 	TestEqual(TEXT("사망한 위치 유지"), pMonster->GetActorLocation(), FVector(0, 20, 0));

@@ -26,9 +26,16 @@ public:
 
 	void ApplyMovement(double xCm, double yCm, bool isCorrection, double velocityXCmPerSecond, double velocityYCmPerSecond);
 
+	void StartAttack(uint32 skillId, const FVector2D& aimOffsetCm);
+	void ActivateAttack(uint32 skillId, const FVector2D& aimOffsetCm);
+
 private:
 	void Tick(float deltaSeconds) override;
 	void updateMovementPosition();
+
+	void faceAttack(const FVector2D& aimOffsetCm);
+	[[nodiscard]]
+	float getAttackDurationSeconds(const class UAnimationAsset* pAnimation) const;
 
 	void updateLocomotion(double speedCmPerSecond);
 	void advanceAnimationRange(class USkinnedMeshComponent*, float deltaSeconds, bool);
@@ -62,10 +69,20 @@ private:
 	TSharedPtr<class SVerticalBox> DamageRows;
 	TSharedPtr<SVerticalBox> HealthPanel;
 
+	// 스킬과 표시 동작만 연결한다. 시전 시간은 Skill 표에서 읽는다.
+	UPROPERTY(Config)
+	uint32 m_biteSkillId;
+	UPROPERTY(Config)
+	uint32 m_clawSkillId;
+
 	UPROPERTY(Transient)
 	TObjectPtr<class UAnimSequence> m_pIdleAnimation;
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> m_pRunAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> m_pBiteAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> m_pClawAnimation;
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> m_pDeathAnimation;
 	UPROPERTY(Config)

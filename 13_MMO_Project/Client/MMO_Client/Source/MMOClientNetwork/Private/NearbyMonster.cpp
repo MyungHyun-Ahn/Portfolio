@@ -1,4 +1,5 @@
 #include "NearbyMonster.h"
+#include "GameClientFacade.h"
 #include "Components/BoxComponent.h"
 #include "MMOGameFonts.h"
 #include "Animation/AnimSequence.h"
@@ -29,6 +30,12 @@ namespace
 	constexpr float kRunSeconds = 0.5f;
 	constexpr float kDieSeconds = 1.67f;
 	constexpr double kRunPawSpeedCmPerSecond = 900.;
+
+	// 닿는 시각과 끝 시각은 하이에나 원본 클립에서 잰 값이다.
+	constexpr float kBiteContactSeconds = 0.3f;
+	constexpr float kClawContactSeconds = 0.5f;
+	constexpr float kBiteDurationSeconds = 0.6f;
+	constexpr float kClawDurationSeconds = 40.f / 30.f;
 
 	UAnimSequence* LoadHyenaAnimation(const TCHAR* pPackage)
 	{
@@ -140,6 +147,8 @@ void ANearbyMonster::InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float S
 	float HeightCm = PlaceholderSizeCm * Scale;
 	m_pIdleAnimation = nullptr;
 	m_pRunAnimation = nullptr;
+	m_pBiteAnimation = nullptr;
+	m_pClawAnimation = nullptr;
 	m_pDeathAnimation = nullptr;
 	Body->SetRelativeRotation(FRotator(0, -90, 0));
 	Placeholder->SetRelativeRotation(FRotator::ZeroRotator);
@@ -154,6 +163,8 @@ void ANearbyMonster::InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float S
 	{
 		m_pIdleAnimation = LoadHyenaAnimation(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Idle"));
 		m_pRunAnimation = LoadHyenaAnimation(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Run"));
+		m_pBiteAnimation = LoadHyenaAnimation(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Atk"));
+		m_pClawAnimation = LoadHyenaAnimation(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Atk3"));
 		m_pDeathAnimation = LoadHyenaAnimation(TEXT("/Game/Fab/Hyena/Hyenas_A1Hyenas_A15_Die"));
 		Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 		// 자동 재생을 끄고 자세를 평가하기 전에 유효 구간 안에서만 재생 시각을 진행한다.
@@ -232,6 +243,66 @@ void ANearbyMonster::updateMovementPosition()
 	SetActorLocation(m_movementTargetCm + m_correctionOffsetCm * remainingRatio);
 }
 
+void ANearbyMonster::StartAttack(uint32 skillId, const FVector2D& aimOffsetCm)
+{
+	if (Hp == 0 || (skillId != m_biteSkillId && skillId != m_clawSkillId))
+	{
+		return;
+	}
+
+	// 임시 도형도 같은 방향으로 돈다. 애니메이션이 없어도 조준은 반영한다.
+	faceAttack(aimOffsetCm);
+	auto* pNode = Body->GetSingleNodeInstance();
+	if (!pNode)
+	{
+		return;
+	}
+
+	const bool isBite = skillId == m_biteSkillId;
+	UAnimSequence* pAnimation = isBite ? m_pBiteAnimation.Get() : m_pClawAnimation.Get();
+	uint32 nameId = 0;
+	uint32 cooldownMs = 0;
+	uint32 castMs = 0;
+	uint32 projectileRadiusCm = 0;
+	if (!pAnimation || !GameClientLib::GetSkill(skillId, nameId, cooldownMs, castMs, projectileRadiusCm) || castMs == 0)
+	{
+		Body->SetAnimation(m_pIdleAnimation);
+		return;
+	}
+
+	// 같은 스킬이어도 새 시전은 처음부터 재생한다. 발동 시각에 이빨이나 앞발이 닿게 맞춘다.
+	const float contactSeconds = isBite ? kBiteContactSeconds : kClawContactSeconds;
+	const float castSeconds = castMs / 1000.f;
+	pNode->SetAnimationAsset(pAnimation, false, contactSeconds / castSeconds);
+}
+void ANearbyMonster::ActivateAttack(uint32 skillId, const FVector2D& aimOffsetCm)
+{
+	// 물기만 발동할 때 대상 위치를 다시 받는다. 이미 시작한 공격을 재생하지는 않는다.
+	if (Hp > 0 && skillId == m_biteSkillId)
+	{
+		faceAttack(aimOffsetCm);
+	}
+}
+void ANearbyMonster::faceAttack(const FVector2D& aimOffsetCm)
+{
+	if (!aimOffsetCm.IsZero())
+	{
+		SetActorRotation(FVector(aimOffsetCm, 0.).Rotation());
+	}
+}
+float ANearbyMonster::getAttackDurationSeconds(const UAnimationAsset* pAnimation) const
+{
+	if (pAnimation && pAnimation == m_pBiteAnimation)
+	{
+		return kBiteDurationSeconds;
+	}
+	if (pAnimation && pAnimation == m_pClawAnimation)
+	{
+		return kClawDurationSeconds;
+	}
+	return 0.f;
+}
+
 void ANearbyMonster::updateLocomotion(double speedCmPerSecond)
 {
 	auto* pNode = Body->GetSingleNodeInstance();
@@ -240,6 +311,11 @@ void ANearbyMonster::updateLocomotion(double speedCmPerSecond)
 		return;
 	}
 
+	// 정지 좌표 보정은 공격을 끊지 않는다. 이동을 재개하면 남은 동작을 기다리지 않는다.
+	if (speedCmPerSecond == 0. && getAttackDurationSeconds(pNode->GetCurrentAsset()) > 0.f)
+	{
+		return;
+	}
 	const bool isRunning = speedCmPerSecond > 0. && m_pRunAnimation != nullptr;
 	UAnimSequence* pAnimation = isRunning ? m_pRunAnimation.Get() : m_pIdleAnimation.Get();
 	// 같은 동작에 SetAnimationAsset을 다시 호출하면 매 프레임 첫 자세로 돌아간다.
@@ -268,6 +344,20 @@ void ANearbyMonster::advanceAnimationRange(USkinnedMeshComponent*, float deltaSe
 		if (currentSeconds < kDieSeconds)
 		{
 			pNode->SetPosition(FMath::Min(nextSeconds, kDieSeconds), false);
+		}
+		return;
+	}
+
+	const float attackSeconds = getAttackDurationSeconds(pNode->GetCurrentAsset());
+	if (attackSeconds > 0.f)
+	{
+		if (nextSeconds >= attackSeconds)
+		{
+			Body->SetAnimation(m_pIdleAnimation);
+		}
+		else
+		{
+			pNode->SetPosition(nextSeconds, false);
 		}
 		return;
 	}
