@@ -52,14 +52,15 @@ namespace GameData::Server::Global
 			return Find(kWorldEntryTimeoutKey)->GetValue();
 		}
 
-		// - 몬스터의 행동 간격(ms)이다. 몬스터마다 이 간격으로 다음 행동을 정한다.
+		// - 몬스터의 행동 간격(ms)이다. 몬스터 하나는 무거운 일(플레이어 찾기, 길 찾기)을 한 뒤 이 간격이 지나야 다시 한다.
+		//   새 대상에게 가는 첫 길과, 길 끝에서 대상이 멀어져 이어 가는 길은 기다리지 않는다.
 		[[nodiscard]]
 		static std::uint32_t GetMonsterActionIntervalMs()
 		{
 			return Find(kMonsterActionIntervalKey)->GetValue();
 		}
 
-		// - 맵 하나에서 한 프레임에 행동할 수 있는 몬스터 수다. 걷기는 세지 않는다.
+		// - 맵 하나에서 한 프레임에 행동할 수 있는 몬스터 수다. 걷기와 거리 확인처럼 가벼운 일은 세지 않는다.
 		[[nodiscard]]
 		static std::uint32_t GetMaxMonsterActionsPerFrame()
 		{

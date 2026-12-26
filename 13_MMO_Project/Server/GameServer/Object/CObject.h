@@ -23,7 +23,7 @@ namespace GameServer::Object
 		[[nodiscard]]
 		virtual Game::SObjectDataUPtr MakeSpawnData() const = 0;
 
-		// 아래 이동 함수는 객체를 소유한 콘텐츠의 워커에서만 호출한다. 움직이는 객체(지금은 캐릭터와 투사체)가 쓴다.
+		// 아래 이동 함수는 객체를 소유한 콘텐츠의 워커에서만 호출한다. 움직이는 객체(캐릭터, 몬스터, 투사체)가 쓴다.
 		// - 현재 좌표에서 목적지로 이동을 시작한다. 이동 중이면 목적지만 바꾼다.
 		void StartMove(GameCoreLib::Geometry::SCoord2D destination) noexcept;
 		// - via를 거쳐 목적지로 간다. 아직 지나지 않은 거쳐 갈 점은 그대로 두고 그 뒤에 잇는다.
@@ -40,7 +40,8 @@ namespace GameServer::Object
 		// 맵의 입장·퇴장 경로(CMap::EnterObject, removeDisconnectedPlayers, MovePlayerTo)만 부른다.
 		void SetMap(Map::CMap *pMap) noexcept;
 
-		// 맵 워커에서 활성 객체의 자기 상태만 갱신한다. 이동 중이면 객체의 이동 속도로 한 스텝 움직이고, 목적지에 닿으면 멈춘다.
+		// 맵 워커에서 활성 객체를 갱신한다. 이동 중이면 객체의 이동 속도로 한 스텝 움직이고, 목적지에 닿으면 멈춘다.
+		// 여기서는 좌표만 바꾼다. 섹터는 몬스터와 투사체는 스스로 옮기고(CMap::UpdateObjectSector), 플레이어는 맵이 옮긴다.
 		// 파생 타입이 재정의하면 이동을 위해 이 함수를 함께 호출한다.
 		virtual void OnUpdate(double tickSeconds) noexcept;
 

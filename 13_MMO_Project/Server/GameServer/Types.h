@@ -192,6 +192,8 @@ namespace GameServer
 	using MapUMap = std::unordered_map<ContentsRuntimeLib::ContentsInstanceId, Map::CMap *>;
 	// - 한 프레임 동안만 쓰는 몬스터 목록. 몬스터의 소유권은 섹터에 있다. 프레임을 넘겨 갖고 있지 않는다.
 	using MonsterVec = std::vector<Object::Monster::CMonster *>;
+	// - 길을 차례로 지나는 점들이다. 꺾이는 점들과 마지막 목적지가 들어 있다(CNavMesh::FindPath).
+	using PathPointVec = std::vector<GameCoreLib::Geometry::SCoord2D>;
 	using SessionPlayerUMap = std::unordered_map<uint64, PlayerId>;
 	using PlayerSessionUMap = std::unordered_map<PlayerId, uint64>;
 	using PlayerOwnerUMap = std::unordered_map<PlayerId, ContentsRuntimeLib::ContentsInstanceId>;

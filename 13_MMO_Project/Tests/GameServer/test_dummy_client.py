@@ -315,9 +315,9 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
         # 먼 사냥(far)은 입장 좌표에서 850 cm(반경 100) 떨어진 스포너를 쓴다. 어느 스킬의 사거리보다 멀어 걸어가야 맞는다.
         # 기본 섹터(300 cm)로는 시야 밖이므로 섹터를 1000 cm로 키워 입장 자리에서 보이게 한다.
         if hunt == 'far':
-            data = create_fixture(workspace / f'{name}_fixture', (FAR,), sector_size_cm=1000)
+            data = create_fixture(workspace / f'{name}_fixture', (FAR,), sector_size_cm=1000, monsters_act=True)
         else:
-            data = create_fixture(workspace / f'{name}_fixture', (NEAR,))
+            data = create_fixture(workspace / f'{name}_fixture', (NEAR,), monsters_act=True)
         shutil.copy2(executable, server_dir / executable.name)
         shutil.copytree(data, server_dir / 'Data/Server')
         executable = server_dir / executable.name

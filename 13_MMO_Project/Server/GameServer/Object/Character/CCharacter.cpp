@@ -120,11 +120,7 @@ namespace GameServer::Object::Character
 		//    주변에도 정지를 알려 남은 거쳐 갈 점을 버리게 한다. 요청자는 보정을 받으므로 뺀다.
 		if (!canReachClient || isBlocked)
 		{
-			if (GetDestination())
-			{
-				StopMove();
-				notifyMoveStop(m_playerId);
-			}
+			StopWalk();
 			if (!sendMoveSync())
 			{
 				return false;
@@ -175,11 +171,7 @@ namespace GameServer::Object::Character
 		else
 		{
 			// 2. 거기까지 갈 수 없으면 현재 서버 좌표에 서고, 그 좌표를 응답보다 먼저 보낸다.
-			if (GetDestination())
-			{
-				StopMove();
-				notifyMoveStop(m_playerId);
-			}
+			StopWalk();
 			if (!sendMoveSync())
 			{
 				return false;

@@ -55,7 +55,7 @@ namespace GameServer::Map
 		// - 객체는 건드리지 않고 ID만 쓴다. 다른 맵으로 넘긴 뒤에도 부를 수 있다.
 		//   그래서 객체가 가리키는 맵을 지우는 일(CObject::SetMap)은 부르는 쪽이 객체를 아직 갖고 있을 때 한다.
 		void LeaveObject(NetEntityId netEntityId);
-		// 플레이어가 아닌 객체(투사체, 이후 몬스터)를 움직인 뒤 부른다. 담당 워커에서만 호출한다.
+		// 플레이어가 아닌 객체(투사체, 몬스터)를 움직인 뒤 부른다. 담당 워커에서만 호출한다.
 		// 섹터가 바뀌었으면 섹터를 옮기고, 새로 보게 된 플레이어에게 NotiSpawn, 더 이상 보지 못하는 플레이어에게 NotiDespawn을 보낸다.
 		// oldPosition은 움직이기 전 좌표다. 두 좌표 모두 맵 안이어야 한다(목적지를 맵 안으로 정한 이동).
 		void UpdateObjectSector(const Object::CObject &object, GameCoreLib::Geometry::SCoord2D oldPosition);
@@ -119,9 +119,13 @@ namespace GameServer::Map
 		// 몬스터가 죽어 맵에서 빠지면 포인터가 끊기므로 모은 프레임 안에서만 쓴다.
 		[[nodiscard]]
 		MonsterVec collectActiveMonsters() const;
-		// 판단할 시각이 된 몬스터에게 다음 행동을 정하게 한다(CMonsterAI::UpdateState). 한 프레임에 정해진 수(GlobalKey 4)까지만 하고,
-		// 넘으면 오래 기다린 몬스터부터 한다. 남은 몬스터는 다음 프레임에 먼저 차례가 온다.
-		void updateMonsterStates(const MonsterVec &monsters);
+		// 몬스터마다 상태에 맞는 일을 하게 한다(CMonsterAI::UpdateState). 무거운 일(행동)은 한 프레임에 정해진 수(GlobalKey 4)까지만 한다.
+		// 오래 기다린 몬스터부터 갱신하므로, 이번에 차례를 받지 못한 몬스터는 다음 프레임에 먼저 받는다. monsters를 그 순서로 정렬한다.
+		// tickSeconds는 이번 프레임에 몬스터가 걸을 시간이다(updateMonsters와 같은 값).
+		void updateMonsterStates(MonsterVec &monsters, double tickSeconds);
+		// 몬스터를 한 스텝씩 움직인다(CMonster::OnUpdate). 행동과 달리 수를 제한하지 않는다.
+		// 제한하면 서버의 몬스터가 클라이언트 화면보다 뒤처진다.
+		void updateMonsters(const MonsterVec &monsters, double tickSeconds);
 		// 이동 중인 플레이어를 한 스텝씩 움직인다. 섹터가 바뀌면 섹터를 옮기고, 도착하면 로그만 남긴다.
 		void updatePlayers(double tickSeconds);
 		// 플레이어마다 스킬을 갱신한다(끝나는 시각이 지난 시전의 발동, 스킬 객체). 이동과 섹터 반영이 모두 끝난 뒤에 부른다.

@@ -13,7 +13,10 @@ namespace GameData::Server::Skill
 namespace GameServer::Object::Monster
 {
 	// 몬스터 한 마리의 판단을 맡는다. 누구를 쫓고 어떤 스킬을 쓸지 정한다. 몬스터(CMonster)가 하나씩 갖는다.
-	// 언제 판단할지는 맵이 정한다. 판단할 시각이 된 몬스터를 골라 한 프레임에 정해진 수까지만 UpdateState()를 부른다(CMap::updateMonsterStates).
+	// 할 일을 둘로 나눈다.
+	// - 가벼운 확인은 매 프레임 한다: 대상이 살아 있는지, 스킬이 닿는지, 멈출 거리에 들어왔는지.
+	// - 무거운 일은 "행동"이라 부르고 한 프레임에 정해진 수까지만 한다: 주변 플레이어 찾기, 길 찾기.
+	// 어디로 갈지는 여기서 정하고, 걷는 것은 몬스터(CMonster::WalkTo)가 한다.
 	// 몬스터가 있는 맵의 워커에서만 호출한다.
 	class CMonsterAI final
 	{
@@ -27,11 +30,14 @@ namespace GameServer::Object::Monster
 		CMonsterAI(CMonsterAI &&) = delete;
 		CMonsterAI &operator=(CMonsterAI &&) = delete;
 
-		// 다음에 판단할 시각이다. 이 시각이 지났어도 맵이 차례를 줄 때까지 기다린다.
+		// 다음 행동을 할 수 있는 시각이다. 맵은 이 시각이 이른 몬스터, 곧 오래 기다린 몬스터부터 갱신한다.
 		[[nodiscard]]
 		TimePoint 	GetNextActionAt() const noexcept;
-		// 지금 상태에서 할 일을 한 번 정하고, 다음 판단 시각을 행동 간격(GlobalKey 3) 뒤로 잡는다.
-		void 		UpdateState();
+		// 지금 상태에서 할 일을 하고, 걷는 중이면 길의 다음 구간을 잇는다. 활성 섹터의 몬스터마다 매 프레임 부른다.
+		// 이동 시작을 알리므로 맵이 모인 이동 시작을 보내기 전에 부른다.
+		// - tickSeconds: 이번 프레임에 몬스터가 걸을 시간이다.
+		// - remainingActionCount: 이 프레임에 맵 전체에서 더 할 수 있는 행동 수다. 행동을 하면 하나 줄인다. 0이면 가벼운 확인만 한다.
+		void 		UpdateState(double tickSeconds, uint32 &remainingActionCount);
 		// 몬스터가 맞고 살아 있을 때 부른다. 쫓는 사람이 없을 때만 때린 사람을 쫓는다. 쫓는 중에는 대상을 바꾸지 않는다.
 		// 맞았을 때 누구를 쫓을지는 이 함수에서만 정한다.
 		void 		OnDamaged(const CUnit &attacker);
@@ -44,13 +50,24 @@ namespace GameServer::Object::Monster
 			Chase		// 추적: 대상에게 스킬을 쓸 자리까지 간다
 		};
 
-		void 		updateIdle();
-		void 		updateChase();
+		void 		updateIdle(uint32 &remainingActionCount);
+		void 		updateChase(double tickSeconds, uint32 &remainingActionCount);
 
 		// 상태는 아래 두 함수로만 바꾼다. 추적을 시작할 때는 대상과 쓸 스킬을 항상 함께 정한다.
+		// - 걷는 중이면 그 자리에 선다.
 		void 		startIdle();
-		// - 바로 움직일 수 있게 다음 판단 시각을 지금으로 당긴다.
+		// - 새 대상에게 가는 첫 길은 행동 간격을 기다리지 않고 찾는다.
 		void 		startChase(NetEntityId targetId);
+
+		// 행동을 지금 해도 되는지 본다. 이 프레임의 남은 행동이 있고, 이 몬스터의 다음 행동 시각이 지났어야 한다.
+		// 다음 행동 시각은 행동할 때마다 간격(GlobalKey 3) 뒤로 잡는다. 새 대상에게 가는 첫 길과, 길 끝에서 대상이 멀어져 이어 가는 길은
+		// 부르기 전에 이 시각을 지금으로 당겨 간격을 기다리지 않는다.
+		// true면 행동 하나를 쓴 것이므로 바로 행동한다. false면 다음 프레임에 다시 묻는다.
+		[[nodiscard]]
+		bool 		tryStartAction(uint32 &remainingActionCount);
+		// 대상의 자리(targetPosition)에서 approachCm만큼 떨어진 곳으로 걷는다. 몬스터가 있는 쪽이다. 그곳이 땅 밖이면 가까운 땅으로 옮긴다.
+		// 옮긴 곳에서 스킬이 닿지 않으면(reachCm보다 멀면) 대상의 자리로 걷는다.
+		void 		walkToTarget(GameCoreLib::Geometry::SCoord2D targetPosition, double reachCm, double approachCm);
 
 		// 쫓는 대상이다. 이 맵에 없거나(나갔거나 연결이 끊김) 죽었으면 nullptr이다.
 		[[nodiscard]]
@@ -68,10 +85,13 @@ namespace GameServer::Object::Monster
 		EMonsterState 										m_state = EMonsterState::Idle;
 		TimePoint 											m_nextActionAt;
 
-		// 아래 둘은 추적 중일 때만 쓴다.
+		// 아래 셋은 추적 중일 때만 쓴다.
 		// - 대상은 다음 프레임에 맵에서 사라질 수 있으므로 포인터가 아니라 ID로 기억한다.
 		NetEntityId 										m_targetId{};
 		// - 대상에게 쓰려고 미리 뽑아 둔 스킬이다. 이 스킬이 닿는 거리까지 다가간다.
 		const GameData::Server::Skill::SSkillRow 			*m_pSkill{};
+		// - 마지막으로 길을 찾을 때 대상이 있던 자리다. 걷는 동안 대상이 여기서 멀어지면 길을 다시 찾는다.
+		//   새 대상에게 갈 길을 아직 찾지 않았으면 비어 있다.
+		std::optional<GameCoreLib::Geometry::SCoord2D> 		m_pathTargetPosition;
 	};
 }

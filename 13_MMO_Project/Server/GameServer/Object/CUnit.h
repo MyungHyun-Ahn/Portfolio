@@ -37,8 +37,10 @@ namespace GameServer::Object
 		[[nodiscard]]
 		Skill::CSkillManager &GetSkillManager() noexcept;
 
-		// 지금 자리에 세우고 until까지 움직이지 못하게 한다(스킬의 이동 잠금). 맵에 등록된 객체만 부른다.
-		// 이동 중이었으면 주변 플레이어에게 정지를 알린다. 본인은 뺀다. 본인은 잠근 쪽의 응답(ResSkill의 기준점)으로 멈춘 자리를 안다.
+		// 이동 중이면 지금 자리에 서고 주변 플레이어에게 정지를 알린다. 서 있으면 아무 일도 없다. 맵에 등록된 객체만 부른다.
+		// 플레이어 본인에게는 알리지 않는다. 멈춘 자리는 부르는 쪽이 따로 보낸다(NotiMoveSync나 ResSkill의 기준점).
+		virtual void 	StopWalk();
+		// 지금 자리에 세우고(StopWalk) until까지 움직이지 못하게 한다(스킬의 이동 잠금). 맵에 등록된 객체만 부른다.
 		void 			LockMove(TimePoint until);
 		void 			UnlockMove() noexcept;
 		// 이동 잠금이 끝나는 시각이다. 잠근 적이 없으면 처음 값(과거)이다. 잠겼는지는 부르는 쪽이 판단한다.
