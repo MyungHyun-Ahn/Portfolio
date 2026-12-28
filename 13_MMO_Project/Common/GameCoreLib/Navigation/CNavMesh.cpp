@@ -383,7 +383,19 @@ namespace GameCoreLib::Navigation
 			return true;
 		}
 
+		return getWalkableRatio(from, to) < 1.0;
+	}
+
+	Geometry::SCoord2D CNavMesh::FindRaycastHit(Geometry::SCoord2D start, Geometry::SCoord2D end) const
+	{
+		const Geometry::SIntCoord2D from = Geometry::RoundToCm(ProjectPoint(start));
+		return Geometry::Lerp(start, end, getWalkableRatio(from, Geometry::RoundToCm(end)));
+	}
+
+	double CNavMesh::getWalkableRatio(Geometry::SIntCoord2D from, Geometry::SIntCoord2D to) const
+	{
 		// 1. 선분이 지나는 칸의 폴리곤마다 선분을 덮는 구간을 구한다. 열마다 선분이 지나는 y 범위의 칸만 본다.
+		//    to가 땅 밖이면 선분이 격자를 벗어날 수 있으므로 격자 안의 칸만 본다.
 		std::vector<SCoveredRange> ranges;
 		const double minXCm = std::min(from.m_xCm, to.m_xCm);
 		const double maxXCm = std::max(from.m_xCm, to.m_xCm);
@@ -391,7 +403,8 @@ namespace GameCoreLib::Navigation
 		const double maxYCm = std::max(from.m_yCm, to.m_yCm);
 		const double slope = from.m_xCm == to.m_xCm ? 0.0 :
 			(static_cast<double>(to.m_yCm) - from.m_yCm) / (static_cast<double>(to.m_xCm) - from.m_xCm);
-		for (std::int32_t column = getColumn(minXCm); column <= getColumn(maxXCm); ++column)
+		const std::int32_t lastColumn = std::min(getColumn(maxXCm), m_columnCount - 1);
+		for (std::int32_t column = std::max(getColumn(minXCm), 0); column <= lastColumn; ++column)
 		{
 			double lowYCm = minYCm;
 			double highYCm = maxYCm;
@@ -405,7 +418,8 @@ namespace GameCoreLib::Navigation
 				highYCm = std::min(maxYCm, std::max(enterYCm, leaveYCm) + 1.0);
 			}
 
-			for (std::int32_t row = getRow(lowYCm); row <= getRow(highYCm); ++row)
+			const std::int32_t lastRow = std::min(getRow(highYCm), m_rowCount - 1);
+			for (std::int32_t row = std::max(getRow(lowYCm), 0); row <= lastRow; ++row)
 			{
 				for (const std::int32_t index : m_cells[static_cast<std::size_t>(row) * m_columnCount + column])
 				{
@@ -418,7 +432,7 @@ namespace GameCoreLib::Navigation
 			}
 		}
 
-		// 2. 구간들이 선분을 처음부터 끝까지 빈틈없이 덮으면 막히지 않은 것이다.
+		// 2. 앞에서부터 구간들을 이어 붙이다가 빈틈이 나오면 거기서 막힌 것이다.
 		std::sort(ranges.begin(), ranges.end(), [](const SCoveredRange& left, const SCoveredRange& right)
 			{
 				return left.m_enter < right.m_enter;
@@ -429,13 +443,13 @@ namespace GameCoreLib::Navigation
 		{
 			if (covered < range.m_enter)
 			{
-				return true;
+				break;
 			}
 
 			covered = std::max(covered, range.m_leave);
 		}
 
-		return covered < SRatio{1, 1};
+		return static_cast<double>(covered.m_numerator) / static_cast<double>(covered.m_denominator);
 	}
 
 	bool CNavMesh::CanWalkStraight(Geometry::SCoord2D start, Geometry::SCoord2D end) const

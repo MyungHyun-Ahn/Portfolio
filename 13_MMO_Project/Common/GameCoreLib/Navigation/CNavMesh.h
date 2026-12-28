@@ -31,6 +31,12 @@ namespace GameCoreLib::Navigation
 		[[nodiscard]]
 		bool Raycast(Geometry::SCoord2D start, Geometry::SCoord2D end) const;
 
+		// start에서 end까지 직선으로 가다가 처음 막히는 지점이다. 막히지 않으면 end다. 투사체처럼 벽 앞에서 멈추는 것의 목적지를 구할 때 쓴다.
+		// - Raycast와 달리 start는 실수 좌표여도 되고, end는 맵 안이면 땅 밖이어도 된다.
+		// - 실수 좌표라 땅에서 조금 벗어날 수 있다. 걸어갈 목적지로는 쓰지 않는다.
+		[[nodiscard]]
+		Geometry::SCoord2D FindRaycastHit(Geometry::SCoord2D start, Geometry::SCoord2D end) const;
+
 		// start에서 end까지 직선으로 걸어갈 수 있으면 true다. Raycast와 달리 땅에서 kMaxProjectionCm까지 벗어나는 것은 받아들인다.
 		// - 직선 위의 점들을 1 cm보다 촘촘하게 뽑아 잰다. 2 cm까지는 반드시 받아들이고, 2.5 cm 이상 벗어나면 반드시 거절한다.
 		// - 같은 직선을 걷는 서버와 클라이언트의 좌표를 정수로 옮기면, 모서리를 스치는 길이 Raycast에 막힐 수 있기 때문이다.
@@ -47,6 +53,10 @@ namespace GameCoreLib::Navigation
 		[[nodiscard]]
 		bool readPolygons(const std::vector<std::int32_t>& values);
 		void buildGrid();
+
+		// from에서 to까지의 직선에서 땅이 끊기지 않고 이어지는 비율이다. 끝까지 이어지면 1이고, from이 땅 밖이면 0이다.
+		[[nodiscard]]
+		double getWalkableRatio(Geometry::SIntCoord2D from, Geometry::SIntCoord2D to) const;
 
 		// 점이 속한 칸에 걸친 폴리곤들이다. 격자 밖이면 비어 있다.
 		[[nodiscard]]

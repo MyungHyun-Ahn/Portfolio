@@ -288,8 +288,10 @@ namespace GameServer::Skill
 		// 검사(checkSkill)가 승인할 때의 시전자 좌표(= origin)와 조준점으로 방향이 있는 것을 확인했다.
 		const GameCoreLib::Geometry::SCoord2D aim = getAim(request);
 		const GameCoreLib::Geometry::SCoord2D direction = *GameCoreLib::Geometry::FindDirection(origin, aim);
-		const GameCoreLib::Geometry::SCoord2D destination =
+		// 사거리 끝까지 날아간다. 맵 경계를 넘으면 경계에서, 가는 길에 걸을 수 없는 곳(벽)이 있으면 그 앞에서 멈춘다.
+		const GameCoreLib::Geometry::SCoord2D rangeEnd =
 			map.ClipRayToBounds(origin, direction, static_cast<double>(skill.GetProjectileRangeCm()));
+		const GameCoreLib::Geometry::SCoord2D destination = map.GetNavMesh().FindRaycastHit(origin, rangeEnd);
 		auto spProjectile = std::make_shared<Object::SkillObject::CProjectile>(skill, origin, m_owner.GetEnemyType(),
 			m_owner.GetNetEntityId(), request.m_requestId);
 

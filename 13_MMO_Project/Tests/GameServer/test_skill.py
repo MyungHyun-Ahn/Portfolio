@@ -15,7 +15,7 @@ import time
 
 from net_frame import read_frame
 from test_login import ROOT, completion_frame, connect, read_login, send_login, world_move_frame
-from test_monster_spawner import check_start_rejected, create_fixture, wait_spawn_logs, write_config
+from test_monster_spawner import check_start_rejected, create_fixture, wait_spawn_logs, write_config, write_ground
 from test_movement import arrivals, assert_closed, move_start_frame, move_stop_frame, skill_frame, wait_arrival
 
 CHARACTER = 1
@@ -142,6 +142,8 @@ LANCE = 86
 LANCE_ROW = [LANCE, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 'Projectile', 0, 0, 18000, 30, 10000]
 SLOW = 85
 SLOW_ROW = [SLOW, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 'Projectile', 0, 0, 100, 30, 900]
+# 날아가기 회차의 벽: 이 y보다 남쪽은 걸을 수 없는 곳이다.
+WALL_Y_CM = -300
 # 화염구(실제 표의 스킬 6): 시전 400 ms, 속도 1200, 사거리 1500.
 FIREBALL = 6
 # 투사체 맞히기 시험용(실제 표에 없음). 반지름 30, 배율 100 %(하이에나 8, 우두머리 6).
@@ -151,6 +153,9 @@ PIERCE5 = 84
 PIERCE5_ROW = [PIERCE5, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 5, 100, 1, 100, 0, 0, 'Projectile', 0, 0, 1500, 30, 900]
 SNIPE = 83
 SNIPE_ROW = [SNIPE, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, 'Projectile', 0, 0, 20000, 30, 2000]
+# - 기는 화살: 속도 200(프레임당 10 cm), 사거리 300, 5마리까지. 벽 모서리를 천천히 지난다.
+CREEP = 82
+CREEP_ROW = [CREEP, 4000006, 'NonTarget', 0, 'None', 'Caster', 0, 0, 0, 0, 5, 100, 1, 100, 0, 0, 'Projectile', 0, 0, 200, 30, 300]
 # 맞히기 시험의 배치(섹터 300 cm, 입장 좌표에서 모두 보인다). 서쪽은 먼 무리(-400)가 가까운 무리(-100)보다 앞 섹터라
 # 섹터 순회에서 먼저 나온다. 동쪽 옆 무리(150, 150)는 경로(y 0)에서 150 cm 떨어져 투사체 반지름 + 몸 반지름(최대 90)보다 멀다.
 HIT_WEST_FAR = (200501, -400, 0, 0)
@@ -158,7 +163,10 @@ HIT_WEST_NEAR = (200502, -100, 0, 0)
 HIT_EAST_NEAR = (200503, 150, 0, 0)
 HIT_EAST_SIDE = (200504, 150, 150, 0)
 HIT_EAST_FAR = (200505, 350, 0, 0)
-HIT_SPAWNERS = (HIT_WEST_FAR, HIT_WEST_NEAR, HIT_EAST_NEAR, HIT_EAST_SIDE, HIT_EAST_FAR)
+# 남쪽 무리는 얇은 벽(y -200 ~ -220) 바로 뒤에 선다. 벽은 x 50에서 끝나고 그 동쪽은 트여 있다.
+HIT_SOUTH = (200506, 10, -250, 0)
+HIT_WALL_TOP, HIT_WALL_BOTTOM, HIT_WALL_END = -200, -220, 50
+HIT_SPAWNERS = (HIT_WEST_FAR, HIT_WEST_NEAR, HIT_EAST_NEAR, HIT_EAST_SIDE, HIT_EAST_FAR, HIT_SOUTH)
 
 
 def read_packet(peer):
@@ -1202,7 +1210,8 @@ def check_tick_interval_rejected(executable, workspace, data):
 
 def run_projectile(executable, workspace, data):
     """Projectiles without hits: the spawn with the moving state, the sector move notifications while flying, the despawn at
-    the end of the range and at the map edge, no direction, cast then activation then spawn, removal when the caster leaves."""
+    the end of the range, at the map edge and at a wall, no direction, cast then activation then spawn, removal when the
+    caster leaves."""
     workspace.mkdir()
     shutil.copy2(executable, workspace / executable.name)
     shutil.copytree(data, workspace / 'Data/Server')
@@ -1331,6 +1340,28 @@ def run_projectile(executable, workspace, data):
                         assert read_packet(watcher) == ('despawn', packet[1])
                         assert read_packet(watcher) == ('despawn', mover_entity)
                         assert_silent(watcher, 'a projectile ends when its caster moves to another map')
+
+                    # 벽: 사거리(900)가 남아도 벽 앞에서 멈춘다. 비스듬히 쏴도 방향은 그대로다. (0.6, -0.8)로 375를 가면 (225, -300)이다.
+                    for request_id, aim, destination in ((1, (0, -400), (0, WALL_Y_CM)), (2, (300, -400), (225, WALL_Y_CM))):
+                        watcher.sendall(skill_frame(request_id, ARROW, 0, aim, []))
+                        assert read_packet(watcher) == ('res_skill', SUCCESS, request_id, ARROW, *SPAWN)
+                        packet = read_packet(watcher)
+                        spawned_at = time.monotonic()
+                        assert packet[0] == 'projectile' and packet[2:] == (*SPAWN, 1, *destination, watcher_entity, ARROW), packet
+                        assert read_packet(watcher) == ('despawn', packet[1])
+                        assert time.monotonic() - spawned_at < ARROW_SECONDS - 0.15, 'the arrow ends at the wall'
+
+                    # 벽에 붙어 벽 쪽으로 쏘면 날아갈 곳이 없어 나오자마자 사라진다.
+                    wall_position = (0, WALL_Y_CM)
+                    watcher.sendall(move_start_frame(wall_position, SPAWN))
+                    assert read_packet(watcher) == ('res_move_start', SUCCESS)
+                    wait_arrival(server, log_path, watcher_entity, wall_position)
+                    drain(watcher)
+                    watcher.sendall(skill_frame(3, ARROW, 0, (0, -600), []))
+                    assert read_packet(watcher) == ('res_skill', SUCCESS, 3, ARROW, *wall_position)
+                    packet = read_packet(watcher)
+                    assert packet[0] == 'projectile' and packet[2:4] == wall_position and packet[5:7] == wall_position, packet
+                    assert read_packet(watcher) == ('despawn', packet[1])
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0
@@ -1343,13 +1374,25 @@ def run_projectile(executable, workspace, data):
                 server.wait(timeout=5)
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, projectile: spawn with the moving state, sector move notifications while '
-          'flying, despawn at the end of the range, destination clipped at the map edge, no direction rejected, '
+          'flying, despawn at the end of the range, destination clipped at the map edge and at a wall, '
+          'no direction rejected, '
           'cast then activation then spawn, removal when the caster disconnects or moves to another map')
+
+
+def write_hit_wall(data):
+    """Put a thin wall south of the entry point. Three rooms: north of the wall, the opening east of it, south of it."""
+    low, high = -5000, 5000
+    rooms = ((low, HIT_WALL_TOP, high, high), (HIT_WALL_END, HIT_WALL_BOTTOM, high, HIT_WALL_TOP), (low, low, high, HIT_WALL_BOTTOM))
+    vertices = [value for left, bottom, right, top in rooms for value in (left, bottom, right, bottom, right, top, left, top)]
+    # Layout: MMOExportNavMeshCommandlet.h. 몬스터가 길을 찾지 않는 시험이라 방끼리 잇는 링크는 없다.
+    polygons = [value for index in range(len(rooms)) for value in (4, *range(index * 4, index * 4 + 4), 0)]
+    values = (0x56414E4D, 1, FIELD_MAP_ID, len(rooms) * 4, len(rooms), 0, *vertices, *polygons)
+    (data / 'NavMesh' / f'{FIELD_MAP_ID}.navmesh').write_bytes(struct.pack(f'<{len(values)}i', *values))
 
 
 def run_projectile_hits(executable, workspace, data):
     """Projectile hits: only monsters on the path, the nearest first even when the sector order differs, no skipping at a
-    fast speed, the pierce count, the despawn right after the last hit."""
+    fast speed, the pierce count, the despawn right after the last hit, no hit through a wall."""
     workspace.mkdir()
     shutil.copy2(executable, workspace / executable.name)
     shutil.copytree(data, workspace / 'Data/Server')
@@ -1378,10 +1421,11 @@ def run_projectile_hits(executable, workspace, data):
                     assert packet[0] == 'projectile' and packet[2:5] == (*SPAWN, 1), packet
                     projectile = packet[1]
                     packets = []
-                    caster.settimeout(0.5)
                     try:
                         while True:
                             packets.append(read_packet(caster))
+                            if packets[-1] == ('despawn', projectile):
+                                caster.settimeout(0.5)
                     except TimeoutError:
                         pass
                     finally:
@@ -1414,6 +1458,14 @@ def run_projectile_hits(executable, workspace, data):
                 assert len(entries) == 5 and len(set(entries)) == 5, entries
                 assert set(entries[:4]) == set(group[HIT_EAST_NEAR[0]]), entries
                 assert entries[4] in group[HIT_EAST_FAR[0]], entries
+
+                # 관통 5를 남쪽으로 쏘면 벽 앞(0, -200)에서 끝난다. 남쪽 무리는 거기서 51 cm라 몸이 겹치지만 벽 뒤라 맞지 않는다.
+                _, entries = fire(3, PIERCE5, (0, -500))
+                assert not entries, ('nobody is hit through the wall', entries)
+
+                # 기는 화살이 벽의 끝을 돌아 지나간다. 남쪽 무리와 겹치기 시작할 때는 벽에 가려 있고, 모서리를 지나 드러나면 맞는다.
+                _, entries = fire(4, CREEP, (280, -960))
+                assert sorted(entries) == sorted(group[HIT_SOUTH[0]]), ('hit once in the open', entries)
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0
@@ -1426,7 +1478,7 @@ def run_projectile_hits(executable, workspace, data):
                 server.wait(timeout=5)
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, projectile hits: only monsters on the path, the nearest first against the '
-          'sector order, no skipping at a fast speed, pierce count, despawn right after the last hit')
+          'sector order, no skipping at a fast speed, pierce count, despawn right after the last hit, no hit through a wall')
 
 if __name__ == '__main__':
     configurations = sys.argv[1:] or ['Debug', 'Release']
@@ -1442,8 +1494,10 @@ if __name__ == '__main__':
         effect_data = create_fixture(workspace / 'effect-fixture', SWEEP_SPAWNERS, EFFECT_SECTOR_SIZE_CM, skills=[POOL_ROW, WIDE_ROW])
         projectile_data = create_fixture(workspace / 'projectile-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
                                          skills=[ARROW_ROW, LANCE_ROW, SLOW_ROW])
+        write_ground(projectile_data, WALL_Y_CM, 5000)
         projectile_hit_data = create_fixture(workspace / 'projectile-hit-fixture', HIT_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
-                                             skills=[PIERCE5_ROW, SNIPE_ROW])
+                                             skills=[PIERCE5_ROW, SNIPE_ROW, CREEP_ROW])
+        write_hit_wall(projectile_hit_data)
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')
             executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'

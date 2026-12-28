@@ -235,6 +235,23 @@ namespace
 		Expect(toCorner.size() == 2 && IsSame(toCorner[0], {400, 400}), "path to a corner");
 	}
 
+	void CheckRaycastHit()
+	{
+		// 장애물은 (400, 400)에서 (600, 600)까지이고 땅은 (0, 0)에서 (1000, 1000)까지다.
+		const CNavMesh navMesh = MakeNavMesh(MakeOneObstacle());
+		Expect(IsSame(navMesh.FindRaycastHit({300, 500}, {700, 500}), {400, 500}), "stops at the obstacle although the end is walkable");
+		Expect(IsSame(navMesh.FindRaycastHit({300, 500}, {500, 500}), {400, 500}), "stops at the obstacle when the end is inside it");
+		Expect(IsSame(navMesh.FindRaycastHit({300, 300}, {900, 900}), {400, 400}), "stops at the corner");
+		Expect(IsSame(navMesh.FindRaycastHit({0, 400}, {1000, 400}), {1000, 400}), "reaches the end along the wall");
+		Expect(IsSame(navMesh.FindRaycastHit({100, 100}, {100.25, 350.5}), {100.25, 350.5}), "reaches an end with fractions exactly");
+		Expect(IsSame(navMesh.FindRaycastHit({400, 500}, {700, 500}), {400, 500}), "does not move from the wall into it");
+		Expect(IsSame(navMesh.FindRaycastHit({250, 300}, {-750, 300}), {0, 300}), "stops at the left border");
+		Expect(IsSame(navMesh.FindRaycastHit({250, 750}, {250, 1750}), {250, 1000}), "stops at the upper border");
+
+		// 벽 옆을 걷는 중의 실수 좌표는 반올림하면 땅 밖일 수 있다. 그래도 벽에서 멀어지는 쪽으로는 끝까지 간다.
+		Expect(IsSame(navMesh.FindRaycastHit({400.75, 500}, {0.75, 500}), {0.75, 500}), "leaves the wall from a rounded position");
+	}
+
 	// 3 x 3칸의 가운데 칸이 막혀 있다. 목적지와 조금 어긋난 방향의 통행 선분을 지나야 가까운 쪽으로 돈다.
 	void CheckRing()
 	{
@@ -507,6 +524,7 @@ int main(void)
 	CheckLoad();
 	CheckStraight();
 	CheckOneObstacle();
+	CheckRaycastHit();
 	CheckRing();
 	CheckPocket();
 	CheckProjectPoint();

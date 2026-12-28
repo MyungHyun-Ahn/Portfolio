@@ -97,7 +97,7 @@ namespace GameServer::Skill
 		// 기준점이 맵 밖이면(맵 가장자리에서 조준점에 놓는 범위) 놓지 않는다. 빈 곳에 쓴 것과 같다.
 		void 					enterAreaEffect(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
 								GameCoreLib::Geometry::SCoord2D origin);
-		// 투사체를 시전자 위치(origin)에서 조준점 방향으로 쏜다(NotiSpawn, 시전자도 받는다). 목적지는 사거리 끝이고 맵 경계를 넘으면 경계에서 자른다.
+		// 투사체를 시전자 위치(origin)에서 조준점 방향으로 쏜다(NotiSpawn, 시전자도 받는다). 목적지는 사거리 끝이고, 맵 경계나 벽에 먼저 닿으면 거기까지다.
 		// checkSkill이 승인한 요청만 넘긴다(조준점이 origin과 달라 방향이 있다).
 		void 					enterProjectile(const GameData::Server::Skill::SSkillRow &skill, const Game::SReqSkill &request,
 								GameCoreLib::Geometry::SCoord2D origin);
