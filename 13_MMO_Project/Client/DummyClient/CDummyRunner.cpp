@@ -692,7 +692,8 @@ namespace DummyClient
 		const auto &skillStats = m_stats.m_skill;
 		const Skill::SPerSkillStats total = SumSkills(skillStats);
 		const UINT64 responded = total.m_approved + total.m_rejected;
-		file << ",\n  \"hunt\": {\"targets\": " << hunt.m_targets << ", \"skill_requested\": " << total.m_requested
+		file << ",\n  \"hunt\": {\"targets\": " << hunt.m_targets << ", \"follows\": " << hunt.m_follows
+			<< ", \"skill_requested\": " << total.m_requested
 			<< ", \"skill_approved\": " << total.m_approved << ", \"unanswered\": " << skillStats.m_unanswered
 			<< ", \"abandoned\": " << skillStats.m_abandoned << ", \"hits\": " << total.m_hits << ", \"damage\": " << total.m_damage
 			<< ", \"kills\": " << skillStats.m_kills << ", \"unexpected\": " << skillStats.m_unexpectedResponses

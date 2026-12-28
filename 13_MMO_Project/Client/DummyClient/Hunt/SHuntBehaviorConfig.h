@@ -2,7 +2,7 @@
 
 namespace DummyClient::Hunt
 {
-	// Hunt 구역 설정. 시야 안의 몬스터 하나를 골라 그 자리까지 걸어간 뒤, 목록의 스킬 중 쓸 수 있는 것을 쓴다.
+	// Hunt 구역 설정. 시야 안의 몬스터 하나를 골라 따라가며, 닿는 거리에 있으면 목록의 스킬 중 쓸 수 있는 것을 쓴다.
 	struct SHuntBehaviorConfig
 	{
 		bool m_isEnabled = false;

@@ -225,6 +225,11 @@ namespace
 		point.m_areaRadiusCm = 100;
 		point.m_castRangeCm = 800;
 		Expect(true, GameData::GetSkillReachCm(point) == 800, "point circle reaches its cast range");
+
+		SRow projectile;
+		projectile.m_areaShape = SkillAreaShape::None;
+		projectile.m_projectileRangeCm = 1500;
+		Expect(true, GameData::GetSkillReachCm(projectile) == 1500, "projectile skill reaches as far as it flies");
 	}
 
 	// 스킬 행이 모양과 기준점에 맞는 범위를 만드는지 본다.

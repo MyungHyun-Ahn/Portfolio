@@ -6,10 +6,12 @@ namespace DummyClient::Hunt
 	struct SHuntStats
 	{
 		UINT64 m_targets = 0;			// 대상을 골라 걸어가기 시작한 수
+		UINT64 m_follows = 0;			// 대상이 움직여 목적지를 다시 잡은 수
 
 		void Merge(const SHuntStats &stats) noexcept
 		{
 			m_targets += stats.m_targets;
+			m_follows += stats.m_follows;
 		}
 	};
 }

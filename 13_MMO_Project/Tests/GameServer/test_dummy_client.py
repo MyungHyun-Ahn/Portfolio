@@ -5,11 +5,12 @@
 2. Real server: a few bots move, reconnect and observe each other on GameServer for a few
    seconds. Counts differ per run, so only the outcome (no failures, everyone ready) is checked.
 3. Hunt: bots enter the field, walk to the monsters in view and use the configured skills, both on monsters at the
-   entry point and on monsters out of skill range.
+   entry point and on monsters out of skill range. A fake server moves the target to check how a bot follows it.
 
 Usage: python test_dummy_client.py Debug|Release (build MMO_Server.sln and MMO_Dummy.sln first)
 """
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -22,7 +23,7 @@ import threading
 import time
 
 from net_frame import encode_frame, read_frame
-from test_monster_spawner import COMPOSITION, FAR, NEAR, create_fixture
+from test_monster_spawner import COMPOSITION, FAR, NEAR, create_fixture, write_ground
 
 ROOT = Path(__file__).resolve().parents[2]
 SELF_ENTITY = 9000000055
@@ -32,6 +33,12 @@ UNKNOWN_ENTITY = 0x100000009
 MONSTER_ENTITY = 0x10000000a
 FIELD_SELF_ENTITY = 9000000056
 FIELD_MAP_ID = 2
+# 베기(1번 스킬)의 사거리(cm)다. 베기만 쓰는 사냥 봇은 대상이 이보다 멀어지면 따라간다.
+SLASH_REACH_CM = 250
+# 따라가기 시험: 봇과 같은 자리의 몬스터가 사거리 안에서 한 번, 사거리 밖으로 한 번 움직인다.
+FOLLOW_PATH = ((1000, 1000), (1100, 1000), (1800, 1000))
+# 마주 오기 시험: 봇이 (0, 0)에서 출발하면 몬스터가 봇이 있던 자리로 달려온다.
+MEET_FROM = (0, -1400)
 
 
 def free_port():
@@ -58,11 +65,17 @@ def spawn_monster(peer, entity, monster_id, x=1000, y=1000):
     send(peer, 'HBQiiBiiIII', 7, 2, entity, x, y, 0, 0, 0, monster_id, 50, 50)
 
 
+def walk_monster(peer, start, destination):
+    send(peer, 'HHQiiii', 23, 1, MONSTER_ENTITY, *start, *destination)
+
+
 class FakeServer:
     """Serves one bot: normal login and world entry, then the wrong response chosen by `mode`."""
 
     def __init__(self, mode):
         self.mode = mode
+        # 사냥 시험에서 받은 요청: (종류, 이동의 목적지나 스킬 ID, 받은 시각)
+        self.requests = []
         self.listener = socket.create_server(('127.0.0.1', 0))
         self.listener.settimeout(15)
         self.port = self.listener.getsockname()[1]
@@ -89,6 +102,9 @@ class FakeServer:
                         # 숲의 나무를 돌아가야 닿는 몬스터다. 첫 꺾이는 점까지 약 15 m(3.3초)다.
                         send(peer, 'HBQii', 6, 0, FIELD_SELF_ENTITY, 0, 0)
                         spawn_monster(peer, MONSTER_ENTITY, 2, 731, -4200)
+                    elif opcode == 5 and map_id == FIELD_MAP_ID and self.mode == 'hunt_meet':
+                        send(peer, 'HBQii', 6, 0, FIELD_SELF_ENTITY, 0, 0)
+                        spawn_monster(peer, MONSTER_ENTITY, 2, *MEET_FROM)
                     elif opcode == 5 and map_id == FIELD_MAP_ID:
                         # 필드: 몬스터 하나와 봇 하나가 보인다.
                         send(peer, 'HBQii', 6, 0, FIELD_SELF_ENTITY, 1000, 1000)
@@ -100,9 +116,19 @@ class FakeServer:
                         spawn(peer, HUMAN_ENTITY, 'Human')
                         self.after_entry(peer)
                     elif opcode == 9:
+                        self.requests.append(('move', struct.unpack_from('<ii', body, 2), time.monotonic()))
                         self.answer_move(peer)
+                        if self.mode == 'hunt_meet' and len(self.requests) == 1:
+                            walk_monster(peer, MEET_FROM, (0, 0))
                     elif opcode == 12:
                         send(peer, 'HB', 13, 0)
+                    elif opcode == 16 and self.mode.startswith('hunt_'):
+                        request_id, skill_id = struct.unpack_from('<II', body, 2)
+                        send(peer, 'HBIIii', 17, 5, request_id, skill_id, 0, 0)
+                        self.requests.append(('skill', skill_id, time.monotonic()))
+                        used = [kind for kind, *_ in self.requests].count('skill')
+                        if self.mode == 'hunt_follow' and used < len(FOLLOW_PATH):
+                            walk_monster(peer, *FOLLOW_PATH[used - 1:used + 1])
                     elif opcode == 16 and self.mode == 'skill_response_mismatch':
                         # ResSkill(SkillCooldown)을 보낸 것과 다른 스킬 ID로 돌려준다.
                         request_id, skill_id = struct.unpack_from('<II', body, 2)
@@ -300,6 +326,46 @@ def check_failure_paths(workspace, base_config):
         print(f'PASS failure path {mode}', flush=True)
 
 
+def run_fake_hunt(workspace, base_config, mode):
+    """Run one bot that hunts with the slash only. Return the requests the fake server received and the RunSummary."""
+    server = FakeServer(mode)
+    exit_code, summary = run_dummy(workspace, base_config, **{
+        'PORT': server.port, 'CLIENT_COUNT': 1, 'RUN_DURATION_MS': 7000, 'DRAIN_TIMEOUT_MS': 1000, 'SKILL_IDS': 1,
+        'DISCONNECT_COUNT_PER_INTERVAL': 0, 'FIELD_MAP_ID': FIELD_MAP_ID, 'Move.ENABLED': 0, 'Hunt.ENABLED': 1})
+    server.thread.join(10)
+    assert exit_code == 0 and summary['failure_count'] == 0, summary['failures']
+    return server.requests, summary
+
+
+def check_hunt_chase(workspace, base_config):
+    # 요청의 수와 좌표를 보므로 숲의 나무에 걸리지 않게 평지에서 한다. 모서리를 도는 걸음은 앞의 corner 시험이 숲에서 본다.
+    flat = workspace / 'flat'
+    flat.mkdir()
+    shutil.copy2(workspace / 'DummyClient.exe', flat)
+    shutil.copytree(workspace / 'Data', flat / 'Data')
+    write_ground(flat / 'Data/Client', -5000, 5000)
+
+    # 대상이 사거리 안에서 움직이면 그대로 서서 쓰고, 벗어나면 따라가서 다시 쓴다.
+    requests, summary = run_fake_hunt(flat, base_config, 'hunt_follow')
+    kinds = [kind for kind, *_ in requests]
+    assert kinds[:3] == ['move', 'skill', 'skill'], ('a target that stays in reach is not followed', requests)
+    moves = [destination for kind, destination, _ in requests[3:] if kind == 'move']
+    assert moves and kinds[-1] == 'skill', ('a target that leaves is followed and attacked again', requests)
+    assert math.dist(moves[-1], FOLLOW_PATH[-1]) <= SLASH_REACH_CM, requests
+    # 봇의 첫 목적지에서 800 cm를 달아나므로, 사거리(250 cm)를 벗어날 때마다 한 번씩 세 번은 목적지를 다시 잡는다.
+    # 걷다가 스킬을 쓰면 그 자리에 서서 한 번 더 잡을 수 있다. 쫓는 1.4초 동안 쓰는 스킬은 많아야 두 번이다.
+    assert summary['hunt']['follows'] == len(moves) and 3 <= len(moves) <= 5, (summary['hunt'], requests)
+    print(f'PASS hunt follows a target that leaves: moves={moves}', flush=True)
+
+    # 대상이 마주 오면 처음 있던 자리까지 가지 않고, 사거리에 드는 대로 쓴다.
+    requests, summary = run_fake_hunt(flat, base_config, 'hunt_meet')
+    started = requests[0][2]
+    used = [at - started for kind, _, at in requests if kind == 'skill']
+    # 둘이 초속 450, 350 cm로 다가와 1.4초 뒤에 사거리에 든다. 바로 쓰지 않으면 0.6초 만에 서로 지나쳐 사거리를 벗어난다. 처음 자리까지는 3.1초다.
+    assert used and used[0] < 1.8, (used[:1], requests)
+    print(f'PASS hunt meets a target on its way: first skill after {used[0]:.1f} s', flush=True)
+
+
 def check_real_server(configuration, workspace, base_config, field=False, hunt=None):
     executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
     port = free_port()
@@ -414,6 +480,7 @@ def main():
         base_config = (ROOT / 'Client/DummyClient/DummyClientConfig.conf').read_text(encoding='utf-16', newline='')
         try:
             check_failure_paths(workspace, base_config)
+            check_hunt_chase(workspace, base_config)
             check_real_server(configuration, workspace, base_config)
             check_real_server(configuration, workspace, base_config, field=True)
             for hunt in (*SINGLE_SKILL_HUNTS, 'far'):
