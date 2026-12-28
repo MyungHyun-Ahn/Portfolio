@@ -42,6 +42,9 @@ namespace GameServer::Object::Monster
 		// 몬스터가 맞고 살아 있을 때 부른다. 쫓는 사람이 없을 때(대기, 귀환)만 때린 사람을 쫓는다. 쫓는 중에는 대상을 바꾸지 않는다.
 		// 맞았을 때 누구를 쫓을지는 이 함수에서만 정한다.
 		void 		OnDamaged(const CUnit &attacker);
+		// 몬스터가 길을 끝까지 걸어 선 프레임에 부른다. 돌아가던 중이면 바로 대기로 바꾼다.
+		// 다음 UpdateState()까지 미루면, 그보다 먼저 처리되는 플레이어의 공격에 맞은 몬스터가 회복하지 못한 채 다시 쫓는다.
+		void 		OnArrived();
 
 	private:
 		// 몬스터가 지금 하는 일이다.
@@ -57,7 +60,7 @@ namespace GameServer::Object::Monster
 		void 		updateReturn(uint32 &remainingActionCount);
 
 		// 상태는 아래 세 함수로만 바꾼다. 추적을 시작할 때는 대상과 쓸 스킬을 항상 함께 정한다.
-		// - 스폰된 자리에 돌아왔을 때만 부른다.
+		// - 스폰된 자리에 서 있을 때만 부른다. 싸우다 깎인 체력을 모두 채운다.
 		void 		startIdle();
 		// - 새 대상에게 가는 첫 길은 행동 간격을 기다리지 않고 찾는다.
 		void 		startChase(NetEntityId targetId);

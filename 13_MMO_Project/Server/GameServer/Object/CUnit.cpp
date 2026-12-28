@@ -2,6 +2,11 @@
 #include "Object/CObject.h"
 #include "Skill/CSkillManager.h"
 #include "Object/CUnit.h"
+#include "Map/CListPacketManager.h"
+#include "Map/Sector/CSector.h"
+#include "Map/Sector/CSectorGrid.h"
+#include "Contents/CPlayerContents.h"
+#include "Map/CMap.h"
 
 namespace GameServer::Object
 {
@@ -40,6 +45,18 @@ namespace GameServer::Object
 	{
 		m_hp -= (std::min)(m_hp, damage);
 		return m_hp;
+	}
+
+	void CUnit::RestoreHp(uint32 amount)
+	{
+		const uint32 restoredHp = (std::min)(amount, m_maxHp - m_hp);
+		if (restoredHp == 0)
+		{
+			return;
+		}
+
+		m_hp += restoredHp;
+		GetMap()->SendToPlayersInView(GetPosition(), Game::MakePacketNotiHpChange(static_cast<uint64>(GetNetEntityId()), m_hp));
 	}
 
 	bool CUnit::IsDead() const noexcept

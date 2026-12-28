@@ -105,6 +105,7 @@ namespace GameServer::Object::Monster
 				L"event=monster_arrived monster_id=%u net_entity_id=%llu x_cm=%d y_cm=%d | 몬스터가 목적지에 도착했습니다.",
 				GetMonsterId(), static_cast<uint64>(GetNetEntityId()),
 				GameCoreLib::Geometry::RoundToCm(position.m_xCm), GameCoreLib::Geometry::RoundToCm(position.m_yCm));
+			m_ai.OnArrived();
 		}
 	}
 

@@ -43,7 +43,7 @@ namespace GameServer::Object::Monster
 		[[nodiscard]]
 		bool 		IsArriving(double tickSeconds) const noexcept;
 
-		// 걷는 중이면 한 스텝 움직이고, 섹터가 바뀌면 옮긴다. 도착하면 로그만 남긴다. 맵에 등록된 몬스터만 부른다.
+		// 걷는 중이면 한 스텝 움직이고, 섹터가 바뀌면 옮긴다. 도착하면 로그를 남기고 AI에 알린다. 맵에 등록된 몬스터만 부른다.
 		void 		OnUpdate(double tickSeconds) noexcept override;
 
 		// 때린 객체를 AI에 알린다.

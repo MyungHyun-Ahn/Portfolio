@@ -7,6 +7,7 @@
 #include "MoveStartData.g.h"
 #include "Despawn.g.h"
 #include "DespawnList.g.h"
+#include "HpChange.g.h"
 #include "MoveStart.g.h"
 #include "MoveStartList.g.h"
 #include "MoveStop.g.h"

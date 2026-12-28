@@ -1,5 +1,5 @@
 """Exercise the monster AI: which player a monster chases, which skill it picks, how it walks there, where it stands,
-when it goes home, and the cap on actions per frame.
+when it goes home and heals there, and the cap on actions per frame.
 
 A monster sends nothing when it picks a target, so that part is read from the server log. Walking is read from the packets of a player.
 """
@@ -27,6 +27,7 @@ TOWN_MAP_ID = 1
 FIELD_MAP_ID = 2
 RES_WORLD_MOVE = 4
 NOTI_MOVE_STOP = 14
+NOTI_HP_CHANGE = 24
 MONSTER_TYPE = 2
 SPAWN = (0, 0)
 # 실제 Map 표와 같은 섹터 크기다. 아래 좌표는 모두 입장 좌표의 시야 안이라, 플레이어가 있으면 몬스터가 활성이다.
@@ -66,6 +67,8 @@ CHASE_RANGE_CM = 2500
 HUNTING_RADIUS_CM = 2000
 # 인식 범위 밖에서 맞고 한참 걸어와도 입장 좌표의 플레이어를 알아채지 못하는 거리다.
 FAR = (200817, 0, 1600, 0)
+# 입장 좌표의 플레이어에게 처음부터 스킬이 닿아, 한 발도 걷지 않고 쫓는 무리다.
+NEAR = (200820, 100, 0, 0)
 # 흩어지기: 한자리에서 나온 8마리.
 PACK = ((200815, 700, 0, 0), (200816, 700, 0, 0))
 # 행동 수 제한: 16마리. 비중: 우두머리 40마리라 한 스킬만 뽑힐 확률은 0.7^40(백만분의 1 아래)이다.
@@ -128,7 +131,7 @@ class Player:
             result, self.entity = struct.unpack_from('<BQ', body, 2)
             assert result == 0
             return
-        if opcode not in (NOTI_SPAWN, NOTI_DESPAWN, NOTI_MOVE_START, NOTI_MOVE_STOP):
+        if opcode not in (NOTI_SPAWN, NOTI_DESPAWN, NOTI_MOVE_START, NOTI_MOVE_STOP, NOTI_HP_CHANGE):
             return
 
         now = time.monotonic()
@@ -139,7 +142,8 @@ class Player:
             if object_type == MONSTER_TYPE:
                 track = self.tracks.setdefault(entity, SimpleNamespace(
                     speed=SPEED[struct.unpack_from('<I', body, 28)[0]], spawns=[], segments=[],
-                    stops=[], stop_times=[], restarts=[]))
+                    stops=[], stop_times=[], restarts=[], healths=[], hp_changes=[]))
+                track.healths.append(struct.unpack_from('<II', body, 32))
                 track.spawns.append(((x_cm, y_cm), tuple(destination) if is_moving else None))
                 self.move(track, (x_cm, y_cm), tuple(destination) if is_moving else (x_cm, y_cm), now)
             return
@@ -157,6 +161,8 @@ class Player:
                 if now > track.arrives_at + 0.2:
                     track.restarts.append(time.time())
                 self.move(track, (x_cm, y_cm), tuple(destination), now)
+            elif opcode == NOTI_HP_CHANGE:
+                track.hp_changes.append(struct.unpack_from('<I', body, 10)[0])
             else:
                 position = struct.unpack_from('<ii', body, 10)
                 track.stops.append(position)
@@ -482,7 +488,10 @@ def check_hunting_area(positions, home, inside):
 
 
 def run_return(executable, workspace, data):
-    """Monsters led too far from where they were spawned walk home. A hit on the way counts only from inside the hunting area."""
+    """Monsters led too far from where they were spawned walk home and heal there.
+
+    A hit on the way counts only from inside the hunting area.
+    """
     with running(executable, workspace, data) as server, contextlib.ExitStack() as players:
         player = players.enter_context(server.enter())
         monsters = server.monsters(AWAY)
@@ -514,8 +523,17 @@ def run_return(executable, workspace, data):
             # 돌아서는 자리에서 처음 멈춘다. 그 앞의 정지는 입장 좌표의 플레이어 앞에 섰을 때의 것이다.
             turned_at = max(math.dist(stop, AWAY[1:3]) for stop in inside.tracks[monster].stops)
             assert CHASE_RANGE_CM - 1 < turned_at <= CHASE_RANGE_CM + MONSTER_STEP_CM + 1, turned_at
-    print(f'PASS: {executable.parent.parent.name}: monsters turn back {CHASE_RANGE_CM} cm from home and answer only a hit '
-          'from inside the hunting area')
+
+        # 맞은 것은 둘뿐이다. 돌아온 쪽은 가득 찬 체력을 한 번 알리고, 다치지 않은 몬스터는 돌아와도 알리지 않는다.
+        max_hp = {monster: inside.tracks[monster].healths[0][1] for monster in monsters}
+        assert {monster: inside.tracks[monster].hp_changes for monster in monsters} == {
+            monster: [max_hp[monster]] if monster == ignoring else [] for monster in monsters}
+        # 다시 쫓은 쪽은 다친 채로 남는다. 나중에 들어온 플레이어가 받는 체력으로 서버의 값을 확인한다.
+        with server.enter() as late:
+            hurt = {monster for monster in monsters if late.tracks[monster].healths[0][0] < max_hp[monster]}
+        assert hurt == {answering}, {monster: late.tracks[monster].healths for monster in monsters}
+    print(f'PASS: {executable.parent.parent.name}: monsters turn back {CHASE_RANGE_CM} cm from home, answer only a hit '
+          'from inside the hunting area, and heal when they are home')
 
 
 def run_rejoin(executable, workspace, data):
@@ -543,6 +561,57 @@ def run_rejoin(executable, workspace, data):
         assert set(outside.settle(monsters).values()) == {AWAY[1:3]}
         assert server.targets() == expected, server.targets()
     print(f'PASS: {executable.parent.parent.name}: monsters on their way home chase again, but only inside the hunting area')
+
+
+def run_heal(executable, workspace, data):
+    """A monster heals the moment it is home: before a hit in the very next frame, and also when it never had to walk."""
+    with running(executable, workspace, data) as server, contextlib.ExitStack() as players:
+        player = players.enter_context(server.enter())
+        away, near = server.monsters(AWAY), server.monsters(NEAR)
+        monsters = away.keys() | near.keys()
+        player.settle(monsters)
+        # 사냥 영역 안이지만 두 무리의 인식 범위 밖이다. 여기서 때리면 돌아온 몬스터가 다시 쫓는다.
+        shooter = players.enter_context(server.enter())
+        shooter.walk((700, -1500))
+        for home in (AWAY[1:3], NEAR[1:3]):
+            check_hunting_area([shooter.position], home, True)
+
+        def shots(caster):
+            return {target: at for at, target in server.events(
+                rf'event=skill_used caster_id={caster.entity} request_id=\d+ skill_id={SHOT} target_id=(\d+) hit_count=1 ')}
+
+        for request_id, monster in enumerate(monsters, 1):
+            player.shoot(monster, request_id)
+            server.wait(lambda: monster in shots(player), 'every monster is hurt')
+        player.peer.close()
+
+        # 제자리에 도착했다는 로그를 보자마자 때려, 도착한 바로 다음 프레임에 맞게 한다.
+        arrived = {}
+        deadline = time.monotonic() + 6
+        while arrived.keys() != away.keys():
+            assert time.monotonic() < deadline, f'monsters do not come home: {arrived}'
+            for at, monster, *position in server.monster_arrivals():
+                if monster not in arrived and tuple(position) == AWAY[1:3]:
+                    arrived[monster] = at
+                    shooter.shoot(monster, len(arrived))
+            time.sleep(0.003)
+        expected = {monster: [player.entity, shooter.entity] if monster in away else [player.entity] for monster in monsters}
+        server.wait(lambda: server.targets() == expected, 'every monster answers the hit')
+        shooter.settle(monsters)
+
+        hits = shots(shooter)
+        delays = {monster: hits[monster] - at for monster, at in arrived.items()}
+        # 프레임 간격은 50 ms지만 타이머 오차로 46~62 ms다. 두 프레임은 90 ms가 넘는다.
+        assert min(delays.values()) < 0.08, f'no monster was hit in the frame after its arrival: {delays}'
+        max_hp = {monster: shooter.tracks[monster].healths[0][1] for monster in monsters}
+        changes = {monster: shooter.tracks[monster].hp_changes for monster in monsters}
+        assert changes == {monster: [max_hp[monster]] for monster in monsters}, (delays, changes)
+        assert not any(shooter.tracks[monster].segments for monster in near), 'the group in reach never walks'
+        with server.enter() as late:
+            hurt = {monster for monster in monsters if late.tracks[monster].healths[0][0] < max_hp[monster]}
+        assert hurt == away.keys(), {monster: late.tracks[monster].healths for monster in monsters}
+    print(f'PASS: {executable.parent.parent.name}: monsters heal as soon as they are home, {min(delays.values()) * 1000:.0f} ms before '
+          'the next hit, and without a step when they never left')
 
 
 def run_beyond(executable, workspace, data):
@@ -877,6 +946,7 @@ if __name__ == '__main__':
             (run_walk, away),
             (run_return, away),
             (run_rejoin, away),
+            (run_heal, create('heal', (AWAY, NEAR), skills=(SHOT_ROW,))),
             (run_unseen, create('unseen', (FAR,), skills=(SHOT_ROW,))),
             (run_first_hit, create('respawn', (OUTSIDE,), skills=(BURST_ROW,), respawn_seconds=1)),
             (run_spread, create('spread', PACK)),

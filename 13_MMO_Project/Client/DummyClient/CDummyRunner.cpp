@@ -175,6 +175,7 @@ namespace DummyClient
 			<< ", \"unknown_move\": " << getInconsistencies(GameClientLib::EObservedInconsistency::UnknownMove)
 			<< ", \"unknown_skill_caster\": " << getInconsistencies(GameClientLib::EObservedInconsistency::UnknownSkillCaster)
 			<< ", \"unknown_skill_hit\": " << getInconsistencies(GameClientLib::EObservedInconsistency::UnknownSkillHit)
+			<< ", \"unknown_hp_change\": " << getInconsistencies(GameClientLib::EObservedInconsistency::UnknownHpChange)
 			<< "}, \"duplicate_nickname_visible\": " << view.m_duplicateNicknameVisible;
 		file << ",\n    \"observer_drift_cm\": {\"count\": " << view.m_driftCount << ", \"exceeded\": " << view.m_driftExceeded;
 		if (view.m_driftCount == 0)

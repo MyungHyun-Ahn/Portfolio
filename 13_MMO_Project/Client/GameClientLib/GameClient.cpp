@@ -768,6 +768,19 @@ namespace Game
 		return true;
 	}
 
+	bool GameClient::HandleNotiHpChange(const SNotiHpChange& packet) noexcept
+	{
+		if (!m_worldEntry.AcceptsNearby())
+		{
+			return true;
+		}
+		if (!m_observedObjects.SetHp(packet.m_netEntityId, packet.m_hp))
+		{
+			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownHpChange, packet.m_netEntityId);
+		}
+		return true;
+	}
+
 	// 보이는 객체의 현재(시뮬레이션) 좌표. 이동 통지를 적용하기 전에 읽어 화면 오차 측정에 쓴다.
 	std::optional<GameCoreLib::Geometry::SCoord2D> GameClient::findObservedPosition(std::uint64_t id) const noexcept
 	{

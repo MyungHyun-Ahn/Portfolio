@@ -117,6 +117,11 @@ namespace
 			m_notiMoveSync = packet;
 			return true;
 		}
+		bool HandleNotiHpChange(const Game::SNotiHpChange &packet) noexcept override
+		{
+			m_notiHpChange = packet;
+			return true;
+		}
 		bool HandleResSkill(const Game::SResSkill &packet) noexcept override
 		{
 			++m_skillCalls;
@@ -160,6 +165,7 @@ namespace
 		Game::SResMoveStop m_resMoveStop{};
 		Game::SNotiMoveStop m_notiMoveStop{};
 		Game::SNotiMoveSync m_notiMoveSync{};
+		Game::SNotiHpChange m_notiHpChange{};
 		int m_skillCalls = 0;
 		Game::SResSkill m_resSkill{};
 		Game::SNotiSkillCast m_notiSkillCast{};
@@ -674,6 +680,17 @@ namespace
 		if (spNotiSync == nullptr || !Game::DispatchClientPacket(*spNotiSync, handler) ||
 			handler.m_notiMoveSync.m_netEntityId != kMoveNetEntityId || handler.m_notiMoveSync.m_xCm != -375 || handler.m_notiMoveSync.m_yCm != 500 ||
 			handler.m_moveCalls != 5)
+		{
+			return false;
+		}
+
+		Game::SNotiHpChange hpChange;
+		hpChange.m_netEntityId = kMoveNetEntityId;
+		hpChange.m_hp = 300;
+		const auto spHpChange = SerializeAndCompare(hpChange, std::array<unsigned char, 14>{24, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			0x2c, 0x01, 0, 0});
+		if (spHpChange == nullptr || !Game::DispatchClientPacket(*spHpChange, handler) ||
+			handler.m_notiHpChange.m_netEntityId != kMoveNetEntityId || handler.m_notiHpChange.m_hp != 300)
 		{
 			return false;
 		}

@@ -32,7 +32,8 @@ namespace GameClientLib
 		UnknownDespawn,	// 보이지 않는 객체의 NotiDespawn
 		UnknownMove,	// 보이지 않는 객체의 이동 시작·NotiMoveStop
 		UnknownSkillCaster,
-		UnknownSkillHit
+		UnknownSkillHit,
+		UnknownHpChange	// 보이지 않는 객체의 NotiHpChange
 	};
 
 	class CObservedObjects final

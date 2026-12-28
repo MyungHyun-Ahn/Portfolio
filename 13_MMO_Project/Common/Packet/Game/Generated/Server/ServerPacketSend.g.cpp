@@ -161,6 +161,16 @@ namespace Game
 		return MakePacket(packet);
 	}
 
+	ServerNetworkLib::SendPacketPtr MakePacketNotiHpChange(
+		std::uint64_t netEntityId,
+		std::uint32_t hp) noexcept
+	{
+		SNotiHpChange packet;
+		packet.m_netEntityId = netEntityId;
+		packet.m_hp = hp;
+		return MakePacket(packet);
+	}
+
 	ServerNetworkLib::SendPacketPtr MakePacketResMoveStart(
 		::GameData::EResultCode result) noexcept
 	{
@@ -323,6 +333,15 @@ namespace Game
 	{
 		const auto spPacket = MakePacketNotiDespawnList(netEntityIds);
 		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiDespawnList));
+	}
+
+	bool CServerPacketSender::SendNotiHpChange(
+		UINT64 sessionId,
+		std::uint64_t netEntityId,
+		std::uint32_t hp) noexcept
+	{
+		const auto spPacket = MakePacketNotiHpChange(netEntityId, hp);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiHpChange));
 	}
 
 	bool CServerPacketSender::SendResMoveStart(

@@ -10,6 +10,7 @@ namespace Game
 	struct SNotiSkillHit;
 	struct SNotiDespawn;
 	struct SNotiDespawnList;
+	struct SNotiHpChange;
 	struct SResMoveStart;
 	struct SNotiMoveStartList;
 	struct SResMoveStop;

@@ -72,6 +72,15 @@ namespace GameServer::Object::Monster
 		}
 	}
 
+	void CMonsterAI::OnArrived()
+	{
+		// 돌아갈 때 걷는 길은 항상 스폰된 자리에서 끝난다.
+		if (m_state == EMonsterState::Return)
+		{
+			startIdle();
+		}
+	}
+
 	void CMonsterAI::updateIdle(uint32 &remainingActionCount)
 	{
 		if (!tryStartAction(remainingActionCount))
@@ -180,8 +189,8 @@ namespace GameServer::Object::Monster
 			return;
 		}
 
-		// 서 있다. WalkTo가 출발점을 정하는 방법으로 자리를 옮겨 비교한다. 그 점이 스폰된 자리면 더 걸을 길이 없다.
-		if (m_owner.GetMap()->GetNavMesh().ProjectPoint(m_owner.GetPosition()) == m_spawnPosition)
+		// 대상이 처음부터 스킬이 닿는 곳에 있었으면 한 발도 걷지 않고 쫓았으므로 이미 스폰된 자리다.
+		if (m_owner.GetPosition() == m_spawnPosition)
 		{
 			startIdle();
 			return;
@@ -197,6 +206,7 @@ namespace GameServer::Object::Monster
 	void CMonsterAI::startIdle()
 	{
 		m_state = EMonsterState::Idle;
+		m_owner.RestoreHp(m_owner.GetMaxHp());
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=monster_idle monster_id=%u net_entity_id=%llu | 몬스터가 스폰된 자리로 돌아와 대기합니다.",
 			m_data.GetMonsterId(), static_cast<uint64>(m_owner.GetNetEntityId()));

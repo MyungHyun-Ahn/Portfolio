@@ -161,7 +161,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `skill_response_request_mismatch` | 응답의 요청 번호가 보낸 순서의 요청과 다름(중복·누락 응답). `error`는 응답의 번호, `detail`은 보낸 번호 |
 | `skill_response_mismatch` | 응답의 스킬 ID가 보낸 순서의 스킬과 다름. `error`는 응답의 스킬, `detail`은 보낸 스킬 |
 | `skill_hit_unapproved` | 이 봇이 승인받은 적 없는 스킬로 내가 시전자인 타격이 옴. `error`는 스킬, `detail`은 대상 ID |
-| `view_duplicate_spawn`, `view_unknown_despawn`, `view_unknown_move` | 시야 통지가 보이는 목록과 모순(이미 보이는 객체의 입장, 안 보이는 객체의 퇴장·이동). 서버 시야 처리 오류로 보며 `detail`에 객체 ID를 남긴다. |
+| `view_duplicate_spawn`, `view_unknown_despawn`, `view_unknown_move`, `view_unknown_skill_caster`, `view_unknown_skill_hit`, `view_unknown_hp_change` | 시야 통지가 보이는 목록과 모순(이미 보이는 객체의 입장, 안 보이는 객체의 퇴장·이동·스킬 사용·피해·체력 변경). 서버 시야 처리 오류로 보며 `detail`에 객체 ID를 남긴다. |
 | `observer_drift_exceeded` | 관찰자 화면 오차가 `OBSERVER_DRIFT_LIMIT_CM`을 넘음. `error`에 거리(cm, 올림), `detail`에 대상 객체 ID |
 | `graceful_disconnect_timeout` | 정상 종료 재접속에서 미응답이 `DRAIN_TIMEOUT_MS` 안에 비지 않음 |
 | `drain_timeout`, `terminal_timeout` | 실행 끝 정리나 연결 종료 대기가 기한 안에 끝나지 않음 |

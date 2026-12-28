@@ -73,6 +73,7 @@ def exchange(c, bad_area=None):
     for op in (18, 19):
         send(c, 'HQIiiii', op, 999, 4, -4, 7, 11, 13)
     send(c, 'HQIIHQII', 20, 999, 1, 1, 1, 777, 10, 0)
+    send(c, 'HQI', 24, 777, 100)
     send(c, 'HBQI', 2, 0, 23, 7)
     expect('HIQ', 3, 7, 0)
     send(c, 'HBIQ', 4, 0, 7, 111)
@@ -108,6 +109,8 @@ def exchange(c, bad_area=None):
         for caster in (55, 999):
             send(c, 'HQIiiii', op, caster, 4, -4, 7, 11, 13)
     send(c, 'HQIIHQIIQIIQII', 20, 999, 1, 1, 3, 56, 30, 70, 777, 1, 0, 55, 100, 0)
+    for entity in (56, 777):
+        send(c, 'HQI', 24, entity, 100)
     send(c, 'HBIIii', 17, 0, 2, 7, -80, -40)
     # Caster (22,14) faces north. Radius 40: side contact at 115, cone tip at 390.
     for entity, dx, dy, hp in ((83, 0, 180, 100), (82, 0, 180, 100), (81, 0, 180, 100),

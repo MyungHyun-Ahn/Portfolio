@@ -34,7 +34,7 @@ namespace
 		using GameClient::m_skillState;
 		using GameClient::GetObservedNextPoint;
 		using Point = GameCoreLib::Geometry::SCoord2D;
-		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{};
+		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{}, missingHpChanges{};
 		Point origin{}, aim{};
 		void onObservedSpawn(uint64_t id, const GameClientLib::SObservedObject&) noexcept override { CHECK(id != 711); }
 		void onSelfSkillCast(uint32_t, uint32_t, Point o, Point a) noexcept override { ++starts; origin=o; aim=a; }
@@ -73,6 +73,7 @@ namespace
 		}
 		void onObservedInconsistency(GameClientLib::EObservedInconsistency kind,uint64_t id) noexcept override {
 			if (kind==GameClientLib::EObservedInconsistency::UnknownSkillCaster && id==999) ++missingCasters;
+			else if (kind==GameClientLib::EObservedInconsistency::UnknownHpChange && id==777) ++missingHpChanges;
 			else { CHECK(kind==GameClientLib::EObservedInconsistency::UnknownSkillHit && id==777); ++missingHits; }
 		}
 	private:
@@ -166,7 +167,9 @@ int main()
 	pump([&]{return client.responses==10;});
 	CHECK(client.origins==1 && client.GetSelfMovement()->GetDestination());
 	CHECK(client.hits==2 && client.skills==1 && client.casts==1 && client.missingHits==1 && client.missingCasters==2);
-	CHECK(client.GetObservedObjects().at(55).m_hp==0 && client.GetObservedObjects().at(56).m_hp==70);
+	// 56은 맞아서 70이 됐다가(onObservedSkillHit에서 확인) NotiHpChange로 100이 됐다. 회복은 피해로 알리지 않는다.
+	CHECK(client.missingHpChanges==1);
+	CHECK(client.GetObservedObjects().at(55).m_hp==0 && client.GetObservedObjects().at(56).m_hp==100);
 	pump([&]{return client.GetObservedObjects().contains(90);});
 	CHECK(client.GetObservedObjects().at(90).m_xCm == 22);
 	client.StepNearbyMovement(.25);
