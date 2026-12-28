@@ -23,7 +23,31 @@ public:
 	void SetHovered(bool bHovered);
 	void BeginDespawn();
 	void ApplyHit(uint32 Damage, uint32 NewHp);
+
+	void ApplyMovement(double xCm, double yCm, bool isCorrection, double velocityXCmPerSecond, double velocityYCmPerSecond);
+
+	void StartAttack(uint32 skillId, const FVector2D& aimOffsetCm);
+	void ActivateAttack(uint32 skillId, const FVector2D& aimOffsetCm);
+
 private:
+	void Tick(float deltaSeconds) override;
+	void updateMovementPosition();
+
+	void faceAttack(const FVector2D& aimOffsetCm);
+	[[nodiscard]]
+	float getAttackDurationSeconds(const class UAnimationAsset* pAnimation) const;
+
+	void updateLocomotion(double speedCmPerSecond);
+	void advanceAnimationRange(class USkinnedMeshComponent*, float deltaSeconds, bool);
+
+	void updatePresentation();
+	void updateDamageRows(double nowSeconds);
+
+private:
+	FVector m_movementTargetCm = FVector::ZeroVector;
+	FVector m_correctionOffsetCm = FVector::ZeroVector;
+	float m_correctionRemainingSeconds = 0.f;
+
 	uint64 EntityId = 0;
 	uint32 Hp = 0;
 	uint32 MaxHp = 0;
@@ -44,13 +68,27 @@ private:
 	TArray<FDamageNumber> DamageNumbers;
 	TSharedPtr<class SVerticalBox> DamageRows;
 	TSharedPtr<SVerticalBox> HealthPanel;
-	bool bDeparting = false;
-	void Tick(float DeltaSeconds) override;
-	void UpdatePresentation();
-	void UpdateDamageRows(double Now);
-	UPROPERTY()
-	TObjectPtr<class UAnimSequence> DeathAnimation;
-	double DeathEndsAt = 0.;
+
+	// 스킬과 표시 동작만 연결한다. 시전 시간은 Skill 표에서 읽는다.
+	UPROPERTY(Config)
+	uint32 m_biteSkillId;
+	UPROPERTY(Config)
+	uint32 m_clawSkillId;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UAnimSequence> m_pIdleAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> m_pRunAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> m_pBiteAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> m_pClawAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> m_pDeathAnimation;
+	UPROPERTY(Config)
+	float m_corpseLifetimeSeconds;
+	double m_corpseEndsAtSeconds = 0.;
+
 	UPROPERTY()
 	TObjectPtr<USkeletalMeshComponent> Body;
 	UPROPERTY(Transient)

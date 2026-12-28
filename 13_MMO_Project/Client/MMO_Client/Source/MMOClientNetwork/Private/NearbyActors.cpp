@@ -225,10 +225,18 @@ void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection, double
 		if (VX != 0. || VY != 0.) Projectile->SetActorRotation(FVector(VX, VY, 0.).Rotation());
 	}
 	if (auto* Actor = Characters.FindRef(Id).Get()) Actor->ApplyMovement(X, Y, bCorrection, VX, VY);
+	if (auto* pMonster = FindMonster(Id))
+	{
+		pMonster->ApplyMovement(X, Y, bCorrection, VX, VY);
+	}
 }
 
 void FNearbyActors::SkillCastStarted(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY)
 {
+	if (auto* pMonster = FindMonster(Id))
+	{
+		pMonster->StartAttack(Skill, FVector2D(AimX - X, AimY - Y));
+	}
 	RemoveSkillFx(Id, true);
 	GameClientLib::SSkillArea Area;
 	if (GameClientLib::GetSkillArea(Skill, X, Y, AimX, AimY, Area))
@@ -253,6 +261,10 @@ void FNearbyActors::SkillCastOriginChanged(uint64 Id, uint32 Skill, double X, do
 
 void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY)
 {
+	if (auto* pMonster = FindMonster(Id))
+	{
+		pMonster->ActivateAttack(Skill, FVector2D(AimX - X, AimY - Y));
+	}
 	const auto* Cast = Casts.Find(Id);
 	if (Cast && Cast->Skill == Skill)
 	{
