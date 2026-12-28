@@ -65,7 +65,8 @@ namespace GameServer::Object::Monster
 		// true면 행동 하나를 쓴 것이므로 바로 행동한다. false면 다음 프레임에 다시 묻는다.
 		[[nodiscard]]
 		bool 		tryStartAction(uint32 &remainingActionCount);
-		// 대상의 자리(targetPosition)에서 approachCm만큼 떨어진 곳으로 걷는다. 몬스터가 있는 쪽이다. 그곳이 땅 밖이면 가까운 땅으로 옮긴다.
+		// 대상의 자리(targetPosition)에서 approachCm만큼 떨어진 곳으로 걷는다. 대상 둘레의 어느 쪽인지는 몬스터마다 다르다(m_approachAngle).
+		// 그곳이 땅 밖이면 가까운 땅으로 옮긴다.
 		// 옮긴 곳에서 스킬이 닿지 않으면(reachCm보다 멀면) 대상의 자리로 걷는다.
 		void 		walkToTarget(GameCoreLib::Geometry::SCoord2D targetPosition, double reachCm, double approachCm);
 
@@ -85,7 +86,7 @@ namespace GameServer::Object::Monster
 		EMonsterState 										m_state = EMonsterState::Idle;
 		TimePoint 											m_nextActionAt;
 
-		// 아래 셋은 추적 중일 때만 쓴다.
+		// 아래 넷은 추적 중일 때만 쓴다.
 		// - 대상은 다음 프레임에 맵에서 사라질 수 있으므로 포인터가 아니라 ID로 기억한다.
 		NetEntityId 										m_targetId{};
 		// - 대상에게 쓰려고 미리 뽑아 둔 스킬이다. 이 스킬이 닿는 거리까지 다가간다.
@@ -93,5 +94,8 @@ namespace GameServer::Object::Monster
 		// - 마지막으로 길을 찾을 때 대상이 있던 자리다. 걷는 동안 대상이 여기서 멀어지면 길을 다시 찾는다.
 		//   새 대상에게 갈 길을 아직 찾지 않았으면 비어 있다.
 		std::optional<GameCoreLib::Geometry::SCoord2D> 		m_pathTargetPosition;
+		// - 대상 둘레의 어느 쪽에 설지다. 대상에서 본 방향(라디안)이고, 새 대상에게 가는 첫 길을 찾을 때 한 번 뽑는다.
+		//   길을 다시 찾아도 바꾸지 않는다. 바꾸면 대상 둘레를 빙빙 돈다. 아직 뽑지 않았으면 비어 있다.
+		std::optional<double> 								m_approachAngle;
 	};
 }

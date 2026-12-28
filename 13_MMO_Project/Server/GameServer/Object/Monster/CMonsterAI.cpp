@@ -16,6 +16,9 @@ namespace GameServer::Object::Monster
 	{
 		// 걷는 동안 대상이 이 거리(cm)보다 많이 움직이면 길을 다시 찾는다.
 		constexpr double kRepathDistanceCm = 50.0;
+		// 대상에서 몬스터를 향한 방향에서 좌우로 이만큼(라디안, 90도)까지 벌려 선다.
+		// 더 벌려도 넓게 서지 않는다. 대상의 뒤쪽으로 가려면 앞쪽을 먼저 지나므로 거기서 멈출 거리에 들어 선다.
+		constexpr double kMaxApproachOffset = std::numbers::pi / 2.0;
 	}
 
 	CMonsterAI::CMonsterAI(CMonster &owner, const GameData::Server::Monster::SMonsterRow &data)
@@ -103,7 +106,7 @@ namespace GameServer::Object::Monster
 		const bool isWalking = m_owner.GetDestination().has_value();
 		if (isWalking && distanceCm <= approachCm)
 		{
-			// 대상이 다가와서 길 끝에 닿기 전에 충분히 가까워졌다.
+			// 대상이 다가왔거나 대상의 옆자리로 가던 중이라, 길 끝에 닿기 전에 충분히 가까워졌다.
 			m_owner.StopWalk();
 			return;
 		}
@@ -117,7 +120,7 @@ namespace GameServer::Object::Monster
 				return;
 			}
 
-			// 길을 걷는 사이에 대상이 멀어졌으면 행동 간격을 기다리지 않고 다음 길로 잇는다. 기다리면 달아나는 대상을 걷다 서다 하며 쫓는다.
+			// 길을 걷는 사이에 대상이 멀어졌으면 행동 간격을 기다리지 않고 다음 길로 잇는다. 기다리면 달아나기 시작한 대상을 쫓다가 멈칫한다.
 			if (m_pathTargetPosition)
 			{
 				m_pathTargetPosition.reset();
@@ -153,6 +156,7 @@ namespace GameServer::Object::Monster
 		m_pSkill = pickSkill();
 		// 이전 대상에게 가던 길은 쓰지 않는다. 새 길을 찾을 때까지는 걷던 대로 걷는다.
 		m_pathTargetPosition.reset();
+		m_approachAngle.reset();
 		m_nextActionAt = std::chrono::steady_clock::now();
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=monster_chase monster_id=%u net_entity_id=%llu target_id=%llu skill_id=%u | 몬스터가 추적을 시작합니다.",
@@ -174,11 +178,20 @@ namespace GameServer::Object::Monster
 
 	void CMonsterAI::walkToTarget(GameCoreLib::Geometry::SCoord2D targetPosition, double reachCm, double approachCm)
 	{
-		// 대상과 몬스터를 잇는 직선 위의 자리다. 멈출 거리보다 멀 때만 부르므로 둘 사이에 있다.
-		const auto &navMesh = m_owner.GetMap()->GetNavMesh();
-		const double distanceCm = GameCoreLib::Geometry::GetDistance(targetPosition, m_owner.GetPosition());
-		const auto approachPosition = GameCoreLib::Geometry::Lerp(targetPosition, m_owner.GetPosition(), approachCm / distanceCm);
+		// 1. 대상 둘레의 어느 쪽에 설지 정한다. 몬스터마다 다르게 뽑아 한 점에 모이지 않게 한다.
+		//    멈출 거리보다 멀 때만 부르므로 대상과 좌표가 같아 방향이 없는 경우는 없다.
+		if (!m_approachAngle)
+		{
+			const auto position = m_owner.GetPosition();
+			const double monsterAngle = std::atan2(position.m_yCm - targetPosition.m_yCm, position.m_xCm - targetPosition.m_xCm);
+			m_approachAngle = monsterAngle + GameCoreLib::Math::RandomDouble(-kMaxApproachOffset, kMaxApproachOffset);
+		}
 
+		// 2. 그쪽으로 approachCm만큼 떨어진 곳까지 걷는다.
+		const auto &navMesh = m_owner.GetMap()->GetNavMesh();
+		const GameCoreLib::Geometry::SCoord2D approachPosition{
+			targetPosition.m_xCm + std::cos(*m_approachAngle) * approachCm,
+			targetPosition.m_yCm + std::sin(*m_approachAngle) * approachCm};
 		auto destination = navMesh.ProjectPoint(approachPosition);
 		if (GameCoreLib::Geometry::GetDistance(destination, targetPosition) > reachCm)
 		{

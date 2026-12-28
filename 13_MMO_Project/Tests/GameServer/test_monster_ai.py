@@ -1,4 +1,5 @@
-"""Exercise the monster AI: which player a monster chases, which skill it picks, how it walks there, and the cap on actions per frame.
+"""Exercise the monster AI: which player a monster chases, which skill it picks, how it walks there, where it stands,
+and the cap on actions per frame.
 
 A monster sends nothing when it picks a target, so that part is read from the server log. Walking is read from the packets of a player.
 """
@@ -39,6 +40,8 @@ CLAW = 100002
 # 스킬이 닿는 거리와, 걸어가서 멈추는 거리(닿는 거리의 80 %)다.
 REACH = {BITE: 150, CLAW: 200}
 STOP = {BITE: 120, CLAW: 160}
+# 한 프레임에 걷는 거리는 하이에나가 가장 길다. 대상의 옆자리로 가다가 멈추는 거리 안에 들면 거기서 서므로, 이만큼 더 가까울 수 있다.
+MONSTER_STEP_CM = 20
 # GlobalKey의 행동 간격(ms)이다. 따로 바꾸지 않은 시험은 실제 값(500)을 쓴다.
 MONSTER_ACTION_INTERVAL_KEY = 3
 ACTION_INTERVAL_SECONDS = 0.5
@@ -52,6 +55,8 @@ SHOT_ROW = [SHOT, 4000001, 'Target', 2000, 'None', 'Caster', 0, 0, 0, 0, 1, 100,
 EAST = (200811, 300, 0, 0)
 WEST = (200812, -300, 0, 0)
 AWAY = (200813, 700, 0, 0)
+# 흩어지기: 한자리에서 나온 8마리.
+PACK = ((200815, 700, 0, 0), (200816, 700, 0, 0))
 # 행동 수 제한: 16마리. 비중: 우두머리 40마리라 한 스킬만 뽑힐 확률은 0.7^40(백만분의 1 아래)이다.
 CAPPED = tuple((200821 + index, 700, 0, 0) for index in range(4))
 PICKS = tuple((200831 + index, 300, 0, 0) for index in range(40))
@@ -109,7 +114,8 @@ class Player:
             self.visible[entity] = object_type
             if object_type == MONSTER_TYPE:
                 track = self.tracks.setdefault(entity, SimpleNamespace(
-                    speed=SPEED[struct.unpack_from('<I', body, 28)[0]], spawns=[], segments=[], stops=[]))
+                    speed=SPEED[struct.unpack_from('<I', body, 28)[0]], spawns=[], segments=[],
+                    stops=[], stop_times=[], restarts=[]))
                 track.spawns.append(((x_cm, y_cm), tuple(destination) if is_moving else None))
                 self.move(track, (x_cm, y_cm), tuple(destination) if is_moving else (x_cm, y_cm), now)
             return
@@ -123,10 +129,14 @@ class Player:
             if opcode == NOTI_MOVE_START:
                 x_cm, y_cm, *destination = struct.unpack_from('<iiii', body, 10)
                 track.segments.append(((x_cm, y_cm), tuple(destination)))
+                # 프레임 단위로 걷고 알리므로 이어 걸을 때도 0.1초쯤 벌어진다. 그보다 길면 서 있다가 다시 걷는 것이다.
+                if now > track.arrives_at + 0.2:
+                    track.restarts.append(time.time())
                 self.move(track, (x_cm, y_cm), tuple(destination), now)
             else:
                 position = struct.unpack_from('<ii', body, 10)
                 track.stops.append(position)
+                track.stop_times.append(time.time())
                 self.move(track, position, position, now)
 
     @staticmethod
@@ -154,6 +164,11 @@ class Player:
             if before == after and all(self.tracks[entity].arrives_at + 0.1 < time.monotonic() for entity in monsters):
                 return {entity: self.tracks[entity].position for entity in monsters}
         raise AssertionError(f'monsters keep walking: {self.tracks}')
+
+    def stood_at(self, monster):
+        """When the monster came to a stand: its arrival in the server log, or the stop this player received."""
+        arrivals = [at for at, entity, *_ in self.server.monster_arrivals() if entity == monster]
+        return max((*arrivals, *self.tracks[monster].stop_times))
 
     def walk(self, target):
         count = arrivals(self.server.log_path, self.entity, target)
@@ -237,12 +252,18 @@ class Server:
         raise AssertionError(f'{reason}: chases {self.targets()}, idle {self.idles()}')
 
     def check_in_reach(self, standing, position):
-        """Every monster stands where the skill it holds reaches the position, but not closer than it has to."""
+        """Every monster stands where the skill it holds reaches the position."""
         skills = self.skills()
         for monster, at in standing.items():
-            distance = math.dist(at, position)
             # 좌표를 정수로 옮기므로 1 cm까지 다를 수 있다.
-            assert STOP[skills[monster]] - 1 <= distance <= REACH[skills[monster]] + 1, (monster, skills[monster], at, position)
+            assert math.dist(at, position) <= REACH[skills[monster]] + 1, (monster, skills[monster], at, position)
+
+    def check_approached(self, standing, position):
+        """Every monster walked up to the approach distance of a player that stood still, and not closer than it had to."""
+        skills = self.skills()
+        for monster, at in standing.items():
+            stop = STOP[skills[monster]]
+            assert stop - MONSTER_STEP_CM - 1 <= math.dist(at, position) <= stop + 1, (monster, skills[monster], at, position)
 
 
 def check_continuous(track, first=0):
@@ -348,34 +369,58 @@ def run_walk(executable, workspace, data):
     with running(executable, workspace, data) as server, server.enter() as player:
         monsters = server.monsters(AWAY)
         standing = player.settle(monsters)
-        skills = server.skills()
-        assert standing == {monster: (STOP[skills[monster]], 0) for monster in monsters}, (standing, skills)
-        assert {monster: at for _, monster, *at in server.monster_arrivals()} == {monster: [*at] for monster, at in standing.items()}
-        started = {monster: at for at, monster, _, _ in server.chases()}
-        for at, monster, x_cm, _ in server.monster_arrivals():
-            walked = (AWAY[1] - x_cm) / SPEED[monsters[monster]]
-            assert at - started[monster] < walked + 0.2, f'{at - started[monster]:.2f} s for a walk of {walked:.2f} s'
+        server.check_approached(standing, SPAWN)
+        for _, monster, *at in server.monster_arrivals():
+            assert tuple(at) == standing[monster], 'the client and the server agree where a monster stands'
+        for started, monster, _, _ in server.chases():
+            walked = math.dist(AWAY[1:3], standing[monster]) / SPEED[monsters[monster]]
+            took = player.stood_at(monster) - started
+            assert took < walked + 0.2, f'{took:.2f} s for a walk of {walked:.2f} s'
 
-        # 대상이 물러나도 스킬이 닿으면 따라 걷지 않는다. 물기는 145, 할퀴기는 185 cm다.
+        # 대상이 물러나도 스킬이 닿으면 따라 걷지 않는다. 물기는 145, 할퀴기는 185 cm까지다.
         player.walk((-25, 0))
         assert player.settle(monsters) == standing, 'a monster in reach of its target stays'
 
-        # 달아나는 대상을 멈칫하지 않고 쫓는다. 길은 행동 간격마다, 길이 짧아 그 전에 끝나면 끝나는 자리에서 이어 찾는다.
-        # 처음에는 따라붙어 스킬이 닿으면 잠깐 선다. 1초 뒤에는 대상이 앞서 있으므로, 서는 것은 대상이 멈춘 뒤의 한 번뿐이다.
+        # 닿지 않을 만큼 달아나면 걷던 자리에서 이어지는 길로 쫓는다.
         before = {monster: len(player.tracks[monster].segments) for monster in monsters}
-        running_since = time.time()
         player.walk((-25, -1500))
-        standing = player.settle(monsters)
-        server.check_in_reach(standing, player.position)
-        ends = [arrival for arrival in server.monster_arrivals() if arrival[0] > running_since + 1]
-        assert sorted(monster for _, monster, *_ in ends) == sorted(monsters), f'a monster stood still during the chase: {ends}'
-        assert {monster: tuple(at) for _, monster, *at in ends} == standing, 'the client and the server agree where a monster stands'
+        server.check_in_reach(player.settle(monsters), player.position)
         for monster in monsters:
             check_continuous(player.tracks[monster])
-            assert not player.tracks[monster].stops
         paths = max(len(player.tracks[monster].segments) - before[monster] for monster in monsters)
-    print(f'PASS: {executable.parent.parent.name}: approach distance, no step while in reach, {paths} paths without a pause '
-          'behind a running player')
+    print(f'PASS: {executable.parent.parent.name}: approach distance, no step while in reach, {paths} paths behind '
+          'a running player')
+
+
+def run_spread(executable, workspace, data):
+    """Monsters that come from one point stand around their target, and each keeps its side while the target runs."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        monsters = server.monsters(*PACK)
+        standing = player.settle(monsters)
+        server.check_approached(standing, SPAWN)
+        widest = max(math.dist(one, other) for one in standing.values() for other in standing.values())
+        assert widest >= 50, f'the monsters stand on one point: {standing}'
+        assert all(x_cm >= 0 for x_cm, _ in standing.values()), f'a monster walks past its target: {standing}'
+
+        # 대상이 달아난다. 받은 시각으로 멈칫했는지 보므로 플레이어가 걷는 3.3초 동안 계속 받는다.
+        running_since = time.time()
+        player.start_walk((0, -1500))
+        player.position = (0, -1500)
+        player.pump(3.4)
+        server.check_in_reach(player.settle(monsters), player.position)
+        paths = 0
+        for monster in monsters:
+            track = player.tracks[monster]
+            # 스킬이 닿는 동안 서 있다가 한 번 출발하고, 그 뒤로는 대상이 멈출 때까지 서지 않는다.
+            starts = [round(at - running_since, 2) for at in track.restarts if at > running_since]
+            assert len(starts) == 1, f'a monster pauses during the chase: {starts}'
+            # 대상이 x = 0을 따라 달아나므로 갈 자리의 y만 바뀐다. 길을 찾을 때마다 방향을 새로 뽑으면 x도 바뀐다.
+            sides = {destination[0] for _, destination in track.segments}
+            assert max(sides) - min(sides) <= 1, f'a monster changes its side: {track.segments}'
+            paths = max(paths, len(track.segments))
+        assert paths > 5, f'the path changes behind a running player, but there were {paths} paths'
+    print(f'PASS: {executable.parent.parent.name}: {len(monsters)} monsters from one point stand up to {widest:.0f} cm apart '
+          f'and keep their sides over {paths} paths without a pause')
 
 
 def run_lost(executable, workspace, data):
@@ -409,8 +454,8 @@ def run_meet(executable, workspace, data):
         at = player.settle([hit])[hit]
         track = player.tracks[hit]
         assert track.stops == [at] and len(track.segments) == 1, track
-        # 길 끝은 처음 서 있던 플레이어의 120 cm 앞이다. 서로 다가오므로 그보다 훨씬 앞에서 선다.
-        assert track.segments[0][1] == (0, STOP[BITE]) and at[1] > 400, track
+        # 길 끝은 처음 서 있던 플레이어에게서 120 cm 떨어진 곳이다. 서로 다가오므로 그보다 훨씬 앞에서 선다.
+        assert abs(math.dist(track.segments[0][1], SPAWN) - STOP[BITE]) <= 1 and at[1] > 400, track
         assert math.dist(at, player.position) <= REACH[BITE], track
         assert hit not in {monster for _, monster, *_ in server.monster_arrivals()}
     print(f'PASS: {executable.parent.parent.name}: a monster stops in front of a player that walks towards it')
@@ -442,15 +487,16 @@ def run_wall(executable, workspace, data):
     with running(executable, workspace, data) as server, server.enter() as player:
         monsters = server.monsters(AWAY)
         standing = player.settle(monsters)
+        server.check_approached(standing, SPAWN)
         started = {monster: at for at, monster, _, _ in server.chases()}
-        ends = {monster: at for at, monster, *_ in server.monster_arrivals()}
         for monster, at in standing.items():
-            corners = [AWAY[1:3], (WALL_RIGHT, WALL_TOP), (WALL_LEFT, WALL_TOP), (STOP[server.skills()[monster]], 0)]
-            assert player.tracks[monster].segments == list(zip(corners, corners[1:])), player.tracks[monster].segments
-            assert at == corners[-1]
-            walked = sum(map(math.dist, corners, corners[1:])) / SPEED[monsters[monster]]
-            assert ends[monster] - started[monster] < walked + 0.2, 'a monster does not stop at a corner'
-        assert len(server.monster_arrivals()) == len(monsters), 'a corner is not an arrival'
+            segments = player.tracks[monster].segments
+            corners = [AWAY[1:3], (WALL_RIGHT, WALL_TOP), (WALL_LEFT, WALL_TOP)]
+            assert segments == list(zip(corners, [*corners[1:], segments[-1][1]])), segments
+            assert distance_to_path(at, segments[-1]) < 1.5, (at, segments)
+            walked = sum(map(math.dist, corners, [*corners[1:], at])) / SPEED[monsters[monster]]
+            assert player.stood_at(monster) - started[monster] < walked + 0.2, 'a monster does not stop at a corner'
+        assert all(tuple(at) == standing[monster] for _, monster, *at in server.monster_arrivals()), 'a corner is not an arrival'
 
     with running(executable, workspace.with_name(workspace.name + '-moving'), data) as server, server.enter() as player:
         # 몬스터가 벽을 도는 동안 대상이 계속 움직인다. 어디에서 길을 다시 찾아도 벽을 지나지 않고 이어진다.
@@ -491,16 +537,17 @@ def run_corner(executable, workspace, data):
             observer.start_walk((0, -900))
         shooter.settle([hit])
 
-        corners = [BEHIND_WALL[1:3], (WALL_RIGHT, WALL_TOP), (WALL_LEFT, WALL_TOP), (STOP[BITE], 0)]
+        track = shooter.tracks[hit]
+        corners = [BEHIND_WALL[1:3], (WALL_RIGHT, WALL_TOP), (WALL_LEFT, WALL_TOP), track.segments[-1][1]]
         segments = {segment[1]: segment for segment in zip(corners, corners[1:])}
-        assert shooter.tracks[hit].segments == list(segments.values()), shooter.tracks[hit]
+        assert track.segments == list(segments.values()), track
         spawns = []
         for observer in observers:
             observer.pump(0.1)
             # 첫 스폰은 입장할 때 본 것이고, 둘째가 시야에 다시 들어올 때 받은 것이다.
             _, spawn = observer.tracks[hit].spawns
             spawns.append(spawn)
-            assert observer.tracks[hit].position == corners[-1], observer.tracks[hit]
+            assert observer.tracks[hit].position == track.position, observer.tracks[hit]
         assert {corners[1], corners[-1]} <= {destination for _, destination in spawns}, f'nobody came before or after the corners: {spawns}'
         for position, destination in spawns:
             assert distance_to_path(position, segments[destination]) < 1.5, f'the path skips a corner: {position} -> {destination}'
@@ -557,10 +604,9 @@ def run_cap(executable, workspace, data):
         assert elapsed > 0.5, f'16 turns take 15 frames of 50 ms, not {elapsed:.3f} s'
 
         # 플레이어 찾기와 길 찾기에 32프레임(1.6초), 걷는 데 1.7초가 든다. 걷기도 한 프레임에 하나로 묶였다면 20초가 넘는다.
-        server.wait(lambda: len(server.monster_arrivals()) == len(monsters), 'every monster walks at full speed', seconds=6)
-        arrived = max(at for at, *_ in server.monster_arrivals()) - chases[0][0]
+        server.check_approached(player.settle(monsters), SPAWN)
+        arrived = max(map(player.stood_at, monsters)) - chases[0][0]
         assert arrived < 4.5, f'{arrived:.2f} s'
-        server.check_in_reach(player.settle(monsters), SPAWN)
     print(f'PASS: {executable.parent.parent.name}: 16 monsters at one action per frame all acted within {elapsed:.2f} s '
           f'and arrived within {arrived:.2f} s')
 
@@ -593,6 +639,7 @@ if __name__ == '__main__':
             (run_lost, detect),
             (run_retarget, create('retarget', (EAST, WEST))),
             (run_walk, away),
+            (run_spread, create('spread', PACK)),
             (run_meet, create('meet', (OUTSIDE,), skills=(SHOT_ROW,), global_values={MONSTER_ACTION_INTERVAL_KEY: 10000})),
             (run_wall, write_wall(create('wall', (AWAY,)))),
             (run_corner, write_wall(create('corner', (BEHIND_WALL,), CORNER_SECTOR_SIZE_CM, skills=(SHOT_ROW,)))),
