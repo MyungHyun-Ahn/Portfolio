@@ -1,5 +1,5 @@
 """Exercise the monster AI: which player a monster chases, which skill it picks, how it walks there, where it stands,
-and the cap on actions per frame.
+when it goes home, and the cap on actions per frame.
 
 A monster sends nothing when it picks a target, so that part is read from the server log. Walking is read from the packets of a player.
 """
@@ -23,7 +23,9 @@ from test_monster_spawner import MAX_MONSTER_ACTIONS_KEY, create_fixture, wait_s
 from test_move_validation import distance_to_path
 from test_movement import arrivals, move_start_frame, skill_frame, wait_arrival
 
+TOWN_MAP_ID = 1
 FIELD_MAP_ID = 2
+RES_WORLD_MOVE = 4
 NOTI_MOVE_STOP = 14
 MONSTER_TYPE = 2
 SPAWN = (0, 0)
@@ -52,9 +54,18 @@ OUTSIDE = (200802, 0, DETECT_CM + 1, 0)
 # 시험용 스킬(실제 표에 없음): 인식 범위 밖의 몬스터를 때리는 사거리 2000의 Target. 하이에나 피해 8이라 죽지 않는다.
 SHOT = 98
 SHOT_ROW = [SHOT, 4000001, 'Target', 2000, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 0, 0, '', 0, 0, 0, 0, 0]
+# 시험용 스킬: 찍은 곳의 반경 500을 바로 때린다. 재사용 대기가 없는 것과 같아 프레임마다 쓸 수 있다.
+BURST = 99
+BURST_ROW = [BURST, 4000001, 'NonTarget', 2000, 'Circle', 'Point', 500, 0, 0, 0, 16, 100, 1, 1, 0, 0, '', 0, 0, 0, 0, 0]
 EAST = (200811, 300, 0, 0)
 WEST = (200812, -300, 0, 0)
 AWAY = (200813, 700, 0, 0)
+# 스폰된 자리에서 이보다 멀어지면 돌아간다(Monster 표의 ChaseRangeCm).
+CHASE_RANGE_CM = 2500
+# 새로 쫓기 시작하는 플레이어는 스폰된 자리에서 이 안에 있어야 한다(추적 한계의 80 %, GlobalKey 6).
+HUNTING_RADIUS_CM = 2000
+# 인식 범위 밖에서 맞고 한참 걸어와도 입장 좌표의 플레이어를 알아채지 못하는 거리다.
+FAR = (200817, 0, 1600, 0)
 # 흩어지기: 한자리에서 나온 8마리.
 PACK = ((200815, 700, 0, 0), (200816, 700, 0, 0))
 # 행동 수 제한: 16마리. 비중: 우두머리 40마리라 한 스킬만 뽑힐 확률은 0.7^40(백만분의 1 아래)이다.
@@ -62,6 +73,10 @@ CAPPED = tuple((200821 + index, 700, 0, 0) for index in range(4))
 PICKS = tuple((200831 + index, 300, 0, 0) for index in range(40))
 # 벽 시험: 입장 좌표와 AWAY 사이를 두께 20 cm의 벽이 막는다. 벽은 맵의 아래 끝에 붙어 있어 위로만 돌아갈 수 있다.
 WALL_LEFT, WALL_RIGHT, WALL_TOP = 390, 410, 300
+# 긴 벽: AWAY에서 벽의 모서리까지 27.2 m라, 벽 너머로 가려면 추적 한계(25 m)를 벗어난다. 조금 짧은 벽의 모서리는 21.7 m다.
+LONG_WALL_TOP, SHORTER_WALL_TOP = 2700, 2150
+# 벽의 왼쪽에서 벽을 따라 내려오는 8마리. 벽 옆에 선 플레이어의 옆자리는 절반쯤이 벽 반대편이다.
+ALONG_WALL = ((200818, 300, 800, 0), (200819, 300, 800, 0))
 # 모서리 시험: 입장 좌표의 플레이어를 알아채지 못하는 거리에서 맞고 벽을 돌아온다. 섹터가 1000 cm라 y가 -1000보다 작으면 보지 못한다.
 BEHIND_WALL = (200814, 900, 0, 0)
 CORNER_SECTOR_SIZE_CM = 1000
@@ -95,6 +110,15 @@ class Player:
         while self.entity is None:
             self.receive()
         return self
+
+    def move_to(self, map_id, channel=0):
+        """Go to another map and finish the entry there. The character stays the same, so its NetEntityId does too."""
+        self.peer.sendall(world_move_frame(map_id, channel))
+        while struct.unpack_from('<H', body := read_frame(self.peer))[0] != RES_WORLD_MOVE:
+            pass
+        assert body[2] == 0
+        self.entity, self.position, self.visible = None, SPAWN, {}
+        self.complete()
 
     def receive(self):
         """Read one packet. An object is announced before anything else about it, and nothing follows its despawn."""
@@ -179,8 +203,8 @@ class Player:
     def start_walk(self, target):
         self.peer.sendall(move_start_frame(target, self.position))
 
-    def shoot(self, target):
-        self.peer.sendall(skill_frame(1, SHOT, target, (0, 0), []))
+    def shoot(self, target, request_id=1):
+        self.peer.sendall(skill_frame(request_id, SHOT, target, (0, 0), []))
 
 
 class Server:
@@ -202,7 +226,7 @@ class Server:
         assert read_login(peer)[0] == 0
         peer.sendall(world_move_frame(FIELD_MAP_ID, self.channel))
         opcode, result, _, self.channel = struct.unpack_from('<HBIQ', read_frame(peer))
-        assert (opcode, result) == (4, 0)
+        assert (opcode, result) == (RES_WORLD_MOVE, 0)
         return Player(self, peer)
 
     def enter(self):
@@ -240,7 +264,12 @@ class Server:
         """The skill each monster holds."""
         return {monster: skill for _, monster, _, skill in self.chases()}
 
+    def returns(self):
+        """The monsters that have given up a chase so far."""
+        return {monster for _, monster in self.events(r'event=monster_return monster_id=\d+ net_entity_id=(\d+) \|')}
+
     def idles(self):
+        """The monsters that have come home so far."""
         return {monster for _, monster in self.events(r'event=monster_idle monster_id=\d+ net_entity_id=(\d+) \|')}
 
     def wait(self, condition, reason, seconds=3):
@@ -249,7 +278,7 @@ class Server:
             if condition():
                 return
             time.sleep(0.05)
-        raise AssertionError(f'{reason}: chases {self.targets()}, idle {self.idles()}')
+        raise AssertionError(f'{reason}: chases {self.targets()}, returns {self.returns()}, idle {self.idles()}')
 
     def check_in_reach(self, standing, position):
         """Every monster stands where the skill it holds reaches the position."""
@@ -327,7 +356,7 @@ def run_detect(executable, workspace, data):
 
 
 def run_retarget(executable, workspace, data):
-    """A monster that loses its target takes the nearest player in range, or waits where it is until one comes."""
+    """A monster that loses its target takes the nearest player in range, or goes home and waits there until one comes."""
     with running(executable, workspace, data) as server, contextlib.ExitStack() as players:
         first = players.enter_context(server.enter())
         east, west = server.monsters(EAST), server.monsters(WEST)
@@ -350,18 +379,20 @@ def run_retarget(executable, workspace, data):
         third.peer.close()
         expected.update({monster: [first.entity, third.entity, second.entity] for monster in west})
         server.wait(lambda: server.targets() == expected, 'a farther player in range is still chased')
-        assert not server.idles(), 'a monster that finds another player does not go idle'
+        assert not server.returns(), 'a monster that finds another player does not go home'
 
-        # 남은 넷째는 범위 밖이라 모두 대기로 돌아간다. 넷째가 보고 있으므로 섹터는 활성이다.
+        # 남은 넷째는 범위 밖이라 모두 제자리로 돌아가 대기한다. 넷째가 보고 있으므로 섹터는 활성이다.
         second.peer.close()
-        server.wait(lambda: server.idles() == both, 'monsters go idle without a player in range')
+        server.wait(lambda: server.idles() == both, 'monsters go home without a player in range')
+        homes = {**{monster: EAST[1:3] for monster in east}, **{monster: WEST[1:3] for monster in west}}
+        assert fourth.settle(both) == homes, 'every monster stands where it was spawned itself'
         assert server.targets() == expected, server.targets()
 
         # 대기로 돌아간 몬스터도 다시 다가온 플레이어를 알아챈다.
         fourth.walk((0, -400))
         expected = {monster: [*targets, fourth.entity] for monster, targets in expected.items()}
         server.wait(lambda: server.targets() == expected, 'an idle monster detects the next player')
-    print(f'PASS: {executable.parent.parent.name}: nearest player after losing the target, idle without one, detected again')
+    print(f'PASS: {executable.parent.parent.name}: nearest player after losing the target, home without one, detected again')
 
 
 def run_walk(executable, workspace, data):
@@ -424,7 +455,7 @@ def run_spread(executable, workspace, data):
 
 
 def run_lost(executable, workspace, data):
-    """A monster whose target disappears while it walks stops where it is and tells the players that see it."""
+    """A monster whose target disappears while it walks stops there, walks home and waits. The players that see it are told."""
     with running(executable, workspace, data) as server, server.enter() as observer:
         hit = next(entity for entity, monster_id in server.monsters(OUTSIDE).items() if monster_id == HYENA)
         # 보고 있는 플레이어는 이 몬스터의 인식 범위 밖에 있다. 안쪽 무리가 누구를 쫓는지는 보지 않는다.
@@ -434,13 +465,165 @@ def run_lost(executable, workspace, data):
             server.wait(lambda: hit in server.targets(), 'the monster chases the attacker')
             # 723 cm를 걷는 데 1.8초가 걸린다. 행동 간격이 지나고 아직 걷는 중일 때 대상이 사라진다.
             time.sleep(1)
-        server.wait(lambda: hit in server.idles(), 'the monster goes idle when its target leaves')
+        server.wait(lambda: hit in server.returns(), 'the monster gives up when its target leaves')
         at = observer.settle([hit])[hit]
         track = observer.tracks[hit]
-        assert track.stops == [at] and len(track.segments) == 1, track
-        assert distance_to_path(at, track.segments[0]) < 1 and 200 < at[1] < OUTSIDE[2] - 200, track
-        assert hit not in {monster for _, monster, *_ in server.monster_arrivals()}
-    print(f'PASS: {executable.parent.parent.name}: a monster stops on its way when the target leaves')
+        (stop,), (chase, way_home) = track.stops, track.segments
+        assert distance_to_path(stop, chase) < 1 and 200 < stop[1] < OUTSIDE[2] - 200, track
+        assert way_home == (stop, OUTSIDE[1:3]) and at == OUTSIDE[1:3], track
+        assert hit in server.idles(), 'the monster waits at home'
+    print(f'PASS: {executable.parent.parent.name}: a monster stops on its way when the target leaves and walks home')
+
+
+def check_hunting_area(positions, home, inside):
+    """Make sure that a scenario puts its players on the intended side of the hunting area."""
+    for position in positions:
+        assert (math.dist(position, home) <= HUNTING_RADIUS_CM) == inside, position
+
+
+def run_return(executable, workspace, data):
+    """Monsters led too far from where they were spawned walk home. A hit on the way counts only from inside the hunting area."""
+    with running(executable, workspace, data) as server, contextlib.ExitStack() as players:
+        player = players.enter_context(server.enter())
+        monsters = server.monsters(AWAY)
+        player.settle(monsters)
+        # 바깥 플레이어는 돌아오는 길에서 300 cm 옆에 선다. 안쪽 플레이어는 길에서 1200 cm 떨어져 있어 알아채지 못한다.
+        outside, inside = players.enter_context(server.enter()), players.enter_context(server.enter())
+        outside.walk((-1400, -300))
+        inside.walk((-400, -1200))
+        check_hunting_area([outside.position], AWAY[1:3], False)
+        check_hunting_area([inside.position], AWAY[1:3], True)
+        for x_cm in (-1500, -3000):
+            player.walk((x_cm, 0))
+        server.wait(lambda: server.returns() == monsters.keys(), 'every monster gives up')
+
+        ignoring, answering, _ = (entity for entity, monster_id in monsters.items() if monster_id == HYENA)
+        for shooter, target in ((outside, ignoring), (inside, answering)):
+            shooter.shoot(target)
+            used = f'event=skill_used caster_id={shooter.entity} request_id=1 skill_id={SHOT} target_id={target} hit_count=1 '
+            server.wait(lambda: used in server.log(), 'a player hits a monster on its way')
+            assert target not in server.idles(), 'the monster is hit on its way home'
+
+        home = monsters.keys() - {answering}
+        standing = inside.settle(monsters)
+        assert {standing[monster] for monster in home} == {AWAY[1:3]}, f'a monster stands exactly where it was spawned: {standing}'
+        server.check_approached({answering: standing[answering]}, inside.position)
+        assert server.idles() == home
+        assert server.targets() == {**{monster: [player.entity] for monster in home}, answering: [player.entity, inside.entity]}
+        for monster in monsters:
+            # 돌아서는 자리에서 처음 멈춘다. 그 앞의 정지는 입장 좌표의 플레이어 앞에 섰을 때의 것이다.
+            turned_at = max(math.dist(stop, AWAY[1:3]) for stop in inside.tracks[monster].stops)
+            assert CHASE_RANGE_CM - 1 < turned_at <= CHASE_RANGE_CM + MONSTER_STEP_CM + 1, turned_at
+    print(f'PASS: {executable.parent.parent.name}: monsters turn back {CHASE_RANGE_CM} cm from home and answer only a hit '
+          'from inside the hunting area')
+
+
+def run_rejoin(executable, workspace, data):
+    """Monsters on their way home chase a player inside the hunting area again, and never one outside it that is closer."""
+    with running(executable, workspace, data) as server, contextlib.ExitStack() as players:
+        player = players.enter_context(server.enter())
+        monsters = server.monsters(AWAY)
+        player.settle(monsters)
+        # 돌아서는 자리(-1800, 0)에서 바깥 플레이어는 약 300 cm, 안쪽 플레이어는 약 550 cm다. 둘 다 인식 범위 안이다.
+        outside, inside = players.enter_context(server.enter()), players.enter_context(server.enter())
+        outside.walk((-1500, -100))
+        inside.walk((-1250, 0))
+        check_hunting_area([outside.position], AWAY[1:3], False)
+        check_hunting_area([inside.position], AWAY[1:3], True)
+        for x_cm in (-1500, -3000):
+            player.walk((x_cm, 0))
+        expected = {monster: [player.entity, inside.entity] for monster in monsters}
+        server.wait(lambda: server.targets() == expected, 'every monster chases the player inside the hunting area')
+        assert server.returns() == monsters.keys() and not server.idles()
+        server.check_in_reach(outside.settle(monsters), inside.position)
+
+        # 대상이 사라졌을 때 가까이 있는 바깥 플레이어를 고르지 않고 돌아간다.
+        inside.peer.close()
+        server.wait(lambda: server.idles() == monsters.keys(), 'every monster goes home', 12)
+        assert set(outside.settle(monsters).values()) == {AWAY[1:3]}
+        assert server.targets() == expected, server.targets()
+    print(f'PASS: {executable.parent.parent.name}: monsters on their way home chase again, but only inside the hunting area')
+
+
+def run_beyond(executable, workspace, data):
+    """A monster still beyond its chase range is not turned around by a hit, not even from inside the hunting area."""
+    with running(executable, workspace, data) as server, server.enter() as player, server.enter() as inside:
+        hit = next(entity for entity, monster_id in server.monsters(OUTSIDE).items() if monster_id == HYENA)
+        inside.walk((1200, -500))
+        check_hunting_area([inside.position], OUTSIDE[1:3], True)
+        player.shoot(hit)
+        server.wait(lambda: hit in server.targets(), 'the monster chases the attacker')
+        player.walk((0, -2500))
+        server.wait(lambda: hit in server.returns(), 'the monster gives up')
+        # 행동 간격이 10초라 돌아갈 길을 아직 찾지 못하고, 추적 한계를 막 벗어난 자리에 서 있다.
+        inside.shoot(hit)
+        used = f'event=skill_used caster_id={inside.entity} request_id=1 skill_id={SHOT} target_id={hit} hit_count=1 '
+        server.wait(lambda: used in server.log(), 'the player inside the hunting area hits the monster')
+        time.sleep(0.3)
+        assert server.targets() == {hit: [player.entity]}, server.targets()
+    print(f'PASS: {executable.parent.parent.name}: a monster beyond its chase range does not answer a hit')
+
+
+def run_first_hit(executable, workspace, data):
+    """A monster hit before its very first update chases the attacker, not a closer player."""
+    with running(executable, workspace, data) as server, server.enter() as attacker, server.enter() as bystander:
+        first = server.monsters(OUTSIDE)
+        # 때리는 플레이어는 인식 범위 밖에, 다른 플레이어는 안에 있다.
+        bystander.walk((0, 500))
+        # 프레임(50 ms)마다 한 번 넘게 때려, 막 리스폰한 몬스터가 첫 프레임에 맞게 한다.
+        respawned = {}
+        for request_id in range(1, 400):
+            attacker.peer.sendall(skill_frame(request_id, BURST, 0, OUTSIDE[1:3], []))
+            time.sleep(0.02)
+            if request_id % 20 == 0:
+                respawned = {monster: targets for monster, targets in server.targets().items() if monster not in first}
+                if len(respawned) >= GROUP_SIZE:
+                    break
+        assert len(respawned) >= GROUP_SIZE, server.targets()
+        assert all(targets == [attacker.entity] for targets in respawned.values()), (attacker.entity, bystander.entity, respawned)
+        assert not server.returns() & respawned.keys(), 'a chase that has just started is not dropped'
+    print(f'PASS: {executable.parent.parent.name}: {len(respawned)} monsters hit right after their respawn chase the attacker')
+
+
+def run_seen_hit(executable, workspace, data):
+    """A monster hit in the very frame its sector becomes active again chases the attacker."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        hit = next(entity for entity, monster_id in server.monsters(BEHIND_WALL).items() if monster_id == HYENA)
+        # y가 -1000보다 작으면 몬스터의 섹터를 보지 못해 몬스터가 멈춘다. 보이지 않는 대상에게 쓴 스킬은 거절된다.
+        player.walk((0, -1200))
+        time.sleep(0.3)
+        player.start_walk((0, -900))
+        for request_id in range(1, 100):
+            player.shoot(hit, request_id)
+            time.sleep(0.02)
+            if hit in server.targets():
+                break
+        time.sleep(0.3)
+        assert server.targets() == {hit: [player.entity]} and not server.returns(), (server.targets(), server.returns())
+    print(f'PASS: {executable.parent.parent.name}: a monster hit as soon as it comes into view chases the attacker')
+
+
+def run_unseen(executable, workspace, data):
+    """A chase that nobody sees is over. The target that comes back from another map, out of detect range, is not chased on."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        hit = next(entity for entity, monster_id in server.monsters(FAR).items() if monster_id == HYENA)
+        player.shoot(hit)
+        server.wait(lambda: hit in server.targets(), 'the monster chases the attacker')
+        time.sleep(1)
+        # 다시 접속하면 ID가 새로 나오므로 같은 캐릭터가 맵을 옮겼다가 돌아와야 한다.
+        entity = player.entity
+        player.move_to(TOWN_MAP_ID)
+        # 1초 넘게 멈춰 있던 추적은 이어 가지 않는다.
+        time.sleep(1.5)
+        player.move_to(FIELD_MAP_ID, server.channel)
+        assert player.entity == entity
+
+        at = player.settle([hit])[hit]
+        _, (frozen_at, destination) = player.tracks[hit].spawns
+        assert destination is not None and DETECT_CM < frozen_at[1] < FAR[2] - 200, 'the monster froze on its way, out of detect range'
+        assert at == FAR[1:3], f'the monster goes home instead of chasing on: {player.tracks[hit]}'
+        assert server.returns() == server.idles() == {hit} and server.targets() == {hit: [entity]}
+    print(f'PASS: {executable.parent.parent.name}: a monster frozen in a chase goes home when its target comes back')
 
 
 def run_meet(executable, workspace, data):
@@ -461,15 +644,15 @@ def run_meet(executable, workspace, data):
     print(f'PASS: {executable.parent.parent.name}: a monster stops in front of a player that walks towards it')
 
 
-def write_wall(data):
+def write_wall(data, top_cm=WALL_TOP):
     """Split the field with a thin wall. Three rooms: left of the wall, the gap above it, right of it."""
     low, high = -5000, 5000
-    rooms = ((low, low, WALL_LEFT, high), (WALL_LEFT, WALL_TOP, WALL_RIGHT, high), (WALL_RIGHT, low, high, high))
+    rooms = ((low, low, WALL_LEFT, high), (WALL_LEFT, top_cm, WALL_RIGHT, high), (WALL_RIGHT, low, high, high))
     vertices = [value for left, bottom, right, top in rooms for value in (left, bottom, right, bottom, right, top, left, top)]
     # Layout: MMOExportNavMeshCommandlet.h. 폴리곤을 나가는 쪽에서 볼 때 링크의 시작이 오른쪽, 끝이 왼쪽이다.
-    polygons = [4, 0, 1, 2, 3, 1, 1, WALL_LEFT, WALL_TOP, WALL_LEFT, high,
-                4, 4, 5, 6, 7, 2, 2, WALL_RIGHT, WALL_TOP, WALL_RIGHT, high, 0, WALL_LEFT, high, WALL_LEFT, WALL_TOP,
-                4, 8, 9, 10, 11, 1, 1, WALL_RIGHT, high, WALL_RIGHT, WALL_TOP]
+    polygons = [4, 0, 1, 2, 3, 1, 1, WALL_LEFT, top_cm, WALL_LEFT, high,
+                4, 4, 5, 6, 7, 2, 2, WALL_RIGHT, top_cm, WALL_RIGHT, high, 0, WALL_LEFT, high, WALL_LEFT, top_cm,
+                4, 8, 9, 10, 11, 1, 1, WALL_RIGHT, high, WALL_RIGHT, top_cm]
     values = (0x56414E4D, 1, FIELD_MAP_ID, 12, len(rooms), 4, *vertices, *polygons)
     (data / 'NavMesh' / f'{FIELD_MAP_ID}.navmesh').write_bytes(struct.pack(f'<{len(values)}i', *values))
     return data
@@ -513,6 +696,57 @@ def run_wall(executable, workspace, data):
             assert not any(crosses_wall(*segment) for segment in track.segments), track.segments
         assert paths > 6, f'the path changes on the way, but there were {paths} segments'
     print(f'PASS: {executable.parent.parent.name}: around a wall without a stop at the corners, {paths} segments behind a moving player')
+
+
+def run_hidden(executable, workspace, data):
+    """A player behind a wall is not chased anew when the way there leads out of the chase range. An ongoing chase ends once."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        monsters = server.monsters(AWAY)
+        hit = next(entity for entity, monster_id in monsters.items() if monster_id == HYENA)
+        # 입장 좌표는 인식 범위와 사냥 영역 안이지만 벽 너머다. 알아채지도 않고, 맞아도 쫓지 않는다.
+        player.shoot(hit)
+        used = f'event=skill_used caster_id={player.entity} request_id=1 skill_id={SHOT} target_id={hit} hit_count=1 '
+        server.wait(lambda: used in server.log(), 'the player hits the monster through the wall')
+        time.sleep(2 * ACTION_INTERVAL_SECONDS + 0.2)
+        assert not server.chases(), server.targets()
+
+        # 벽을 돌아 나와 곧장 갈 길이 생기면 쫓는다.
+        for position in ((WALL_LEFT, LONG_WALL_TOP), (WALL_RIGHT, LONG_WALL_TOP), (WALL_RIGHT, 1700)):
+            player.walk(position)
+        player.shoot(hit, 2)
+        server.wait(lambda: server.targets() == {hit: [player.entity]}, 'the monster chases the player on its side of the wall')
+
+        # 다시 벽 뒤로 숨으면 추적 한계까지 따라왔다가 돌아간다. 사냥 영역 안에 서 있는 플레이어 옆을 지나도 다시 쫓지 않는다.
+        # 벽에서 떨어져 선다. 스킬은 벽에 막히지 않아, 벽에 붙어 서면 몬스터가 벽 반대편에서 스킬이 닿는다고 보고 멈춘다.
+        for position in ((WALL_RIGHT, LONG_WALL_TOP), (WALL_LEFT, LONG_WALL_TOP), (0, 1800)):
+            player.walk(position)
+        check_hunting_area([player.position], AWAY[1:3], True)
+        server.wait(lambda: hit in server.returns(), 'the monster gives up at its chase range', 6)
+        assert player.settle([hit])[hit] == AWAY[1:3]
+        assert server.targets() == {hit: [player.entity]}, server.targets()
+
+    # 모서리가 추적 한계 안이면 벽 너머의 플레이어도 쫓는다.
+    shorter = workspace.with_name(workspace.name + '-shorter')
+    write_wall(shutil.copytree(data, shorter.with_name(shorter.name + '-data')), SHORTER_WALL_TOP)
+    with running(executable, shorter, shorter.with_name(shorter.name + '-data')) as server, server.enter() as player:
+        monsters = server.monsters(AWAY)
+        server.wait(lambda: server.targets() == {monster: [player.entity] for monster in monsters}, 'the way around is short enough')
+    print(f'PASS: {executable.parent.parent.name}: a player behind a wall is chased only if the way stays inside the chase range')
+
+
+def run_beside_wall(executable, workspace, data):
+    """Monsters spread around a player next to a wall without walking around it to a spot on its other side."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        monsters = server.monsters(*ALONG_WALL)
+        # 벽에서 10 cm 떨어져 선다. 몬스터는 벽과 나란히 다가오므로, 멈출 거리만큼 떨어진 자리가 두께 20 cm의 벽을 쉽게 넘는다.
+        player.walk((WALL_LEFT - 10, 0))
+        server.wait(lambda: server.targets().keys() == monsters.keys(), 'every monster chases')
+        server.check_in_reach(player.settle(monsters), player.position)
+        for monster in monsters:
+            # 벽 반대편으로 가는 길은 위로 올라가 벽의 끝을 지난다. 그 길도 추적 한계 안이라 귀환으로는 드러나지 않는다.
+            segments = player.tracks[monster].segments
+            assert all(x_cm <= WALL_LEFT and y_cm < ALONG_WALL[0][2] for _, (x_cm, y_cm) in segments), segments
+    print(f'PASS: {executable.parent.parent.name}: {len(monsters)} monsters reach a player beside a wall without a detour around it')
 
 
 def run_corner(executable, workspace, data):
@@ -633,16 +867,26 @@ if __name__ == '__main__':
             return create_fixture(workspace / name, spawners, sector_size_cm, monsters_act=True, **options)
 
         detect = create('detect', (INSIDE, OUTSIDE), skills=(SHOT_ROW,))
-        away = create('away', (AWAY,))
+        away = create('away', (AWAY,), skills=(SHOT_ROW,))
+        corner = write_wall(create('corner', (BEHIND_WALL,), CORNER_SECTOR_SIZE_CM, skills=(SHOT_ROW,)))
+        slow = create('slow', (OUTSIDE,), skills=(SHOT_ROW,), global_values={MONSTER_ACTION_INTERVAL_KEY: 10000})
         scenarios = [
             (run_detect, detect),
             (run_lost, detect),
             (run_retarget, create('retarget', (EAST, WEST))),
             (run_walk, away),
+            (run_return, away),
+            (run_rejoin, away),
+            (run_unseen, create('unseen', (FAR,), skills=(SHOT_ROW,))),
+            (run_first_hit, create('respawn', (OUTSIDE,), skills=(BURST_ROW,), respawn_seconds=1)),
             (run_spread, create('spread', PACK)),
-            (run_meet, create('meet', (OUTSIDE,), skills=(SHOT_ROW,), global_values={MONSTER_ACTION_INTERVAL_KEY: 10000})),
+            (run_meet, slow),
+            (run_beyond, slow),
             (run_wall, write_wall(create('wall', (AWAY,)))),
-            (run_corner, write_wall(create('corner', (BEHIND_WALL,), CORNER_SECTOR_SIZE_CM, skills=(SHOT_ROW,)))),
+            (run_hidden, write_wall(create('hidden', (AWAY,), skills=(SHOT_ROW,)), LONG_WALL_TOP)),
+            (run_beside_wall, write_wall(create('beside', ALONG_WALL), LONG_WALL_TOP)),
+            (run_corner, corner),
+            (run_seen_hit, corner),
             (run_sectors, create('sectors', (EAST,), NARROW_SECTOR_SIZE_CM)),
             (run_cap, create('cap', CAPPED, global_values={MAX_MONSTER_ACTIONS_KEY: 1})),
             (run_pick, create('pick', PICKS)),

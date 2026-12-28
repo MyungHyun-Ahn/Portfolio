@@ -26,6 +26,14 @@ namespace GameData::Server::Monster
 			return pTable == nullptr ? nullptr : &pTable->GetRows();
 		}
 
+		// 사냥 영역의 반지름(cm)이다. 몬스터는 스폰된 자리에서 이 안에 있는 플레이어만 새로 쫓기 시작한다.
+		// 추적 한계보다 짧게 두어, 한계 근처에서 쫓다가 돌아서기를 반복하지 않게 한다.
+		[[nodiscard]]
+		static double GetHuntingRadiusCm(const SMonsterRow &row)
+		{
+			return static_cast<double>(row.GetChaseRangeCm()) * Global::CGlobalKeyTable::GetMonsterHuntingAreaPercent() / 100.0;
+		}
+
 		// 모든 테이블을 읽은 뒤 필요한 파생 데이터를 준비한다.
 		[[nodiscard]]
 		bool Init() override
@@ -39,7 +47,8 @@ namespace GameData::Server::Monster
 		}
 
 		// 체력이 0인 몬스터는 나오자마자 죽은 것이고, 몸 반지름이 0이면 판정에서 점이 된다. 둘 다 1 이상이어야 한다.
-		// 이동 속도가 0이면 쫓아가지 못한다. 추적 한계가 인식 범위보다 짧으면 알아챈 플레이어에게 닿기도 전에 돌아간다.
+		// 이동 속도가 0이면 쫓아가지 못한다. 인식 범위가 사냥 영역보다 넓으면 알아챌 거리에 있는 플레이어를 쫓지 않는다.
+		// GlobalKey 표를 먼저 검증하므로(CGameDataTables의 순서) 사냥 영역의 비율은 이미 확인된 값이다.
 		[[nodiscard]]
 		bool Validate() const override
 		{
@@ -50,7 +59,7 @@ namespace GameData::Server::Monster
 				{
 					return false;
 				}
-				if (row.GetMoveSpeedCmPerSec() == 0 || row.GetChaseRangeCm() < row.GetDetectRangeCm())
+				if (row.GetMoveSpeedCmPerSec() == 0 || GetHuntingRadiusCm(row) < row.GetDetectRangeCm())
 				{
 					return false;
 				}

@@ -33,6 +33,13 @@ namespace GameData::Server::Global
 				return false;
 			}
 
+			// 사냥 영역이 추적 한계보다 크면 쫓기 시작하자마자 돌아가야 하는 플레이어를 고른다.
+			const auto *pHuntingAreaKey = Find(kMonsterHuntingAreaPercentKey);
+			if (pHuntingAreaKey == nullptr || pHuntingAreaKey->GetValue() > 100)
+			{
+				return false;
+			}
+
 			return Find(kWorldEntryTimeoutKey) != nullptr && Find(kMonsterActionIntervalKey) != nullptr &&
 				Find(kMaxMonsterActionsPerFrameKey) != nullptr;
 		}
@@ -74,6 +81,13 @@ namespace GameData::Server::Global
 			return Find(kMonsterApproachPercentKey)->GetValue();
 		}
 
+		// - 몬스터의 사냥 영역의 반지름이다. 추적 한계(Monster 표의 ChaseRangeCm)의 백분율이다(1~100).
+		[[nodiscard]]
+		static std::uint32_t GetMonsterHuntingAreaPercent()
+		{
+			return Find(kMonsterHuntingAreaPercentKey)->GetValue();
+		}
+
 	private:
 		// GlobalKey의 항목 번호다. 실제 MapId는 Excel의 Value에서 읽는다.
 		static constexpr std::uint32_t kDefaultTownMapKey = 1;
@@ -81,5 +95,6 @@ namespace GameData::Server::Global
 		static constexpr std::uint32_t kMonsterActionIntervalKey = 3;
 		static constexpr std::uint32_t kMaxMonsterActionsPerFrameKey = 4;
 		static constexpr std::uint32_t kMonsterApproachPercentKey = 5;
+		static constexpr std::uint32_t kMonsterHuntingAreaPercentKey = 6;
 	};
 }

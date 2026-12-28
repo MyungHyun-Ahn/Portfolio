@@ -14,7 +14,6 @@ namespace GameServer::Object::Monster
 		// pSpawner는 이 몬스터를 낸 스포너다. 스포너가 낸 몬스터가 아니면(이후 스킬 소환 등) nullptr이다.
 		// 스포너는 맵이 소유하고 맵이 끝날 때까지 주소가 바뀌지 않는다. 몬스터는 같은 맵 안에서만 산다.
 		// 스포너가 생성한 몬스터는 죽으면 해당 스포너에 리스폰을 예약한다.
-		// 몬스터 AI를 붙이면 스포너의 중심과 반경을 홈 영역으로 쓴다.
 		CMonster(uint32 monsterId, GameCoreLib::Geometry::SCoord2D position, Map::Spawner::CSpawner *pSpawner) noexcept;
 		~CMonster() override;
 
@@ -59,7 +58,7 @@ namespace GameServer::Object::Monster
 		std::optional<PlayerId> 	GetSelfPlayerId() const noexcept override;
 		[[nodiscard]]
 		uint32 						GetSkillRangeToleranceCm() const noexcept override;
-		// 응답을 보낼 플레이어가 없으므로 늘 true다. 몬스터 AI를 붙이면 결과를 AI에 알린다.
+		// 응답을 보낼 플레이어가 없으므로 늘 true다. 몬스터가 스킬을 쓰게 되면 결과를 AI에 알린다.
 		[[nodiscard]]
 		bool 						OnSkillResult(GameData::EResultCode result, const Game::SReqSkill &request) override;
 
