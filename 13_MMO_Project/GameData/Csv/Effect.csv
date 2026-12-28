@@ -18,3 +18,5 @@
 ,4,/Game/Fab/CombatQWE/NS_E_Pierce.NS_E_Pierce,80,1,1.45,1.45,0.6,550,0,600,150,User.BeamEnd
 ,5,/Game/Fab/CombatQWE/NS_A_Whirlwind.NS_A_Whirlwind,4,1,1,1,1,700,300,0,0,
 ,6,/Game/Fab/CombatQWE/RS/NS/Flamethrower/NS_Flamethrower.NS_Flamethrower,0,0.48,0.48,0.48,1,0,0,0,0,
+,7,/Game/VFX/Monster/SM_Bite.SM_Bite,0,1,1,1,1,250,0,0,0,
+,8,/Game/VFX/Monster/SM_Claw.SM_Claw,0,1,1,1,1,300,200,0,0,

@@ -1,5 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "NearbyActors.h"
+#include "NearbyMonster.h"
+#include "Engine/Engine.h"
 #include "NiagaraActor.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
@@ -49,6 +51,92 @@ namespace
 		for (TActorIterator<TActor> It(World); It; ++It) Result.Add(*It);
 		return Result;
 	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(CMonsterAttackFxTest, "MMO.GameClient.MonsterAttackFx",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool CMonsterAttackFxTest::RunTest(const FString&)
+{
+	bool isAlreadyLoaded = false;
+	if (!LoadTables(*this, isAlreadyLoaded))
+	{
+		return false;
+	}
+	auto* pWorld = UWorld::CreateWorld(EWorldType::Game, false);
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(pWorld);
+	ON_SCOPE_EXIT
+	{
+		GEngine->DestroyWorldContext(pWorld);
+		pWorld->DestroyWorld(false);
+		if (!isAlreadyLoaded)
+		{
+			GameClientLib::UnloadGameData();
+		}
+	};
+	FNearbyActors nearby(*pWorld);
+	constexpr uint64 kCaster = 0x100000001ULL;
+	nearby.SpawnMonster(kCaster, -20, 50, 2, 150, 150);
+	auto* pMonster = nearby.FindMonster(kCaster);
+	if (!TestNotNull(TEXT("시전자"), pMonster))
+	{
+		return false;
+	}
+	constexpr uint32 kBite = 100001;
+	constexpr uint32 kClaw = 100002;
+	for (const uint32 skill : {kBite, kClaw})
+	{
+		const bool isBite = skill == kBite;
+		GameClientLib::SEffect effect{};
+		if (!TestTrue(isBite ? TEXT("물기 발동 이펙트") : TEXT("할퀴기 발동 이펙트"), FindSkillEffect(skill, false, effect)))
+		{
+			continue;
+		}
+		// 시전만으로는 나오지 않는다. 물기는 발동 순간 +X에서 +Y로, 할퀴기는 처음부터 -Y로 향한다.
+		nearby.SkillCastStarted(kCaster, skill, -20, 50, isBite ? 80 : -20, isBite ? 50 : -50);
+		TestTrue(TEXT("시전 중 메시 없음"), ActorsOf<AStaticMeshActor>(pWorld).IsEmpty());
+		nearby.SkillActivated(kCaster, skill, -20, 50, -20, isBite ? 150 : -50);
+		const auto actors = ActorsOf<AStaticMeshActor>(pWorld);
+		if (!TestEqual(TEXT("발동마다 한 개"), actors.Num(), 1))
+		{
+			return false;
+		}
+		auto* pActor = actors[0];
+		auto* pBody = pActor->GetStaticMeshComponent();
+		UStaticMesh* pMesh = pBody->GetStaticMesh();
+		if (!TestNotNull(TEXT("발동 메시"), pMesh))
+		{
+			return false;
+		}
+		TestEqual(TEXT("메시 종류"), pMesh->GetFName(), FName(isBite ? TEXT("SM_Bite") : TEXT("SM_Claw")));
+		TestTrue(TEXT("시전자 발밑 기준"), pActor->GetActorLocation().Equals(FVector(-20, 50, 0)));
+		const FVector direction = isBite ? FVector::RightVector : -FVector::RightVector;
+		TestTrue(TEXT("몸과 같은 조준 방향"), pActor->GetActorForwardVector().Equals(direction) &&
+			pMonster->GetActorForwardVector().Equals(direction));
+		// 표의 원본 크기가 아니라 실제 임포트된 메시의 앞쪽 끝으로 검사한다.
+		const auto boundsCm = pMesh->GetBoundingBox();
+		const double scale = pActor->GetActorScale3D().X;
+		if (isBite)
+		{
+			TestTrue(TEXT("입 근처"), FMath::IsNearlyEqual(boundsCm.GetCenter().X * scale, 90., 5.));
+		}
+		else
+		{
+			GameClientLib::SSkillArea area{};
+			TestTrue(TEXT("실제 발톱 궤적과 판정 반지름"), GameClientLib::GetSkillArea(skill, -20, 50, -20, -50, area) &&
+				FMath::IsNearlyEqual(boundsCm.Max.X * scale, double(area.radius), 1.));
+		}
+		const double durationSeconds = effect.displayMs / 1000.;
+		auto* pMaterial = Cast<UMaterialInstanceDynamic>(pBody->GetMaterial(0));
+		nearby.StepSkillFx(durationSeconds * .75);
+		TestTrue(TEXT("재질 진행률"), IsValid(pActor) && pMaterial &&
+			FMath::IsNearlyEqual(pMaterial->K2_GetScalarParameterValue(TEXT("Phase")), .75f));
+		nearby.StepSkillFx(durationSeconds * .25 + .001);
+		TestTrue(TEXT("표시가 끝나면 제거"), ActorsOf<AStaticMeshActor>(pWorld).IsEmpty());
+		nearby.SkillActivated(kCaster, skill, -20, 50, -20, 50);
+		TestTrue(TEXT("방향이 없으면 생략"), ActorsOf<AStaticMeshActor>(pWorld).IsEmpty());
+	}
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkillFxScaleTest, "MMO.GameClient.SkillFxScale", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
