@@ -1,0 +1,6 @@
+[submodule "13_MMO_Project/Infra/Tailscale/wireguard-go"]
+	path = 13_MMO_Project/Infra/Tailscale/wireguard-go
+	url = https://github.com/MyungHyun-Ahn/wireguard-go.git
+[submodule "13_MMO_Project/Infra/Tailscale/tailscale"]
+	path = 13_MMO_Project/Infra/Tailscale/tailscale
+	url = https://github.com/MyungHyun-Ahn/tailscale.git
