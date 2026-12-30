@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "single-1000-reconnect-6h-m56",
+  "name": "단일 맵 1000명 재접속 6시간 (몬스터 56)",
+  "conditions": {
+    "mode": "single",
+    "players": 1000,
+    "nodePlayers": {
+      "build": 500,
+      "dummy": 500
+    },
+    "monstersPerMap": 56,
+    "fieldCapacity": 5000,
+    "reconnectPerSecond": 20,
+    "reconnectMode": "Mixed",
+    "holdSeconds": 21600,
+    "behavior": "Hunt",
+    "testMode": "Load",
+    "network": "Tailscale",
+    "contentsFps": 20,
+    "iocpWorkers": 4,
+    "contentsWorkers": 4
+  }
+}
