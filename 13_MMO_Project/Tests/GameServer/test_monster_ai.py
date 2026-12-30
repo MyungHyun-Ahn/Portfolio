@@ -1,7 +1,8 @@
 """Exercise the monster AI: which player a monster chases, which skill it picks, how it walks there, where it stands,
-when it goes home and heals there, and the cap on actions per frame.
+how it attacks, when it goes home and heals there, and the cap on actions per frame.
 
-A monster sends nothing when it picks a target, so that part is read from the server log. Walking is read from the packets of a player.
+A monster sends nothing when it picks a target, so that part is read from the server log. Walking and attacks are read from the packets
+of a player.
 """
 import contextlib
 import datetime
@@ -27,6 +28,9 @@ TOWN_MAP_ID = 1
 FIELD_MAP_ID = 2
 RES_WORLD_MOVE = 4
 NOTI_MOVE_STOP = 14
+NOTI_SKILL_CAST = 18
+NOTI_SKILL = 19
+NOTI_SKILL_HIT = 20
 NOTI_HP_CHANGE = 24
 MONSTER_TYPE = 2
 SPAWN = (0, 0)
@@ -40,9 +44,16 @@ SPEED = {HYENA: 400, ALPHA: 350}
 GROUP_SIZE = 4
 BITE = 100001
 CLAW = 100002
+# 걷는 것을 보는 시험은 몬스터마다 스킬을 하나만 준다. 스킬이 바뀌면 멈추는 거리도 바뀌어 설 자리를 미리 알 수 없다.
+ONE_SKILL_EACH = ((HYENA, BITE, 100), (ALPHA, CLAW, 100))
+# 몬스터가 계속 때리므로 플레이어가 죽지 않을 만큼 체력을 준다.
+STURDY_HP = 1000000
 # 스킬이 닿는 거리와, 걸어가서 멈추는 거리(닿는 거리의 80 %)다.
 REACH = {BITE: 150, CLAW: 200}
 STOP = {BITE: 120, CLAW: 160}
+# Skill 표의 재사용 대기와 이동 잠금(초)이다.
+COOLDOWN = {BITE: 1.5, CLAW: 4}
+MOVE_LOCK = {BITE: 0.6, CLAW: 0.9}
 # 한 프레임에 걷는 거리는 하이에나가 가장 길다. 대상의 옆자리로 가다가 멈추는 거리 안에 들면 거기서 서므로, 이만큼 더 가까울 수 있다.
 MONSTER_STEP_CM = 20
 # GlobalKey의 행동 간격(ms)이다. 따로 바꾸지 않은 시험은 실제 값(500)을 쓴다.
@@ -58,6 +69,13 @@ SHOT_ROW = [SHOT, 4000001, 'Target', 2000, 'None', 'Caster', 0, 0, 0, 0, 1, 100,
 # 시험용 스킬: 찍은 곳의 반경 500을 바로 때린다. 재사용 대기가 없는 것과 같아 프레임마다 쓸 수 있다.
 BURST = 99
 BURST_ROW = [BURST, 4000001, 'NonTarget', 2000, 'Circle', 'Point', 500, 0, 0, 0, 16, 100, 1, 1, 0, 0, '', 0, 0, 0, 0, 0]
+# 시험용 스킬: 재사용 대기가 8초인 할퀴기, 시전이 1초인 물기, 시전이 이동 잠금만큼 길고 재사용 대기가 더 짧은 물기.
+RARE_CLAW = 95
+RARE_CLAW_ROW = [RARE_CLAW, 4000001, 'NonTarget', 0, 'Cone', 'Caster', 200, 120, 0, 0, 8, 120, 1, 8000, 600, 900, '', 0, 0, 0, 0, 0]
+SLOW_BITE = 96
+SLOW_BITE_ROW = [SLOW_BITE, 4000001, 'Target', 150, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 1500, 1000, 1000, '', 0, 0, 0, 0, 0]
+FAST_BITE = 97
+FAST_BITE_ROW = [FAST_BITE, 4000001, 'Target', 150, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 300, 300, '', 0, 0, 0, 0, 0]
 EAST = (200811, 300, 0, 0)
 WEST = (200812, -300, 0, 0)
 AWAY = (200813, 700, 0, 0)
@@ -69,6 +87,9 @@ HUNTING_RADIUS_CM = 2000
 FAR = (200817, 0, 1600, 0)
 # 입장 좌표의 플레이어에게 처음부터 스킬이 닿아, 한 발도 걷지 않고 쫓는 무리다.
 NEAR = (200820, 100, 0, 0)
+# 입장 좌표의 플레이어와 좌표가 같은 무리와, 스킬이 처음부터 닿는 16마리다.
+SPOT = (200841, 0, 0, 0)
+CROWD = tuple((200842 + index, 100, 0, 0) for index in range(4))
 # 흩어지기: 한자리에서 나온 8마리.
 PACK = ((200815, 700, 0, 0), (200816, 700, 0, 0))
 # 행동 수 제한: 16마리. 비중: 우두머리 40마리라 한 스킬만 뽑힐 확률은 0.7^40(백만분의 1 아래)이다.
@@ -100,6 +121,8 @@ class Player:
         self.visible = {}
         # 몬스터마다 받은 것을 모두 모은다. 시야를 벗어나도 지우지 않는다.
         self.tracks = {}
+        # 몬스터의 시전(cast), 발동(fire), 타격(hit)을 받은 순서대로 모은다.
+        self.attacks = []
 
     def __enter__(self):
         return self
@@ -130,6 +153,9 @@ class Player:
         if opcode == RES_WORLD_MOVE_COMPLETION:
             result, self.entity = struct.unpack_from('<BQ', body, 2)
             assert result == 0
+            return
+        if opcode in (NOTI_SKILL_CAST, NOTI_SKILL, NOTI_SKILL_HIT):
+            self.receive_skill(opcode, body)
             return
         if opcode not in (NOTI_SPAWN, NOTI_DESPAWN, NOTI_MOVE_START, NOTI_MOVE_STOP, NOTI_HP_CHANGE):
             return
@@ -168,6 +194,33 @@ class Player:
                 track.stops.append(position)
                 track.stop_times.append(time.time())
                 self.move(track, position, position, now)
+
+    def receive_skill(self, opcode, body):
+        caster = struct.unpack_from('<Q', body, 2)[0]
+        # 피해는 맞은 대상을 보는 플레이어가 받으므로 시전자가 보이지 않을 수 있다.
+        assert opcode == NOTI_SKILL_HIT or caster in self.visible, f'opcode {opcode} of {caster}, which is not in view'
+        if self.visible.get(caster) != MONSTER_TYPE:
+            return
+        now = time.time()
+        if opcode == NOTI_SKILL_HIT:
+            _, skill, count = struct.unpack_from('<IIH', body, 10)
+            for target, damage, hp in struct.iter_unpack('<QII', body[20:20 + 16 * count]):
+                self.attacks.append(SimpleNamespace(kind='hit', at=now, monster=caster, skill=skill, target=target, damage=damage, hp=hp))
+            return
+        skill, x_cm, y_cm, *aim = struct.unpack_from('<Iiiii', body, 10)
+        self.attacks.append(SimpleNamespace(kind='cast' if opcode == NOTI_SKILL_CAST else 'fire', at=now, monster=caster, skill=skill,
+                                            origin=(x_cm, y_cm), aim=tuple(aim)))
+
+    def next_attack(self, kind, monster=None):
+        """Receive until the monster (any if not given) casts, fires or hits again, and return that event."""
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            seen = len(self.attacks)
+            self.receive()
+            for event in self.attacks[seen:]:
+                if event.kind == kind and monster in (None, event.monster):
+                    return event
+        raise AssertionError(f'no {kind} of {monster}: {self.attacks}')
 
     @staticmethod
     def move(track, start, destination, now):
@@ -440,6 +493,7 @@ def run_spread(executable, workspace, data):
         assert all(x_cm >= 0 for x_cm, _ in standing.values()), f'a monster walks past its target: {standing}'
 
         # 대상이 달아난다. 받은 시각으로 멈칫했는지 보므로 플레이어가 걷는 3.3초 동안 계속 받는다.
+        walked = {monster: len(player.tracks[monster].segments) for monster in monsters}
         running_since = time.time()
         player.start_walk((0, -1500))
         player.position = (0, -1500)
@@ -452,7 +506,8 @@ def run_spread(executable, workspace, data):
             starts = [round(at - running_since, 2) for at in track.restarts if at > running_since]
             assert len(starts) == 1, f'a monster pauses during the chase: {starts}'
             # 대상이 x = 0을 따라 달아나므로 갈 자리의 y만 바뀐다. 길을 찾을 때마다 방향을 새로 뽑으면 x도 바뀐다.
-            sides = {destination[0] for _, destination in track.segments}
+            # 공격이 끝날 때마다 방향을 새로 뽑으므로, 달아나는 대상을 쫓는 동안만 본다.
+            sides = {destination[0] for _, destination in track.segments[walked[monster]:]}
             assert max(sides) - min(sides) <= 1, f'a monster changes its side: {track.segments}'
             paths = max(paths, len(track.segments))
         assert paths > 5, f'the path changes behind a running player, but there were {paths} paths'
@@ -927,18 +982,189 @@ def run_pick(executable, workspace, data):
           f'{picked[ALPHA].count(CLAW)} times')
 
 
+def run_attack(executable, workspace, data):
+    """A monster attacks as soon as it stands in reach, and again each time its skill is ready. It stands still meanwhile."""
+    with running(executable, workspace, data) as server, server.enter() as player, server.enter() as bystander:
+        hit = next(entity for entity, monster_id in server.monsters(OUTSIDE).items() if monster_id == HYENA)
+        player.shoot(hit)
+        first = player.next_attack('cast', hit)
+        # 행동 간격이 10초인데도 선 프레임이나 그다음 프레임에 문다.
+        waited = first.at - player.stood_at(hit)
+        assert waited < 0.15, f'the monster stands {waited:.2f} s before it bites'
+        assert abs(math.dist(first.origin, SPAWN) - STOP[BITE]) <= MONSTER_STEP_CM + 1 and first.aim == SPAWN, first
+
+        # 공격하는 중에 다른 플레이어에게 맞아도 대상을 바꾸지 않는다.
+        bystander.shoot(hit)
+        # 세 번째 물기는 3.4초쯤 맞고, 네 번째는 4.5초 뒤에 시작한다.
+        player.pump(4)
+        assert server.targets() == {hit: [player.entity]}, server.targets()
+        attacks = [event for event in player.attacks if event.monster == hit]
+        casts, fires, hits = ([event for event in attacks if event.kind == kind] for kind in ('cast', 'fire', 'hit'))
+        assert len(casts) == 3 and [event.kind for event in attacks[:9]] == ['cast', 'fire', 'hit'] * 3, attacks
+        for before, after in zip(casts, casts[1:]):
+            # 쿨타임은 1.5초다. 끝난 프레임에 바로 쓴다.
+            assert 1.45 < after.at - before.at < 1.65, after.at - before.at
+        for cast, fire in zip(casts, fires):
+            assert 0.25 < fire.at - cast.at < 0.45, fire.at - cast.at
+        # 공격력 8에 방어력 5라 한 번에 3이 깎인다.
+        assert [(event.target, event.damage, event.hp) for event in hits] == [
+            (player.entity, 3, STURDY_HP - 3 * count) for count in (1, 2, 3)], hits
+        assert len(player.tracks[hit].segments) == 1 and {event.origin for event in (*casts, *fires)} == {first.origin}, player.tracks[hit]
+    print(f'PASS: {executable.parent.parent.name}: a monster bites {waited * 1000:.0f} ms after it stands, then every 1.5 s')
+
+
+def run_dodge(executable, workspace, data):
+    """A bite misses a player that has left its range before it lands. One small step is not enough, and brings the monster closer."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        hit = next(entity for entity, monster_id in server.monsters(OUTSIDE).items() if monster_id == HYENA)
+        player.shoot(hit)
+        player.next_attack('cast', hit)
+        # 시전 0.3초 동안 약 130 cm를 달아난다. 맞는 거리는 사거리 150 + 플레이어의 몸 반지름 42다.
+        player.walk((0, -600))
+        second = player.next_attack('cast', hit)
+        kinds = [event.kind for event in player.attacks if event.monster == hit]
+        assert kinds == ['cast', 'fire', 'cast'], player.attacks
+        assert math.dist(second.origin, player.position) <= REACH[BITE] + 1, second
+
+        # 몬스터의 반대쪽으로 40 cm 물러나면 사거리는 벗어나지만 몸이 아직 걸쳐 맞는다. 몬스터는 다시 다가와 문다.
+        distance = math.dist(second.origin, player.position)
+        player.walk(tuple(round(at + (at - origin) * 40 / distance) for at, origin in zip(player.position, second.origin)))
+        assert math.dist(second.origin, player.position) > REACH[BITE], (second, 'the step leaves the range')
+        assert player.next_attack('hit', hit).target == player.entity
+        third = player.next_attack('cast', hit)
+        assert abs(math.dist(third.origin, player.position) - STOP[BITE]) <= MONSTER_STEP_CM + 1, third
+    print(f'PASS: {executable.parent.parent.name}: a bite misses a player that ran away and hits one that took a small step')
+
+
+def run_same_spot(executable, workspace, data):
+    """A monster on the very spot of its target attacks the way it faces, and hits."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        monsters = server.monsters(SPOT)
+        alpha = next(entity for entity, monster_id in monsters.items() if monster_id == ALPHA)
+        player.pump(1.5)
+        for monster in monsters:
+            # 한 번도 움직이지 않은 몬스터는 +X 쪽을 본다.
+            cast, fire, hit = [event for event in player.attacks if event.monster == monster][:3]
+            assert cast.origin == SPAWN and cast.aim == (100, 0), cast
+            assert (fire.kind, hit.kind, hit.target) == ('fire', 'hit', player.entity), (fire, hit)
+
+        # 우두머리를 걷게 한 뒤, 할퀴기의 쿨타임(8초)이 끝나기 전에 우두머리가 선 자리로 간다.
+        player.walk((0, -600))
+        player.pump(1.2)
+        player.walk(player.tracks[alpha].position)
+        claw = player.next_attack('cast', alpha)
+        start, end = player.tracks[alpha].segments[-1]
+        walked = math.atan2(end[1] - start[1], end[0] - start[0])
+        aimed = math.atan2(claw.aim[1] - claw.origin[1], claw.aim[0] - claw.origin[0])
+        assert claw.origin == player.position and abs(math.dist(claw.origin, claw.aim) - 100) <= 1, claw
+        assert abs(math.remainder(aimed - walked, math.tau)) < 0.03, (claw, player.tracks[alpha].segments[-1])
+        assert player.next_attack('hit', alpha).target == player.entity
+    print(f'PASS: {executable.parent.parent.name}: monsters on the spot of their target attack the way they face')
+
+
+def run_choice(executable, workspace, data):
+    """The leader never waits for one skill while the other is ready."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        alpha = next(entity for entity, monster_id in server.monsters(NEAR).items() if monster_id == ALPHA)
+        player.pump(11)
+        casts = [event for event in player.attacks if event.monster == alpha and event.kind == 'cast']
+        ready = dict.fromkeys(COOLDOWN, 0)
+        for cast, after in zip(casts, casts[1:]):
+            ready[cast.skill] = cast.at + COOLDOWN[cast.skill]
+            free_at = cast.at + MOVE_LOCK[cast.skill]
+            assert after.skill == min(ready, key=ready.get), [(event.skill, event.at) for event in casts]
+            waited = after.at - max(free_at, ready[after.skill])
+            assert -0.05 < waited < 0.15, f'{waited:.2f} s after the skill is ready'
+        used = [event.skill for event in casts]
+        assert used.count(CLAW) >= 2 and used.count(BITE) >= 4, used
+    print(f'PASS: {executable.parent.parent.name}: the leader used {used.count(BITE)} bites and {used.count(CLAW)} claws without waiting')
+
+
+def run_attack_cap(executable, workspace, data):
+    """Attacks count as actions too. With one action per frame, every one of 16 monsters still gets its turn."""
+    with running(executable, workspace, data) as server, server.load() as player:
+        monsters = server.monsters(*CROWD)
+        time.sleep(ACTION_INTERVAL_SECONDS + 0.2)
+        player.complete()
+        player.pump(5)
+        started = server.chases()[0][0]
+        casts = {monster: [event.at - started for event in player.attacks if event.monster == monster and event.kind == 'cast']
+                 for monster in monsters}
+        # 16마리가 플레이어를 찾고 무는 데 32프레임(1.6초)이 든다. 공격을 세지 않으면 찾는 데 든 16프레임 뒤에 모두 물었다.
+        last = max(times[0] for times in casts.values())
+        assert 1.4 < last < 2.5, f'{last:.2f} s'
+        assert all(len(casts[monster]) >= 2 for monster, monster_id in monsters.items() if monster_id == HYENA), casts
+    print(f'PASS: {executable.parent.parent.name}: 16 monsters at one action per frame all attacked within {last:.2f} s')
+
+
+def run_frozen_attack(executable, workspace, data):
+    """An attack that nobody sees is over. It does not go off when the player comes back, and the monster goes home."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        monsters = server.monsters(FAR)
+        player.walk((0, 900))
+        caster = player.next_attack('cast')
+        # 시전은 1초다. 끝나기 전에 떠나면 보는 플레이어가 없어 시전한 채로 멈춘다.
+        player.move_to(TOWN_MAP_ID)
+        time.sleep(1.5)
+        player.move_to(FIELD_MAP_ID, server.channel)
+        assert set(player.settle(monsters).values()) == {FAR[1:3]}, 'every monster goes home'
+        server.wait(lambda: server.idles() == monsters.keys(), 'every monster waits at home')
+        used = server.events(r'event=skill_used caster_id=(\d+) ')
+        assert caster.monster in monsters and not used, (caster, used)
+        assert server.targets() == {monster: [player.entity] for monster in monsters}, server.targets()
+    print(f'PASS: {executable.parent.parent.name}: a cast frozen without viewers never goes off')
+
+
+def run_down(executable, workspace, data):
+    """Bites that land in one frame bring a player down once. The one that is down is left alone, a new player is not."""
+    with running(executable, workspace, data) as server, server.load() as first:
+        monsters = server.monsters(*CROWD)
+        # 첫 행동 시각이 모두 지나게 기다렸다가 들어가면 모두 같은 프레임에 시전한다.
+        time.sleep(ACTION_INTERVAL_SECONDS + 0.2)
+        first.complete()
+        first.pump(1.5)
+        fires, hits = ([event for event in first.attacks if event.kind == kind] for kind in ('fire', 'hit'))
+        assert len(fires) == len(monsters) and [(event.target, event.hp) for event in hits] == [(first.entity, 0)], first.attacks
+        server.wait(lambda: server.idles() == monsters.keys(), 'no one is left to chase')
+        with server.enter() as second:
+            server.wait(lambda: server.targets() == {monster: [first.entity, second.entity] for monster in monsters},
+                        'the player that is up is chased')
+    print(f'PASS: {executable.parent.parent.name}: {len(fires)} bites at once bring a player down once')
+
+
+def run_back_to_back(executable, workspace, data):
+    """A skill whose cast is as long as its move lock goes off in the skill step of the frame, not when the next one starts."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        monsters = server.monsters(NEAR)
+        player.pump(4)
+        gaps = []
+        for monster in monsters:
+            events = [event for event in player.attacks if event.monster == monster and event.kind != 'hit']
+            assert len(events) > 10 and all(event.kind == ('cast', 'fire')[index % 2] for index, event in enumerate(events)), events
+            gaps += [after.at - fire.at for fire, after in zip(events[1::2], events[2::2])]
+        # 발동은 프레임의 끝에서, 다음 시전은 그다음 프레임(50 ms 뒤)에서 한다. 시전하면서 앞의 것을 발동하면 둘이 함께 온다.
+        middle = sorted(gaps)[len(gaps) // 2]
+        assert middle > 0.03, f'{middle * 1000:.0f} ms'
+    print(f'PASS: {executable.parent.parent.name}: the next cast starts {middle * 1000:.0f} ms after the last one went off')
+
+
 if __name__ == '__main__':
     configurations = sys.argv[1:] or ['Debug', 'Release']
     with tempfile.TemporaryDirectory(prefix='game-server-monster-ai-') as temp:
         workspace = Path(temp)
 
         def create(name, spawners, sector_size_cm=SECTOR_SIZE_CM, **options):
+            options = {'player_hp': STURDY_HP, 'monster_skills': ONE_SKILL_EACH, **options}
             return create_fixture(workspace / name, spawners, sector_size_cm, monsters_act=True, **options)
 
         detect = create('detect', (INSIDE, OUTSIDE), skills=(SHOT_ROW,))
         away = create('away', (AWAY,), skills=(SHOT_ROW,))
         corner = write_wall(create('corner', (BEHIND_WALL,), CORNER_SECTOR_SIZE_CM, skills=(SHOT_ROW,)))
         slow = create('slow', (OUTSIDE,), skills=(SHOT_ROW,), global_values={MONSTER_ACTION_INTERVAL_KEY: 10000})
+        always_bite = ((HYENA, BITE, 100), (ALPHA, BITE, 100))
+        rare_claw = ((HYENA, BITE, 100), (ALPHA, RARE_CLAW, 100))
+        slow_bite = ((HYENA, SLOW_BITE, 100), (ALPHA, SLOW_BITE, 100))
+        fast_bite = ((HYENA, FAST_BITE, 100), (ALPHA, FAST_BITE, 100))
         scenarios = [
             (run_detect, detect),
             (run_lost, detect),
@@ -959,7 +1185,15 @@ if __name__ == '__main__':
             (run_seen_hit, corner),
             (run_sectors, create('sectors', (EAST,), NARROW_SECTOR_SIZE_CM)),
             (run_cap, create('cap', CAPPED, global_values={MAX_MONSTER_ACTIONS_KEY: 1})),
-            (run_pick, create('pick', PICKS)),
+            (run_pick, create('pick', PICKS, monster_skills=None)),
+            (run_attack, slow),
+            (run_dodge, slow),
+            (run_same_spot, create('spot', (SPOT,), skills=(RARE_CLAW_ROW,), monster_skills=rare_claw)),
+            (run_choice, create('choice', (NEAR,), monster_skills=None)),
+            (run_attack_cap, create('attack_cap', CROWD, global_values={MAX_MONSTER_ACTIONS_KEY: 1})),
+            (run_frozen_attack, create('frozen', (FAR,), skills=(SLOW_BITE_ROW,), monster_skills=slow_bite)),
+            (run_down, create('down', CROWD, player_hp=3, monster_skills=always_bite)),
+            (run_back_to_back, create('fast', (NEAR,), skills=(FAST_BITE_ROW,), monster_skills=fast_bite)),
         ]
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')

@@ -128,9 +128,10 @@ namespace GameServer::Map
 		void updateMonsters(const MonsterVec &monsters, double tickSeconds);
 		// 이동 중인 플레이어를 한 스텝씩 움직인다. 섹터가 바뀌면 섹터를 옮기고, 도착하면 로그만 남긴다.
 		void updatePlayers(double tickSeconds);
-		// 플레이어마다 스킬을 갱신한다(끝나는 시각이 지난 시전의 발동, 스킬 객체). 이동과 섹터 반영이 모두 끝난 뒤에 부른다.
+		// 몬스터와 플레이어의 스킬을 갱신한다(끝나는 시각이 지난 시전의 발동, 스킬 객체). 이동과 섹터 반영이 모두 끝난 뒤에 부른다.
+		// monsters는 이 프레임에 모은 몬스터다(collectActiveMonsters).
 		// tickSeconds는 투사체가 한 스텝 움직일 시간이다(플레이어 이동과 같은 프레임 간격).
-		void updateSkills(double tickSeconds);
+		void updateSkills(const MonsterVec &monsters, double tickSeconds);
 		// 이 맵의 배치 행에서 스포너를 만든다. 생성자에서 한 번 부른다. 구성 전체가 지금 나올 차례로 큐에 들어간다.
 		void loadSpawners();
 		// 스포너를 한 번씩 갱신한다. 나올 시각이 지난 몬스터를 스포너가 이 맵에 넣는다.

@@ -49,6 +49,11 @@ namespace GameServer::Object::Monster
 		return m_ai;
 	}
 
+	GameCoreLib::Geometry::SCoord2D CMonster::GetFacing() const noexcept
+	{
+		return m_facing;
+	}
+
 	bool CMonster::WalkTo(GameCoreLib::Geometry::SCoord2D destination)
 	{
 		// 걷는 중의 좌표는 실수라 반올림하면 땅 밖일 수 있다. 땅 위의 점으로 옮긴 자리에서 길을 찾고, 그 자리를 거쳐 출발한다.
@@ -121,6 +126,7 @@ namespace GameServer::Object::Monster
 		m_remainingPath.erase(m_remainingPath.begin());
 		StartMoveVia(start, next);
 		notifyMoveStart(start, next);
+		m_facing = GameCoreLib::Geometry::FindDirection(start, next).value_or(m_facing);
 	}
 
 	void CMonster::OnDamaged(const CUnit &attacker)
@@ -155,8 +161,14 @@ namespace GameServer::Object::Monster
 		return 0;
 	}
 
-	bool CMonster::OnSkillResult(GameData::EResultCode, const Game::SReqSkill &)
+	bool CMonster::OnSkillResult(GameData::EResultCode result, const Game::SReqSkill &request)
 	{
+		if (result == GameData::EResultCode::Success)
+		{
+			const auto aim = GameCoreLib::Geometry::ToCoord2D({request.m_aimXCm, request.m_aimYCm});
+			m_facing = GameCoreLib::Geometry::FindDirection(GetPosition(), aim).value_or(m_facing);
+			m_ai.OnSkillUsed();
+		}
 		return true;
 	}
 

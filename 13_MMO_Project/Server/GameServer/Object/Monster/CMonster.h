@@ -27,6 +27,9 @@ namespace GameServer::Object::Monster
 		// 이 몬스터의 판단을 맡는다.
 		[[nodiscard]]
 		CMonsterAI 	&GetAI() noexcept;
+		// 바라보는 방향(길이 1)이다. 걸으면 걷는 방향, 스킬을 쓰면 조준한 방향으로 바뀐다. 클라이언트가 몸을 돌리는 규칙과 같다.
+		[[nodiscard]]
+		GameCoreLib::Geometry::SCoord2D GetFacing() const noexcept;
 
 		// 아래 네 함수로 걷는다. 길의 꺾이는 점(모서리)마다 구간을 나눠, 한 구간씩 걸으며 주변 플레이어에게 이동 시작을 알린다.
 		// 플레이어의 클라이언트가 길을 걷는 방식과 같다. 맵에 등록된 몬스터만 부른다.
@@ -58,7 +61,7 @@ namespace GameServer::Object::Monster
 		std::optional<PlayerId> 	GetSelfPlayerId() const noexcept override;
 		[[nodiscard]]
 		uint32 						GetSkillRangeToleranceCm() const noexcept override;
-		// 응답을 보낼 플레이어가 없으므로 늘 true다. 몬스터가 스킬을 쓰게 되면 결과를 AI에 알린다.
+		// 승인되면 조준한 쪽을 바라보고 AI에 알린다. 응답을 보낼 플레이어가 없으므로 늘 true다.
 		[[nodiscard]]
 		bool 						OnSkillResult(GameData::EResultCode result, const Game::SReqSkill &request) override;
 
@@ -85,6 +88,8 @@ namespace GameServer::Object::Monster
 		Map::Spawner::CSpawner *const							m_pSpawner;
 		// 지금 걷는 구간 다음에 지날 점들이다. 마지막 구간을 걷고 있거나 서 있으면 비어 있다.
 		PathPointVec 											m_remainingPath;
+		// 막 나온 몬스터는 클라이언트에서도 +X 쪽을 본다.
+		GameCoreLib::Geometry::SCoord2D 						m_facing{1.0, 0.0};
 		CMonsterAI 												m_ai;
 	};
 }

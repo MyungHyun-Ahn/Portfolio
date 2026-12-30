@@ -21,6 +21,8 @@ namespace GameServer::Object::Monster
 		constexpr double kMaxApproachOffset = std::numbers::pi / 2.0;
 		// 추적을 이보다 오래 잇지 못했으면 보는 플레이어가 없어 멈춰 있던 것으로 본다. 활성 섹터에서는 매 프레임 잇는다.
 		constexpr auto kChaseInterruptedAfter = std::chrono::seconds(1);
+		// 대상과 좌표가 같아 방향이 없을 때, 바라보는 쪽으로 이만큼(cm) 떨어진 곳을 조준한다.
+		constexpr double kFacingAimDistanceCm = 100.0;
 	}
 
 	CMonsterAI::CMonsterAI(CMonster &owner, const GameData::Server::Monster::SMonsterRow &data)
@@ -48,6 +50,9 @@ namespace GameServer::Object::Monster
 		case EMonsterState::Chase:
 			updateChase(tickSeconds, remainingActionCount);
 			break;
+		case EMonsterState::Attack:
+			updateAttack(tickSeconds, remainingActionCount);
+			break;
 		case EMonsterState::Return:
 			updateReturn(remainingActionCount);
 			break;
@@ -59,8 +64,8 @@ namespace GameServer::Object::Monster
 
 	void CMonsterAI::OnDamaged(const CUnit &attacker)
 	{
-		// 쫓는 중에는 대상을 바꾸지 않는다.
-		if (m_state == EMonsterState::Chase)
+		// 쫓거나 공격하는 중에는 대상을 바꾸지 않는다.
+		if (m_state == EMonsterState::Chase || m_state == EMonsterState::Attack)
 		{
 			return;
 		}
@@ -79,6 +84,11 @@ namespace GameServer::Object::Monster
 		{
 			startIdle();
 		}
+	}
+
+	void CMonsterAI::OnSkillUsed()
+	{
+		m_state = EMonsterState::Attack;
 	}
 
 	void CMonsterAI::updateIdle(uint32 &remainingActionCount)
@@ -126,13 +136,17 @@ namespace GameServer::Object::Monster
 			return;
 		}
 
-		// 3. 대상에게 스킬을 쓸 자리까지 다가간다. 서 있거나 가던 길을 그대로 가면 될 때는 여기서 끝난다.
+		// 3. 대상에게 스킬을 쓸 자리까지 다가간다. 그 자리에 서 있으면 스킬을 쓰고, 가던 길을 그대로 가면 될 때는 그냥 둔다.
 		const auto targetPosition = pTarget->GetPosition();
 		const double reachCm = static_cast<double>(GameData::GetSkillReachCm(*m_pSkill));
 		const double approachCm = reachCm * GameData::Server::Global::CGlobalKeyTable::GetMonsterApproachPercent() / 100.0;
 		const bool needsNewPath = approachTarget(targetPosition, reachCm, approachCm, tickSeconds);
 		if (!needsNewPath)
 		{
+			if (!m_owner.GetDestination())
+			{
+				tryUseSkill(targetPosition, remainingActionCount);
+			}
 			return;
 		}
 
@@ -148,19 +162,19 @@ namespace GameServer::Object::Monster
 		// 스킬이 닿는 거리보다 조금 더 다가가서 선다(GlobalKey 5). 한 번 서면 닿는 거리를 벗어날 때까지 서 있는다.
 		// 두 거리가 같으면 대상이 조금만 움직여도 따라 걷게 된다.
 		const double distanceCm = GameCoreLib::Geometry::GetDistance(m_owner.GetPosition(), targetPosition);
-		const bool isWalking = m_owner.GetDestination().has_value();
-		if (isWalking && distanceCm <= approachCm)
+		const auto destination = m_owner.GetDestination();
+		if (destination && distanceCm <= approachCm)
 		{
 			// 대상이 다가왔거나 대상의 옆자리로 가던 중이라, 길 끝에 닿기 전에 충분히 가까워졌다.
 			m_owner.StopWalk();
 			return false;
 		}
 
-		if (!isWalking || m_owner.IsArriving(tickSeconds))
+		if (!destination || m_owner.IsArriving(tickSeconds))
 		{
 			// 서 있거나 이번 스텝에 길 끝에 선다. 서는 자리에서 스킬이 닿으면 거기 서 있는다.
-			const auto standPosition = m_owner.GetDestination().value_or(m_owner.GetPosition());
-			if (GameCoreLib::Geometry::GetDistance(standPosition, targetPosition) <= reachCm)
+			const double standDistanceCm = destination ? GameCoreLib::Geometry::GetDistance(*destination, targetPosition) : distanceCm;
+			if (standDistanceCm <= reachCm)
 			{
 				return false;
 			}
@@ -178,6 +192,30 @@ namespace GameServer::Object::Monster
 			return false;
 		}
 		return true;
+	}
+
+	void CMonsterAI::updateAttack(double tickSeconds, uint32 &remainingActionCount)
+	{
+		// 1. 보는 플레이어가 없어 멈춰 있었으면, 오래전에 시작한 시전이 발동하지 않게 지우고 돌아간다.
+		if (isChaseInterrupted())
+		{
+			m_owner.GetSkillManager().CancelCast();
+			startReturn();
+			return;
+		}
+		m_lastChaseAt = std::chrono::steady_clock::now();
+
+		// 2. 이동 잠금이 끝나고 시전도 발동할 때까지 기다린다. 끝나는 시각이 지난 시전도 이 프레임의 스킬 갱신(CMap::updateSkills)에서 발동하므로,
+		//    잠금만 보고 다음 스킬을 쓰면 남아 있던 시전이 플레이어의 이동보다 먼저 발동한다.
+		if (std::chrono::steady_clock::now() < m_owner.GetMoveLockedUntil() || m_owner.GetSkillManager().IsCasting())
+		{
+			return;
+		}
+
+		// 3. 다음 스킬을 뽑고 같은 대상을 이어서 쫓는다.
+		m_state = EMonsterState::Chase;
+		prepareSkill();
+		updateChase(tickSeconds, remainingActionCount);
 	}
 
 	void CMonsterAI::updateReturn(uint32 &remainingActionCount)
@@ -216,12 +254,8 @@ namespace GameServer::Object::Monster
 	{
 		m_state = EMonsterState::Chase;
 		m_targetId = targetId;
-		m_pSkill = pickSkill();
-		// 이전 대상에게 가던 길은 쓰지 않는다. 새 길을 찾을 때까지는 걷던 대로 걷는다.
-		m_pathTargetPosition.reset();
-		m_approachAngle.reset();
-		m_nextActionAt = std::chrono::steady_clock::now();
 		m_lastChaseAt = std::chrono::steady_clock::now();
+		prepareSkill();
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=monster_chase monster_id=%u net_entity_id=%llu target_id=%llu skill_id=%u | 몬스터가 추적을 시작합니다.",
 			m_data.GetMonsterId(), static_cast<uint64>(m_owner.GetNetEntityId()), static_cast<uint64>(targetId), m_pSkill->GetSkillId());
@@ -234,6 +268,15 @@ namespace GameServer::Object::Monster
 		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=monster_return monster_id=%u net_entity_id=%llu | 몬스터가 추적을 그만두고 돌아갑니다.",
 			m_data.GetMonsterId(), static_cast<uint64>(m_owner.GetNetEntityId()));
+	}
+
+	void CMonsterAI::prepareSkill()
+	{
+		m_pSkill = pickSkill();
+		// 전에 가던 길은 쓰지 않는다. 새 길을 찾을 때까지는 걷던 대로 걷는다.
+		m_pathTargetPosition.reset();
+		m_approachAngle.reset();
+		m_nextActionAt = std::chrono::steady_clock::now();
 	}
 
 	bool CMonsterAI::tryStartAction(uint32 &remainingActionCount)
@@ -275,6 +318,34 @@ namespace GameServer::Object::Monster
 		{
 			m_pathTargetPosition = targetPosition;
 		}
+	}
+
+	void CMonsterAI::tryUseSkill(GameCoreLib::Geometry::SCoord2D targetPosition, uint32 &remainingActionCount)
+	{
+		auto &skillManager = m_owner.GetSkillManager();
+		if (remainingActionCount == 0 || std::chrono::steady_clock::now() < skillManager.GetReadyAt(m_pSkill->GetSkillId()))
+		{
+			return;
+		}
+		--remainingActionCount;
+
+		// 대상의 자리를 조준한다. 대상과 좌표가 같으면 방향이 없으므로 바라보는 쪽을 조준한다. 좌표는 클라이언트가 받는 정수로 비교한다.
+		const auto position = m_owner.GetPosition();
+		auto aim = GameCoreLib::Geometry::RoundToCm(targetPosition);
+		if (aim == GameCoreLib::Geometry::RoundToCm(position))
+		{
+			const auto facing = m_owner.GetFacing();
+			aim = GameCoreLib::Geometry::RoundToCm({position.m_xCm + facing.m_xCm * kFacingAimDistanceCm,
+				position.m_yCm + facing.m_yCm * kFacingAimDistanceCm});
+		}
+
+		Game::SReqSkill request;
+		request.m_skillId = m_pSkill->GetSkillId();
+		request.m_targetId = static_cast<uint64>(m_targetId);
+		request.m_aimXCm = aim.m_xCm;
+		request.m_aimYCm = aim.m_yCm;
+		// 반환값은 플레이어의 연결을 끊을지 정하는 값이다. 승인됐는지는 OnSkillUsed로 안다.
+		(void)skillManager.UseSkill(request);
 	}
 
 	const CUnit *CMonsterAI::findTarget() const
@@ -378,7 +449,18 @@ namespace GameServer::Object::Monster
 	const GameData::Server::Skill::SSkillRow *CMonsterAI::pickSkill() const
 	{
 		// 모든 몬스터에 비중이 1 이상인 스킬이 하나 이상 있는 것은 테이블 검증이 확인했다.
-		const auto &skillSelector = *GameData::Server::Monster::CMonsterSkillTable::FindSkillSelector(m_data.GetMonsterId());
-		return GameData::Server::Skill::CSkillTable::Find(skillSelector.SelectKey());
+		using GameData::Server::Monster::CMonsterSkillTable;
+		const auto &skillManager = m_owner.GetSkillManager();
+		uint32 skillId = CMonsterSkillTable::FindSkillSelector(m_data.GetMonsterId())->SelectKey();
+		if (std::chrono::steady_clock::now() < skillManager.GetReadyAt(skillId))
+		{
+			const auto &rows = *CMonsterSkillTable::FindByMonsterId(m_data.GetMonsterId());
+			const auto earliest = std::min_element(rows.begin(), rows.end(), [&skillManager](const auto *pLeft, const auto *pRight)
+				{
+					return skillManager.GetReadyAt(pLeft->GetSkillId()) < skillManager.GetReadyAt(pRight->GetSkillId());
+				});
+			skillId = (*earliest)->GetSkillId();
+		}
+		return GameData::Server::Skill::CSkillTable::Find(skillId);
 	}
 }

@@ -48,7 +48,7 @@ MAX_HP = {1: 50, 2: 150}
 
 
 def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_seconds=None, skills=(),
-                   check_values=None, global_values=None, monsters_act=False):
+                   check_values=None, global_values=None, monsters_act=False, player_hp=None, monster_skills=None):
     """Copy the game data and replace the placements of the field map with the given spawners.
 
     respawn_seconds replaces the respawn time of every spawner kind to shorten tests that wait for a respawn.
@@ -56,9 +56,11 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
     check_values replaces GameCheckKey values by KeyId to widen tolerances that a test must measure.
     global_values replaces GlobalKey values by KeyId.
     Monsters stay where they were spawned unless monsters_act is set, so that a test can place its targets.
+    player_hp replaces the hp of every character.
+    monster_skills replaces the MonsterSkill rows with (monster_id, skill_id, weight).
     """
     if not monsters_act:
-        # 한 프레임에 행동할 수 있는 몬스터 수를 0으로 두면 플레이어를 찾지 않고, 맞아도 걷지 않는다.
+        # 한 프레임에 행동할 수 있는 몬스터 수를 0으로 두면 플레이어를 찾지 않고, 맞아도 걷거나 공격하지 않는다.
         global_values = {**(global_values or {}), MAX_MONSTER_ACTIONS_KEY: 0}
     source = workspace / 'Csv'
     shutil.copytree(ROOT / 'GameData/Csv', source)
@@ -94,6 +96,22 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
                 row[key_fields.index('Value')] = str(values[int(row[key_fields.index('KeyId')])])
         with key_csv.open('w', encoding='utf-8', newline='') as file:
             csv.writer(file).writerows(key_rows)
+    if player_hp is not None:
+        stats_csv = source / 'CharacterBaseStats.csv'
+        with stats_csv.open(encoding='utf-8-sig', newline='') as file:
+            stats_rows = list(csv.reader(file))
+        stats_fields = next(row for row in stats_rows if row[0] == '#Field')
+        for row in stats_rows:
+            if row[0] == '':
+                row[stats_fields.index('MaxHp')] = str(player_hp)
+        with stats_csv.open('w', encoding='utf-8', newline='') as file:
+            csv.writer(file).writerows(stats_rows)
+    if monster_skills is not None:
+        monster_skill_csv = source / 'MonsterSkill.csv'
+        with monster_skill_csv.open(encoding='utf-8-sig', newline='') as file:
+            header = [row for row in csv.reader(file) if row[0] != '']
+        with monster_skill_csv.open('w', encoding='utf-8', newline='') as file:
+            csv.writer(file).writerows([*header, *(['', index, *row] for index, row in enumerate(monster_skills, 1))])
     if skills:
         skill_csv = source / 'Skill.csv'
         with skill_csv.open(encoding='utf-8-sig', newline='') as file:

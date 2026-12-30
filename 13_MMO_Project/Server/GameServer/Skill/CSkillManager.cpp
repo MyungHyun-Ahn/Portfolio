@@ -96,6 +96,12 @@ namespace GameServer::Skill
 		updateSkillObjects(tickSeconds);
 	}
 
+	TimePoint CSkillManager::GetReadyAt(uint32 skillId) const noexcept
+	{
+		const auto readyAt = m_readyAtBySkill.find(skillId);
+		return readyAt == m_readyAtBySkill.end() ? TimePoint{} : readyAt->second;
+	}
+
 	bool CSkillManager::IsCasting() const noexcept
 	{
 		return m_cast.has_value();
@@ -137,9 +143,8 @@ namespace GameServer::Skill
 		}
 
 		// 재사용 대기: 클라이언트는 요청을 보낸 때부터, 서버는 승인한 때부터 잰다. 그 차이만큼은 봐준다.
-		const auto readyAt = m_readyAtBySkill.find(request.m_skillId);
 		const std::chrono::milliseconds cooldownTolerance{CGameCheckKeyTable::GetSkillCooldownToleranceMs()};
-		if (readyAt != m_readyAtBySkill.end() && now + cooldownTolerance < readyAt->second)
+		if (now + cooldownTolerance < GetReadyAt(request.m_skillId))
 		{
 			return EResultCode::SkillCooldown;
 		}

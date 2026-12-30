@@ -38,11 +38,14 @@ namespace GameServer::Skill
 		// 맵 프레임의 스킬 갱신 단계(이동과 섹터 반영 다음)에서 부른다. 끝나는 시각이 지난 시전을 발동하고, 스킬 객체를 갱신한다.
 		// tickSeconds는 투사체가 한 스텝 움직일 시간이다(플레이어 이동과 같은 프레임 간격).
 		void OnUpdate(double tickSeconds);
+		// 스킬의 재사용 대기가 끝나는 시각이다. 쓴 적 없는 스킬은 처음 값(과거)이다.
+		[[nodiscard]]
+		TimePoint GetReadyAt(uint32 skillId) const noexcept;
 		// 시전 중인지 본다. 끝나는 시각이 지났어도 OnUpdate가 발동하기 전이면 시전 중이다.
 		[[nodiscard]]
 		bool IsCasting() const noexcept;
 		// 진행 중인 시전을 지운다. 발동하지 않고 재사용 대기는 돌려주지 않는다. 시전 중이 아니면 아무 일도 없다.
-		// 시전을 끊는 경로는 이 함수 하나다. (지금은 맵을 떠날 때. 이후 기절 같은 효과)
+		// 시전을 끊는 경로는 이 함수 하나다. (지금은 플레이어가 맵을 떠날 때와, 보는 플레이어가 없어 멈춰 있던 몬스터가 다시 움직일 때. 이후 기절 같은 효과)
 		void CancelCast() noexcept;
 		// 이 매니저가 만든 스킬 객체(지속 범위, 투사체)를 모두 맵에서 빼고(NotiDespawn) 버린다.
 		// 피해 계산에 시전자가 필요하므로 시전자가 맵을 떠날 때 부른다. 소유 객체가 아직 맵에 있을 때 부른다.

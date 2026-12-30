@@ -18,7 +18,7 @@ namespace GameServer::Object::Character
 		// 몸 반지름은 CharacterBaseStats 표의 값이다.
 		[[nodiscard]]
 		uint32 	GetBodyRadiusCm() const noexcept override;
-		// 아직 플레이어를 때리는 것이 없어 불리지 않는다. 몬스터가 공격하게 되면 시전과 이동을 끝내고 부활을 준비한다.
+		// 아직 하는 일이 없다. 체력이 0이 된 캐릭터는 맵에 남고, 몬스터가 쫓거나 때리지 않는다.
 		void 	OnDeath() override;
 
 		[[nodiscard]]
