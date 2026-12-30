@@ -78,6 +78,7 @@ def exchange(c, bad_area=None):
     expect('HIQ', 3, 7, 0)
     send(c, 'HBIQ', 4, 0, 7, 111)
     expect('H', 5)
+    send(c, 'HII', 25, 100, 100)
     send(c, 'HBQii', 6, 0, 23, 0, 0)
     if bad_area:
         expect('HIIQiiH', 16, 1, 4, 0, 200, -100, 0)
@@ -119,6 +120,13 @@ def exchange(c, bad_area=None):
         send(c, 'HBQiiBiiIII', 7, 2, entity, 22+dx, 14+dy, 0, 0, 0, 1, hp, 100)
     send(c, 'HQ', 8, 88)
     send(c, 'HBQiiBiiQIii', 7, 3, 89, 22, 74, 0, 0, 0, 23, 4, 22, 74)
+    # 57(캐릭터)과 56(몬스터)이 걷는 중에 시전 통지가 온다. 56의 물기는 이동 잠금이 있어 (291, 30)에 서서 시전한다.
+    send(c, 'HHQiiiiQiiii', 23, 2, 57, 0, 0, 0, 200, 56, 291, 0, 291, 200)
+    send(c, 'HQIiiii', 18, 57, 4, 0, 0, 0, 100)
+    send(c, 'HQIiiii', 18, 56, 100001, 291, 30, 22, 14)
+    # 56의 물기에 내가 맞고, 이어서 내 체력이 바뀐다.
+    send(c, 'HQIIHQII', 20, 56, 0, 100001, 1, 23, 3, 97)
+    send(c, 'HQI', 24, 23, 99)
     send(c, 'HBQiiBiiQI', 7, 4, 90, 22, 74, 1, 622, 74, 23, 6)
     expect('HIIQiiH6Q', 16, 3, 2, 0, 22, 700, 6, 80, 84, 81, 82, 83, 85)
     expect('HIIQiiH3Q', 16, 4, 3, 0, 22, 700, 3, 80, 81, 82)

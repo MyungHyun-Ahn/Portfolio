@@ -737,13 +737,22 @@ namespace Game
 	bool GameClient::HandleNotiSkillCast(const SNotiSkillCast& packet) noexcept
 	{
 		if (!m_worldEntry.AcceptsNearby()) return true;
-		if (!GetObservedObjects().contains(packet.m_casterId))
+		const auto simulated = findObservedPosition(packet.m_casterId);
+		if (!simulated)
 		{
 			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownSkillCaster, packet.m_casterId);
 			return true;
 		}
-		onObservedSkillCast(packet.m_casterId, packet.m_skillId, {double(packet.m_originXCm), double(packet.m_originYCm)},
-			{double(packet.m_aimXCm), double(packet.m_aimYCm)});
+		const GameCoreLib::Geometry::SCoord2D origin{double(packet.m_originXCm), double(packet.m_originYCm)};
+		const auto* pSkill = GameData::Client::Skill::CSkillTable::Find(packet.m_skillId);
+		if (pSkill != nullptr && pSkill->GetMoveLockMs() > 0)
+		{
+			// 이동 잠금이 있는 스킬은 서버가 시전자를 이 자리에 세우고 시전한다. 서버에서 먼저 도착해 서 있었으면
+			// 정지 통지가 오지 않으므로, 여기서는 아직 걷고 있을 수 있다. 시전을 알리기 전에 세운다.
+			m_observedObjects.StopAt(packet.m_casterId, origin);
+			onObservedPosition(packet.m_casterId, origin.m_xCm, origin.m_yCm, origin != *simulated);
+		}
+		onObservedSkillCast(packet.m_casterId, packet.m_skillId, origin, {double(packet.m_aimXCm), double(packet.m_aimYCm)});
 		return true;
 	}
 
@@ -765,7 +774,7 @@ namespace Game
 		if (!m_worldEntry.AcceptsNearby()) return true;
 		for (const auto& hit : packet.m_hits)
 		{
-			if (!m_observedObjects.SetHp(hit.m_targetId, hit.m_hp))
+			if (!setHp(hit.m_targetId, hit.m_hp))
 			{
 				onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownSkillHit, hit.m_targetId);
 				continue;
@@ -781,7 +790,7 @@ namespace Game
 		{
 			return true;
 		}
-		if (!m_observedObjects.SetHp(packet.m_netEntityId, packet.m_hp))
+		if (!setHp(packet.m_netEntityId, packet.m_hp))
 		{
 			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownHpChange, packet.m_netEntityId);
 		}
@@ -798,6 +807,20 @@ namespace Game
 			return std::nullopt;
 		}
 		return GameCoreLib::Geometry::SCoord2D{it->second.m_xCm, it->second.m_yCm};
+	}
+
+	bool GameClient::setHp(std::uint64_t id, std::uint32_t hp) noexcept
+	{
+		// 본인은 스폰 통지를 받지 않아 보이는 객체의 목록에 없다.
+		std::uint64_t selfId{};
+		int x{};
+		int y{};
+		if (m_worldEntry.GetSelfSpawn(selfId, x, y) && id == selfId)
+		{
+			m_selfHp = hp;
+			return true;
+		}
+		return m_observedObjects.SetHp(id, hp);
 	}
 
 	void GameClient::resetSelfMovement() noexcept

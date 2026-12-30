@@ -14,7 +14,7 @@ from WorldEntryWire import ROOT, command, frame, send
 
 BITE = 100001
 CLAW = 100002
-Sample = namedtuple('Sample', 'world_seconds clip position_seconds rate yaw_deg hp head_cm paw_cm')
+Sample = namedtuple('Sample', 'world_seconds clip position_seconds rate yaw_deg hp head_cm paw_cm x_cm y_cm')
 
 
 def read_samples(path):
@@ -22,10 +22,11 @@ def read_samples(path):
     # UE가 쓰는 중인 마지막 줄은 다음 표본에서 읽는다.
     for row in csv.reader(path.read_text(encoding='utf-8').split('\n')[:-1]):
         assert len(row) == 14, ('Hyena mesh and animations required', row)
-        entity, _, _, _, yaw_deg, box_deg, hp, now_seconds, asset, pos_seconds, rate, _, head_cm, paw_cm = row
+        entity, _, x_cm, y_cm, yaw_deg, box_deg, hp, now_seconds, asset, pos_seconds, rate, _, head_cm, paw_cm = row
         assert math.isclose(float(yaw_deg), float(box_deg), abs_tol=.01), row
         groups[int(entity)].append(Sample(float(now_seconds), asset.rsplit('_', 1)[-1], float(pos_seconds),
-                                          float(rate), float(yaw_deg), int(hp), float(head_cm), float(paw_cm)))
+                                          float(rate), float(yaw_deg), int(hp), float(head_cm), float(paw_cm),
+                                          float(x_cm), float(y_cm)))
     return groups
 
 
@@ -46,6 +47,7 @@ def verify_attack(rows, clip, cast_seconds, contact_seconds, duration_seconds):
     assert (contact.head_cm > 120 if clip == 'Atk' else contact.paw_cm > 175), contact
     print(clip, 'contact/peak/end (s)', round(contact.world_seconds - start_seconds, 3),
           round(peak.world_seconds - start_seconds, 3), round(end_seconds - start_seconds, 3))
+    return contact
 
 
 def scenario(conn, log, frame_seconds, map_id):
@@ -117,6 +119,18 @@ def scenario(conn, log, frame_seconds, map_id):
     first_move = next(s for s in moving[2][len(recovery[2]):] if s.yaw_deg == 90)
     assert first_move.clip == 'Run', first_move
     until('arrival', lambda a, b: b.clip == 'Idle')
+
+    # 서버의 몬스터는 도착해 시전하는데 화면에서는 아직 걷고 있다. 시전 좌표에 서서 공격이 끝까지 이어져야 한다.
+    send(conn, 'HHQiiii', 23, 1, 2, x_cm, y_cm + 360, x_cm, boss_y_cm)
+    walking = until('walk back', lambda a, b: b.clip == 'Run' and b.yaw_deg == -90 and b.position_seconds > 0)
+    send(conn, 'HQIiiii', 18, 2, BITE, x_cm, boss_y_cm, x_cm, y_cm)
+    attacked = until('cast while walking', lambda a, b: b.clip == 'Idle')[2][len(walking[2]):]
+    clips = [s.clip for s in attacked]
+    assert 'Run' not in clips[clips.index('Atk'):], ('attack interrupted by walking', clips)
+    # 벌어진 거리는 0.1초 동안 좁혀지므로, 이빨이 닿을 때는 시전 좌표에 있어야 한다.
+    contact = verify_attack(attacked, 'Atk', .3, .3, .6)
+    assert abs(contact.x_cm - x_cm) < .01 and abs(contact.y_cm - boss_y_cm) < .01, ('attack away from the cast origin', contact)
+
     send(conn, 'HQIiiii', 18, 1, BITE, x_cm, hyena_y_cm, x_cm, y_cm)
     until('before lethal hit', lambda a, b: a.clip == 'Atk' and a.position_seconds > .1)
     send(conn, 'HQIIHQII', 20, 23, 1, 1, 1, 1, 50, 0)
@@ -172,7 +186,7 @@ def run(should_capture_shots, map_id):
         listener.settimeout(120)
         args = command(listener, log)
         args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.MonsterMovement'
-        args[args.index('-seconds=8')] = '-seconds=12'
+        args[args.index('-seconds=8')] = '-seconds=14'
         args += ['-MonsterAttack']
         if should_capture_shots:
             args.remove('-nullrhi')

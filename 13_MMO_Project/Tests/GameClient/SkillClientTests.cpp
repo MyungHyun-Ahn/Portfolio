@@ -35,6 +35,7 @@ namespace
 		using GameClient::GetObservedNextPoint;
 		using Point = GameCoreLib::Geometry::SCoord2D;
 		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{}, missingHpChanges{};
+		int walkingCasts{}, selfHits{};
 		Point origin{}, aim{};
 		void onObservedSpawn(uint64_t id, const GameClientLib::SObservedObject&) noexcept override { CHECK(id != 711); }
 		void onSelfSkillCast(uint32_t, uint32_t, Point o, Point a) noexcept override { ++starts; origin=o; aim=a; }
@@ -56,12 +57,29 @@ namespace
 			CHECK(id == (responses < 8 ? 1u : 7u)); ++responses;
 		}
 		void onObservedSkillCast(uint64_t caster, uint32_t id, Point o, Point a) noexcept override {
+			if (caster != 55)
+			{
+				// 걷던 57은 이동 잠금이 없는 4번을, 걷던 56은 잠금이 있는 물기(100001)를 시전한다.
+				// 시전을 알릴 때 56은 이미 시전 좌표에 서 있어야 한다.
+				const auto& object = GetObservedObjects().at(caster);
+				const bool isStanding = object.m_xCm == o.m_xCm && object.m_yCm == o.m_yCm && !GetObservedNextPoint(caster);
+				CHECK((caster == 57 && id == 4 && !isStanding) || (caster == 56 && id == 100001 && isStanding));
+				++walkingCasts;
+				return;
+			}
 			CHECK(caster==55 && id==4 && o.m_xCm==-4 && a.m_yCm==13); ++casts;
 		}
 		void onObservedSkill(uint64_t caster, uint32_t id, Point o, Point a) noexcept override {
 			CHECK(caster==55 && id==4 && o.m_yCm==7 && a.m_xCm==11); ++skills;
 		}
 		void onObservedSkillHit(uint64_t caster, uint32_t id, uint64_t target, uint32_t damage, uint32_t hp) noexcept override {
+			if (target == 23)
+			{
+				// 내가 맞으면 내 체력을 바꾼 뒤 알린다.
+				CHECK(caster == 56 && id == 100001 && damage == 3 && hp == 97 && GetSelfHp() == hp);
+				++selfHits;
+				return;
+			}
 			if (id == 6)
 			{
 				CHECK(caster == 23 && target == 80 && damage == 25 && hp == 75 && GetObservedObjects().at(target).m_hp == hp);
@@ -171,9 +189,16 @@ int main()
 	CHECK(client.missingHpChanges==1);
 	CHECK(client.GetObservedObjects().at(55).m_hp==0 && client.GetObservedObjects().at(56).m_hp==100);
 	pump([&]{return client.GetObservedObjects().contains(90);});
+	// 내가 맞아 97이 됐다가(onObservedSkillHit에서 확인) NotiHpChange로 99가 됐다. 나는 모르는 대상으로 세지 않는다.
+	CHECK(client.selfHits==1 && client.GetSelfHp()==99 && client.GetSelfMaxHp()==100);
+	CHECK(client.missingHits==1 && client.missingHpChanges==1);
+	// 시전한 56은 시전 좌표에 그대로 서 있고, 이동 잠금이 없는 스킬을 쓴 57은 계속 걷는다.
+	CHECK(client.walkingCasts==2 && client.GetObservedNextPoint(57));
 	CHECK(client.GetObservedObjects().at(90).m_xCm == 22);
 	client.StepNearbyMovement(.25);
 	CHECK(client.GetObservedObjects().at(90).m_xCm == 322);
+	CHECK(client.GetObservedObjects().at(56).m_xCm == 291 && client.GetObservedObjects().at(56).m_yCm == 30);
+	CHECK(client.GetObservedObjects().at(57).m_yCm == 25);
 	client.StepNearbyMovement(.5);
 	CHECK(client.GetObservedObjects().at(90).m_xCm == 622 && !client.GetObservedNextPoint(90));
 	CHECK(!client.RequestSkill(2, 55, 22, 14) && !client.RequestSkill(3, 55, 22, 14));

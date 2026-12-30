@@ -32,8 +32,8 @@ namespace GameClientLib
 		UnknownDespawn,	// 보이지 않는 객체의 NotiDespawn
 		UnknownMove,	// 보이지 않는 객체의 이동 시작·NotiMoveStop
 		UnknownSkillCaster,
-		UnknownSkillHit,
-		UnknownHpChange	// 보이지 않는 객체의 NotiHpChange
+		UnknownSkillHit,	// 본인도 보이는 객체도 아닌 대상의 NotiSkillHit
+		UnknownHpChange	// 본인도 보이는 객체도 아닌 대상의 NotiHpChange
 	};
 
 	class CObservedObjects final
@@ -192,6 +192,14 @@ namespace GameClientLib
 			it->second.m_xCm = packet.m_xCm;
 			it->second.m_yCm = packet.m_yCm;
 			m_moving.erase(it->first);
+		}
+		// 보이는 객체를 position에 세우고 남은 경로를 지운다.
+		void StopAt(std::uint64_t id, GameCoreLib::Geometry::SCoord2D position) noexcept
+		{
+			auto& object = m_objects.at(id);
+			object.m_xCm = position.m_xCm;
+			object.m_yCm = position.m_yCm;
+			m_moving.erase(id);
 		}
 		template<typename TOnMoved>
 		void Step(double deltaSeconds, TOnMoved&& onMoved) noexcept

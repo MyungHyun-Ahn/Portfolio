@@ -44,6 +44,7 @@ public:
 		return m_selfMovement;
 	}
 	// 내 체력과 최대 체력이다. 맵에 들어올 때마다 완료 응답보다 먼저 받으므로 입장을 마치면 채워져 있다.
+	// 그 뒤에 체력은 NotiSkillHit와 NotiHpChange로 바뀐다.
 	std::uint32_t GetSelfHp() const noexcept
 	{
 		return m_selfHp;
@@ -93,7 +94,9 @@ protected:
 	virtual void onObservedSkillCast(std::uint64_t, std::uint32_t, GameCoreLib::Geometry::SCoord2D,
 		GameCoreLib::Geometry::SCoord2D) noexcept {}
 	virtual void onObservedSkill(std::uint64_t, std::uint32_t, GameCoreLib::Geometry::SCoord2D, GameCoreLib::Geometry::SCoord2D) noexcept {}
-	virtual void onObservedSkillHit(std::uint64_t, std::uint32_t, std::uint64_t, std::uint32_t, std::uint32_t) noexcept {}
+	// 맞은 대상의 체력을 바꾼 뒤 부른다. 대상이 본인일 때도 부른다.
+	virtual void onObservedSkillHit(std::uint64_t /*casterId*/, std::uint32_t /*skillId*/, std::uint64_t /*targetId*/,
+		std::uint32_t /*damage*/, std::uint32_t /*hp*/) noexcept {}
 	double GetMoveSpeedCmPerSecond() const noexcept
 	{
 		return m_characterMoveSpeedCmPerSecond;
@@ -158,6 +161,9 @@ private:
 	bool applyMoveStart(const SMoveStartData& move) noexcept;
 	[[nodiscard]]
 	std::optional<GameCoreLib::Geometry::SCoord2D> findObservedPosition(std::uint64_t id) const noexcept;
+	// 본인이나 보이는 객체의 체력을 바꾼다. 둘 다 아니면 false다.
+	[[nodiscard]]
+	bool setHp(std::uint64_t id, std::uint32_t hp) noexcept;
 
 private:
 	struct SApproach
