@@ -79,6 +79,16 @@ namespace Game
 		return MakePacket(packet);
 	}
 
+	ServerNetworkLib::SendPacketPtr MakePacketNotiMyCharacterStatus(
+		std::uint32_t hp,
+		std::uint32_t maxHp) noexcept
+	{
+		SNotiMyCharacterStatus packet;
+		packet.m_hp = hp;
+		packet.m_maxHp = maxHp;
+		return MakePacket(packet);
+	}
+
 	ServerNetworkLib::SendPacketPtr MakePacketResSkill(
 		::GameData::EResultCode result,
 		std::uint32_t requestId,
@@ -268,6 +278,15 @@ namespace Game
 	{
 		const auto spPacket = MakePacketResLogin(result, characterData);
 		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::ResLogin));
+	}
+
+	bool CServerPacketSender::SendNotiMyCharacterStatus(
+		UINT64 sessionId,
+		std::uint32_t hp,
+		std::uint32_t maxHp) noexcept
+	{
+		const auto spPacket = MakePacketNotiMyCharacterStatus(hp, maxHp);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiMyCharacterStatus));
 	}
 
 	bool CServerPacketSender::SendResSkill(

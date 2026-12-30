@@ -69,6 +69,7 @@ namespace Game
 	private:
 		bool onRecv(NetworkCommonLib::CSerializableBuffer &message) noexcept override final;
 		bool HandleResLogin(const SResLogin &packet) noexcept override final;
+		bool HandleNotiMyCharacterStatus(const SNotiMyCharacterStatus &packet) noexcept override final;
 		bool HandleResSkill(const SResSkill &packet) noexcept override final;
 		bool HandleNotiSkill(const SNotiSkill &packet) noexcept override final;
 		bool HandleNotiSkillCast(const SNotiSkillCast &packet) noexcept override final;

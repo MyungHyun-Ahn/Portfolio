@@ -388,13 +388,19 @@ namespace GameServer
 		// 1. 주변에 있는 다른 객체의 정보를 나에게 보낸다.
 		map.SendObjectsInViewTo(*spCharacter);
 
-		// 2. 나에게 완료 응답을 보낸다.
+		// 2. 내 상태를 나에게 보낸다. 완료 응답보다 먼저 보내서, 입장을 마친 클라이언트가 자기 체력을 이미 알게 한다.
+		if (!SendNotiMyCharacterStatus(sessionId, spCharacter->GetHp(), spCharacter->GetMaxHp()))
+		{
+			return false;
+		}
+
+		// 3. 나에게 완료 응답을 보낸다.
 		if (!SendResWorldMoveCompletion(sessionId, GameData::EResultCode::Success, netEntityId, spawn.m_xCm, spawn.m_yCm))
 		{
 			return false;
 		}
 
-		// 3. 응답이 송신 큐에 접수된 뒤에만 섹터에 등록하고 일반 요청을 허용한다. 내가 입장했음을 주변의 다른 유저에게 보낸다.
+		// 4. 응답이 송신 큐에 접수된 뒤에만 섹터에 등록하고 일반 요청을 허용한다. 내가 입장했음을 주변의 다른 유저에게 보낸다.
 		if (!map.ActivatePlayer(spCharacter))
 		{
 			return false;

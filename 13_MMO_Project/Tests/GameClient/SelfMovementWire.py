@@ -89,7 +89,7 @@ with socket.socket() as listener:
                 expect(conn, 'H', 5)
                 nearby = 0x100000007
                 def spawn(entity, x, y, moving, dx, dy):
-                    send(conn, 'HBQiiBiiI2s', 7, 1, entity, x, y, moving, dx, dy, 1, b'N\0')
+                    send(conn, 'HBQiiBiiI2sII', 7, 1, entity, x, y, moving, dx, dy, 1, b'N\0', 100, 100)
 
                 spawn(nearby, 1, 4, 0, 80, 70)
                 spawn(7, 8, 3, 1, 8, 18)

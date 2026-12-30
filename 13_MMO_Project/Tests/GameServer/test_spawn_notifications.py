@@ -8,12 +8,14 @@ import subprocess
 import sys
 import tempfile
 
-from net_frame import has_pending, read_frame
+from net_frame import get_my_status, has_pending, read_frame
 from test_dynamic_maps import SECOND_SPAWN, TOWN_SPAWN, create_fixture
 from test_login import (ROOT, completion_frame, connect, read_login, send_login, wait_player_disconnected,
                         world_move_frame)
 
 CHARACTER = 1
+# CharacterBaseStats 표의 최대 체력이다. 아무도 맞지 않으므로 체력도 같다.
+FULL_HP = (100, 100)
 
 
 def read_packet(peer):
@@ -26,11 +28,13 @@ def read_packet(peer):
     if opcode == 6:
         return ('completion', *struct.unpack_from('<BQii', body, 2))
     if opcode == 7:
-        # 객체 종류 -> 공통 필드(이동 상태 포함) -> 종류별 필드(캐릭터는 닉네임) 순서다.
+        # 객체 종류 -> 공통 필드(이동 상태 포함) -> 종류별 필드(캐릭터는 닉네임, 체력, 최대 체력) 순서다.
         object_type, net_entity_id, x_cm, y_cm, is_moving, _, _, code_units = struct.unpack_from('<BQiiBiiI', body, 2)
-        assert size == 32 + code_units * 2, 'a character spawn carries exactly one nickname after the common fields'
+        hp_offset = 32 + code_units * 2
+        assert size == hp_offset + 8, 'a character spawn carries a nickname, hp and max hp after the common fields'
         assert is_moving == 0, 'players do not move before movement sync is implemented'
-        return ('spawn', object_type, net_entity_id, x_cm, y_cm, body[32:].decode('utf-16-le'))
+        return ('spawn', object_type, net_entity_id, x_cm, y_cm, body[32:hp_offset].decode('utf-16-le'),
+                *struct.unpack_from('<II', body, hp_offset))
     if opcode == 8:
         assert size == 10
         return ('despawn', struct.unpack_from('<Q', body, 2)[0])
@@ -81,16 +85,17 @@ def run(executable, workspace, worker_count, data):
                 return peer, player_id, moved_instance_id
 
             def spawn_of(player_id, net_entity_id, position):
-                return ('spawn', CHARACTER, net_entity_id, *position, nicknames[player_id])
+                return ('spawn', CHARACTER, net_entity_id, *position, nicknames[player_id], *FULL_HP)
 
             first, first_id, channel = load(301)
             second, second_id, _ = load(302, instance_id=channel)
             loading, loading_id, _ = load(303, instance_id=channel)
             with first, second, loading:
-                # 혼자 입장하면 주변 목록 없이 완료 응답만 받는다.
+                # 혼자 입장하면 주변 목록 없이 내 상태와 완료 응답만 받는다. 상태의 순서와 횟수는 read_frame이 모든 입장에서 확인한다.
                 first.sendall(completion_frame())
                 kind, result, first_entity, *first_spawn = read_packet(first)
                 assert (kind, result, tuple(first_spawn)) == ('completion', 0, TOWN_SPAWN) and first_entity != 0
+                assert get_my_status(first) == FULL_HP
 
                 # 둘째가 입장하면 먼저 있던 플레이어를 완료 응답보다 앞서 받고, 먼저 있던 플레이어는 둘째의 입장을 받는다.
                 # 로딩 중인 셋째는 아직 공개되지 않아 어느 쪽 목록에도 없다.
@@ -98,7 +103,7 @@ def run(executable, workspace, worker_count, data):
                 assert read_packet(second) == spawn_of(first_id, first_entity, TOWN_SPAWN), 'the list precedes the completion response'
                 kind, result, second_entity, *second_spawn = read_packet(second)
                 assert (kind, result, tuple(second_spawn)) == ('completion', 0, TOWN_SPAWN)
-                assert second_entity not in (0, first_entity)
+                assert second_entity not in (0, first_entity) and get_my_status(second) == FULL_HP
                 assert read_packet(first) == spawn_of(second_id, second_entity, TOWN_SPAWN)
 
                 # 완료 요청을 다시 보내도 거절될 뿐 입장 통지는 다시 나가지 않는다.
@@ -115,6 +120,7 @@ def run(executable, workspace, worker_count, data):
                 assert read_packet(first) == ('despawn', second_entity)
                 second.sendall(completion_frame())
                 assert read_packet(second) == ('completion', 0, second_entity, *SECOND_SPAWN), 'an empty map sends no list'
+                assert get_my_status(second) == FULL_HP
                 assert_silent(first, 'entry into another map is not visible here')
 
                 # 빈 자리로 들어온 넷째는 입장한 플레이어만 받는다. 로딩 중인 셋째와 떠난 둘째는 받지 않는다.
@@ -166,8 +172,8 @@ def run(executable, workspace, worker_count, data):
                 server.wait(timeout=5)
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: '
-          'spawn list before completion, entry and departure notifications to one and two observers, hidden loading players, '
-          'map-to-map departure')
+          'spawn list, my status and completion in order, entry and departure notifications to one and two observers, '
+          'hidden loading players, map-to-map departure')
 
 
 if __name__ == '__main__':

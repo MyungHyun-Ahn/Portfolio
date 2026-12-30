@@ -58,7 +58,7 @@ def scenario(conn, log):
 
     def spawn(entity, x, y, moving, dx, dy, name):
         raw = name.encode('utf-16le')
-        send(conn, f'HBQiiBiiI{len(raw)}s', 7, 1, entity, x, y, moving, dx, dy, len(raw)//2, raw)
+        send(conn, f'HBQiiBiiI{len(raw)}sII', 7, 1, entity, x, y, moving, dx, dy, len(raw)//2, raw, 100, 100)
 
     def fence(name):
         spawn(CONTROL, -411, 312, 0, 0, 0, name)

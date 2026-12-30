@@ -27,9 +27,11 @@ namespace Game
 		// 수신 방향의 패킷 핸들러를 opcode별로 한 번 등록한다.
 		std::vector<PacketFunction> MakePacketFunctionTable()
 		{
-			std::vector<PacketFunction> funcTable(25);
+			std::vector<PacketFunction> funcTable(26);
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResLogin)] =
 				HandlePacket<SResLogin, &IClientPacketHandler::HandleResLogin>;
+			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMyCharacterStatus)] =
+				HandlePacket<SNotiMyCharacterStatus, &IClientPacketHandler::HandleNotiMyCharacterStatus>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResSkill)] =
 				HandlePacket<SResSkill, &IClientPacketHandler::HandleResSkill>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiSkill)] =

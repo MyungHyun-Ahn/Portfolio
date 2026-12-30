@@ -7,7 +7,7 @@ namespace Game
 	{
 		static constexpr EPacketType kPacketType = EPacketType::NotiSpawnList;
 		// 목록마다 담을 수 있는 최대 개수(스키마의 max)다. 넘으면 직렬화와 역직렬화가 실패한다.
-		static constexpr std::size_t kMaxObjects = 14;
+		static constexpr std::size_t kMaxObjects = 13;
 
 		std::vector<std::unique_ptr<SObjectData>> m_objects{};
 

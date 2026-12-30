@@ -13,7 +13,7 @@ namespace GameClientLib
 		std::wstring m_nickname;
 		// - Monster: Monster 테이블의 키. 이름과 메시는 이 값으로 클라이언트 테이블에서 찾는다.
 		std::uint32_t m_monsterId{};
-		// - Monster: 스폰 통지에 실린 체력과 최대 체력.
+		// - Character, Monster: 체력과 최대 체력. 스폰 통지로 받고, 체력은 NotiSkillHit와 NotiHpChange로 바뀐다.
 		std::uint32_t m_hp{};
 		std::uint32_t m_maxHp{};
 		// - AreaEffect, Projectile: 시전자의 NetEntityId와 Skill 테이블의 키.
@@ -78,7 +78,10 @@ namespace GameClientLib
 					speedCmPerSecond };
 				if (objectType == GameData::EObjectType::Character)
 				{
-					observed.m_nickname = static_cast<const Game::SCharacterObjectData&>(object).m_nickname;
+					const auto& character = static_cast<const Game::SCharacterObjectData&>(object);
+					observed.m_nickname = character.m_nickname;
+					observed.m_hp = character.m_hp;
+					observed.m_maxHp = character.m_maxHp;
 				}
 				else if (objectType == GameData::EObjectType::Monster)
 				{

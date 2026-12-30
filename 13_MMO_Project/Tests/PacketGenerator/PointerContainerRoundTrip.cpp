@@ -46,6 +46,8 @@ namespace
 		upData->m_destXCm = 300;
 		upData->m_destYCm = -400;
 		upData->m_nickname = pNickname;
+		upData->m_hp = 80;
+		upData->m_maxHp = 120;
 		return upData;
 	}
 
@@ -72,8 +74,10 @@ namespace
 		}
 		if (left.m_objectType == EObjectType::Character)
 		{
-			return static_cast<const SCharacterObjectData &>(left).m_nickname ==
-				static_cast<const SCharacterObjectData &>(right).m_nickname;
+			const auto &leftCharacter = static_cast<const SCharacterObjectData &>(left);
+			const auto &rightCharacter = static_cast<const SCharacterObjectData &>(right);
+			return leftCharacter.m_nickname == rightCharacter.m_nickname && leftCharacter.m_hp == rightCharacter.m_hp &&
+				leftCharacter.m_maxHp == rightCharacter.m_maxHp;
 		}
 		if (left.m_objectType != EObjectType::Monster)
 		{

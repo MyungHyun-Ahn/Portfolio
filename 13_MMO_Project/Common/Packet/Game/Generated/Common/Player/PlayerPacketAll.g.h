@@ -2,3 +2,4 @@
 #pragma once
 
 #include "CharacterData.g.h"
+#include "MyCharacterStatus.g.h"

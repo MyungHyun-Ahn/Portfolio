@@ -13,6 +13,7 @@ namespace Game
 	struct SMoveStartData;
 	struct SObjectData;
 	struct SResLogin;
+	struct SNotiMyCharacterStatus;
 	struct SResSkill;
 	struct SNotiSkill;
 	struct SNotiSkillCast;
@@ -33,6 +34,7 @@ namespace Game
 	template<typename TPacket>
 		requires (
 			std::same_as<TPacket, SResLogin> ||
+			std::same_as<TPacket, SNotiMyCharacterStatus> ||
 			std::same_as<TPacket, SResSkill> ||
 			std::same_as<TPacket, SNotiSkill> ||
 			std::same_as<TPacket, SNotiSkillCast> ||
@@ -66,6 +68,10 @@ namespace Game
 	ServerNetworkLib::SendPacketPtr MakePacketResLogin(
 		::GameData::EResultCode result,
 		const SCharacterData &characterData) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketNotiMyCharacterStatus(
+		std::uint32_t hp,
+		std::uint32_t maxHp) noexcept;
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketResSkill(
 		::GameData::EResultCode result,
@@ -160,6 +166,10 @@ namespace Game
 			UINT64 sessionId,
 			::GameData::EResultCode result,
 			const SCharacterData &characterData) noexcept;
+		bool SendNotiMyCharacterStatus(
+			UINT64 sessionId,
+			std::uint32_t hp,
+			std::uint32_t maxHp) noexcept;
 		bool SendResSkill(
 			UINT64 sessionId,
 			::GameData::EResultCode result,

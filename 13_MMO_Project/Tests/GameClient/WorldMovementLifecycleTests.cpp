@@ -60,6 +60,7 @@ int main()
 	CHECK(client.ConfigureWorldMovement(100, *GameData::Client::World::CMapTable::FindNavMesh(1)));
 	CHECK(client.RequestWorldMoveCompletion());
 	wait(State::Completed);
+	CHECK(client.GetSelfHp() == 80 && client.GetSelfMaxHp() == 100);
 	const auto* thrust = GameData::Client::Skill::CSkillTable::Find(3);
 	const auto* bolt = GameData::Client::Skill::CSkillTable::Find(6);
 	CHECK(thrust && bolt);
@@ -98,6 +99,10 @@ int main()
 	CHECK(client.m_inconsistencies == 0);
 	CHECK(client.GetSelfMovement() && client.GetSelfMovement()->GetDestination());
 	CHECK(client.GetObservedObjects().at(88).m_hp == 0);
+	// 주변 캐릭터의 체력은 단일 통지와 목록 통지 모두 스폰 내용에서 받는다. 내 체력은 그대로다.
+	CHECK(client.GetObservedObjects().at(77).m_hp == 70 && client.GetObservedObjects().at(77).m_maxHp == 90);
+	CHECK(client.GetObservedObjects().at(101).m_hp == 40 && client.GetObservedObjects().at(101).m_maxHp == 50);
+	CHECK(client.GetSelfHp() == 80 && client.GetSelfMaxHp() == 100);
 	CHECK(!client.StartSelfMove(50, 10, false));
 
 	// 성공: 새 인스턴스의 Loading으로 넘어가며 이전 맵의 관찰 목록과 이동 상태를 비운다.
@@ -113,10 +118,13 @@ int main()
 	CHECK(client.RequestWorldMoveCompletion());
 	wait(State::Completed);
 	CHECK(client.IsConnected() && !client.GetSelfMovement());
+	// 맵을 옮기면 새로 받은 상태로 바뀐다.
+	CHECK(client.GetSelfHp() == 60 && client.GetSelfMaxHp() == 120);
 	CHECK(client.m_skillState.Use(*bolt, 11, {}, {}));
 	client.Disconnect();
 	const auto disconnectDeadline = GetTickCount64() + 5000;
 	while (client.IsActive()) { CHECK(GetTickCount64() < disconnectDeadline); client.Tick(); Sleep(1); }
+	CHECK(client.GetSelfHp() == 0 && client.GetSelfMaxHp() == 0);
 	CHECK(client.m_skillState.CanUse(3) && client.m_skillState.CanUse(6));
 	CHECK(!client.m_skillState.IsMoveLocked() && !client.m_skillState.Step(1));
 	CHECK(other.IsConnected() && other.m_skillState.IsMoveLockedBy(10));

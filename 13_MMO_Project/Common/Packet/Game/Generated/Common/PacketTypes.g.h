@@ -28,9 +28,10 @@ namespace Game
 		NotiDespawnList = 22,
 		NotiMoveStartList = 23,
 		NotiHpChange = 24,
+		NotiMyCharacterStatus = 25,
 	};
 
-	inline constexpr std::uint16_t kMaxPacketType = 24;
+	inline constexpr std::uint16_t kMaxPacketType = 25;
 
 	// 패킷 종류의 이름. 로그·프로파일·지표 라벨에 쓴다. 모르는 값은 nullptr이다.
 	[[nodiscard]]
@@ -84,6 +85,8 @@ namespace Game
 			return "NotiMoveStartList";
 		case EPacketType::NotiHpChange:
 			return "NotiHpChange";
+		case EPacketType::NotiMyCharacterStatus:
+			return "NotiMyCharacterStatus";
 		default:
 			return nullptr;
 		}

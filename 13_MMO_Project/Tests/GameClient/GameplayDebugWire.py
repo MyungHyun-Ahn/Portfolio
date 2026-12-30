@@ -132,7 +132,7 @@ def run():
                     assert frame(conn) == struct.pack('<H', 5)
                     for skill in range(1, 7):
                         caster = (skill << 32) + 55
-                        send(conn, 'HBQiiBiiIH', 7, 1, caster, 0, 0, 0, 0, 0, 1, ord('a'))
+                        send(conn, 'HBQiiBiiIHII', 7, 1, caster, 0, 0, 0, 0, 0, 1, ord('a'), 100, 100)
                         send(conn, 'HQIiiii', 18, caster, skill, 1000 * skill, -50, 1000 * skill, 450)
                     send(conn, 'HBQii', 6, 0, 9000000055, -121, 212)
                     for dest in [(4956, 212), (731, -4200)]:  # The navmesh ends 44 cm inside the floor.

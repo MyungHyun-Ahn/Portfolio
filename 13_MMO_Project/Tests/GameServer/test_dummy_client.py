@@ -58,7 +58,7 @@ def send(peer, fmt, *values):
 
 def spawn(peer, entity, nickname):
     text = nickname.encode('utf-16le')
-    send(peer, f'HBQiiBiiI{len(text)}s', 7, 1, entity, 1000, 1000, 0, 1000, 1000, len(nickname), text)
+    send(peer, f'HBQiiBiiI{len(text)}sII', 7, 1, entity, 1000, 1000, 0, 1000, 1000, len(nickname), text, 100, 100)
 
 
 def spawn_monster(peer, entity, monster_id, x=1000, y=1000):

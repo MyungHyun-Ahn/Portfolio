@@ -1,0 +1,10 @@
+packets:
+  # 내 캐릭터의 상태를 본인에게만 보낸다. 맵에 들어올 때마다 주변 목록(NotiSpawnList) 다음, 완료 응답(ResWorldMoveCompletion) 앞에 한 번 온다.
+  # 그 뒤에 바뀐 체력은 다른 유닛과 같이 NotiSkillHit와 NotiHpChange로 받는다.
+  - name: NotiMyCharacterStatus
+    kind: noti
+    id: 25
+    direction: server_to_client
+    fields:
+      - {name: hp, type: uint32}
+      - {name: max_hp, type: uint32}

@@ -233,6 +233,8 @@ namespace GameServer::Object::Character
 		auto upData = std::make_unique<Game::SCharacterObjectData>();
 		fillSpawnData(*upData);
 		upData->m_nickname = m_upRecord->m_nickname;
+		upData->m_hp = GetHp();
+		upData->m_maxHp = GetMaxHp();
 		return upData;
 	}
 

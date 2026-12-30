@@ -85,9 +85,12 @@ def read_packet(peer):
     if opcode == 7:
         object_type, net_entity_id, x_cm, y_cm, is_moving, dest_x_cm, dest_y_cm, code_units = \
             struct.unpack_from('<BQiiBiiI', body, 2)
-        assert size == 32 + code_units * 2
+        hp_offset = 32 + code_units * 2
+        assert size == hp_offset + 8
+        hp, max_hp = struct.unpack_from('<II', body, hp_offset)
+        assert hp == max_hp > 0, 'nobody is hurt in these tests'
         destination = (dest_x_cm, dest_y_cm) if is_moving else None
-        return ('spawn', object_type, net_entity_id, x_cm, y_cm, destination, body[32:].decode('utf-16-le'))
+        return ('spawn', object_type, net_entity_id, x_cm, y_cm, destination, body[32:hp_offset].decode('utf-16-le'))
     if opcode == 8:
         return ('despawn', struct.unpack_from('<Q', body, 2)[0])
     if opcode == 10:

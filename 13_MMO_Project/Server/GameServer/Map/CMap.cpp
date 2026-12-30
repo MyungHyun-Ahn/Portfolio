@@ -399,7 +399,7 @@ namespace GameServer::Map
 
 	bool CMap::ActivatePlayer(const CCharacterPtr &spCharacter)
 	{
-		// 본인은 완료 응답으로 자기 값을 받으므로 스폰 통지에서 뺀다.
+		// 본인은 NotiMyCharacterStatus와 완료 응답으로 자기 값을 받으므로 스폰 통지에서 뺀다.
 		const auto playerId = spCharacter->GetPlayerId();
 		if (!EnterObject(spCharacter, playerId))
 		{

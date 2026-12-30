@@ -79,6 +79,13 @@ namespace Game
 		return true;
 	}
 
+	bool GameClient::HandleNotiMyCharacterStatus(const SNotiMyCharacterStatus& packet) noexcept
+	{
+		m_selfHp = packet.m_hp;
+		m_selfMaxHp = packet.m_maxHp;
+		return true;
+	}
+
 	bool GameClient::HandleResWorldMoveCompletion(const SResWorldMoveCompletion& packet) noexcept
 	{
 		if (!m_worldEntry.ApplyCompletion(packet))
@@ -806,6 +813,8 @@ namespace Game
 	void GameClient::onDisconnect(bool wasConnected, DWORD error) noexcept
 	{
 		resetSelfMovement();
+		m_selfHp = 0;
+		m_selfMaxHp = 0;
 		m_skillState = {};
 		m_lastSkillRequestId = 0;
 		m_loginState = {};

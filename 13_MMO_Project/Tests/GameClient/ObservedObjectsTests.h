@@ -104,9 +104,11 @@ inline bool TestObservedMonster()
 	auto character = std::make_unique<Game::SCharacterObjectData>();
 	character->m_netEntityId = id + 1;
 	character->m_nickname = L"이름";
+	character->m_hp = 80;
+	character->m_maxHp = 100;
 	spawn.m_upObject = std::move(character);
-	if (!objects.ApplySpawn(*spawn.m_upObject, world, 100, applied) || !applied || applied->m_monsterId != 0 || applied->m_hp != 0 ||
-		applied->m_nickname != L"이름") return false;
+	if (!objects.ApplySpawn(*spawn.m_upObject, world, 100, applied) || !applied || applied->m_monsterId != 0 || applied->m_hp != 80 ||
+		applied->m_maxHp != 100 || applied->m_nickname != L"이름") return false;
 	// 스킬 효과(지속 범위, 투사체)도 같은 목록에 들어간다. 투사체의 목적지는 이동 목록에 들어간다.
 	auto areaEffect = std::make_unique<Game::SAreaEffectObjectData>();
 	areaEffect->m_netEntityId = id + 2;

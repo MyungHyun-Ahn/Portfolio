@@ -5,5 +5,5 @@ packets:
     id: 21
     direction: server_to_client
     fields:
-      # 가장 큰 객체(닉네임 20자 캐릭터, 70바이트) 14개까지 패킷 최대 크기(1024바이트)에 들어간다.
-      - {name: objects, type: 'vector<ptr:ObjectData>', header: '../../Custom/ObjectData.h', max: 14}
+      # 가장 큰 객체(닉네임 20자 캐릭터, 78바이트) 13개까지 패킷 최대 크기(1024바이트)에 들어간다.
+      - {name: objects, type: 'vector<ptr:ObjectData>', header: '../../Custom/ObjectData.h', max: 13}

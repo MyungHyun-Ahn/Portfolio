@@ -63,6 +63,8 @@ namespace
 			m_spawnXCm = character.m_xCm;
 			m_spawnYCm = character.m_yCm;
 			m_spawnNickname = character.m_nickname;
+			m_spawnHp = character.m_hp;
+			m_spawnMaxHp = character.m_maxHp;
 			m_spawnIsMoving = character.m_isMoving;
 			m_spawnDestXCm = character.m_destXCm;
 			m_spawnDestYCm = character.m_destYCm;
@@ -122,6 +124,11 @@ namespace
 			m_notiHpChange = packet;
 			return true;
 		}
+		bool HandleNotiMyCharacterStatus(const Game::SNotiMyCharacterStatus &packet) noexcept override
+		{
+			m_notiMyCharacterStatus = packet;
+			return true;
+		}
 		bool HandleResSkill(const Game::SResSkill &packet) noexcept override
 		{
 			++m_skillCalls;
@@ -153,6 +160,8 @@ namespace
 		std::int32_t m_spawnXCm = 0;
 		std::int32_t m_spawnYCm = 0;
 		std::wstring m_spawnNickname;
+		std::uint32_t m_spawnHp = 0;
+		std::uint32_t m_spawnMaxHp = 0;
 		bool m_spawnIsMoving = false;
 		std::int32_t m_spawnDestXCm = 0;
 		std::int32_t m_spawnDestYCm = 0;
@@ -166,6 +175,7 @@ namespace
 		Game::SNotiMoveStop m_notiMoveStop{};
 		Game::SNotiMoveSync m_notiMoveSync{};
 		Game::SNotiHpChange m_notiHpChange{};
+		Game::SNotiMyCharacterStatus m_notiMyCharacterStatus{};
 		int m_skillCalls = 0;
 		Game::SResSkill m_resSkill{};
 		Game::SNotiSkillCast m_notiSkillCast{};
@@ -271,7 +281,7 @@ namespace
 
 namespace
 {
-	// 객체 종류가 맨 앞에 오고, 공통 필드(이동 상태 포함) 뒤에 종류별 필드(닉네임)가 붙는다.
+	// 객체 종류가 맨 앞에 오고, 공통 필드(이동 상태 포함) 뒤에 종류별 필드(닉네임, 체력, 최대 체력)가 붙는다.
 	[[nodiscard]]
 	bool CheckSpawn() noexcept
 	{
@@ -283,6 +293,8 @@ namespace
 		upCharacter->m_destXCm = -375;
 		upCharacter->m_destYCm = 500;
 		upCharacter->m_nickname = L"42";
+		upCharacter->m_hp = 80;
+		upCharacter->m_maxHp = 300;
 		Game::SNotiSpawn outgoing;
 		outgoing.m_upObject = std::move(upCharacter);
 		auto spBuffer = CSerializableBuffer::MakeShared();
@@ -291,8 +303,8 @@ namespace
 			return false;
 		}
 		*spBuffer << static_cast<std::uint16_t>(Game::SNotiSpawn::kPacketType) << outgoing;
-		constexpr std::array<unsigned char, 36> kExpected{7, 0, 1, 8, 7, 6, 5, 4, 3, 2, 1, 125, 0, 0, 0, 0x06, 0xff, 0xff, 0xff,
-			1, 0x89, 0xfe, 0xff, 0xff, 0xf4, 0x01, 0, 0, 2, 0, 0, 0, '4', 0, '2', 0};
+		constexpr std::array<unsigned char, 44> kExpected{7, 0, 1, 8, 7, 6, 5, 4, 3, 2, 1, 125, 0, 0, 0, 0x06, 0xff, 0xff, 0xff,
+			1, 0x89, 0xfe, 0xff, 0xff, 0xf4, 0x01, 0, 0, 2, 0, 0, 0, '4', 0, '2', 0, 80, 0, 0, 0, 0x2c, 0x01, 0, 0};
 		CSerializableBufferView view;
 		if (!spBuffer->IsValid() || spBuffer->GetDataSize() != static_cast<int>(kExpected.size()) ||
 			std::memcmp(spBuffer->GetContentBufferPtr(), kExpected.data(), kExpected.size()) != 0 ||
@@ -306,8 +318,12 @@ namespace
 		view >> opcode;
 		Game::SNotiSpawn decoded;
 		if (opcode != 7 || !decoded.Deserialize(view) || view.GetDataSize() != 0 ||
-			decoded.m_upObject->m_objectType != GameData::EObjectType::Character ||
-			static_cast<const Game::SCharacterObjectData &>(*decoded.m_upObject).m_nickname != L"42")
+			decoded.m_upObject->m_objectType != GameData::EObjectType::Character)
+		{
+			return false;
+		}
+		const auto &character = static_cast<const Game::SCharacterObjectData &>(*decoded.m_upObject);
+		if (character.m_nickname != L"42" || character.m_hp != 80 || character.m_maxHp != 300)
 		{
 			return false;
 		}
@@ -315,7 +331,7 @@ namespace
 		if (!Game::DispatchClientPacket(*spBuffer, handler) || handler.m_spawnCalls != 1 ||
 			handler.m_spawnNetEntityId != 0x0102030405060708 || handler.m_spawnXCm != 125 || handler.m_spawnYCm != -250 ||
 			handler.m_spawnNickname != L"42" || !handler.m_spawnIsMoving || handler.m_spawnDestXCm != -375 ||
-			handler.m_spawnDestYCm != 500)
+			handler.m_spawnDestYCm != 500 || handler.m_spawnHp != 80 || handler.m_spawnMaxHp != 300)
 		{
 			return false;
 		}
@@ -323,7 +339,7 @@ namespace
 		// 이동 중 여부는 0 또는 1만 받는다.
 		spBuffer->Clear();
 		*spBuffer << std::uint16_t{7} << std::uint8_t{1} << std::uint64_t{1} << std::int32_t{0} << std::int32_t{0} << std::uint8_t{2} <<
-			std::int32_t{0} << std::int32_t{0} << std::uint32_t{0};
+			std::int32_t{0} << std::int32_t{0} << std::uint32_t{0} << std::uint32_t{1} << std::uint32_t{1};
 		CLoginHandler invalidMoving;
 		if (!spBuffer->IsValid() || Game::DispatchClientPacket(*spBuffer, invalidMoving) || invalidMoving.m_spawnCalls != 0)
 		{
@@ -403,7 +419,7 @@ namespace
 		CLoginHandler handler;
 		std::vector<std::uint64_t> ids;
 
-		// 가장 큰 객체는 닉네임이 20자인 캐릭터다. 헤더 5 + opcode 2 + 개수 2 + 70 x 14
+		// 가장 큰 객체는 닉네임이 20자인 캐릭터다. 헤더 5 + opcode 2 + 개수 2 + 78 x 13
 		Game::SNotiSpawnList spawnList;
 		for (std::uint64_t id = 1; id <= Game::SNotiSpawnList::kMaxObjects; ++id)
 		{
@@ -413,7 +429,7 @@ namespace
 			spawnList.m_objects.push_back(std::move(upCharacter));
 			ids.push_back(id);
 		}
-		if (!DispatchList(spawnList, 989, handler) || handler.m_spawnListIds != ids)
+		if (!DispatchList(spawnList, 1023, handler) || handler.m_spawnListIds != ids)
 		{
 			return false;
 		}
@@ -691,6 +707,16 @@ namespace
 			0x2c, 0x01, 0, 0});
 		if (spHpChange == nullptr || !Game::DispatchClientPacket(*spHpChange, handler) ||
 			handler.m_notiHpChange.m_netEntityId != kMoveNetEntityId || handler.m_notiHpChange.m_hp != 300)
+		{
+			return false;
+		}
+
+		Game::SNotiMyCharacterStatus myStatus;
+		myStatus.m_hp = 80;
+		myStatus.m_maxHp = 300;
+		const auto spMyStatus = SerializeAndCompare(myStatus, std::array<unsigned char, 10>{25, 0, 80, 0, 0, 0, 0x2c, 0x01, 0, 0});
+		if (spMyStatus == nullptr || !Game::DispatchClientPacket(*spMyStatus, handler) ||
+			handler.m_notiMyCharacterStatus.m_hp != 80 || handler.m_notiMyCharacterStatus.m_maxHp != 300)
 		{
 			return false;
 		}

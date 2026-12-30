@@ -43,6 +43,15 @@ public:
 	{
 		return m_selfMovement;
 	}
+	// 내 체력과 최대 체력이다. 맵에 들어올 때마다 완료 응답보다 먼저 받으므로 입장을 마치면 채워져 있다.
+	std::uint32_t GetSelfHp() const noexcept
+	{
+		return m_selfHp;
+	}
+	std::uint32_t GetSelfMaxHp() const noexcept
+	{
+		return m_selfMaxHp;
+	}
 	using ELoginState = GameClientLib::CLoginState::EState;
 
 	[[nodiscard]]
@@ -164,6 +173,8 @@ private:
 	// 마지막 이동의 최종 목적지다. 도착한 뒤에도 남아 있고, 정지하거나 거절되면 비운다.
 	std::optional<GameCoreLib::Geometry::SCoord2D> m_lastMoveDestination;
 	std::size_t m_pendingMoves{};
+	std::uint32_t m_selfHp{};
+	std::uint32_t m_selfMaxHp{};
 	std::uint32_t m_lastSkillRequestId{};
 	double m_characterMoveSpeedCmPerSecond{};
 	const GameCoreLib::Navigation::CNavMesh* m_pNavMesh{};

@@ -136,7 +136,7 @@ def read_packet(peer):
     if opcode == 6:
         return ('completion', *struct.unpack_from('<BQii', body, 2))
     if opcode == 7:
-        # 객체 종류 -> 공통 필드 -> 종류별 필드(몬스터는 MonsterId·체력·최대 체력, 캐릭터는 닉네임) 순서다.
+        # 객체 종류 -> 공통 필드 -> 종류별 필드(몬스터는 MonsterId·체력·최대 체력, 캐릭터는 닉네임·체력·최대 체력) 순서다.
         object_type, net_entity_id, x_cm, y_cm, is_moving = struct.unpack_from('<BQiiB', body, 2)
         if object_type == MONSTER:
             assert size == 40 and is_moving == 0, 'a monster spawn carries MonsterId, hp and max hp and does not move'
@@ -344,9 +344,9 @@ def run_lists(executable, workspace, data):
                     assert len(set(entities)) == len(entities), 'an object is announced once'
                     return set(entities)
 
-                # 입장: 주변 객체 128개가 14개씩 나뉘어 오고, 마지막 목록 뒤에 완료 응답이 온다.
+                # 입장: 주변 객체 128개가 13개씩 나뉘어 오고, 마지막 목록 뒤에 내 상태와 완료 응답이 온다.
                 peer.sendall(completion_frame())
-                assert read_lists(NOTI_SPAWN_LIST, [14] * 9 + [2]) == west
+                assert read_lists(NOTI_SPAWN_LIST, [13] * 9 + [11]) == west
                 assert read_packet(peer)[:2] == ('completion', 0)
 
                 # 섹터 이동: 한 번의 경계 통과로 서쪽이 사라지고 동쪽이 나타난다. 제거가 모두 온 뒤에 생성이 온다.
@@ -355,7 +355,7 @@ def run_lists(executable, workspace, data):
                 # 요청자도 섹터를 보는 플레이어라 자기 이동 시작을 받는다. 섹터 이동보다 먼저 온다.
                 assert struct.unpack_from('<HH', read_raw_frame(peer)) == (NOTI_MOVE_START_LIST, 1)
                 assert read_lists(NOTI_DESPAWN_LIST, [126, 2]) == west
-                assert read_lists(NOTI_SPAWN_LIST, [14, 2]) == east
+                assert read_lists(NOTI_SPAWN_LIST, [13, 3]) == east
                 assert_silent(peer, 'one crossing sends nothing else')
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
@@ -368,8 +368,8 @@ def run_lists(executable, workspace, data):
                 server.kill()
                 server.wait(timeout=5)
             server.stdin.close()
-    print(f'PASS: {executable.parent.parent.name}: entry list split into 14s before the completion, '
-          'despawn lists (126, 2) before spawn lists (14, 2) on one sector crossing')
+    print(f'PASS: {executable.parent.parent.name}: entry list split into 13s before the completion, '
+          'despawn lists (126, 2) before spawn lists (13, 3) on one sector crossing')
 
 
 if __name__ == '__main__':

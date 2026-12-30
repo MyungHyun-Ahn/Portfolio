@@ -81,23 +81,26 @@ namespace Game
 		}
 
 		std::wstring m_nickname;
+		// 스폰 통지를 만든 때의 체력과 최대 체력이다. 본인은 스폰 통지를 받지 않으므로 NotiMyCharacterStatus로 받는다.
+		std::uint32_t m_hp{};
+		std::uint32_t m_maxHp{};
 
 	private:
 		bool writeExtra(NetworkCommonLib::CSerializableBuffer &buffer) const noexcept override
 		{
-			buffer << m_nickname;
+			buffer << m_nickname << m_hp << m_maxHp;
 			return buffer.IsValid();
 		}
 
 		bool readExtra(NetworkCommonLib::CSerializableBuffer &buffer) noexcept override
 		{
-			buffer >> m_nickname;
+			buffer >> m_nickname >> m_hp >> m_maxHp;
 			return buffer.IsValid();
 		}
 
 		bool readExtra(NetworkCommonLib::CSerializableBufferView &view) noexcept override
 		{
-			view >> m_nickname;
+			view >> m_nickname >> m_hp >> m_maxHp;
 			return view.IsValid();
 		}
 	};

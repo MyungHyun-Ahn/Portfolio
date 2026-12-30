@@ -93,7 +93,7 @@ def exchange(c, bad_area=None):
         return
     for target, x in ((55, 290), (56, 291)):
         send(c, 'HBQiiBiiIII', 7, 2, target, x, 0, 0, 0, 0, 1, 100, 100)
-    send(c, 'HBQiiBiiIH', 7, 1, 57, 0, 0, 0, 0, 0, 1, ord('a'))
+    send(c, 'HBQiiBiiIHII', 7, 1, 57, 0, 0, 0, 0, 0, 1, ord('a'), 100, 100)
     expect('Hiiii', 9, 80, 0, 0, 0)
     expect('HIIQiiH', 16, 1, 1, 55, 290, 0, 0)
     for reason in (4, 5, 6, 1, 2):

@@ -4,6 +4,7 @@
 namespace Game
 {
 	struct SResLogin;
+	struct SNotiMyCharacterStatus;
 	struct SResSkill;
 	struct SNotiSkill;
 	struct SNotiSkillCast;

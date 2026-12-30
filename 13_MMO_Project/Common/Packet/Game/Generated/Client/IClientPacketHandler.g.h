@@ -4,6 +4,7 @@
 namespace Game
 {
 	struct SResLogin;
+	struct SNotiMyCharacterStatus;
 	struct SResSkill;
 	struct SNotiSkill;
 	struct SNotiSkillCast;
@@ -25,6 +26,7 @@ namespace Game
 	{
 	public:
 		virtual bool HandleResLogin(const SResLogin &packet) noexcept = 0;
+		virtual bool HandleNotiMyCharacterStatus(const SNotiMyCharacterStatus &packet) noexcept = 0;
 		virtual bool HandleResSkill(const SResSkill &packet) noexcept = 0;
 		virtual bool HandleNotiSkill(const SNotiSkill &packet) noexcept = 0;
 		virtual bool HandleNotiSkillCast(const SNotiSkillCast &packet) noexcept = 0;

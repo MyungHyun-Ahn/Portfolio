@@ -45,7 +45,7 @@ def run():
                 send(c, 'HBIQ', 4, 0, 1, 111)
                 assert frame(c) == struct.pack('<H', 5)
                 send(c, 'HBQii', 6, 0, 23, 0, 0)
-                send(c, 'HBQiiBiiIH', 7, 1, 57, 0, 120, 0, 0, 0, 1, ord('a'))
+                send(c, 'HBQiiBiiIHII', 7, 1, 57, 0, 120, 0, 0, 0, 1, ord('a'), 100, 100)
                 send(c, 'HBQiiBiiIII', 7, 2, 55, 120, 0, 0, 0, 0, 1, 100, 100)
                 wait_log(log, 'event=nearby_monster_spawned id=55')
                 permit.touch()
