@@ -92,7 +92,7 @@ namespace GameData::Server::World
 			return true;
 		}
 
-		// 모든 맵의 경계, 스폰 위치, 정원과 유휴 회수 시간을 확인한다. 스폰 위치는 걸을 수 있는 땅 위여야 한다.
+		// 모든 맵의 경계, 스폰 위치, 정원과 유휴 회수 시간을 확인한다. 스폰 위치는 걸을 수 있는 땅 위여야 하고, 부활할 맵은 마을이어야 한다.
 		[[nodiscard]]
 		bool Validate() const override
 		{
@@ -108,6 +108,11 @@ namespace GameData::Server::World
 					return false;
 				}
 				if (!m_navMeshes.at(entry.first).IsWalkable({row.GetSpawnXCm(), row.GetSpawnYCm()}))
+				{
+					return false;
+				}
+				const auto respawnMap = GetRows().find(row.GetRespawnMapId());
+				if (respawnMap == GetRows().end() || respawnMap->second.GetMapType() != MapType::Town)
 				{
 					return false;
 				}

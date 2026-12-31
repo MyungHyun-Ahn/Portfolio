@@ -394,6 +394,9 @@ class CsvToArtifactsTests(unittest.TestCase):
                 ('Server', {'MinXCm': '5001'}, False), ('Server', {'MaxYCm': '-5000'}, False),
                 ('Server', {'SpawnXCm': '-5001'}, False), ('Server', {'SpawnXCm': '5001'}, False),
                 ('Server', {'SpawnYCm': '-5001'}, False), ('Server', {'SpawnYCm': '5001'}, False),
+                # 부활할 맵은 마을이어야 한다.
+                ('Server', {'MapType': 'Field', 'RespawnMapId': '1'}, True),
+                ('Server', {'MapType': 'Field', 'RespawnMapId': '2'}, False),
                 ('Client', {'LevelAssetPath': '/Game/World/Town_2'}, True),
                 ('Client', {'LevelAssetPath': 'World/Town'}, False),
                 ('Client', {'LevelAssetPath': '/Game/'}, False),
@@ -417,7 +420,7 @@ class CsvToArtifactsTests(unittest.TestCase):
         with (self.input / 'GlobalKey.csv').open(encoding='utf-8', newline='') as source:
             key_rows = list(csv.reader(source))
         key_fields = next(row for row in key_rows if row[0] == '#Field')
-        value_column = key_fields.index('Value')
+        value_column = key_fields.index('ServerValue')
         # KeyId 1이 대표 마을이다. 다른 키의 값은 건드리지 않는다.
         town_key = next(row for row in key_rows if row[0] == '' and row[key_fields.index('KeyId')] == '1')
         for map_id, expected in ((2, 2), (100, 0)):
@@ -471,7 +474,8 @@ class CsvToArtifactsTests(unittest.TestCase):
                 ('MonsterSkill', '1', None, 'a monster without a skill'),
                 ('MonsterSkill', '2', {'Weight': '2147483647'}, 'the weights of one monster do not fit in int32'),
                 ('Monster', '1', {'DetectRangeCm': '2501'}, 'detects beyond the chase range'),
-                ('GlobalKey', '5', {'Value': '101'}, 'stops out of the skill reach'),
+                ('GlobalKey', '5', {'ServerValue': '101'}, 'stops out of the skill reach'),
+                ('GlobalKey', '7', {'ServerValue': ''}, 'no revive delay'),
                 ('GlobalKey', '3', None, 'no action interval')):
             with self.subTest(table=table, reason=reason):
                 with (self.input / f'{table}.csv').open(encoding='utf-8', newline='') as source:
@@ -488,7 +492,19 @@ class CsvToArtifactsTests(unittest.TestCase):
                 self.run_emit(*tables)
                 self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '0')
                 write_csv(self.input / f'{table}.csv', table_rows)
+        # 클라이언트가 쓰는 값이 없거나 자동 부활이 부활 대기보다 빠르면 클라이언트 묶음을 거절한다.
+        for key, value in (('7', ''), ('8', ''), ('8', '4')):
+            with self.subTest(client_key=key, value=value):
+                broken = [row.copy() for row in key_rows]
+                target_row = next(row for row in broken if row[0] == '' and row[key_fields.index('KeyId')] == key)
+                target_row[key_fields.index('ClientValue')] = value
+                write_csv(self.input / 'GlobalKey.csv', broken)
+                self.run_emit(*tables)
+                output = self.run_reader(exe, self.output / 'Data' / 'Client', 'Client', 'invalid')
+                self.assertIn(b'game_data_table_failed target=Client stage=validate file=Global/GlobalKey.', output)
+        write_csv(self.input / 'GlobalKey.csv', key_rows)
         self.run_emit(*tables)
+        self.run_reader(exe, self.output / 'Data' / 'Client', 'Client', 'valid')
         self.run_reader(exe, self.output / 'Data' / 'Server', 'GlobalKey', '1')
         for field in ('MaxUserCount', 'IdleTimeoutSeconds'):
             with self.subTest(invalid_runtime_map_field=field):

@@ -87,6 +87,10 @@ namespace GameData::Server::World
 			{
 				return false;
 			}
+			if (!reader.ReadValue(outRow.m_respawnMapId))
+			{
+				return false;
+			}
 			return true;
 		}
 

@@ -47,7 +47,7 @@ namespace GameData::Server::Global
 			{
 				return false;
 			}
-			if (!reader.ReadValue(outRow.m_value))
+			if (!reader.ReadValue(outRow.m_serverValue))
 			{
 				return false;
 			}

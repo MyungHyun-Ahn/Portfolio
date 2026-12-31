@@ -80,6 +80,13 @@ static int CheckAuthored(const std::filesystem::path& data)
 	{
 		return 8;
 	}
+	// 사냥터에서 죽으면 마을에서 부활한다. 부활 대기 시간은 서버와 클라이언트가 같은 값을 쓴다.
+	using ClientKeys = Client::Global::CGlobalKeyTable;
+	if (Map::Find(2)->GetRespawnMapId() != 1 || Server::Global::CGlobalKeyTable::GetReviveDelaySeconds() != 5 ||
+		ClientKeys::GetReviveDelaySeconds() != 5 || ClientKeys::GetAutoReviveSeconds() != 15)
+	{
+		return 16;
+	}
 	server.reset();
 	return Map::FindSectorLayout(1) == nullptr && Map::FindNavMesh(1) == nullptr ? 0 : 13;
 }

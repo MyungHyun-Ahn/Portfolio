@@ -32,7 +32,7 @@ def create_fixture(workspace):
             csv.writer(file).writerows(rows)
 
     # KeyId 2는 입장 대기 기한(초)이다. 맵은 비면 바로 회수되게 한다.
-    rewrite('GlobalKey.csv', 'KeyId', '2', {'Value': str(ENTRY_TIMEOUT_SECONDS)})
+    rewrite('GlobalKey.csv', 'KeyId', '2', {'ServerValue': str(ENTRY_TIMEOUT_SECONDS)})
     rewrite('Map.csv', 'MapId', '1', {'IdleTimeoutSeconds': '1'})
     generated = workspace / 'Generated'
     subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',

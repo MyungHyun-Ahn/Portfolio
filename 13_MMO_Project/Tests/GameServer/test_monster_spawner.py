@@ -82,7 +82,7 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
                 row[spawner_fields.index('RespawnSeconds')] = str(respawn_seconds)
         with spawner_csv.open('w', encoding='utf-8', newline='') as file:
             csv.writer(file).writerows(spawner_rows)
-    for name, values in (('GameCheckKey.csv', check_values), ('GlobalKey.csv', global_values)):
+    for name, value_field, values in (('GameCheckKey.csv', 'Value', check_values), ('GlobalKey.csv', 'ServerValue', global_values)):
         if not values:
             continue
         key_csv = source / name
@@ -90,10 +90,10 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
             key_rows = list(csv.reader(file))
         key_fields = next(row for row in key_rows if row[0] == '#Field')
         # 표가 받지 않는 0도 시험에서는 쓴다.
-        next(row for row in key_rows if row[0] == '#Min')[key_fields.index('Value')] = '0'
+        next(row for row in key_rows if row[0] == '#Min')[key_fields.index(value_field)] = '0'
         for row in key_rows:
             if row[0] == '' and int(row[key_fields.index('KeyId')]) in values:
-                row[key_fields.index('Value')] = str(values[int(row[key_fields.index('KeyId')])])
+                row[key_fields.index(value_field)] = str(values[int(row[key_fields.index('KeyId')])])
         with key_csv.open('w', encoding='utf-8', newline='') as file:
             csv.writer(file).writerows(key_rows)
     if player_hp is not None:
