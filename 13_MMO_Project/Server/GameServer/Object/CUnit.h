@@ -26,7 +26,7 @@ namespace GameServer::Object
 		// 피해를 받아 체력을 깎고 남은 체력을 반환한다. 0 아래로 내려가지 않는다. 통지는 부르는 쪽이 보낸다.
 		uint32 			ApplyDamage(uint32 damage) noexcept;
 		// 체력을 amount만큼 채우고, 바뀐 체력을 이 객체를 보는 플레이어들에게 알린다(NotiHpChange. 플레이어면 본인도 받는다).
-		// 최대 체력까지만 찬다. 이미 가득 차 있으면 알리지 않는다. 맵에 등록된 객체만 부른다.
+		// 최대 체력까지만 찬다. 이미 가득 차 있으면 알리지 않는다. 맵에 등록되기 전이면 보는 사람이 없으므로 채우기만 한다.
 		void 			RestoreHp(uint32 amount);
 		// 체력이 0이다. 죽은 객체는 트리거와 범위 판정에 걸리지 않는다.
 		[[nodiscard]]

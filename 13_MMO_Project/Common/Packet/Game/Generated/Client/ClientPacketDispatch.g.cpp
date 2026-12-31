@@ -27,7 +27,7 @@ namespace Game
 		// 수신 방향의 패킷 핸들러를 opcode별로 한 번 등록한다.
 		std::vector<PacketFunction> MakePacketFunctionTable()
 		{
-			std::vector<PacketFunction> funcTable(26);
+			std::vector<PacketFunction> funcTable(28);
 			funcTable[static_cast<std::uint16_t>(EPacketType::ResLogin)] =
 				HandlePacket<SResLogin, &IClientPacketHandler::HandleResLogin>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMyCharacterStatus)] =
@@ -56,6 +56,8 @@ namespace Game
 				HandlePacket<SNotiMoveStop, &IClientPacketHandler::HandleNotiMoveStop>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiMoveSync)] =
 				HandlePacket<SNotiMoveSync, &IClientPacketHandler::HandleNotiMoveSync>;
+			funcTable[static_cast<std::uint16_t>(EPacketType::ResRevive)] =
+				HandlePacket<SResRevive, &IClientPacketHandler::HandleResRevive>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiSpawn)] =
 				HandlePacket<SNotiSpawn, &IClientPacketHandler::HandleNotiSpawn>;
 			funcTable[static_cast<std::uint16_t>(EPacketType::NotiSpawnList)] =

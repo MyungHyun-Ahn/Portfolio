@@ -382,7 +382,7 @@ namespace GameServer::Map
 		// 대기 명단에 있는 플레이어는 맵 명단에도 있다(명단에 넣은 뒤에만 대기에 넣고, 명단에서 뺄 때 대기도 지운다).
 		const auto &spCharacter = m_players.find(playerId)->second;
 
-		// 이전 맵의 목적지와 이동 잠금을 지운 뒤 스폰 좌표에 놓는다. 인계가 끝난 뒤라 출발 맵에 남는 경우가 없다.
+		// 이전 맵의 목적지와 이동 잠금을 지우고(죽어 있으면 살린다) 스폰 좌표에 놓는다. 인계가 끝난 뒤라 출발 맵에 남는 경우가 없다.
 		spCharacter->OnEnterMap();
 		spCharacter->SetPosition(m_spawnPosition);
 		return spCharacter;
@@ -536,6 +536,32 @@ namespace GameServer::Map
 		if (!enteringPlayerIds.empty())
 		{
 			m_server.SendPacketToPlayers(enteringPlayerIds, Game::MakePacketNotiSpawn(object.MakeSpawnData()));
+		}
+	}
+
+	void CMap::MoveToSpawn(Object::Character::CCharacter &character)
+	{
+		// 캐릭터는 맵 안에 있고, 스폰 좌표가 맵 안인 것은 맵 표 검증이 확인했다.
+		const auto oldPosition = character.GetPosition();
+		const auto oldCell = *m_sectorGrid.FindCell(oldPosition);
+		const auto newCell = *m_sectorGrid.FindCell(m_spawnPosition);
+		const auto playerId = character.GetPlayerId();
+		character.SetPosition(m_spawnPosition);
+		if (oldCell.m_x != newCell.m_x || oldCell.m_y != newCell.m_y)
+		{
+			movePlayerSector(playerId, character, oldCell, newCell);
+		}
+
+		// 계속 보고 있는 플레이어에게도 사라졌다가 나타난 것으로 알린다. 이동 통지로 알리면 받는 쪽은 걸어온 것으로 본다.
+		auto stayingPlayerIds = collectPlayersInView(newCell, playerId);
+		std::erase_if(stayingPlayerIds, [this, oldPosition](PlayerId viewerId)
+			{
+				return !IsInView(FindCharacter(viewerId)->GetPosition(), oldPosition);
+			});
+		if (!stayingPlayerIds.empty())
+		{
+			m_server.SendPacketToPlayers(stayingPlayerIds, Game::MakePacketNotiDespawn(static_cast<uint64>(character.GetNetEntityId())));
+			m_server.SendPacketToPlayers(stayingPlayerIds, Game::MakePacketNotiSpawn(character.MakeSpawnData()));
 		}
 	}
 
@@ -707,7 +733,7 @@ namespace GameServer::Map
 	{
 		// 접수 뒤에는 캐릭터가 대상 워커의 것이다. 섹터에서 지울 ID를 접수 전에 잡아 두고, 캐릭터가 가리키는 맵도 접수 전에 지운다.
 		// 접수가 거절되면 캐릭터가 이 맵에 남으므로 다시 가리키게 한다.
-		// 호출자가 CanMovePlayer로 확인했으므로 명단에 캐릭터가 있다.
+		// 호출자가 확인했으므로 명단에 캐릭터가 있다.
 		Object::Character::CCharacter &character = *m_players.find(playerId)->second;
 		const auto netEntityId = character.GetNetEntityId();
 		character.OnLeaveMap();
@@ -718,7 +744,7 @@ namespace GameServer::Map
 			return false;
 		}
 
-		// 입장을 마친 플레이어만 이동 요청이 통과하므로 여기서는 항상 섹터에 있다.
+		// 입장을 마친 플레이어만 넘기므로 여기서는 항상 섹터에 있다.
 		LeaveObject(netEntityId);
 
 		m_occupancy.fetch_sub(1);

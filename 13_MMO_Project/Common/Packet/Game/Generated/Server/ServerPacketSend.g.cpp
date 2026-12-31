@@ -229,6 +229,22 @@ namespace Game
 		return MakePacket(packet);
 	}
 
+	ServerNetworkLib::SendPacketPtr MakePacketResRevive(
+		::GameData::EResultCode result,
+		std::uint32_t mapId,
+		std::uint64_t instanceId,
+		std::int32_t xCm,
+		std::int32_t yCm) noexcept
+	{
+		SResRevive packet;
+		packet.m_result = result;
+		packet.m_mapId = mapId;
+		packet.m_instanceId = instanceId;
+		packet.m_xCm = xCm;
+		packet.m_yCm = yCm;
+		return MakePacket(packet);
+	}
+
 	ServerNetworkLib::SendPacketPtr MakePacketNotiSpawn(
 		std::unique_ptr<SObjectData> upObject) noexcept
 	{
@@ -405,6 +421,18 @@ namespace Game
 	{
 		const auto spPacket = MakePacketNotiMoveSync(netEntityId, xCm, yCm);
 		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::NotiMoveSync));
+	}
+
+	bool CServerPacketSender::SendResRevive(
+		UINT64 sessionId,
+		::GameData::EResultCode result,
+		std::uint32_t mapId,
+		std::uint64_t instanceId,
+		std::int32_t xCm,
+		std::int32_t yCm) noexcept
+	{
+		const auto spPacket = MakePacketResRevive(result, mapId, instanceId, xCm, yCm);
+		return sendPacket(sessionId, spPacket.GetRealPtr(), static_cast<std::uint16_t>(EPacketType::ResRevive));
 	}
 
 	bool CServerPacketSender::SendNotiSpawn(

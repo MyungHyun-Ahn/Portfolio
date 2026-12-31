@@ -7,6 +7,7 @@ namespace Game
 	struct SReqSkill;
 	struct SReqMoveStart;
 	struct SReqMoveStop;
+	struct SReqRevive;
 	struct SReqWorldMove;
 	struct SReqWorldMoveCompletion;
 

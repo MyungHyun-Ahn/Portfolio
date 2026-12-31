@@ -89,8 +89,9 @@ def check_contents_receive_boundary():
     assert re.search(r'if \(!Game::DispatchServerPacket\([^\n]+\)\)\s*\{\s*(?://[^\n]*\n\s*)?'
                      rf'(?:\(void\))?releaseSession\(\*{route[1]}\);\s*Disconnect\(\*{route[1]}\);\s*return;', drain[1]), (
         'retire the receive route before requesting asynchronous disconnect')
-    assert re.search(r'if \(opcode == static_cast<uint16>\(Game::EPacketType::ReqWorldMove\)\)\s*'
-                     r'\{[^{}]*\breturn;', drain[1]), 'the old worker cannot pop any more packets after the move handler'
+    assert re.search(r'if \(opcode == static_cast<uint16>\(Game::EPacketType::ReqWorldMove\) \|\|\s*'
+                     r'opcode == static_cast<uint16>\(Game::EPacketType::ReqRevive\)\)\s*'
+                     r'\{[^{}]*\breturn;', drain[1]), 'the old worker cannot pop any more packets after the move or revive handler'
     assert 'ownerInstanceId' not in drain[1], 'the owning worker decides who can consume'
 
 
@@ -112,10 +113,17 @@ def check_world_move_routing_boundary():
     header = source_file(source, 'CGameServer.h').read_text(encoding='utf-8')
     handler = re.search(r'bool CGameServer::HandleReqWorldMove\([^)]*\)\s*noexcept\s*\{(.*?)^\t\}', adapter, re.M | re.S)
     assert 'thread_local' not in adapter + header, 'do not relay the decoded packet through hidden thread-local state'
-    assert handler and 'PostCompletion' not in handler[1] and '->MovePlayerTo(*playerId,' in handler[1], (
-        'call the current content directly from the move handler')
-    assert 'FindOrCreateMap(packet.m_mapId, packet.m_instanceId,' in handler[1] and 'm_defaultTownMapId' not in handler[1], (
-        'the move handler validates the requested map rather than choosing a first-entry map')
+    assert handler and 'movePlayerToMap(*playerId, *pSource, packet.m_mapId, packet.m_instanceId' in handler[1], (
+        'the move handler passes the requested map to the function it shares with the revival')
+    assert 'm_defaultTownMapId' not in handler[1], 'the move handler does not choose a first-entry map'
+    revive = re.search(r'bool CGameServer::HandleReqRevive\([^)]*\)\s*noexcept\s*\{(.*?)^\t\}', adapter, re.M | re.S)
+    assert revive and 'movePlayerToMap(*playerId, *pSource, mapData.GetRespawnMapId(), 0' in revive[1], (
+        'a revival in the town goes through the same function as a map move')
+    shared = re.search(r'bool CGameServer::movePlayerToMap\([^)]*\)\s*\{(.*?)^\t\}', adapter, re.M | re.S)
+    assert shared and 'PostCompletion' not in shared[1] and 'source.MovePlayerTo(playerId,' in shared[1], (
+        'call the current content directly')
+    assert 'FindOrCreateMap(mapId, instanceId,' in shared[1] and adapter.count('FindOrCreateMap(') == 1, (
+        'one function validates the target map and finds its instance')
     owner = source_file(source, 'CPlayerContents.cpp').read_text(encoding='utf-8')
     transfer = re.search(r'bool CPlayerContents::MovePlayerTo\([^)]*\)\s*\{(.*?)^\t\}', owner, re.M | re.S)
     assert transfer and re.search(r'if \(!target\.QueueWorldMove\([^\n]+\)\)\s*\{\s*target\.CancelWorldMoveReservation\(\);'

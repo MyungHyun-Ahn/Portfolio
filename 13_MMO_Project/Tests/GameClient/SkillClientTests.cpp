@@ -35,7 +35,7 @@ namespace
 		using GameClient::GetObservedNextPoint;
 		using Point = GameCoreLib::Geometry::SCoord2D;
 		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{}, missingHpChanges{};
-		int walkingCasts{}, selfHits{}, deaths{};
+		int walkingCasts{}, selfHits{}, deaths{}, revives{}, reviveRejections{};
 		Point origin{}, aim{};
 		void onObservedSpawn(uint64_t id, const GameClientLib::SObservedObject&) noexcept override { CHECK(id != 711); }
 		void onSelfSkillCast(uint32_t, uint32_t, Point o, Point a) noexcept override { ++starts; origin=o; aim=a; }
@@ -93,8 +93,16 @@ namespace
 		void onSelfDeath() noexcept override
 		{
 			// 죽은 것을 알릴 때는 이미 걷던 자리에 서 있다.
-			CHECK(IsSelfDead() && GetSelfMovement()->GetPosition().m_xCm == 42 && !GetSelfMovement()->GetDestination());
+			constexpr double deathXCm[]{42, 60, 5, 0};
+			CHECK(IsSelfDead() && GetSelfMovement()->GetPosition().m_xCm == deathXCm[deaths] && !GetSelfMovement()->GetDestination());
 			++deaths;
+		}
+		void onReviveResponse(GameData::EResultCode result) noexcept override
+		{
+			// 응답을 알릴 때는 이미 살아났거나(성공) 아직 죽어 있다(거절).
+			const bool isRevived = result == GameData::EResultCode::Success;
+			CHECK(IsSelfDead() == !isRevived);
+			++(isRevived ? revives : reviveRejections);
 		}
 		void onObservedInconsistency(GameClientLib::EObservedInconsistency kind,uint64_t id) noexcept override {
 			if (kind==GameClientLib::EObservedInconsistency::UnknownSkillCaster && id==999) ++missingCasters;
@@ -274,12 +282,70 @@ int main()
 	// 시전하던 스킬은 나가지 않고 쿨타임은 남는다.
 	client.StepSkills(2);
 	CHECK(client.starts == 9 && client.fires == 8 && client.m_skillState.GetRemainingCooldownMs(4) == 8000);
+	// 취소된 시전은 나가지 않으므로, 다음 스킬부터 다시 시작한 수와 나간 수를 맞춰 센다.
+	client.fires = client.starts;
 	// 죽은 동안에는 아무것도 보내지 않는다. 상대가 추가로 온 데이터가 없는지 본다.
 	CHECK(!client.StartSelfMove(90, 14, false) && !client.StopSelfMove());
 	CHECK(!client.RequestSkill(5, 0, 42, 14) && !client.RequestWorldMove(9));
+	// 마을 부활은 부활 대기 시간이 지나야 요청한다. 아이템을 쓰면 기다리지 않는다. 응답 전에는 다시 보내지 않는다.
+	CHECK(!client.RequestRevive(false) && client.RequestRevive(true) && !client.RequestRevive(true) && client.IsSelfDead());
+	pump([&]()
+		{
+			return client.revives == 1;
+		});
+	// 맵을 옮기지 않고 서버가 알려 준 자리에서 살아난다. 보이는 객체는 그대로고, 다시 걷고 스킬을 쓴다. 살아 있으면 부활을 요청하지 않는다.
+	CHECK(client.GetSelfHp() == 100 && client.GetWorldEntry().GetState() == State::Completed && client.GetObservedObjects().contains(80));
+	const GameCoreLib::Geometry::SCoord2D revivedAt{60, 20};
+	CHECK(client.GetSelfMovement()->GetPosition() == revivedAt && !client.RequestRevive(true));
+	CHECK(client.StartSelfMove(90, 14, false) && client.RequestSkill(5, 0, 60, 20));
+	// 다시 죽는다. 자동 부활 시간이 되면 마을 부활을 요청한다.
+	pump([&]()
+		{
+			client.StepRevive();
+			return client.reviveRejections == 1;
+		});
+	// 거절되면 여전히 죽어 있고, 부활 대기 시간을 처음부터 다시 잰다.
+	CHECK(client.deaths == 2 && client.IsSelfDead() && !client.RequestRevive(false));
+	pump([&]()
+		{
+			return client.RequestRevive(false);
+		});
+	pump([&]()
+		{
+			return client.revives == 2;
+		});
+	// 다른 맵이면 맵 이동을 승인받았을 때와 같이 이전 맵을 비우고 로딩부터 한다.
+	CHECK(client.GetWorldEntry().GetState() == State::Loading && client.GetWorldEntry().GetMapId() == 1);
+	CHECK(client.GetWorldEntry().GetInstanceId() == 222 && client.GetObservedObjects().empty() && !client.GetSelfMovement());
+	CHECK(client.ConfigureWorldMovement(100, *GameData::Client::World::CMapTable::FindNavMesh(1)));
+	CHECK(client.RequestWorldMoveCompletion());
+	wait(State::Completed);
+	CHECK(client.GetSelfHp() == 90 && !client.IsSelfDead() && client.GetSelfMovement()->GetPosition().m_xCm == 5);
+	// 마을에서 걷다가 또 죽어 부활을 요청하고, 응답을 받기 전에 끊는다.
+	CHECK(client.StartSelfMove(90, 14, false));
+	pump([&]()
+		{
+			return client.deaths == 3;
+		});
+	CHECK(client.RequestRevive(true));
 	client.Disconnect();
-	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==9 && client.m_skillState.GetRemainingCooldownMs(1)==0);
+	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==10 && client.m_skillState.GetRemainingCooldownMs(1)==0);
 	pump([&]{return !client.IsActive();});
 	CHECK(client.GetObservedObjects().empty() && !client.GetObservedNextPoint(91) && !client.IsSelfDead());
+	// 다시 접속해서 죽으면 부활을 요청할 수 있다. 앞의 접속에서 받지 못한 응답을 기다리지 않는다.
+	CHECK(client.Connect("127.0.0.1", port, 0x77, 5000));
+	wait(State::Loading);
+	CHECK(client.ConfigureWorldMovement(100, *GameData::Client::World::CMapTable::FindNavMesh(1)));
+	CHECK(client.RequestWorldMoveCompletion());
+	pump([&]()
+		{
+			return client.deaths == 4;
+		});
+	CHECK(client.RequestRevive(true));
+	client.Disconnect();
+	pump([&]()
+		{
+			return !client.IsActive();
+		});
 	network.Stop();
 }

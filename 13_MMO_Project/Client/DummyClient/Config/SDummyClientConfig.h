@@ -41,6 +41,8 @@ namespace DummyClient::Config
 		DWORD m_runDurationMilliseconds = 60000;
 		// 0이 아니면 첫 입장(마을)을 마친 뒤 이 맵으로 한 번 옮긴다. 재접속할 때마다 다시 마을을 거쳐 옮긴다. 사냥(Hunt)은 0이 아니어야 한다.
 		DWORD m_fieldMapId = 0;
+		// 죽은 봇이 부활 아이템을 써서 그 자리에서 바로 살아나는가. false면 부활 대기 시간을 기다렸다가 마을에서 살아나 다시 m_fieldMapId로 간다.
+		bool m_isRevivedInPlace = false;
 		DWORD m_drainTimeoutMilliseconds = 5000;
 		ETestMode m_testMode = ETestMode::Consistency;
 		Move::SMoveBehaviorConfig m_move;

@@ -47,8 +47,32 @@ namespace GameServer::Object::Character
 			L"event=character_died player_id=%llu net_entity_id=%llu | 캐릭터가 죽었습니다.",
 			static_cast<uint64>(m_playerId), static_cast<uint64>(GetNetEntityId()));
 
+		m_diedAt = std::chrono::steady_clock::now();
 		StopWalk();
 		GetSkillManager().CancelCast();
+		// 쓰던 스킬의 이동 잠금도 끝낸다. 제자리에서 바로 부활하면 남은 잠금 때문에 첫 이동이 거절된다.
+		UnlockMove();
+	}
+
+	void CCharacter::Revive()
+	{
+		RestoreHp(GetMaxHp());
+		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+			L"event=character_revived player_id=%llu net_entity_id=%llu | 캐릭터가 부활했습니다.",
+			static_cast<uint64>(m_playerId), static_cast<uint64>(GetNetEntityId()));
+	}
+
+	void CCharacter::ReviveAtSpawn()
+	{
+		// 살린 뒤에 옮긴다. 옮긴 자리에서 보내는 스폰 통지가 가득 찬 체력을 담는다.
+		Revive();
+		GetMap()->MoveToSpawn(*this);
+	}
+
+	bool CCharacter::IsReviveDelayOver() const noexcept
+	{
+		const std::chrono::seconds reviveDelay(GameData::Server::Global::CGlobalKeyTable::GetReviveDelaySeconds());
+		return std::chrono::steady_clock::now() >= m_diedAt + reviveDelay;
 	}
 
 	GameData::EObjectType CCharacter::GetEnemyType() const noexcept
@@ -200,6 +224,12 @@ namespace GameServer::Object::Character
 		// - 인수한 뒤 입장을 마칠 때까지는 맵이 갱신하지 않으므로(IsWorldMovePending) 이전 목적지로 걷지 않는다.
 		UnlockMove();
 		StopMove();
+
+		// 죽은 채로 들어오는 것은 마을에서 부활할 때뿐이다. 주변에 알리기 전이므로 스폰 통지와 본인의 상태가 가득 찬 체력을 담는다.
+		if (IsDead())
+		{
+			Revive();
+		}
 	}
 
 	void CCharacter::OnLeaveMap() noexcept

@@ -18,9 +18,16 @@ namespace GameServer::Object::Character
 		// 몸 반지름은 CharacterBaseStats 표의 값이다.
 		[[nodiscard]]
 		uint32 	GetBodyRadiusCm() const noexcept override;
-		// 이동과 시전을 끝낸다. 캐릭터는 쓰러진 채 맵에 남는다.
+		// 이동과 시전, 이동 잠금을 끝낸다. 캐릭터는 쓰러진 채 맵에 남는다.
 		// 놓아 둔 지속 범위와 날아가는 투사체도 남아 피해를 준다.
 		void 	OnDeath() override;
+		// 최대 체력으로 살아난다. 제자리에서 부활할 때와, 죽은 채로 마을에 들어올 때 부른다.
+		void 	Revive();
+		// 지금 맵의 스폰 좌표에서 살아난다. 부활할 마을이 지금 맵일 때 부른다. 본인에게는 부르는 쪽이 좌표를 알린다.
+		void 	ReviveAtSpawn();
+		// 죽은 뒤 부활 대기 시간(GlobalKey 7)이 지났는가. 마을에서 부활하려면 지나야 한다.
+		[[nodiscard]]
+		bool 	IsReviveDelayOver() const noexcept;
 
 		[[nodiscard]]
 		Game::SObjectDataUPtr MakeSpawnData() const override;
@@ -49,7 +56,7 @@ namespace GameServer::Object::Character
 		bool HandleReqMoveStop(const Game::SReqMoveStop &request);
 
 		// 지금은 CCharacter만 OnEnterMap과 OnLeaveMap을 구현하므로 가상 함수로 만들지 않았다.
-		// 새 맵에 들어올 때 그 맵이 부른다.
+		// 새 맵에 들어올 때 그 맵이 부른다. 죽어 있으면 살아난다.
 		void OnEnterMap() noexcept;
 		// 맵을 떠날 때(맵 이동, 연결 끊김) 그 맵이 부른다. 그 맵에서 하던 시전을 끊는다.
 		// 맵 이동은 인계를 접수하기 전에 부르므로, 인계에 실패해 맵에 남아도 시전은 끊긴 상태다.
@@ -69,5 +76,7 @@ namespace GameServer::Object::Character
 	private:
 		const PlayerId 								m_playerId;
 		Database::GameDB::Player::SDbCharacterUPtr 	m_upRecord;
+		// 마지막으로 죽은 시각이다. 부활 대기 시간을 여기서부터 잰다.
+		TimePoint 									m_diedAt{};
 	};
 }

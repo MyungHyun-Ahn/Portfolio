@@ -30,6 +30,13 @@ namespace GameClientLib
 		{
 			m_pendingMapId = mapId;
 		}
+		// 서버가 이 맵 인스턴스로 옮겼다. 맵을 불러온 뒤 완료 요청을 보낼 차례다.
+		void StartLoading(std::uint32_t mapId, std::uint64_t instanceId) noexcept
+		{
+			m_mapId = mapId;
+			m_instanceId = instanceId;
+			m_state = EState::Loading;
+		}
 		bool IsMovePending() const noexcept
 		{
 			return m_pendingMapId != 0;
@@ -111,9 +118,7 @@ namespace GameClientLib
 					return false;
 				}
 				m_pendingMapId = 0;
-				m_mapId = mapId;
-				m_instanceId = packet.m_instanceId;
-				m_state = EState::Loading;
+				StartLoading(mapId, packet.m_instanceId);
 				return true;
 			}
 			if (m_state != EState::Waiting)
@@ -129,8 +134,7 @@ namespace GameClientLib
 			{
 				return false;
 			}
-			m_instanceId = packet.m_instanceId;
-			m_state = EState::Loading;
+			StartLoading(m_mapId, packet.m_instanceId);
 			return true;
 		}
 

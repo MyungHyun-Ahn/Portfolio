@@ -17,6 +17,7 @@ namespace Game
 	struct SResMoveStop;
 	struct SNotiMoveStop;
 	struct SNotiMoveSync;
+	struct SResRevive;
 	struct SNotiSpawn;
 	struct SNotiSpawnList;
 	struct SResWorldMove;

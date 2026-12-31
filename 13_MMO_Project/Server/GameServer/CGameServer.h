@@ -56,11 +56,18 @@ namespace GameServer
 		// 정리 콜백의 게시 여부가 아니라 세션 매핑 제거 여부를 반환한다.
 		[[nodiscard]]
 		bool releaseSession(uint64 sessionId);
+		// mapId 맵의 인스턴스를 찾아 플레이어를 넘긴다. 맵 이동과 마을 부활이 함께 쓴다. instanceId가 0이면 서버가 인스턴스를 고른다.
+		// 옮겨도 되는 플레이어인지는 부르는 쪽이 source의 워커에서 먼저 확인한다. false면 플레이어는 source에 그대로 있다.
+		// true면 대상 맵이 캐릭터를 넘겨받은 뒤 그 맵의 워커에서 sendSuccess를 부른다.
+		[[nodiscard]]
+		bool movePlayerToMap(PlayerId playerId, Contents::CPlayerContents &source, uint32 mapId,
+			ContentsRuntimeLib::ContentsInstanceId instanceId, WorldMoveResponse &&sendSuccess);
 
 		// 생성된 디스패처(Game::DispatchServerPacket)가 부르는 패킷 핸들러다. 플레이어를 가진 콘텐츠의 워커에서 실행된다.
 		bool HandleReqLogin(uint64 sessionId, const Game::SReqLogin &packet) noexcept override;
 		bool HandleReqWorldMove(uint64 sessionId, const Game::SReqWorldMove &packet) noexcept override;
 		bool HandleReqWorldMoveCompletion(uint64 sessionId, const Game::SReqWorldMoveCompletion &packet) noexcept override;
+		bool HandleReqRevive(uint64 sessionId, const Game::SReqRevive &packet) noexcept override;
 		bool HandleReqMoveStart(uint64 sessionId, const Game::SReqMoveStart &packet) noexcept override;
 		bool HandleReqMoveStop(uint64 sessionId, const Game::SReqMoveStop &packet) noexcept override;
 		bool HandleReqSkill(uint64 sessionId, const Game::SReqSkill &packet) noexcept override;

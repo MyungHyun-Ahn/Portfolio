@@ -1,0 +1,21 @@
+packets:
+  # 죽은 캐릭터를 살린다. 죽어 있지 않거나, 마을 부활인데 부활 대기 시간(GlobalKey 7)이 지나지 않았거나, 마을로 옮기지 못하면 거절한다.
+  - name: ReqRevive
+    kind: req
+    id: 26
+    fields:
+      # 1이면 부활 아이템을 써서 기다리지 않고 그 자리에서 살아난다. 0이면 마을(Map 표의 RespawnMapId)의 스폰 좌표에서 살아난다.
+      # 다른 값은 거절한다.
+      - {name: use_item, type: uint8}
+  - name: ResRevive
+    kind: res
+    id: 27
+    fields:
+      - {name: result, type: 'enum:EResultCode', wire: uint8}
+      # 살아난 맵이다. 지금 있는 인스턴스면 맵을 옮기지 않고 살아난 것이다.
+      # 다른 인스턴스면 ResWorldMove로 승인받았을 때와 같이 로딩하고 ReqWorldMoveCompletion을 보낸다. 거절이면 둘 다 0이다.
+      - {name: map_id, type: uint32}
+      - {name: instance_id, type: uint64}
+      # 맵을 옮기지 않고 살아났을 때 서 있는 좌표다. 다른 인스턴스면 ResWorldMoveCompletion이 알려 주므로 0이다.
+      - {name: x_cm, type: int32}
+      - {name: y_cm, type: int32}

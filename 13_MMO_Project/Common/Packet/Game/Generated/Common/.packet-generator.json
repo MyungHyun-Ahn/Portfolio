@@ -3,7 +3,7 @@
     "IncludePacketAll.g.h": "dcb4af178a7c2c1daab18eb6c4e2402dd45f0314037b2081ffa605f53c8a7fb3",
     "Login/Login.g.h": "fc061db0f9d525ed659e7f1f49a0d835cfeb5850dcd9c17eadaeff5068f599f6",
     "Login/LoginPacketAll.g.h": "a31d7891a0584676f30dc1b32f6d502cf195f8af201385dd2a5b12858287a3a0",
-    "PacketTypes.g.h": "e1753b237c3a8aea9a35389c6d9964c748859b9447a20b6d6d9dbc64e42388bf",
+    "PacketTypes.g.h": "e2a24b4c22790cac002662502f3066d5af87fd6b75bccbe315861c358de0a036",
     "Player/CharacterData.g.h": "dc5b50a0829defe86b694a4749e78fcdb7804ceec15b01bfee3b39753e4e5bb3",
     "Player/MyCharacterStatus.g.h": "d720b895b52b581a11aa67b9177ff8e23607e73a2d3e6ea8970ff66f96602c05",
     "Player/PlayerPacketAll.g.h": "77cfe357e63aef148424f758486a9aa403e60466dcdf114d1bf2bda93a7e0954",
@@ -20,11 +20,12 @@
     "World/MoveStartList.g.h": "b924506872b0b5fa5af22a2ecb54adc5197b1bf52ad1d3072a99004ff7dface5",
     "World/MoveStop.g.h": "5d7dc892b1dded165d4b0ad8b22a277151542377e82174c6778012de6a4374e8",
     "World/MoveSync.g.h": "3a68179079694390a58a7bbf6a36e0b23d1fe96694ddf2f3d8f6daced2b281d5",
+    "World/Revive.g.h": "233e092a16da7b7fd0510f9182f1b58ba5c37540e7f8abd0e4f5dd4f5dc890d8",
     "World/Spawn.g.h": "fd4b5dfff717d90ff6b5f48ed0f9e3e0b35368aed09fbec33a20886dba52cb0f",
     "World/SpawnList.g.h": "73c93e8990fe97992b07898b9174491d20aa005154b9b947af6bf75414ead2b1",
     "World/WorldMove.g.h": "c5ed1335efcf8dbc894e6cbf414a50f348b1778fd25c5d8468dcc7b57209ac40",
     "World/WorldMoveCompletion.g.h": "2f6c896d7de5fe114c20f037fe6ce7ed247752a62c070f51f45267ad94c1528e",
-    "World/WorldPacketAll.g.h": "106020f352f92ad29fbc6cdf6721b2c98783e7c7326e7f68e13baf142f28e1d8"
+    "World/WorldPacketAll.g.h": "2336398f3f9ab17f648258a09aa4955e3e498d23e362c4db117de45d017b40f4"
   },
   "role": "Common",
   "version": 1

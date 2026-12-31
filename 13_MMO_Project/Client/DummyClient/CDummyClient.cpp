@@ -119,7 +119,7 @@ namespace DummyClient
 		}
 		if (m_isGracefulDisconnecting)
 		{
-			if (GetPendingMoveCount() == 0 && m_pendingSkillCount == 0)
+			if (GetPendingMoveCount() == 0 && m_pendingSkillCount == 0 && !IsRevivePending())
 			{
 				Close();
 				return;
@@ -129,6 +129,11 @@ namespace DummyClient
 				Fail("graceful_disconnect_timeout");
 				return;
 			}
+		}
+		// 죽어 있을 때만 보내진다. 마을 부활은 부활 대기 시간이 지나야 하고, 응답을 기다리는 동안에는 다시 보내지 않는다.
+		if (!m_isDraining && !m_isGracefulDisconnecting)
+		{
+			(void)RequestRevive(m_config.m_isRevivedInPlace);
 		}
 		notifyBehaviors(Interface::SUpdateEvent{{}, now});
 	}
@@ -175,7 +180,7 @@ namespace DummyClient
 
 	bool CDummyClient::HasPendingWork() const noexcept
 	{
-		return IsEntering() || (IsReady() && (GetPendingMoveCount() != 0 || m_pendingSkillCount != 0));
+		return IsEntering() || (IsReady() && (GetPendingMoveCount() != 0 || m_pendingSkillCount != 0 || IsRevivePending()));
 	}
 
 	bool CDummyClient::IsReady() const noexcept
@@ -295,6 +300,22 @@ namespace DummyClient
 	void CDummyClient::onSelfDeath() noexcept
 	{
 		++m_stats.m_deaths;
+	}
+
+	void CDummyClient::onReviveResponse(GameData::EResultCode result) noexcept
+	{
+		// 부활 대기 시간은 공용 클라이언트가 지키므로, 거절은 서버의 오류이거나 마을로 옮기지 못한 것이다.
+		if (result != GameData::EResultCode::Success)
+		{
+			Fail("revive_rejected", static_cast<DWORD>(result));
+			return;
+		}
+		++m_stats.m_revives;
+		// 맵을 옮기지 않고 살아났으면 행동을 처음부터 다시 시작한다. 다른 맵에서 살아났으면 입장을 마치고 Ready가 될 때 시작한다.
+		if (GetWorldEntry().GetState() == GameClientLib::CWorldEntryState::EState::Completed)
+		{
+			notifyBehaviors(Interface::SReadyEvent{{}, TClock::now()});
+		}
 	}
 
 	void CDummyClient::onSelfMoveSync(GameCoreLib::Geometry::SCoord2D before, GameCoreLib::Geometry::SCoord2D synced,
@@ -438,6 +459,15 @@ namespace DummyClient
 				return;
 			}
 			break;
+		case EDummyPhase::Ready:
+			// 마을에서 부활하면 로딩으로 넘어간다. 처음 접속했을 때와 같이 마을 입장을 마치고, FIELD_MAP_ID가 있으면 다시 필드로 옮긴다.
+			if (worldState == EWorldState::Loading)
+			{
+				leaveReady();
+				setPhase(EDummyPhase::WorldEntryPending, m_config.m_worldEntryTimeoutMilliseconds);
+				m_pTimeoutReason = "world_entry_timeout";
+			}
+			return;
 		default:
 			return;
 		}

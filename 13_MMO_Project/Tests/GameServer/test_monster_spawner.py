@@ -48,7 +48,8 @@ MAX_HP = {1: 50, 2: 150}
 
 
 def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_seconds=None, skills=(),
-                   check_values=None, global_values=None, monsters_act=False, player_hp=None, monster_skills=None):
+                   check_values=None, global_values=None, monsters_act=False, player_hp=None, monster_skills=None,
+                   is_field_town=False):
     """Copy the game data and replace the placements of the field map with the given spawners.
 
     respawn_seconds replaces the respawn time of every spawner kind to shorten tests that wait for a respawn.
@@ -58,6 +59,7 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
     Monsters stay where they were spawned unless monsters_act is set, so that a test can place its targets.
     player_hp replaces the hp of every character.
     monster_skills replaces the MonsterSkill rows with (monster_id, skill_id, weight).
+    is_field_town makes the field map a town where those who die on it live again.
     """
     if not monsters_act:
         # 한 프레임에 행동할 수 있는 몬스터 수를 0으로 두면 플레이어를 찾지 않고, 맞아도 걷거나 공격하지 않는다.
@@ -70,6 +72,9 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
     map_fields = next(row for row in map_rows if row[0] == '#Field')
     field = next(row for row in map_rows if row[0] == '' and row[map_fields.index('MapId')] == str(FIELD_MAP_ID))
     field[map_fields.index('SectorSizeCm')] = str(sector_size_cm)
+    if is_field_town:
+        field[map_fields.index('MapType')] = 'Town'
+        field[map_fields.index('RespawnMapId')] = str(FIELD_MAP_ID)
     with map_csv.open('w', encoding='utf-8', newline='') as file:
         csv.writer(file).writerows(map_rows)
     if respawn_seconds is not None:

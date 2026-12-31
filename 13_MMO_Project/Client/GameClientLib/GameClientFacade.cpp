@@ -260,6 +260,7 @@ namespace GameClientLib
 				m_upClient->StepSkills(deltaSeconds);
 				m_upClient->Tick();
 				m_upClient->StepApproach();
+				m_upClient->StepRevive();
 				m_upClient->m_pNearby = nullptr;
 				if (m_upClient->m_hasFailed)
 				{

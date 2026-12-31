@@ -1,4 +1,5 @@
 """Independent Net-mode peer for the native GameClient skill fixture."""
+import contextlib
 import os
 from pathlib import Path
 import shutil
@@ -7,14 +8,22 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 from WorldEntryWire import frame, send
 
 # 시험 내내 이동 요청에 답하지 않다가 죽은 뒤에 한꺼번에 거절한다: 80, 80, 90, 90, 90, 60으로 가는 요청.
 PENDING_MOVES = 6
+# 부활 대기 시간과 자동 부활 시간(초). 시험이 짧게 끝나도록 GlobalKey의 5초와 15초 대신 쓴다.
+REVIVE_DELAY_SECONDS, AUTO_REVIVE_SECONDS = 2, 3
 
 
 def fixture_data(path):
     shutil.copytree(os.environ['TEST_CLIENT_DATA'], path)
+    # GlobalKey의 마지막 두 행이 7번과 8번이다. 한 행은 KeyId와, 있는지를 나타내는 1바이트가 앞에 붙은 ClientValue다.
+    keys = path / 'Global/GlobalKey.cdat'
+    rows = keys.read_bytes()
+    assert rows.endswith(struct.pack('<IBIIBI', 7, 1, 5, 8, 1, 15))
+    keys.write_bytes(rows[:-18] + struct.pack('<IBIIBI', 7, 1, REVIVE_DELAY_SECONDS, 8, 1, AUTO_REVIVE_SECONDS))
     skill = path / 'Skill/Skill.cdat'
     data = bytearray(skill.read_bytes())
     # GDAT header, table name, schema hash, row count. A Skill row is 14 uint32 columns, the optional SkillObjectType
@@ -64,6 +73,16 @@ def fixture_data(path):
     extra = ((row, None), (whirlwind, area_effect), (cone, area_effect), (rectangle, area_effect))
     struct.pack_into('<I', data, count_at, count + len(extra))
     skill.write_bytes(data + b''.join(pack_row(skill_row, object_type) + no_effects for skill_row, object_type in extra))
+
+
+def wait_closed(c):
+    """끊으면서 보낸 부활 요청은 버려질 수 있다. 연결 종료는 FIN 또는 RST로 관찰될 수 있다.
+
+    두 경우 모두 호출자가 네이티브 시험의 정상 종료를 별도로 확인한다."""
+    with contextlib.suppress(EOFError, ConnectionResetError):
+        assert frame(c) == struct.pack('<HB', 26, 1)
+        extra = frame(c)
+        raise AssertionError(extra.hex())
 
 
 def exchange(c, bad_area=None):
@@ -156,12 +175,44 @@ def exchange(c, bad_area=None):
     send(c, 'HQIIHQIIQII', 20, 56, 0, 100001, 2, 23, 99, 0, 23, 99, 0)
     for _ in range(PENDING_MOVES):
         send(c, 'HB', 10, 1)
-    # 마지막 응답 이후 추가 데이터는 오류다. 연결 종료는 FIN 또는 RST로 관찰될 수 있다.
-    # 두 경우 모두 호출자가 네이티브 시험의 정상 종료를 별도로 확인한다.
-    try:
-        assert c.recv(1) == b''
-    except ConnectionResetError:
-        pass
+    # 아이템으로 부활한다. 서버가 알려 준 자리에서 걸으면서 스킬을 쓰다가 다시 죽는다.
+    expect('HB', 26, 1)
+    send(c, 'HQI', 24, 23, 100)
+    send(c, 'HBIQii', 27, 0, 7, 111, 60, 20)
+    expect('Hiiii', 9, 90, 14, 60, 20)
+    expect('HIIQiiH', 16, 10, 5, 0, 60, 20, 0)
+    died = time.monotonic()
+    send(c, 'HQIIHQII', 20, 56, 0, 100001, 1, 23, 99, 0)
+    send(c, 'HB', 10, 1)
+    # 자동 부활 시간이 지나면 마을 부활이 한 번 온다. 거절하면 부활 대기 시간이 다시 지난 뒤에 온다.
+    expect('HB', 26, 0)
+    rejected = time.monotonic()
+    assert rejected - died >= AUTO_REVIVE_SECONDS, rejected - died
+    send(c, 'HBIQii', 27, 1, 0, 0, 0, 0)
+    expect('HB', 26, 0)
+    assert time.monotonic() - rejected >= REVIVE_DELAY_SECONDS, time.monotonic() - rejected
+    # 마을에서 부활했다. 그 뒤는 맵 이동과 같다.
+    send(c, 'HBIQii', 27, 0, 1, 222, 0, 0)
+    expect('H', 5)
+    send(c, 'HII', 25, 90, 100)
+    send(c, 'HBQii', 6, 0, 23, 5, 6)
+    # 걷다가 또 죽는다. 클라이언트가 부활을 요청하자마자 끊는다.
+    expect('Hiiii', 9, 90, 14, 5, 6)
+    send(c, 'HQIIHQII', 20, 56, 0, 100001, 1, 23, 99, 0)
+    wait_closed(c)
+
+
+def exchange_again(c):
+    """The same client connects again, dies and asks for a revival again."""
+    assert frame(c) == struct.pack('<HI', 1, 3) + '407'.encode('utf-16le')
+    send(c, 'HBQI', 2, 0, 23, 7)
+    assert frame(c) == struct.pack('<HIQ', 3, 7, 0)
+    send(c, 'HBIQ', 4, 0, 7, 111)
+    assert frame(c) == struct.pack('<H', 5)
+    send(c, 'HII', 25, 90, 100)
+    send(c, 'HBQii', 6, 0, 23, 0, 0)
+    send(c, 'HQIIHQII', 20, 56, 0, 100001, 1, 23, 99, 0)
+    wait_closed(c)
 
 
 if __name__ == '__main__':
@@ -182,8 +233,13 @@ if __name__ == '__main__':
                     with listener.accept()[0] as conn:
                         conn.settimeout(8)
                         exchange(conn, bad_area)
+                    if not bad_area:
+                        with listener.accept()[0] as conn:
+                            conn.settimeout(8)
+                            exchange_again(conn)
                     assert proc.wait(timeout=8) == 0
                 finally:
                     if proc.poll() is None:
                         proc.kill()
-    print('PASS: native Target, AutoTarget whirlwind and fireball skill frames, hooks, movement, stale approvals, visibility and death/despawn; pillar range/IDs, HP and malformed AreaEffect rejection')
+    print('PASS: native Target, AutoTarget whirlwind and fireball skill frames, hooks, movement, stale approvals, visibility, '
+          'death/despawn and revival; pillar range/IDs, HP and malformed AreaEffect rejection')

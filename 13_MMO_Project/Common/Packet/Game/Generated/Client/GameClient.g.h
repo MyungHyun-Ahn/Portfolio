@@ -9,6 +9,7 @@ namespace Game
 	struct SReqSkill;
 	struct SReqMoveStart;
 	struct SReqMoveStop;
+	struct SReqRevive;
 	struct SReqWorldMove;
 	struct SReqWorldMoveCompletion;
 
@@ -24,6 +25,9 @@ namespace Game
 	[[nodiscard]]
 	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqMoveStop(
 		const SReqMoveStop &packet) noexcept;
+	[[nodiscard]]
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqRevive(
+		const SReqRevive &packet) noexcept;
 	[[nodiscard]]
 	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqWorldMove(
 		const SReqWorldMove &packet) noexcept;
@@ -56,6 +60,9 @@ namespace Game
 			std::int32_t clientXCm,
 			std::int32_t clientYCm) noexcept;
 		[[nodiscard]]
+		bool SendReqRevive(
+			std::uint8_t useItem) noexcept;
+		[[nodiscard]]
 		bool SendReqWorldMove(
 			std::uint32_t mapId,
 			std::uint64_t instanceId) noexcept;
@@ -82,6 +89,7 @@ namespace Game
 		bool HandleResMoveStop(const SResMoveStop &packet) noexcept override final;
 		bool HandleNotiMoveStop(const SNotiMoveStop &packet) noexcept override final;
 		bool HandleNotiMoveSync(const SNotiMoveSync &packet) noexcept override final;
+		bool HandleResRevive(const SResRevive &packet) noexcept override final;
 		bool HandleNotiSpawn(const SNotiSpawn &packet) noexcept override final;
 		bool HandleNotiSpawnList(const SNotiSpawnList &packet) noexcept override final;
 		bool HandleResWorldMove(const SResWorldMove &packet) noexcept override final;

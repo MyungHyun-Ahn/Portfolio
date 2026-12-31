@@ -53,11 +53,25 @@ public:
 	{
 		return m_selfMaxHp;
 	}
-	// 내 체력이 0이 된 뒤다. 그동안 이동, 스킬, 맵 이동 요청은 보내지 않고 false를 돌려준다.
+	// 내 체력이 0이 된 뒤부터 부활을 승인받을 때까지다. 그동안 이동, 스킬, 맵 이동 요청은 보내지 않고 false를 돌려준다.
 	bool IsSelfDead() const noexcept
 	{
 		return m_isSelfDead;
 	}
+	// 죽어 있을 때 부활을 요청한다. 응답을 기다리는 동안에는 다시 보내지 않는다. 보내지 않았으면 false다.
+	// - useItem이 true면 부활 아이템을 써서 그 자리에서 바로 살아난다.
+	// - false면 마을의 스폰 좌표에서 살아난다. 죽은 뒤 부활 대기 시간(GlobalKey 7)이 지나야 보낸다.
+	//   마을이 다른 맵이면 승인된 뒤 GetWorldEntry()가 그 맵의 Loading이 되고, 그 뒤는 맵 이동을 승인받았을 때와 같다.
+	// - 거절되면 부활 대기 시간과 자동 부활 시간을 처음부터 다시 잰다.
+	[[nodiscard]]
+	bool RequestRevive(bool useItem) noexcept;
+	// 부활을 요청하고 응답을 기다리는 중인가.
+	bool IsRevivePending() const noexcept
+	{
+		return m_isRevivePending;
+	}
+	// 죽은 뒤 자동 부활 시간(GlobalKey 8)이 되면 마을 부활을 요청한다. 화면이 있는 클라이언트가 매 프레임 부른다.
+	void StepRevive() noexcept;
 	using ELoginState = GameClientLib::CLoginState::EState;
 
 	[[nodiscard]]
@@ -148,6 +162,10 @@ protected:
 	virtual void onSelfDeath() noexcept
 	{
 	}
+	// 부활 응답을 공통 처리한 뒤 부른다. 성공이면 살아났고, 다른 맵의 마을에서 부활했으면 GetWorldEntry()가 그 맵의 Loading이다.
+	virtual void onReviveResponse(GameData::EResultCode) noexcept
+	{
+	}
 	// 내 캐릭터의 보정 통지를 공통 처리한 뒤 부른다. before는 적용 전 로컬 위치, synced는 서버 위치다.
 	// isApplied는 실제로 위치를 고쳤는지다. 미응답 요청이 1건일 때만 고친다.
 	virtual void onSelfMoveSync(GameCoreLib::Geometry::SCoord2D, GameCoreLib::Geometry::SCoord2D, bool) noexcept
@@ -159,6 +177,8 @@ private:
 	void onDisconnect(bool wasConnected, DWORD error) noexcept override final;
 	void resetSelfMovement() noexcept;
 	void startSelfDeath() noexcept;
+	// 떠난 맵에서 가지고 있던 것(본인 이동, 시전, 보이는 객체)을 비운다. 다른 맵을 불러오기 시작할 때 부른다.
+	void clearMapState() noexcept;
 	bool startSelfMove(double x, double y, bool isHeld) noexcept;
 	// start에서 destination까지 한 구간의 이동을 요청한다. 두 점은 정수 cm다.
 	bool requestMoveStart(GameCoreLib::Geometry::SCoord2D start, GameCoreLib::Geometry::SCoord2D destination) noexcept;
@@ -192,6 +212,9 @@ private:
 	std::uint32_t m_selfHp{};
 	std::uint32_t m_selfMaxHp{};
 	bool m_isSelfDead{};
+	bool m_isRevivePending{};
+	// 죽은 것을 안 시각이다. 부활이 거절되면 그때로 바꾼다. 부활 대기 시간과 자동 부활 시간을 여기서부터 잰다.
+	std::chrono::steady_clock::time_point m_reviveTimerStart{};
 	std::uint32_t m_lastSkillRequestId{};
 	double m_characterMoveSpeedCmPerSecond{};
 	const GameCoreLib::Navigation::CNavMesh* m_pNavMesh{};

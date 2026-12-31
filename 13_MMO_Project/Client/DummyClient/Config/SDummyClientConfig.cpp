@@ -163,6 +163,12 @@ namespace DummyClient::Config
 		{
 			return "config_field_map_id_invalid";
 		}
+		DWORD isRevivedInPlace = config.m_isRevivedInPlace ? 1 : 0;
+		if (!LoadNumber(loader, L"REVIVE_IN_PLACE", 0, 1, isRevivedInPlace))
+		{
+			return "config_revive_in_place_invalid";
+		}
+		config.m_isRevivedInPlace = isRevivedInPlace != 0;
 		if (loader.Load(kSection, L"TEST_MODE", &text))
 		{
 			if (text == L"Consistency")

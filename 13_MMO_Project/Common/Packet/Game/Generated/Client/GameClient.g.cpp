@@ -77,6 +77,22 @@ namespace Game
 		return spBuffer;
 	}
 
+	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqRevive(const SReqRevive &packet) noexcept
+	{
+		auto spBuffer = NetworkCommonLib::CSerializableBuffer::MakeShared();
+		if (spBuffer == nullptr)
+		{
+			return nullptr;
+		}
+
+		*spBuffer << static_cast<std::uint16_t>(EPacketType::ReqRevive) << packet;
+		if (!spBuffer->IsValid())
+		{
+			return nullptr;
+		}
+		return spBuffer;
+	}
+
 	std::shared_ptr<NetworkCommonLib::CSerializableBuffer> MakePacketReqWorldMove(const SReqWorldMove &packet) noexcept
 	{
 		auto spBuffer = NetworkCommonLib::CSerializableBuffer::MakeShared();
@@ -176,6 +192,14 @@ namespace Game
 		packet.m_clientXCm = clientXCm;
 		packet.m_clientYCm = clientYCm;
 		return this->sendPacket(MakePacketReqMoveStop(packet));
+	}
+
+	bool GameClient::SendReqRevive(
+		std::uint8_t useItem) noexcept
+	{
+		SReqRevive packet;
+		packet.m_useItem = useItem;
+		return this->sendPacket(MakePacketReqRevive(packet));
 	}
 
 	bool GameClient::SendReqWorldMove(

@@ -129,6 +129,11 @@ namespace
 			m_notiMyCharacterStatus = packet;
 			return true;
 		}
+		bool HandleResRevive(const Game::SResRevive &packet) noexcept override
+		{
+			m_resRevive = packet;
+			return true;
+		}
 		bool HandleResSkill(const Game::SResSkill &packet) noexcept override
 		{
 			++m_skillCalls;
@@ -176,6 +181,7 @@ namespace
 		Game::SNotiMoveSync m_notiMoveSync{};
 		Game::SNotiHpChange m_notiHpChange{};
 		Game::SNotiMyCharacterStatus m_notiMyCharacterStatus{};
+		Game::SResRevive m_resRevive{};
 		int m_skillCalls = 0;
 		Game::SResSkill m_resSkill{};
 		Game::SNotiSkillCast m_notiSkillCast{};
@@ -627,8 +633,23 @@ namespace
 		}
 		stopView >> opcode;
 		Game::SReqMoveStop decodedStop;
-		return opcode == 12 && decodedStop.Deserialize(stopView) && stopView.GetDataSize() == 0 && decodedStop.m_clientXCm == 10 &&
-			decodedStop.m_clientYCm == -20;
+		if (opcode != 12 || !decodedStop.Deserialize(stopView) || stopView.GetDataSize() != 0 || decodedStop.m_clientXCm != 10 ||
+			decodedStop.m_clientYCm != -20)
+		{
+			return false;
+		}
+
+		Game::SReqRevive revive;
+		revive.m_useItem = 1;
+		const auto spRevive = SerializeAndCompare(revive, std::array<unsigned char, 3>{26, 0, 1});
+		CSerializableBufferView reviveView;
+		if (spRevive == nullptr || !ServerNetworkLib::CSession::LoadView(reviveView, *spRevive))
+		{
+			return false;
+		}
+		reviveView >> opcode;
+		Game::SReqRevive decodedRevive;
+		return opcode == 26 && decodedRevive.Deserialize(reviveView) && reviveView.GetDataSize() == 0 && decodedRevive.m_useItem == 1;
 	}
 
 	// 서버가 보내는 이동 응답과 통지를 클라이언트 디스패치로 읽는다.
@@ -717,6 +738,21 @@ namespace
 		const auto spMyStatus = SerializeAndCompare(myStatus, std::array<unsigned char, 10>{25, 0, 80, 0, 0, 0, 0x2c, 0x01, 0, 0});
 		if (spMyStatus == nullptr || !Game::DispatchClientPacket(*spMyStatus, handler) ||
 			handler.m_notiMyCharacterStatus.m_hp != 80 || handler.m_notiMyCharacterStatus.m_maxHp != 300)
+		{
+			return false;
+		}
+
+		Game::SResRevive resRevive;
+		resRevive.m_result = EResultCode::Success;
+		resRevive.m_mapId = 300;
+		resRevive.m_instanceId = kMoveNetEntityId;
+		resRevive.m_xCm = 5;
+		resRevive.m_yCm = -2;
+		const auto spResRevive = SerializeAndCompare(resRevive, std::array<unsigned char, 23>{27, 0,
+			static_cast<unsigned char>(EResultCode::Success), 0x2c, 0x01, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			5, 0, 0, 0, 0xfe, 0xff, 0xff, 0xff});
+		if (spResRevive == nullptr || !Game::DispatchClientPacket(*spResRevive, handler) || handler.m_resRevive.m_mapId != 300 ||
+			handler.m_resRevive.m_instanceId != kMoveNetEntityId || handler.m_resRevive.m_xCm != 5 || handler.m_resRevive.m_yCm != -2)
 		{
 			return false;
 		}

@@ -28,7 +28,7 @@ namespace DummyClient
 		[[nodiscard]]
 		bool CanStartAction() const noexcept;
 
-		// 재접속을 위해 끊을 수 있는가. 죽어 있는 봇도 끊는다. 다시 접속하면 살아난다.
+		// 재접속을 위해 끊을 수 있는가. 죽어서 부활을 기다리는 봇도 끊는다.
 		[[nodiscard]]
 		bool CanDisconnectForReconnect() const noexcept;
 		// 재접속을 위해 끊는다. 정상 종료는 미응답이 0이 된 뒤 Pump에서 닫고, 강제 종료는 바로 닫는다.
@@ -83,6 +83,7 @@ namespace DummyClient
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
 		void onMoveStopResponse(GameData::EResultCode result) noexcept override;
 		void onSelfDeath() noexcept override;
+		void onReviveResponse(GameData::EResultCode result) noexcept override;
 		void onSelfMoveSync(GameCoreLib::Geometry::SCoord2D before, GameCoreLib::Geometry::SCoord2D synced,
 			bool isApplied) noexcept override;
 		void onObservedSpawn(std::uint64_t id, const GameClientLib::SObservedObject &object) noexcept override;

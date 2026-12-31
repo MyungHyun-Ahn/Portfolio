@@ -59,6 +59,10 @@ namespace GameServer::Map
 		// 섹터가 바뀌었으면 섹터를 옮기고, 새로 보게 된 플레이어에게 NotiSpawn, 더 이상 보지 못하는 플레이어에게 NotiDespawn을 보낸다.
 		// oldPosition은 움직이기 전 좌표다. 두 좌표 모두 맵 안이어야 한다(목적지를 맵 안으로 정한 이동).
 		void UpdateObjectSector(const Object::CObject &object, GameCoreLib::Geometry::SCoord2D oldPosition);
+		// 이 맵에 있는 캐릭터를 스폰 좌표로 바로 옮긴다. 담당 워커에서만 호출한다.
+		// 보던 플레이어에게는 사라진 것으로(NotiDespawn), 스폰 좌표가 보이는 플레이어에게는 나타난 것으로(NotiSpawn) 알린다.
+		// 본인에게는 섹터가 바뀌었을 때 달라진 시야를 목록으로 알린다. 새 좌표는 부르는 쪽이 알린다.
+		void MoveToSpawn(Object::Character::CCharacter &character);
 		// ID로 이 맵에 등록된 객체를 찾는다. 없으면 nullptr이다. 반환한 포인터는 부른 자리에서만 쓰고 보관하지 않는다.
 		[[nodiscard]]
 		Object::CObject	*FindObject(NetEntityId netEntityId) const;

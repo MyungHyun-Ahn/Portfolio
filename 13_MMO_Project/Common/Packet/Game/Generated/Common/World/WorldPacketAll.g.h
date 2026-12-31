@@ -12,6 +12,7 @@
 #include "MoveStartList.g.h"
 #include "MoveStop.g.h"
 #include "MoveSync.g.h"
+#include "Revive.g.h"
 #include "Spawn.g.h"
 #include "SpawnList.g.h"
 #include "WorldMove.g.h"

@@ -7,6 +7,7 @@
 #include "Geometry/Shape.h"
 #include "Tables/Common/SkillHitArea.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 
@@ -61,11 +62,76 @@ namespace Game
 		}
 		if (m_worldEntry.GetState() == GameClientLib::CWorldEntryState::EState::Loading)
 		{
-			m_skillState.Clear();
-			resetSelfMovement();
-			m_observedObjects.Clear();
-			onObservedClear();
+			clearMapState();
 		}
+		return true;
+	}
+
+	void GameClient::clearMapState() noexcept
+	{
+		m_skillState.Clear();
+		resetSelfMovement();
+		m_observedObjects.Clear();
+		onObservedClear();
+	}
+
+	bool GameClient::RequestRevive(bool useItem) noexcept
+	{
+		if (!IsConnected() || !m_isSelfDead || m_isRevivePending)
+		{
+			return false;
+		}
+		const std::chrono::seconds reviveDelay(GameData::Client::Global::CGlobalKeyTable::GetReviveDelaySeconds());
+		if (!useItem && std::chrono::steady_clock::now() < m_reviveTimerStart + reviveDelay)
+		{
+			return false;
+		}
+		if (!SendReqRevive(useItem ? 1 : 0))
+		{
+			return false;
+		}
+		m_isRevivePending = true;
+		return true;
+	}
+
+	void GameClient::StepRevive() noexcept
+	{
+		// 살아 있거나 응답을 기다리는 중이면 RequestRevive가 보내지 않는다.
+		const std::chrono::seconds autoReviveDelay(GameData::Client::Global::CGlobalKeyTable::GetAutoReviveSeconds());
+		if (std::chrono::steady_clock::now() >= m_reviveTimerStart + autoReviveDelay)
+		{
+			(void)RequestRevive(false);
+		}
+	}
+
+	bool GameClient::HandleResRevive(const SResRevive& packet) noexcept
+	{
+		if (!m_isRevivePending)
+		{
+			return false;
+		}
+		m_isRevivePending = false;
+		if (packet.m_result != GameData::EResultCode::Success)
+		{
+			// 시간을 처음부터 다시 잰다. 그대로 두면 자동 부활을 거절당할 때마다 바로 다시 요청한다.
+			m_reviveTimerStart = std::chrono::steady_clock::now();
+			onReviveResponse(packet.m_result);
+			return true;
+		}
+
+		m_isSelfDead = false;
+		// 다른 맵이면 맵 이동을 승인받았을 때와 같이 로딩부터 하고, 체력과 좌표는 입장하면서 받는다.
+		// 같은 맵이면 받은 좌표에 선다. 체력은 이 응답보다 먼저 온 NotiHpChange로 받았다.
+		if (packet.m_instanceId != m_worldEntry.GetInstanceId())
+		{
+			m_worldEntry.StartLoading(packet.m_mapId, packet.m_instanceId);
+			clearMapState();
+		}
+		else
+		{
+			m_selfMovement->StopAt(GameCoreLib::Geometry::ToCoord2D({packet.m_xCm, packet.m_yCm}));
+		}
+		onReviveResponse(packet.m_result);
 		return true;
 	}
 
@@ -842,6 +908,7 @@ namespace Game
 	void GameClient::startSelfDeath() noexcept
 	{
 		m_isSelfDead = true;
+		m_reviveTimerStart = std::chrono::steady_clock::now();
 		CancelApproach();
 		m_skillState.Clear();
 		if (m_selfMovement)
@@ -858,6 +925,7 @@ namespace Game
 		m_selfHp = 0;
 		m_selfMaxHp = 0;
 		m_isSelfDead = false;
+		m_isRevivePending = false;
 		m_skillState = {};
 		m_lastSkillRequestId = 0;
 		m_loginState = {};

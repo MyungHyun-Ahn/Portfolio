@@ -26,6 +26,7 @@ namespace Game
 	struct SResMoveStop;
 	struct SNotiMoveStop;
 	struct SNotiMoveSync;
+	struct SResRevive;
 	struct SNotiSpawn;
 	struct SNotiSpawnList;
 	struct SResWorldMove;
@@ -47,6 +48,7 @@ namespace Game
 			std::same_as<TPacket, SResMoveStop> ||
 			std::same_as<TPacket, SNotiMoveStop> ||
 			std::same_as<TPacket, SNotiMoveSync> ||
+			std::same_as<TPacket, SResRevive> ||
 			std::same_as<TPacket, SNotiSpawn> ||
 			std::same_as<TPacket, SNotiSpawnList> ||
 			std::same_as<TPacket, SResWorldMove> ||
@@ -128,6 +130,13 @@ namespace Game
 	[[nodiscard]]
 	ServerNetworkLib::SendPacketPtr MakePacketNotiMoveSync(
 		std::uint64_t netEntityId,
+		std::int32_t xCm,
+		std::int32_t yCm) noexcept;
+	[[nodiscard]]
+	ServerNetworkLib::SendPacketPtr MakePacketResRevive(
+		::GameData::EResultCode result,
+		std::uint32_t mapId,
+		std::uint64_t instanceId,
 		std::int32_t xCm,
 		std::int32_t yCm) noexcept;
 	[[nodiscard]]
@@ -226,6 +235,13 @@ namespace Game
 		bool SendNotiMoveSync(
 			UINT64 sessionId,
 			std::uint64_t netEntityId,
+			std::int32_t xCm,
+			std::int32_t yCm) noexcept;
+		bool SendResRevive(
+			UINT64 sessionId,
+			::GameData::EResultCode result,
+			std::uint32_t mapId,
+			std::uint64_t instanceId,
 			std::int32_t xCm,
 			std::int32_t yCm) noexcept;
 		bool SendNotiSpawn(

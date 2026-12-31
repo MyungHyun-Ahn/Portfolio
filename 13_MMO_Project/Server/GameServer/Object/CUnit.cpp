@@ -56,6 +56,14 @@ namespace GameServer::Object
 		}
 
 		m_hp += restoredHp;
+
+		// 다른 맵의 마을에서 부활할 때는 맵에 등록되기 전에 채운다.
+		// - 보는 사람이 없으므로 알리지 않는다.
+		if (GetMap() == nullptr)
+		{
+			return;
+		}
+
 		GetMap()->SendToPlayersInView(GetPosition(), Game::MakePacketNotiHpChange(static_cast<uint64>(GetNetEntityId()), m_hp));
 	}
 

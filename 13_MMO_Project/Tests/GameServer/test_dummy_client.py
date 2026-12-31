@@ -6,7 +6,9 @@
    seconds. Counts differ per run, so only the outcome (no failures, everyone ready) is checked.
 3. Hunt: bots enter the field, walk to the monsters in view and use the configured skills, both on monsters at the
    entry point and on monsters out of skill range. A fake server moves the target to check how a bot follows it.
-4. Death: a bot that died sends nothing more, and a move refused because of that is not a failure. It lives again after a reconnect.
+4. Death: a bot that died does not act, and a move refused because of that is not a failure. It lives again after a reconnect.
+5. Revival: a bot revives in the town and goes back to the field, or revives where it fell. A refused or unanswered revival is a failure.
+   Bots that see another one revive at the spawn position of the same map do not take it for a walk that went wrong.
 
 Usage: python test_dummy_client.py Debug|Release (build MMO_Server.sln and MMO_Dummy.sln first)
 """
@@ -36,6 +38,8 @@ FIELD_SELF_ENTITY = 9000000056
 FIELD_MAP_ID = 2
 # 사냥 봇은 시험이 끝날 때까지 죽지 않을 체력을, 사망 시험의 봇은 한 번 물리면 죽는 체력을 준다.
 STURDY_HP, FRAIL_HP = 1000000, 3
+# 입장 좌표에서 보이지만 봇이 걸어가야 만나는 스포너다. 봇은 입장 좌표에서 화면 오차 한도(300 cm)보다 멀리 떨어진 곳에서 죽는다.
+AHEAD = (200003, 0, 1500, 0)
 # 베기(1번 스킬)의 사거리(cm)다. 베기만 쓰는 사냥 봇은 대상이 이보다 멀어지면 따라간다.
 SLASH_REACH_CM = 250
 # 따라가기 시험: 봇과 같은 자리의 몬스터가 사거리 안에서 한 번, 사거리 밖으로 한 번 움직인다.
@@ -75,8 +79,9 @@ def walk_monster(peer, start, destination):
 class FakeServer:
     """Serves one bot: normal login and world entry, then the wrong response chosen by `mode`."""
 
-    def __init__(self, mode):
+    def __init__(self, mode, connections=1):
         self.mode = mode
+        self.connections = connections
         # 사냥 시험에서 받은 요청: (종류, 이동의 목적지나 스킬 ID, 받은 시각)
         self.requests = []
         self.listener = socket.create_server(('127.0.0.1', 0))
@@ -86,6 +91,13 @@ class FakeServer:
         self.thread.start()
 
     def serve(self):
+        try:
+            for _ in range(self.connections):
+                self.serve_connection()
+        finally:
+            self.listener.close()
+
+    def serve_connection(self):
         try:
             peer, _ = self.listener.accept()
             with peer:
@@ -125,6 +137,13 @@ class FakeServer:
                             walk_monster(peer, MEET_FROM, (0, 0))
                     elif opcode == 12:
                         send(peer, 'HB', 13, 0)
+                    elif opcode == 26:
+                        self.requests.append(('revive', body[2], time.monotonic()))
+                        if self.mode == 'revive_rejected':
+                            send(peer, 'HBIQii', 27, 1, 0, 0, 0, 0)
+                        elif self.mode == 'revive_in_place':
+                            send(peer, 'HQI', 24, SELF_ENTITY, 100)
+                            send(peer, 'HBIQii', 27, 0, map_id, 9000000000 + map_id, 1000, 1000)
                     elif opcode == 16 and self.mode.startswith('hunt_'):
                         request_id, skill_id = struct.unpack_from('<II', body, 2)
                         send(peer, 'HBIIii', 17, 5, request_id, skill_id, 0, 0)
@@ -142,8 +161,6 @@ class FakeServer:
                         send(peer, 'HBIIii', 17, 5, request_id + 1, skill_id, 0, 0)
         except (EOFError, OSError):
             pass
-        finally:
-            self.listener.close()
 
     def after_entry(self, peer):
         if self.mode == 'view_duplicate_spawn':
@@ -166,7 +183,7 @@ class FakeServer:
     def answer_move(self, peer):
         if self.mode == 'move_start_rejected':
             send(peer, 'HB', 10, 1)
-        elif self.mode == 'death':
+        elif self.mode == 'death' or (self.mode.startswith('revive_') and len(self.requests) == 1):
             # 이동 요청이 도착하기 전에 죽었다. 체력 0, 거절 순서로 온다.
             send(peer, 'HQIIHQII', 20, MONSTER_ENTITY, 0, 100001, 1, SELF_ENTITY, 100, 0)
             send(peer, 'HB', 10, 1)
@@ -240,7 +257,7 @@ def check_failure_paths(workspace, base_config):
     assert summary['view']['spawns'] == {'bot': 1, 'human': 1, 'monster': 0}, summary['view']['spawns']
     print('PASS fake server normal', flush=True)
 
-    # 죽은 뒤에 온 거절은 실패가 아니다. 살아 있을 때의 거절은 위의 move_start_rejected처럼 실패다. 죽은 봇은 더 요청하지 않는다.
+    # 죽은 뒤에 온 거절은 실패가 아니다. 살아 있을 때의 거절은 위의 move_start_rejected처럼 실패다. 죽은 봇은 부활할 때까지 움직이지 않는다.
     server = FakeServer('death')
     exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=2000,
                                    IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
@@ -250,6 +267,37 @@ def check_failure_paths(workspace, base_config):
     assert exit_code == 0 and summary['failure_count'] == 0 and summary['deaths'] == 1, summary['failures']
     assert (move['requested'], move['responded'], move['rejected'], move['rejected_by_death']) == (1, 1, 0, 1), move
     print('PASS fake server death', flush=True)
+
+    # 부활 거절은 실패다. 부활 대기 시간은 더미가 지키므로 서버가 거절할 까닭이 없다.
+    # 제자리 부활이면 그 자리에서 하던 행동을 다시 시작한다.
+    for mode, expected_exit in (('revive_rejected', 1), ('revive_in_place', 0)):
+        server = FakeServer(mode)
+        exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=3000,
+                                       IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
+                                       DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=0, REVIVE_IN_PLACE=1)
+        server.thread.join(10)
+        failures = [failure['reason'] for failure in summary['failures']]
+        kinds = [(kind, value) if kind == 'revive' else kind for kind, value, _ in server.requests]
+        assert exit_code == expected_exit and failures[:1] == (['revive_rejected'] if expected_exit else []), (mode, exit_code, failures)
+        assert kinds[:2] == ['move', ('revive', 1)] and summary['settings']['revive_in_place'], (mode, kinds)
+        assert summary['deaths'] == 1 and summary['revives'] == 1 - expected_exit, (mode, summary['deaths'], summary['revives'])
+        assert ('move' in kinds[2:]) == (mode == 'revive_in_place') and kinds.count(('revive', 1)) == 1, (mode, kinds)
+        print(f'PASS fake server {mode}', flush=True)
+
+    # 부활 응답이 오지 않아도 실패다. 실행을 끝낼 때와 재접속하려고 끊을 때 모두 응답을 기다린다.
+    graceful = {'DISCONNECT_COUNT_PER_INTERVAL': 1, 'DISCONNECT_INTERVAL_MS': 1000, 'DISCONNECT_MODE': 'Graceful'}
+    # 재접속을 켜면 봇은 처음 들어오자마자 한 번 끊는다. 부활은 다시 접속한 뒤에 요청한다.
+    for settings, connections, reason in (({'DISCONNECT_COUNT_PER_INTERVAL': 0}, 1, 'drain_timeout'),
+                                          (graceful, 2, 'graceful_disconnect_timeout')):
+        server = FakeServer('revive_missing', connections)
+        exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=3000,
+                                       IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000, FIELD_MAP_ID=0,
+                                       REVIVE_IN_PLACE=1, **settings)
+        server.thread.join(10)
+        failures = [failure['reason'] for failure in summary['failures']]
+        assert [kind for kind, *_ in server.requests] == ['move', 'revive'], (reason, server.requests)
+        assert exit_code == 1 and failures[:1] == [reason], (reason, exit_code, failures)
+        print(f'PASS failure path revive response missing: {reason}', flush=True)
 
     # TEST_MODE: 화면 오차 초과는 품질 실패다. Consistency는 실패로 끝내고, Load는 세기만 하고 계속한다.
     for test_mode, expected_exit in (('Consistency', 1), ('Load', 0)):
@@ -393,7 +441,34 @@ def check_moved_again(log):
     assert moved_again, (connections, died, arrived)
 
 
-def check_real_server(configuration, workspace, base_config, field=False, hunt=None, player_hp=STURDY_HP):
+def check_revive(summary, log, in_place):
+    """A bot that died lives again, goes back to the monsters and dies there again."""
+    entered = log.count('event=world_entered ')
+    # 끝날 때 죽어 있거나 마을로 가는 중일 수 있어 사망이 하나 더 많을 수 있다.
+    assert summary['revives'] == log.count('event=character_revived ') and summary['revives'] in (summary['deaths'] - 1, summary['deaths'])
+    assert summary['deaths'] >= 2 and summary['deaths'] == log.count('event=character_died '), summary['deaths']
+    # 처음 들어올 때 마을과 필드에 한 번씩 들어간다. 마을에서 부활하면 그때마다 두 번 더 들어간다.
+    assert entered == 2 if in_place else entered > 2 and entered == 2 + 2 * summary['revives'], (entered, summary['revives'])
+    arrived = [at for at in range(len(log)) if log.startswith('event=move_arrived ', at)]
+    assert arrived and arrived[-1] > log.index('event=character_revived '), 'the bot walks again after it revived'
+    print(f"PASS real server revive {'in place' if in_place else 'in town'} deaths={summary['deaths']} revives={summary['revives']} "
+          f'entries={entered}', flush=True)
+
+
+def check_revive_in_same_town(summary, log, bots):
+    """Bots that died in the town they live again in stay on the map, and the others see them there without an error."""
+    # 하나만 살아나도 나머지 둘이 본다.
+    assert summary['revives'] == log.count('event=character_revived ') > 0, summary['revives']
+    entered = log.count('event=world_entered ')
+    assert entered == 2 * bots, (entered, bots)
+    drift = summary['view']['observer_drift_cm']
+    assert drift['count'] > 0 and drift['exceeded'] == 0, drift
+    print(f"PASS real server revive in same town bots={bots} deaths={summary['deaths']} revives={summary['revives']} "
+          f"drift_max={drift['max']}", flush=True)
+
+
+def check_real_server(configuration, workspace, base_config, field=False, hunt=None, player_hp=STURDY_HP, revive=None):
+    """revive is None (the bot reconnects before it could revive), 'town', 'place' or 'same_town' (the field is the town it revives in)."""
     executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
     port = free_port()
     config = executable.with_name('Config.conf').read_text(encoding='utf-16')
@@ -401,6 +476,8 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
     assert replaced == 1
     dies = player_hp == FRAIL_HP
     name = f'server_hunt_{hunt}' if hunt else 'server_death' if dies else 'server_field' if field else 'server'
+    if revive:
+        name = f'server_revive_{revive}'
     server_dir = workspace / name
     server_dir.mkdir()
     settings = {}
@@ -410,6 +487,9 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
         # 기본 섹터(300 cm)로는 시야 밖이므로 섹터를 1000 cm로 키워 입장 자리에서 보이게 한다.
         if hunt == 'far':
             data = create_fixture(workspace / f'{name}_fixture', (FAR,), sector_size_cm=1000, monsters_act=True, player_hp=player_hp)
+        elif revive == 'same_town':
+            data = create_fixture(workspace / f'{name}_fixture', (AHEAD,), sector_size_cm=1000, monsters_act=True, player_hp=player_hp,
+                                  is_field_town=True)
         else:
             data = create_fixture(workspace / f'{name}_fixture', (NEAR,), monsters_act=True, player_hp=player_hp)
         shutil.copy2(executable, server_dir / executable.name)
@@ -422,6 +502,13 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
         # 몬스터 옆에서 쉬지 않고 걸어서, 걷다가 죽거나 죽기 직전에 이동을 요청하게 한다. 멀리 걸으면 물기를 피해 죽지 않는다.
         settings.update({'IDLE_MIN_MS': 0, 'IDLE_MAX_MS': 100, 'AREA_RADIUS_CM': 100, 'DISCONNECT_INTERVAL_MS': 2000,
                          'RUN_DURATION_MS': 10000})
+    if revive:
+        # 재접속하지 않고 부활로만 살아난다. 마을 부활은 5초를 기다리고 필드까지 다시 가므로 두 번 죽을 시간을 준다.
+        settings.update({'DISCONNECT_COUNT_PER_INTERVAL': 0, 'REVIVE_IN_PLACE': int(revive == 'place'),
+                         'RUN_DURATION_MS': 20000 if revive == 'town' else 8000})
+    if revive == 'same_town':
+        # 봇 셋이 몬스터에게 걸어가서 베다가 죽고, 5초 뒤 입장 좌표에서 살아나는 서로를 본다.
+        settings.update({'Move.ENABLED': 0, 'Hunt.ENABLED': 1, 'SKILL_IDS': 1, 'RUN_DURATION_MS': 14000})
     if hunt:
         # 사냥 봇은 재접속 없이 필드의 몬스터 넷(체력 합 300)을 잡는다. 이동은 사냥이 대상에게 걸어갈 때만 보낸다.
         # 가까운 사냥(near)은 꿰뚫기(4타, 하이에나에게 타당 10)만 쓴다. 체력 50인 하이에나는 두 번째 시전의 첫 타에 죽으므로
@@ -442,7 +529,7 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
             while f'event=game_server_ready port={port} |' not in log_path.read_text(encoding='utf-8', errors='replace'):
                 assert server.poll() is None and time.monotonic() < deadline, 'GameServer did not start'
                 time.sleep(0.05)
-            client_count = 1 if dies else 3
+            client_count = 1 if dies and revive != 'same_town' else 3
             exit_code, summary = run_dummy(workspace, base_config, **{
                 'PORT': port, 'CLIENT_COUNT': client_count, 'APP_WORKER_COUNT': 2, 'RUN_DURATION_MS': 8000,
                 'DISCONNECT_INTERVAL_MS': 1000, 'DISCONNECT_COUNT_PER_INTERVAL': 1, 'DISCONNECT_MODE': 'Mixed', **settings})
@@ -453,6 +540,12 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
     reconnect = summary['reconnect']
     assert reconnect['first_ready'] == client_count, reconnect
     log = log_path.read_text(encoding='utf-8', errors='replace')
+    if revive == 'same_town':
+        check_revive_in_same_town(summary, log, client_count)
+        return
+    if revive:
+        check_revive(summary, log, revive == 'place')
+        return
     server_deaths = log.count('event=character_died')
     if dies:
         # 강제로 끊긴 봇은 자기가 죽은 것을 받지 못할 수 있다.
@@ -525,10 +618,13 @@ def main():
             check_real_server(configuration, workspace, base_config)
             check_real_server(configuration, workspace, base_config, field=True)
             check_real_server(configuration, workspace, base_config, field=True, player_hp=FRAIL_HP)
+            for revive in ('town', 'place', 'same_town'):
+                check_real_server(configuration, workspace, base_config, field=True, player_hp=FRAIL_HP, revive=revive)
             for hunt in (*SINGLE_SKILL_HUNTS, 'far'):
                 check_real_server(configuration, workspace, base_config, field=True, hunt=hunt)
         except Exception:
-            for name in ('server', 'server_field', 'server_death', *(f'server_hunt_{hunt}' for hunt in (*SINGLE_SKILL_HUNTS, 'far'))):
+            for name in ('server', 'server_field', 'server_death', 'server_revive_town', 'server_revive_place', 'server_revive_same_town',
+                         *(f'server_hunt_{hunt}' for hunt in (*SINGLE_SKILL_HUNTS, 'far'))):
                 log = workspace / name / 'server.log'
                 if log.is_file():
                     print(log.read_text(encoding='utf-8', errors='replace')[-4000:], file=sys.stderr)

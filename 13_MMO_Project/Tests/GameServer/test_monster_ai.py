@@ -1,5 +1,6 @@
 """Exercise the monster AI: which player a monster chases, which skill it picks, how it walks there, where it stands,
-how it attacks, what happens to a player it brings down, when it goes home and heals there, and the cap on actions per frame.
+how it attacks, what happens to a player it brings down and how that player revives, when it goes home and heals there,
+and the cap on actions per frame.
 
 A monster sends nothing when it picks a target, so that part is read from the server log. Walking and attacks are read from the packets
 of a player.
@@ -18,7 +19,8 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from net_frame import NOTI_DESPAWN, NOTI_MOVE_START, NOTI_SPAWN, RES_WORLD_MOVE_COMPLETION, read_frame
+from net_frame import (NOTI_DESPAWN, NOTI_MOVE_START, NOTI_SPAWN, RES_WORLD_MOVE_COMPLETION, encode_frame, get_my_status,
+                       read_frame)
 from test_login import ROOT, completion_frame, connect, read_login, send_login, world_move_frame
 from test_monster_spawner import MAX_MONSTER_ACTIONS_KEY, create_fixture, wait_spawn_logs, write_config
 from test_move_validation import distance_to_path
@@ -35,7 +37,10 @@ NOTI_SKILL_CAST = 18
 NOTI_SKILL = 19
 NOTI_SKILL_HIT = 20
 NOTI_HP_CHANGE = 24
+REQ_REVIVE, RES_REVIVE = 26, 27
 SUCCESS, REJECTED = 0, 1
+# 거절한 부활 응답(ResRevive)이다. 결과 뒤의 맵, 인스턴스, 좌표는 모두 0이다.
+REVIVE_REJECTED = (REJECTED, 0, 0, 0, 0)
 CHARACTER_TYPE, MONSTER_TYPE = 1, 2
 SPAWN = (0, 0)
 # 실제 Map 표와 같은 섹터 크기다. 아래 좌표는 모두 입장 좌표의 시야 안이라, 플레이어가 있으면 몬스터가 활성이다.
@@ -63,6 +68,13 @@ MONSTER_STEP_CM = 20
 # GlobalKey의 행동 간격(ms)이다. 따로 바꾸지 않은 시험은 실제 값(500)을 쓴다.
 MONSTER_ACTION_INTERVAL_KEY = 3
 ACTION_INTERVAL_SECONDS = 0.5
+# GlobalKey의 부활 대기 시간(초)이다. 마을 부활 시험만 짧게 바꾸고, 나머지는 실제 값(5)을 쓴다.
+REVIVE_DELAY_KEY = 7
+REVIVE_DELAY_SECONDS = 2
+# 물기 한 번에 죽는 플레이어의 체력이다.
+FRAIL_HP = 3
+# 한 배치의 네 마리가 한 번씩 물어야 죽는 체력이다. 하이에나 3마리는 3씩, 우두머리는 10을 깎는다.
+FOUR_BITES_HP = 19
 # 인식 범위 800 + 플레이어의 몸 반지름 42. 몸이 범위에 걸치면 알아챈다.
 DETECT_CM = 842
 INSIDE = (200801, DETECT_CM, 0, 0)
@@ -117,6 +129,9 @@ OBSERVER_COUNT = 16
 PLAYER_STEP_CM = 22.5
 # 섹터 시험: 섹터 300 cm, 조회 반경 1이라 플레이어는 자기 섹터와 양옆만 본다.
 NARROW_SECTOR_SIZE_CM = 300
+# 맵을 옮기지 않는 마을 부활: 시야가 가로세로 3칸(1500 cm)이라, 무리에게 죽는 곳과 입장 좌표에서 서로가 보이지 않는다.
+SAME_TOWN_SECTOR_SIZE_CM = 500
+AHEAD = (200850, 0, 1900, 0)
 
 
 class Player:
@@ -131,8 +146,12 @@ class Player:
         # 가장 최근에 받은 패킷과, 다른 캐릭터가 나타났을 때의 (좌표, 이동 중인지, 체력).
         self.body = b''
         self.characters = {}
-        # 내 스킬의 타격.
+        # 내 스킬의 타격, 내가 받은 체력 변화(NotiHpChange), 다른 캐릭터의 체력 변화.
         self.own_hits = []
+        self.own_healths = []
+        self.healths = {}
+        # 마지막으로 옮겨 간 맵 인스턴스.
+        self.instance = None
         # 몬스터마다 받은 것을 모두 모은다. 시야를 벗어나도 지우지 않는다.
         self.tracks = {}
         # 몬스터의 시전(cast), 발동(fire), 타격(hit)을 받은 순서대로 모은다.
@@ -157,6 +176,7 @@ class Player:
         while struct.unpack_from('<H', body := read_frame(self.peer))[0] != RES_WORLD_MOVE:
             pass
         assert body[2] == 0
+        self.instance = struct.unpack_from('<Q', body, 7)[0]
         self.entity, self.position, self.visible = None, SPAWN, {}
         self.complete()
 
@@ -192,9 +212,14 @@ class Player:
             return
 
         entity = struct.unpack_from('<Q', body, 2)[0]
+        if opcode == NOTI_HP_CHANGE and entity == self.entity:
+            self.own_healths.append(struct.unpack_from('<I', body, 10)[0])
+            return
         assert entity in self.visible, f'opcode {opcode} for {entity}, which is not in view'
         if opcode == NOTI_DESPAWN:
             del self.visible[entity]
+        elif opcode == NOTI_HP_CHANGE and self.visible[entity] == CHARACTER_TYPE:
+            self.healths.setdefault(entity, []).append(struct.unpack_from('<I', body, 10)[0])
         elif self.visible[entity] == MONSTER_TYPE:
             track = self.tracks[entity]
             if opcode == NOTI_MOVE_START:
@@ -289,6 +314,11 @@ class Player:
 
     def start_walk(self, target):
         self.peer.sendall(move_start_frame(target, self.position))
+
+    def revive(self, *use_items):
+        """Ask to live again, once for each use_item, all in one send. Return (result, map ID, map instance, x, y) of each."""
+        self.peer.sendall(b''.join(encode_frame(struct.pack('<HB', REQ_REVIVE, use_item)) for use_item in use_items))
+        return [struct.unpack('<BIQii', self.wait_for(RES_REVIVE)) for _ in use_items]
 
     def shoot(self, target, request_id=1):
         self.peer.sendall(skill_frame(request_id, SHOT, target, (0, 0), []))
@@ -965,11 +995,15 @@ def run_sectors(executable, workspace, data):
         ahead.pump(0.3)
         assert not behind.visible.keys() & monsters.keys(), 'monsters leave the view of the player behind'
         assert ahead.visible.keys() >= monsters.keys(), 'monsters enter the view of the player ahead'
+        walking = 0
         for monster, at in standing.items():
-            # 걷는 중에 시야에 들어왔으므로 스폰에 목적지가 실려 온다. 그 뒤의 이동까지 따라가면 서 있는 자리가 같다.
+            # 걷는 중에 시야에 들어오면 스폰에 목적지가 실려 온다. 그 뒤의 이동까지 따라가면 서 있는 자리가 같다.
+            # 섹터를 넘는 걸음에 목적지에 닿은 몬스터는 서 있는 채로 온다. 거의 닿았으면 반올림한 목적지가 지금 자리와 같다.
             (position, destination), = ahead.tracks[monster].spawns
-            assert destination is not None and destination[0] < position[0], ahead.tracks[monster]
+            assert destination is None or destination[0] <= position[0], ahead.tracks[monster]
             assert ahead.tracks[monster].position == at
+            walking += destination is not None and destination[0] < position[0]
+        assert walking, 'at least one monster enters the view while walking'
         assert server.targets() == {monster: [target.entity] for monster in monsters}
     print(f'PASS: {executable.parent.parent.name}: monsters cross sectors, despawn behind and spawn ahead while walking')
 
@@ -1208,6 +1242,129 @@ def run_fallen_caster(executable, workspace, data):
     print(f'PASS: {executable.parent.parent.name}: a cast dies with its caster, a placed area hits {len(after)} more times')
 
 
+def run_revive_in_place(executable, workspace, data):
+    """With the item a player lives again at once where it fell. It walks and casts again, and the monsters come back for it."""
+    with running(executable, workspace, data) as server, server.enter() as watcher, server.enter() as player:
+        server.monsters(FAR)
+        # 살아 있으면 부활하지 않는다.
+        assert player.revive(0, 1) == [REVIVE_REJECTED] * 2
+        player.start_walk((0, 2400))
+        hit = player.next_attack('hit')
+        assert (hit.target, hit.hp) == (player.entity, 0), hit
+        player.position = struct.unpack('<ii', watcher.wait_for(NOTI_MOVE_STOP, player.entity)[8:])
+        # 쫓던 몬스터가 모두 돌아선 뒤에 살아난다. 그래야 다음에 맞는 것이 다시 쫓아와서 때린 것이다.
+        server.wait(lambda: server.returns() == server.targets().keys(), 'nobody chases the dead')
+
+        # use_item은 0과 1만 쓴다.
+        assert player.revive(2, 255) == [REVIVE_REJECTED] * 2
+        # 부활 대기 시간(5초)이 지나기 전이다.
+        assert player.revive(1) == [(SUCCESS, FIELD_MAP_ID, server.channel, *player.position)] and time.time() < hit.at + 5
+        assert player.own_healths == [FRAIL_HP], player.own_healths
+        assert struct.unpack('<QI', watcher.wait_for(NOTI_HP_CHANGE, player.entity)) == (player.entity, FRAIL_HP)
+        player.start_walk((0, 2400))
+        player.peer.sendall(skill_frame(1, LONG_CAST, 0, player.position, []))
+        results = [player.wait_for(opcode)[0] for opcode in (RES_MOVE_START, RES_SKILL)]
+        assert results == [SUCCESS, SUCCESS], results
+        hit = player.next_attack('hit')
+        assert (hit.target, hit.hp) == (player.entity, 0), hit
+        assert server.targets()[hit.monster] == [player.entity] * 2, server.targets()
+    print(f'PASS: {executable.parent.parent.name}: a player lives again at {player.position} and is chased again')
+
+
+def run_revive_unlocked(executable, workspace, data):
+    """The move lock of what a player was casting ends with its death. It walks as soon as it lives again."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        monsters = server.monsters(NEAR)
+        # 네 마리가 0.5초 안에 물기를 시작하고, 물기는 1초 뒤에 맞는다. 2초짜리 이동 잠금은 죽을 때 0.5초쯤 남아 있다.
+        # 모두 물고 난 뒤에 죽으므로, 살아난 직후에는 물리지 않는다.
+        player.next_attack('cast')
+        player.peer.sendall(skill_frame(1, LONG_CAST, 0, SPAWN, []))
+        assert player.wait_for(RES_SKILL)[0] == SUCCESS
+        while not any(event.kind == 'hit' and event.hp == 0 for event in player.attacks):
+            player.receive()
+        bites = [event.monster for event in player.attacks if event.kind == 'hit']
+        assert sorted(bites) == sorted(monsters), bites
+        assert player.revive(1) == [(SUCCESS, FIELD_MAP_ID, server.channel, *SPAWN)]
+        player.start_walk((-400, 0))
+        assert player.wait_for(RES_MOVE_START)[0] == SUCCESS
+    print(f'PASS: {executable.parent.parent.name}: a player that died casting walks as soon as it lives again')
+
+
+def run_revive_in_town(executable, workspace, data):
+    """Without the item a player waits, then starts over in the town of the map it died on."""
+    with running(executable, workspace, data) as server, server.enter() as townsman, server.enter() as watcher, server.enter() as player:
+        server.monsters(FAR)
+        townsman.move_to(TOWN_MAP_ID)
+        player.start_walk((0, 2400))
+        hit = player.next_attack('hit')
+        assert (hit.target, hit.hp) == (player.entity, 0), hit
+
+        # 부활 대기 시간은 서버가 죽인 때부터 잰다. 받은 때(hit.at)는 그보다 늦으므로 대기 시간이 지나면 반드시 받아 준다.
+        time.sleep(hit.at + REVIVE_DELAY_SECONDS - 0.3 - time.time())
+        assert player.revive(0) == [REVIVE_REJECTED]
+        time.sleep(hit.at + REVIVE_DELAY_SECONDS - time.time())
+        # 입장을 마치기 전에는 아직 죽어 있지만 다시 부활하지 않는다. 붙어 온 요청은 이미 마을이 처리한다.
+        assert player.revive(0, 0, 1) == [(SUCCESS, TOWN_MAP_ID, townsman.instance, 0, 0), *[REVIVE_REJECTED] * 2]
+
+        # 원래 맵에서는 쓰러진 채로 사라진다.
+        watcher.wait_for(NOTI_DESPAWN, player.entity)
+        assert player.entity not in watcher.healths, watcher.healths
+
+        # 마을에는 가득 찬 체력으로 들어온다. 같은 캐릭터라 ID는 그대로다.
+        entity, player.entity, player.visible = player.entity, None, {}
+        player.complete()
+        assert player.entity == entity and get_my_status(player.peer) == (FRAIL_HP, FRAIL_HP), get_my_status(player.peer)
+        townsman.pump(0.5)
+        assert townsman.characters[entity] == (SPAWN, False, FRAIL_HP), townsman.characters
+
+        # 마을에서 걷고, 다시 사냥터로 간다. 살아서 옮길 때는 체력을 채우지 않으므로 한 번만 살아난다.
+        player.position = SPAWN
+        player.start_walk((300, 0))
+        assert player.wait_for(RES_MOVE_START)[0] == SUCCESS
+        player.move_to(FIELD_MAP_ID, server.channel)
+        assert server.log().count('event=character_revived ') == 1
+    print(f'PASS: {executable.parent.parent.name}: a player that waited {REVIVE_DELAY_SECONDS} s starts over in the town')
+
+
+def run_revive_in_same_town(executable, workspace, data):
+    """A player that dies in the town it would live again in stays on the map. It stands at the spawn position, and everyone sees that."""
+    with (running(executable, workspace, data) as server, server.enter() as townsman, server.enter() as between,
+          server.enter() as distant, server.enter() as player):
+        monsters = server.monsters(AHEAD)
+        # between은 죽는 곳과 입장 좌표를 모두 보고, townsman은 입장 좌표만, distant는 죽는 곳만 본다.
+        between.walk((950, 600))
+        distant.walk((950, 1050))
+        player.start_walk((0, 1200))
+        hit = player.next_attack('hit')
+        assert (hit.target, hit.hp) == (player.entity, 0), hit
+        assert player.revive(0) == [REVIVE_REJECTED]
+        time.sleep(hit.at + REVIVE_DELAY_SECONDS - time.time())
+        for viewer in (townsman, between, distant):
+            viewer.pump(0.3)
+        assert [player.entity in viewer.visible for viewer in (townsman, between, distant)] == [False, True, True]
+
+        assert player.revive(0) == [(SUCCESS, FIELD_MAP_ID, server.channel, *SPAWN)]
+        assert player.own_healths == [FRAIL_HP], player.own_healths
+        # 응답보다 먼저 새 자리의 시야로 바뀐다.
+        assert player.visible.keys() == {townsman.entity, between.entity}, (player.visible, monsters)
+        townsman.wait_for(NOTI_SPAWN)
+        assert townsman.characters[player.entity] == (SPAWN, False, FRAIL_HP), townsman.characters
+        assert struct.unpack('<QI', between.wait_for(NOTI_HP_CHANGE, player.entity)) == (player.entity, FRAIL_HP)
+        # 걸어온 것이 아니므로 계속 보던 플레이어에게도 사라졌다가 나타난 것으로 온다.
+        between.wait_for(NOTI_DESPAWN, player.entity)
+        between.wait_for(NOTI_SPAWN)
+        assert between.characters[player.entity] == (SPAWN, False, FRAIL_HP), between.characters
+        distant.wait_for(NOTI_DESPAWN, player.entity)
+
+        # 서버도 새 자리에서 걷기 시작한다. 새로 보게 된 플레이어에게는 한 번만 나타나므로 다음에 받는 것이 이 이동이다.
+        player.position = SPAWN
+        player.walk((300, 0))
+        townsman.receive()
+        assert struct.unpack_from('<HQ', townsman.body) == (NOTI_MOVE_START, player.entity), townsman.body.hex()
+        assert server.log().count('event=character_revived ') == 1
+    print(f'PASS: {executable.parent.parent.name}: a player that died in its town starts over at the spawn position without changing maps')
+
+
 def run_back_to_back(executable, workspace, data):
     """A skill whose cast is as long as its move lock goes off in the skill step of the frame, not when the next one starts."""
     with running(executable, workspace, data) as server, server.enter() as player:
@@ -1241,6 +1398,11 @@ if __name__ == '__main__':
         rare_claw = ((HYENA, BITE, 100), (ALPHA, RARE_CLAW, 100))
         slow_bite = ((HYENA, SLOW_BITE, 100), (ALPHA, SLOW_BITE, 100))
         fast_bite = ((HYENA, FAST_BITE, 100), (ALPHA, FAST_BITE, 100))
+        walker = create('walker', (FAR,), skills=(LONG_CAST_ROW,), player_hp=FRAIL_HP, monster_skills=always_bite)
+        caster = create('caster', (NEAR,), skills=(SLOW_BITE_ROW, PILLAR_ROW, LONG_CAST_ROW), player_hp=FRAIL_HP,
+                        monster_skills=slow_bite)
+        town = create('town', (FAR,), player_hp=FRAIL_HP, monster_skills=always_bite,
+                      global_values={REVIVE_DELAY_KEY: REVIVE_DELAY_SECONDS})
         scenarios = [
             (run_detect, detect),
             (run_lost, detect),
@@ -1268,10 +1430,15 @@ if __name__ == '__main__':
             (run_choice, create('choice', (NEAR,), monster_skills=None)),
             (run_attack_cap, create('attack_cap', CROWD, global_values={MAX_MONSTER_ACTIONS_KEY: 1})),
             (run_frozen_attack, create('frozen', (FAR,), skills=(SLOW_BITE_ROW,), monster_skills=slow_bite)),
-            (run_down, create('down', CROWD, player_hp=3, monster_skills=always_bite)),
-            (run_fallen_walker, create('walker', (FAR,), skills=(LONG_CAST_ROW,), player_hp=3, monster_skills=always_bite)),
-            (run_fallen_caster, create('caster', (NEAR,), skills=(SLOW_BITE_ROW, PILLAR_ROW, LONG_CAST_ROW), player_hp=3,
-                                       monster_skills=slow_bite)),
+            (run_down, create('down', CROWD, player_hp=FRAIL_HP, monster_skills=always_bite)),
+            (run_fallen_walker, walker),
+            (run_fallen_caster, caster),
+            (run_revive_in_place, walker),
+            (run_revive_unlocked, create('locked', (NEAR,), skills=(SLOW_BITE_ROW, LONG_CAST_ROW), player_hp=FOUR_BITES_HP,
+                                         monster_skills=slow_bite)),
+            (run_revive_in_town, town),
+            (run_revive_in_same_town, create('same_town', (AHEAD,), SAME_TOWN_SECTOR_SIZE_CM, player_hp=FRAIL_HP, is_field_town=True,
+                                             monster_skills=always_bite, global_values={REVIVE_DELAY_KEY: REVIVE_DELAY_SECONDS})),
             (run_back_to_back, create('fast', (NEAR,), skills=(FAST_BITE_ROW,), monster_skills=fast_bite)),
         ]
         for configuration in configurations:

@@ -607,6 +607,7 @@ namespace DummyClient
 			<< ", \"self_speed_percent\": " << m_config.m_move.m_selfSpeedPercent
 			<< ", \"area_radius_cm\": " << m_config.m_move.m_areaRadiusCm << "}"
 			<< ", \"field_map_id\": " << m_config.m_fieldMapId
+			<< ", \"revive_in_place\": " << (m_config.m_isRevivedInPlace ? "true" : "false")
 			<< ", \"test_mode\": \"" << Config::kTestModeNames[static_cast<size_t>(m_config.m_testMode)] << '"'
 			<< ", \"hunt\": {\"enabled\": " << (m_config.m_hunt.m_isEnabled ? "true" : "false")
 			<< ", \"target_search_interval_ms\": " << m_config.m_hunt.m_targetSearchIntervalMilliseconds << ", \"skill_ids\": [";
@@ -722,7 +723,7 @@ namespace DummyClient
 			<< ", \"SkillCooldown\": " << count(GameData::EResultCode::SkillCooldown)
 			<< ", \"SkillOutOfRange\": " << count(GameData::EResultCode::SkillOutOfRange) << "}";
 		writeIntervalsSection(file);
-		file << ",\n  \"deaths\": " << m_stats.m_deaths;
+		file << ",\n  \"deaths\": " << m_stats.m_deaths << ",\n  \"revives\": " << m_stats.m_revives;
 		file << ",\n  \"max_tick_events\": " << m_stats.m_maxTickEvents;
 		file << ",\n  \"failure_count\": " << m_stats.m_failureCount << ",\n  \"failures\": [";
 		for (size_t index = 0; index < m_stats.m_failureCount && index < m_stats.m_failures.size(); ++index)

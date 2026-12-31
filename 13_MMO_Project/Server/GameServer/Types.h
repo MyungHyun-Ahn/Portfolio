@@ -165,6 +165,8 @@ namespace GameServer
 	// 컨테이너와 콜백. 이름은 목적 + 컨테이너 종류(UMap·UMultiMap·USet·Vec·List·Deque·Queue)다.
 	// - 대상 맵 ID와 인스턴스 ID를 받아 월드 이동을 승인한다.
 	using WorldMoveApproval = std::function<bool(uint32, ContentsRuntimeLib::ContentsInstanceId)>;
+	// - 대상 맵이 캐릭터를 넘겨받은 뒤, 요청한 세션에 성공 응답(세션 ID, 맵 ID, 인스턴스 ID)을 보낸다. 송신 큐에 접수되지 않으면 false다.
+	using WorldMoveResponse = std::function<bool(uint64, uint32, ContentsRuntimeLib::ContentsInstanceId)>;
 	// - 주변 조회가 조회 범위의 객체마다 부른다. 부르는 동안 섹터 명단을 고치지 않는다. false를 돌려주면 남은 객체를 돌지 않고 멈춘다.
 	using ObjectVisitor = std::function<bool(const Object::CObject &)>;
 	// - 활성 섹터의 객체마다 부른다. 갱신할 객체를 모을 때 쓰므로 고칠 수 있는 객체를 받는다. 부르는 동안에는 모으기만 한다.

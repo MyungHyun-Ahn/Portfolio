@@ -1,5 +1,5 @@
 packets:
-  # 스킬에 맞지 않았는데 체력이 바뀌었다(몬스터가 제자리에 돌아와 회복). 맞은 뒤의 체력은 NotiSkillHit에 담겨 간다.
+  # 스킬에 맞지 않았는데 체력이 바뀌었다(몬스터가 제자리에 돌아와 회복, 플레이어의 제자리 부활). 맞은 뒤의 체력은 NotiSkillHit에 담겨 간다.
   - name: NotiHpChange
     kind: noti
     id: 24

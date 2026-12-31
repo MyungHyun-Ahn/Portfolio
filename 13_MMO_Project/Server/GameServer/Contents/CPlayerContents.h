@@ -14,7 +14,7 @@ namespace GameServer::Contents
 		// 다른 맵으로 옮길 수 있는가. 캐릭터가 있고, 살아 있고, 입장을 마쳤어야 한다.
 		[[nodiscard]]
 		bool CanMovePlayer(PlayerId playerId) const noexcept;
-		// CanMovePlayer가 true인 플레이어만 넘긴다. true는 큐 접수 성공이다. 승인은 인수한 대상 워커에서 실행한다.
+		// 입장을 마친 플레이어만 넘긴다. 부르는 쪽이 확인한다(맵 이동은 CanMovePlayer, 마을 부활은 죽어 있는지). true는 큐 접수 성공이다. 승인은 인수한 대상 워커에서 실행한다.
 		[[nodiscard]]
 		virtual bool MovePlayerTo(PlayerId playerId, Map::CMap &target, WorldMoveApproval &&approve);
 

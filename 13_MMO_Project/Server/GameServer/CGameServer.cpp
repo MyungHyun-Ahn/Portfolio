@@ -179,9 +179,10 @@ namespace GameServer
 					static_cast<int64>(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()),
 					static_cast<int64>(slowHandlerThreshold.count()));
 			}
-			if (opcode == static_cast<uint16>(Game::EPacketType::ReqWorldMove))
+			if (opcode == static_cast<uint16>(Game::EPacketType::ReqWorldMove) ||
+				opcode == static_cast<uint16>(Game::EPacketType::ReqRevive))
 			{
-				// 이동 처리 뒤에는 출발 워커가 다음 패킷을 꺼내지 않는다.
+				// 플레이어가 다른 맵으로 넘어갔을 수 있다. 이동 처리 뒤에는 출발 워커가 다음 패킷을 꺼내지 않는다.
 				return;
 			}
 		}
@@ -315,31 +316,10 @@ namespace GameServer
 				break;
 			}
 
-			Map::CMap *const pTarget = m_mapManager.FindOrCreateMap(packet.m_mapId, packet.m_instanceId, *sourceId);
-			if (pTarget == nullptr)
-			{
-				break;
-			}
-
-			if (pSource->MovePlayerTo(*playerId, *pTarget
-				, [this, playerId = *playerId](
-					uint32 mapId, ContentsRuntimeLib::ContentsInstanceId instanceId) noexcept
+			if (movePlayerToMap(*playerId, *pSource, packet.m_mapId, packet.m_instanceId
+				, [this](uint64 replySessionId, uint32 mapId, ContentsRuntimeLib::ContentsInstanceId instanceId)
 				{
-					// 이 콜백은 이동 타켓 콘텐츠의 워커에서 이동 성공 후 호출된다.
-					const auto replySessionId = m_playerSessions.GetSessionId(playerId);
-					if (!replySessionId || !m_playerSessions.ChangeOwner(playerId, instanceId))
-					{
-						return false;
-					}
-
-					if (SendResWorldMove(*replySessionId, GameData::EResultCode::Success, mapId, instanceId))
-					{
-						return true;
-					}
-
-					(void)releaseSession(*replySessionId);
-					Disconnect(*replySessionId);
-					return false;
+					return SendResWorldMove(replySessionId, GameData::EResultCode::Success, mapId, instanceId);
 				}))
 			{
 				return true;
@@ -350,6 +330,117 @@ namespace GameServer
 		g_pLogger->WriteLog(ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
 			L"event=world_move_rejected player_id=%llu source_instance_id=%llu | 출발 콘텐츠에서 월드 이동을 거절했습니다.",
 			static_cast<uint64>(*playerId), static_cast<uint64>(*sourceId));
+		return isQueued;
+	}
+
+	bool CGameServer::movePlayerToMap(PlayerId playerId, Contents::CPlayerContents &source, uint32 mapId,
+		ContentsRuntimeLib::ContentsInstanceId instanceId, WorldMoveResponse &&sendSuccess)
+	{
+		Map::CMap *const pTarget = m_mapManager.FindOrCreateMap(mapId, instanceId, source.GetInstanceId());
+		if (pTarget == nullptr)
+		{
+			return false;
+		}
+
+		return source.MovePlayerTo(playerId, *pTarget
+			, [this, playerId, sendSuccess = std::move(sendSuccess)](
+				uint32 targetMapId, ContentsRuntimeLib::ContentsInstanceId targetInstanceId) noexcept
+			{
+				// 이 콜백은 이동 타켓 콘텐츠의 워커에서 이동 성공 후 호출된다.
+				const auto replySessionId = m_playerSessions.GetSessionId(playerId);
+				if (!replySessionId || !m_playerSessions.ChangeOwner(playerId, targetInstanceId))
+				{
+					return false;
+				}
+
+				if (sendSuccess(*replySessionId, targetMapId, targetInstanceId))
+				{
+					return true;
+				}
+
+				(void)releaseSession(*replySessionId);
+				Disconnect(*replySessionId);
+				return false;
+			});
+	}
+
+	bool CGameServer::HandleReqRevive(uint64 sessionId, const Game::SReqRevive &packet) noexcept
+	{
+		const auto playerId = m_playerSessions.GetPlayerId(sessionId);
+		if (!playerId)
+		{
+			return false;
+		}
+
+		const auto sourceId = m_playerSessions.GetOwner(*playerId);
+		if (!sourceId)
+		{
+			return false;
+		}
+
+		// 부활 요청 처리. 실패 시 공통 실패 응답을 전송한다.
+		do
+		{
+			// 허브 소속이면 아직 맵에 들어가지 않았다.
+			Map::CMap *const pSource = m_mapManager.FindMapOnOwnerWorker(*sourceId);
+			if (pSource == nullptr)
+			{
+				break;
+			}
+
+			// 소유 맵이 꺼낸 패킷이므로 맵 명단에 있다. 입장 대기 중이면 캐릭터에 아직 맵이 없다. 마을로 부활하러 가는 중일 때도 그렇다.
+			Object::Character::CCharacter &character = *pSource->FindCharacter(*playerId);
+			if (character.GetMap() == nullptr || !character.IsDead())
+			{
+				break;
+			}
+
+			// use_item은 0과 1만 쓴다.
+			if (packet.m_useItem > 1)
+			{
+				break;
+			}
+
+			// 1. 부활 아이템을 썼으면 기다리지 않고 그 자리에서 살아난다.
+			if (packet.m_useItem == 1)
+			{
+				// TODO: 아이템이 생기면 가지고 있는지 확인하고 하나 쓴다. 지금은 확인할 아이템이 없어 요청대로 살린다.
+				character.Revive();
+				const auto standing = GameCoreLib::Geometry::RoundToCm(pSource->GetNavMesh().ProjectPoint(character.GetPosition()));
+				return SendResRevive(sessionId, GameData::EResultCode::Success, pSource->GetMapId(), *sourceId,
+					standing.m_xCm, standing.m_yCm);
+			}
+
+			// 2. 아니면 부활 대기 시간이 지난 뒤에 마을에서 살아난다.
+			if (!character.IsReviveDelayOver())
+			{
+				break;
+			}
+
+			// 부활할 마을이 지금 맵이면 맵을 옮기지 않고 스폰 좌표에서 살아난다.
+			const auto &mapData = *GameData::Server::World::CMapTable::Find(pSource->GetMapId());
+			if (mapData.GetRespawnMapId() == pSource->GetMapId())
+			{
+				character.ReviveAtSpawn();
+				return SendResRevive(sessionId, GameData::EResultCode::Success, pSource->GetMapId(), *sourceId,
+					mapData.GetSpawnXCm(), mapData.GetSpawnYCm());
+			}
+
+			// 다른 맵이면 그 맵으로 옮긴다. 들어갈 때 살아난다(CCharacter::OnEnterMap).
+			if (movePlayerToMap(*playerId, *pSource, mapData.GetRespawnMapId(), 0
+				, [this](uint64 replySessionId, uint32 mapId, ContentsRuntimeLib::ContentsInstanceId instanceId)
+				{
+					return SendResRevive(replySessionId, GameData::EResultCode::Success, mapId, instanceId, 0, 0);
+				}))
+			{
+				return true;
+			}
+		} while (0);
+
+		const bool isQueued = SendResRevive(sessionId, GameData::EResultCode::Rejected, 0, 0, 0, 0);
+		g_pLogger->WriteLog(ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+			L"event=revive_rejected player_id=%llu source_instance_id=%llu use_item=%u | 부활 요청을 거절했습니다.",
+			static_cast<uint64>(*playerId), static_cast<uint64>(*sourceId), static_cast<uint32>(packet.m_useItem));
 		return isQueued;
 	}
 
