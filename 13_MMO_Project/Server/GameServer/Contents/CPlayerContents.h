@@ -11,6 +11,7 @@ namespace GameServer::Contents
 
 		// 플레이어 상태는 이 콘텐츠의 담당 워커에서만 다룬다.
 		virtual void OnPlayerDisconnected(PlayerId playerId) = 0;
+		// 다른 맵으로 옮길 수 있는가. 캐릭터가 있고, 살아 있고, 입장을 마쳤어야 한다.
 		[[nodiscard]]
 		bool CanMovePlayer(PlayerId playerId) const noexcept;
 		// CanMovePlayer가 true인 플레이어만 넘긴다. true는 큐 접수 성공이다. 승인은 인수한 대상 워커에서 실행한다.

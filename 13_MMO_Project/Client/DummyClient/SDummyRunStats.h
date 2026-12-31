@@ -26,6 +26,7 @@ namespace DummyClient
 		UINT64 m_reconnectStarted = 0;
 		UINT64 m_reconnectReady = 0;
 		UINT64 m_reconnectFailures = 0;		// 재접속을 시작한 뒤 다시 Ready가 되기 전에 난 실패
+		UINT64 m_deaths = 0;				// 봇이 죽은 수
 		UINT64 m_maxTickEvents = 0;			// 봇 Tick 한 번에 처리한 최대 이벤트 수 (그 Tick을 시작할 때 쌓여 있던 수)
 		UINT64 m_failureCount = 0;
 		std::array<SDummyFailure, 16> m_failures{};
@@ -53,6 +54,7 @@ namespace DummyClient
 			m_reconnectStarted += stats.m_reconnectStarted;
 			m_reconnectReady += stats.m_reconnectReady;
 			m_reconnectFailures += stats.m_reconnectFailures;
+			m_deaths += stats.m_deaths;
 			m_maxTickEvents = (std::max)(m_maxTickEvents, stats.m_maxTickEvents);
 		}
 

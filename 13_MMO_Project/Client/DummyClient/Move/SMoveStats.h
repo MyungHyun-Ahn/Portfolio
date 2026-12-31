@@ -14,7 +14,8 @@ namespace DummyClient::Move
 		UINT64 m_stopped = 0;		// 이동 중에 보낸 정지 (requested에 포함)
 		UINT64 m_arrived = 0;
 		UINT64 m_responded = 0;		// 대기 중인 요청과 짝지은 응답
-		UINT64 m_rejected = 0;
+		UINT64 m_rejected = 0;		// 살아 있을 때 받은 거절 (실패로 끝난다)
+		UINT64 m_rejectedByDeath = 0;	// 죽은 뒤에 받은 거절
 		UINT64 m_unexpectedResponses = 0;	// 대기 중인 요청이 없는데 온 응답
 		UINT64 m_unanswered = 0;	// Ready에서 벗어날 때 응답을 받지 못한 요청
 		UINT64 m_abandoned = 0;		// 강제 종료로 응답을 기다리지 않고 버린 요청
@@ -92,6 +93,7 @@ namespace DummyClient::Move
 			m_arrived += stats.m_arrived;
 			m_responded += stats.m_responded;
 			m_rejected += stats.m_rejected;
+			m_rejectedByDeath += stats.m_rejectedByDeath;
 			m_unexpectedResponses += stats.m_unexpectedResponses;
 			m_unanswered += stats.m_unanswered;
 			m_abandoned += stats.m_abandoned;

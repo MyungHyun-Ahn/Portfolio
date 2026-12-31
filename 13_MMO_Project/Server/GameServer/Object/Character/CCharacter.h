@@ -18,7 +18,8 @@ namespace GameServer::Object::Character
 		// 몸 반지름은 CharacterBaseStats 표의 값이다.
 		[[nodiscard]]
 		uint32 	GetBodyRadiusCm() const noexcept override;
-		// 아직 하는 일이 없다. 체력이 0이 된 캐릭터는 맵에 남고, 몬스터가 쫓거나 때리지 않는다.
+		// 이동과 시전을 끝낸다. 캐릭터는 쓰러진 채 맵에 남는다.
+		// 놓아 둔 지속 범위와 날아가는 투사체도 남아 피해를 준다.
 		void 	OnDeath() override;
 
 		[[nodiscard]]
@@ -40,6 +41,7 @@ namespace GameServer::Object::Character
 		// false면 호출부가 연결을 끊는다: 입장 대기 중에 온 요청이거나(잘못된 요청) 송신 큐에 접수되지 않았다.
 		// - 길은 클라이언트가 찾고 서버는 요청한 구간이 막히지 않았는지만 본다. 막히지 않았으면 클라이언트가 보고한 자리를 거쳐 목적지로 간다.
 		//   보고한 자리까지 갈 수 없으면 서버 좌표로 보정하고 거기서 바로 출발한다. 목적지까지 막혔거나 이동 잠금 중이면 보정하고 거절한다.
+		//   죽어 있으면 보정하지 않고 거절한다.
 		[[nodiscard]]
 		bool HandleReqMoveStart(const Game::SReqMoveStart &request);
 		// - 이동 중이면 목적지를 클라이언트가 멈춘 자리로 바꾼다. 거기까지 갈 수 없으면 현재 서버 좌표에 서고 보정한다.

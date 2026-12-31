@@ -35,7 +35,7 @@ namespace
 		using GameClient::GetObservedNextPoint;
 		using Point = GameCoreLib::Geometry::SCoord2D;
 		int starts{}, fires{}, origins{}, responses{}, casts{}, skills{}, hits{}, missingCasters{}, missingHits{}, missingHpChanges{};
-		int walkingCasts{}, selfHits{};
+		int walkingCasts{}, selfHits{}, deaths{};
 		Point origin{}, aim{};
 		void onObservedSpawn(uint64_t id, const GameClientLib::SObservedObject&) noexcept override { CHECK(id != 711); }
 		void onSelfSkillCast(uint32_t, uint32_t, Point o, Point a) noexcept override { ++starts; origin=o; aim=a; }
@@ -75,8 +75,9 @@ namespace
 		void onObservedSkillHit(uint64_t caster, uint32_t id, uint64_t target, uint32_t damage, uint32_t hp) noexcept override {
 			if (target == 23)
 			{
-				// 내가 맞으면 내 체력을 바꾼 뒤 알린다.
-				CHECK(caster == 56 && id == 100001 && damage == 3 && hp == 97 && GetSelfHp() == hp);
+				// 내가 맞으면 내 체력을 바꾼 뒤 알린다. 처음은 97이 남고, 마지막 두 번은 0이다.
+				CHECK(caster == 56 && id == 100001 && GetSelfHp() == hp);
+				CHECK(selfHits == 0 ? damage == 3 && hp == 97 : damage == 99 && hp == 0 && IsSelfDead());
 				++selfHits;
 				return;
 			}
@@ -88,6 +89,12 @@ namespace
 			}
 			CHECK(caster==999 && id==1 && GetObservedObjects().at(target).m_hp==hp);
 			CHECK((target==56 && damage==30 && hp==70) || (target==55 && damage==100 && hp==0)); ++hits;
+		}
+		void onSelfDeath() noexcept override
+		{
+			// 죽은 것을 알릴 때는 이미 걷던 자리에 서 있다.
+			CHECK(IsSelfDead() && GetSelfMovement()->GetPosition().m_xCm == 42 && !GetSelfMovement()->GetDestination());
+			++deaths;
 		}
 		void onObservedInconsistency(GameClientLib::EObservedInconsistency kind,uint64_t id) noexcept override {
 			if (kind==GameClientLib::EObservedInconsistency::UnknownSkillCaster && id==999) ++missingCasters;
@@ -252,9 +259,27 @@ int main()
 	CHECK(!client.GetObservedObjects().contains(55) && !client.GetObservedObjects().contains(90));
 	CHECK(client.GetObservedObjects().at(80).m_hp == 75 && client.hits == 3);
 	CHECK(client.GetObservedObjects().at(91).m_casterId == 57 && client.GetObservedObjects().at(91).m_xCm == -120);
+	// 시전하면서 걷다가 죽는다. 걷던 자리에 서고, 남은 이동 요청의 거절이 와도 그대로다.
+	client.StepSkills(4);
+	CHECK(client.RequestSkill(4, 0, 32, 14) && client.StartSelfMove(90, 14, false) && client.StartSelfMove(60, 14, false));
+	client.StepSelfMovement(.1);
+	CHECK(client.GetPendingMoveCount() > 1 && !client.IsSelfDead());
+	pump([&]()
+		{
+			return client.GetPendingMoveCount() == 0;
+		});
+	CHECK(client.deaths == 1 && client.selfHits == 3);
+	client.StepSelfMovement(1);
+	CHECK(client.GetSelfMovement()->GetPosition().m_xCm == 42 && client.GetSelfMovement()->GetPosition().m_yCm == 14);
+	// 시전하던 스킬은 나가지 않고 쿨타임은 남는다.
+	client.StepSkills(2);
+	CHECK(client.starts == 9 && client.fires == 8 && client.m_skillState.GetRemainingCooldownMs(4) == 8000);
+	// 죽은 동안에는 아무것도 보내지 않는다. 상대가 추가로 온 데이터가 없는지 본다.
+	CHECK(!client.StartSelfMove(90, 14, false) && !client.StopSelfMove());
+	CHECK(!client.RequestSkill(5, 0, 42, 14) && !client.RequestWorldMove(9));
 	client.Disconnect();
-	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==8 && client.m_skillState.GetRemainingCooldownMs(1)==0);
+	CHECK(!client.RequestSkill(1,56,0,0) && client.starts==9 && client.m_skillState.GetRemainingCooldownMs(1)==0);
 	pump([&]{return !client.IsActive();});
-	CHECK(client.GetObservedObjects().empty() && !client.GetObservedNextPoint(91));
+	CHECK(client.GetObservedObjects().empty() && !client.GetObservedNextPoint(91) && !client.IsSelfDead());
 	network.Stop();
 }

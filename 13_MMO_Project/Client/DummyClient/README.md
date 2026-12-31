@@ -123,12 +123,13 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | --- | --- |
 | `settings` | 실행에 쓴 설정 전체(`test_mode`, `move`, `field_map_id`, `hunt`, `view`, `reconnect` 포함) |
 | `stages` | 단계별 누적 진입 수. 재접속하면 다시 센다. |
-| `move` | 이동 요청·방향 전환·정지(`stopped`)·도착·응답·거절, 대기 요청 없는 응답(`unexpected_responses`), 미응답(`unanswered`), 강제 종료로 버린 요청(`abandoned`), Sync 수신·적용·이동 1000건당 비율, 응답 시간(ms) 분포, 보정 거리(cm) 분포 |
+| `move` | 이동 요청·방향 전환·정지(`stopped`)·도착·응답·거절, 죽은 뒤에 받은 거절(`rejected_by_death`, 거절에 넣지 않으며 실패가 아님), 대기 요청 없는 응답(`unexpected_responses`), 미응답(`unanswered`), 강제 종료로 버린 요청(`abandoned`), Sync 수신·적용·이동 1000건당 비율, 응답 시간(ms) 분포, 보정 거리(cm) 분포 |
 | `view` | 시야 통지 수신 수(`spawns`, `despawns`, `move_starts`, `move_stops`, 각각 봇·사람·몬스터), 고정 스텝마다 뜬 보이는 객체 수 표본의 평균·최대(`visible_mean`, `visible_max`), 일관성 오류 종류별 수(`inconsistencies`), 같은 닉네임이 서로 다른 객체로 동시에 보이게 된 횟수(`duplicate_nickname_visible`, 자기 닉네임의 이전 캐릭터 포함, 실패로 보지 않음), 관찰자 화면 오차(`observer_drift_cm`: 건수, 한도 초과 수, 평균·p50·p95·p99·최대, 구간 분포. 백분위는 구간 상한) |
 | `hunt` | 대상을 골라 걸어가기 시작한 수(`targets`), 대상이 움직여 목적지를 다시 잡은 수(`follows`), 보낸 스킬 요청(`skill_requested`), 승인(`skill_approved`), Ready에서 벗어날 때 응답이 없던 요청(`unanswered`)과 강제 종료로 버린 요청(`abandoned`), 내가 시전자인 타격 항목(`hits`, 타수마다 하나)과 피해 합(`damage`), 내 타격으로 체력이 0이 된 몬스터(`kills`), 대기 중인 요청이 없는데 온 응답(`unexpected`), 짝지은 응답의 평균·최대 시간과 p99(`response_time_us`, p99는 히스토그램 구간 상한인 `p99_ms`, 마지막 상한을 넘으면 관측 최댓값, 앱 워커 Tick 간격만큼 늦게 잡힐 수 있음), 스킬 ID별 요청·승인·거절·타격·피해(`skills`, 설정 목록 순서로 쓰고 쓰지 못한 스킬도 0으로 남김). 타격은 받은 통지 기준이라 지속 범위·투사체의 타격도 들어가지만, 대상 자리가 내 시야 밖이면 빠진다 |
 | `skill_rejections` | 스킬 거절 사유별 수(`Rejected`, `UnknownSkill`, `SkillCooldown`, `SkillOutOfRange`) |
 | `reconnect` | 처음 `Ready`가 된 봇 수(`first_ready`), 정상·강제로 끊은 수, 재접속 시작 수, 다시 `Ready`가 된 수, 재접속 중 실패 수 |
 | `interval_seconds`, `intervals` | 실행 시작부터 60초마다 그 구간에 생긴 값. 구간마다 `end_s`(마지막 구간은 실행 끝이라 null), Ready 진입(`ready_entries`), 스킬 요청·응답·평균·p99(`skill_*`), 처치(`kills`), 이동 요청·응답·평균·p99(`move_*`), 시야 평균 봇·몬스터 수(`visible_*_mean`), 관찰자 오차 표본·초과(`drift_*`), 재접속 시작·완료·실패(`reconnect_*`), 강제 종료로 버린 요청(`abandoned`), 실패(`failures`)를 쓴다. p99는 구간 상한이고, 마지막 상한을 넘으면 문자열 `"over"`다. 앱 워커가 경계를 지난 Tick에 누적값을 복사하고 끝날 때 합쳐 차이를 낸다 |
+| `deaths` | 봇이 죽은 수. 죽은 봇은 새 요청을 보내지 않고, 재접속하면 다시 살아난다 |
 | `max_tick_events` | 봇 `Tick()` 한 번에 처리한 최대 이벤트 수. `Tick()`은 시작할 때 쌓여 있던 만큼 처리하므로, 수신이 처리 속도보다 앞선 정도를 보여 준다 |
 | `failure_count`, `failures` | 실패 건수와 샘플(사유, 봇 로그인 ID, 단계, 오류 코드, 사유별 추가 값 `detail`) |
 | `app_workers` | 워커별 스레드 ID, 봇 수, 처음 `Ready`가 된 수, 종료 이벤트 수 |
@@ -155,7 +156,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `recv_rejected` | 공용 핸들러가 받은 패킷을 거절(역직렬화 실패, 단계에 맞지 않는 응답 등) |
 | `unexpected_disconnect` | 더미가 닫지 않았는데 끊김 |
 | `disconnected_before_close` | 더미가 닫는 중이었지만 종료 사유가 더미의 닫기(`ERROR_OPERATION_ABORTED`)가 아님. 그 전에 다른 원인으로 이미 끊김 |
-| `move_start_rejected` | 이동 요청 거절. 시나리오의 클릭은 모두 유효하므로 서버 오류로 본다. `error`는 결과 코드, `detail`은 마지막 스킬 요청 송신부터 이 이동 요청 송신까지(us, 스킬을 쓴 적 없으면 0). 서버 로그 `event=move_start_rejected`의 `remaining_lock_ms`와 맞춰 보면 스킬 요청이 늦게 나갔는지(간격이 잠금보다 짧음) 보낸 뒤 늦게 처리됐는지(간격이 잠금과 같음) 가린다. |
+| `move_start_rejected` | 살아 있을 때 받은 이동 요청 거절. 시나리오의 클릭은 모두 유효하므로 서버 오류로 본다. `error`는 결과 코드, `detail`은 마지막 스킬 요청 송신부터 이 이동 요청 송신까지(us, 스킬을 쓴 적 없으면 0). 서버 로그 `event=move_start_rejected`의 `remaining_lock_ms`와 맞춰 보면 스킬 요청이 늦게 나갔는지(간격이 잠금보다 짧음) 보낸 뒤 늦게 처리됐는지(간격이 잠금과 같음) 가린다. |
 | `move_response_unexpected` | 대기 중인 요청이 없는데 이동 응답이 옴 |
 | `move_response_missing` | 정리 뒤에도 응답을 받지 못한 이동 요청이 남음 |
 | `skill_response_missing`, `skill_response_unexpected` | 정리 뒤에도 응답을 받지 못한 스킬 요청이 남음, 대기 중인 요청이 없는데 스킬 응답이 옴 |
@@ -194,7 +195,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 | `CMoveBehavior` | 이동 행동. 무작위 클릭 이동, 방향 전환, 도착 후 대기 |
 | `CHuntBehavior` | 사냥 행동. 시야 안 무작위 몬스터를 따라가며, 닿는 거리에 있으면 가장 짧은 쿨타임 간격으로 `SKILL_IDS`의 스킬을 무작위 위치부터 차례로 시도 |
 | `CViewValidator` | 시야 검증. 시야 통지 수신 수(봇·사람), 보이는 객체 수 표본, 일관성 오류 실패, 같은 닉네임 동시 표시 횟수, 관찰자 화면 오차 |
-| `CMoveValidator` | 이동 검증. 요청·응답 짝짓기, 응답 시간, 거절·짝 없는 응답·미응답·버린 요청, 보정 집계 |
+| `CMoveValidator` | 이동 검증. 요청·응답 짝짓기, 응답 시간, 거절(죽은 뒤의 거절은 따로)·짝 없는 응답·미응답·버린 요청, 보정 집계 |
 | `CSkillValidator` | 스킬 검증(항상 붙음. 사냥이 아니어도 요청하지 않은 응답을 잡는다). 요청·응답을 요청 번호와 스킬 ID까지 맞춰 짝짓기, 응답 시간, 사유별·스킬별 거절, 짝 없는 응답·미응답·버린 요청, 승인받지 않은 스킬의 타격, 내 타격·피해·처치 집계 |
 | `SDummyClientConfig`, `SMoveBehaviorConfig`, `SHuntBehaviorConfig`, `SViewConfig`, `SReconnectConfig` | 설정 구역별 값 |
 | `SDummyRunStats`, `SMoveStats`, `SHuntStats`, `SSkillStats`, `SViewStats` | 워커별 집계와 합산. `SHuntStats`는 사냥 행동(대상 수, 따라간 수)을, `SSkillStats`는 `CSkillValidator`(나머지)를 센다. 결과 파일의 `hunt` 항목은 둘을 합쳐 쓴다. |
@@ -212,7 +213,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 `ConnectRequested → Connected → LoginPending → WorldEntryPending → WorldEntryCompletionPending → Ready → Closing → Terminal`
 
 - 공용 응답 핸들러는 `final`이라 끼어들 수 없다. 단계 전이는 `Pump()`에서 `Tick()` 직후 공용 상태(`GetLoginState`, `GetWorldEntry`)를 조회해 정한다.
-- `Ready`인 동안 `Pump()`는 위치를 고정 스텝으로 진행하고(도착하면 행동에 `SelfArrived` 이벤트, 정리 중에는 꺾이는 점의 새 요청이 나가지 않도록 본인은 걷지 않는다) 행동에 `Update` 이벤트를 보낸다. 행동은 `Ready`인 동안에만 돈다. 행동이 새 요청을 보내도 되는지는 `CanStartAction()`으로 확인한다(실행 정리 중이거나 정상 종료 재접속을 기다리는 중이면 false).
+- `Ready`인 동안 `Pump()`는 위치를 고정 스텝으로 진행하고(도착하면 행동에 `SelfArrived` 이벤트, 정리 중에는 꺾이는 점의 새 요청이 나가지 않도록 본인은 걷지 않는다) 행동에 `Update` 이벤트를 보낸다. 행동은 `Ready`인 동안에만 돈다. 행동이 새 요청을 보내도 되는지는 `CanStartAction()`으로 확인한다(죽어 있거나, 실행 정리 중이거나, 정상 종료 재접속을 기다리는 중이면 false).
 
 ## 새 행동 추가하기
 

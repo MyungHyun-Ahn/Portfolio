@@ -44,7 +44,7 @@ namespace Game
 
 	bool GameClient::RequestWorldMove(std::uint32_t mapId) noexcept
 	{
-		if (!IsConnected() || mapId == 0 || !m_worldEntry.CanRequestMove() || !SendReqWorldMove(mapId, 0))
+		if (!IsConnected() || m_isSelfDead || mapId == 0 || !m_worldEntry.CanRequestMove() || !SendReqWorldMove(mapId, 0))
 		{
 			return false;
 		}
@@ -239,7 +239,7 @@ namespace Game
 	}
 	bool GameClient::startSelfMove(double x, double y, bool isHeld) noexcept
 	{
-		if (m_skillState.IsMoveLocked() || (isHeld && m_pendingMoves != 0))
+		if (m_isSelfDead || m_skillState.IsMoveLocked() || (isHeld && m_pendingMoves != 0))
 		{
 			return false;
 		}
@@ -300,7 +300,7 @@ namespace Game
 	bool GameClient::StopSelfMove() noexcept
 	{
 		CancelApproach();
-		if (!m_selfMovement || !IsConnected() || m_worldEntry.IsMovePending())
+		if (m_isSelfDead || !m_selfMovement || !IsConnected() || m_worldEntry.IsMovePending())
 		{
 			return false;
 		}
@@ -609,7 +609,7 @@ namespace Game
 	bool GameClient::RequestSkill(std::uint32_t skillId, std::uint64_t targetId, int aimXCm, int aimYCm) noexcept
 	{
 		CancelApproach();
-		if (m_worldEntry.GetState() != GameClientLib::CWorldEntryState::EState::Completed || m_worldEntry.IsMovePending() ||
+		if (m_isSelfDead || m_worldEntry.GetState() != GameClientLib::CWorldEntryState::EState::Completed || m_worldEntry.IsMovePending() ||
 			!m_selfMovement || !m_skillState.CanUse(skillId))
 		{
 			return false;
@@ -818,6 +818,11 @@ namespace Game
 		if (m_worldEntry.GetSelfSpawn(selfId, x, y) && id == selfId)
 		{
 			m_selfHp = hp;
+			// 여러 번 때리는 스킬에 죽으면 체력 0이 이어서 온다.
+			if (hp == 0 && !m_isSelfDead)
+			{
+				startSelfDeath();
+			}
 			return true;
 		}
 		return m_observedObjects.SetHp(id, hp);
@@ -833,11 +838,26 @@ namespace Game
 		m_pNavMesh = nullptr;
 	}
 
+	// 서버도 이동과 시전을 끝냈다. 걷던 자리에 서므로 서버가 세운 자리와 조금 다를 수 있지만, 죽은 동안에는 좌표를 쓰지 않는다.
+	void GameClient::startSelfDeath() noexcept
+	{
+		m_isSelfDead = true;
+		CancelApproach();
+		m_skillState.Clear();
+		if (m_selfMovement)
+		{
+			m_selfMovement->StopAt(m_selfMovement->GetPosition());
+			m_lastMoveDestination.reset();
+		}
+		onSelfDeath();
+	}
+
 	void GameClient::onDisconnect(bool wasConnected, DWORD error) noexcept
 	{
 		resetSelfMovement();
 		m_selfHp = 0;
 		m_selfMaxHp = 0;
+		m_isSelfDead = false;
 		m_skillState = {};
 		m_lastSkillRequestId = 0;
 		m_loginState = {};

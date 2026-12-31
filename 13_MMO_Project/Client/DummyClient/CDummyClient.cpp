@@ -140,6 +140,11 @@ namespace DummyClient
 
 	bool CDummyClient::CanStartAction() const noexcept
 	{
+		return CanDisconnectForReconnect() && !IsSelfDead();
+	}
+
+	bool CDummyClient::CanDisconnectForReconnect() const noexcept
+	{
 		return IsReady() && !m_isDraining && !m_isGracefulDisconnecting;
 	}
 
@@ -285,6 +290,11 @@ namespace DummyClient
 	void CDummyClient::onMoveStopResponse(GameData::EResultCode result) noexcept
 	{
 		notifyValidators(Interface::SMoveStopResponseEvent{{}, result});
+	}
+
+	void CDummyClient::onSelfDeath() noexcept
+	{
+		++m_stats.m_deaths;
 	}
 
 	void CDummyClient::onSelfMoveSync(GameCoreLib::Geometry::SCoord2D before, GameCoreLib::Geometry::SCoord2D synced,

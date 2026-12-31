@@ -394,7 +394,7 @@ namespace DummyClient
 						{
 							// 한도가 없으면 현재 후보에서 멈춘다. 부적격이거나 실제로 끊었을 때만 다음 봇으로 넘어가 모든 봇을 돌아가며 끊는다.
 							auto &client = *clients[nextDisconnect];
-							if (!client.CanStartAction())
+							if (!client.CanDisconnectForReconnect())
 							{
 								nextDisconnect = (nextDisconnect + 1) % clientCount;
 								continue;
@@ -632,6 +632,7 @@ namespace DummyClient
 		file << "},\n  \"move\": {\"requested\": " << move.m_requested << ", \"redirected\": " << move.m_redirected
 			<< ", \"stopped\": " << move.m_stopped
 			<< ", \"arrived\": " << move.m_arrived << ", \"responded\": " << move.m_responded << ", \"rejected\": " << move.m_rejected
+			<< ", \"rejected_by_death\": " << move.m_rejectedByDeath
 			<< ", \"unexpected_responses\": " << move.m_unexpectedResponses << ", \"unanswered\": " << move.m_unanswered
 			<< ", \"abandoned\": " << move.m_abandoned
 			<< ", \"sync_received\": " << move.m_syncReceived << ", \"sync_applied\": " << move.m_syncApplied
@@ -721,6 +722,7 @@ namespace DummyClient
 			<< ", \"SkillCooldown\": " << count(GameData::EResultCode::SkillCooldown)
 			<< ", \"SkillOutOfRange\": " << count(GameData::EResultCode::SkillOutOfRange) << "}";
 		writeIntervalsSection(file);
+		file << ",\n  \"deaths\": " << m_stats.m_deaths;
 		file << ",\n  \"max_tick_events\": " << m_stats.m_maxTickEvents;
 		file << ",\n  \"failure_count\": " << m_stats.m_failureCount << ",\n  \"failures\": [";
 		for (size_t index = 0; index < m_stats.m_failureCount && index < m_stats.m_failures.size(); ++index)

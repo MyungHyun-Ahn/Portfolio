@@ -9,6 +9,9 @@ import sys
 import tempfile
 from WorldEntryWire import frame, send
 
+# 시험 내내 이동 요청에 답하지 않다가 죽은 뒤에 한꺼번에 거절한다: 80, 80, 90, 90, 90, 60으로 가는 요청.
+PENDING_MOVES = 6
+
 
 def fixture_data(path):
     shutil.copytree(os.environ['TEST_CLIENT_DATA'], path)
@@ -146,6 +149,13 @@ def exchange(c, bad_area=None):
     send(c, 'HBQiiBiiQI', 7, 4, 91, -120, 40, 1, 480, 40, 57, 6)
     send(c, 'HQ', 8, 55)
     send(c, 'HBIQ', 4, 1, 0, 0)
+    # 시전하면서 걷다가 죽는다. 체력 0인 타격 둘, 남은 이동 요청의 거절 순서로 온다.
+    expect('HIIQiiH', 16, 9, 4, 0, 32, 14, 0)
+    expect('Hiiii', 9, 90, 14, 32, 14)
+    expect('Hiiii', 9, 60, 14, 32, 14)
+    send(c, 'HQIIHQIIQII', 20, 56, 0, 100001, 2, 23, 99, 0, 23, 99, 0)
+    for _ in range(PENDING_MOVES):
+        send(c, 'HB', 10, 1)
     # 마지막 응답 이후 추가 데이터는 오류다. 연결 종료는 FIN 또는 RST로 관찰될 수 있다.
     # 두 경우 모두 호출자가 네이티브 시험의 정상 종료를 별도로 확인한다.
     try:

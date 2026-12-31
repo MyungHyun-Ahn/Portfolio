@@ -6,6 +6,7 @@
    seconds. Counts differ per run, so only the outcome (no failures, everyone ready) is checked.
 3. Hunt: bots enter the field, walk to the monsters in view and use the configured skills, both on monsters at the
    entry point and on monsters out of skill range. A fake server moves the target to check how a bot follows it.
+4. Death: a bot that died sends nothing more, and a move refused because of that is not a failure. It lives again after a reconnect.
 
 Usage: python test_dummy_client.py Debug|Release (build MMO_Server.sln and MMO_Dummy.sln first)
 """
@@ -33,6 +34,8 @@ UNKNOWN_ENTITY = 0x100000009
 MONSTER_ENTITY = 0x10000000a
 FIELD_SELF_ENTITY = 9000000056
 FIELD_MAP_ID = 2
+# 사냥 봇은 시험이 끝날 때까지 죽지 않을 체력을, 사망 시험의 봇은 한 번 물리면 죽는 체력을 준다.
+STURDY_HP, FRAIL_HP = 1000000, 3
 # 베기(1번 스킬)의 사거리(cm)다. 베기만 쓰는 사냥 봇은 대상이 이보다 멀어지면 따라간다.
 SLASH_REACH_CM = 250
 # 따라가기 시험: 봇과 같은 자리의 몬스터가 사거리 안에서 한 번, 사거리 밖으로 한 번 움직인다.
@@ -163,6 +166,10 @@ class FakeServer:
     def answer_move(self, peer):
         if self.mode == 'move_start_rejected':
             send(peer, 'HB', 10, 1)
+        elif self.mode == 'death':
+            # 이동 요청이 도착하기 전에 죽었다. 체력 0, 거절 순서로 온다.
+            send(peer, 'HQIIHQII', 20, MONSTER_ENTITY, 0, 100001, 1, SELF_ENTITY, 100, 0)
+            send(peer, 'HB', 10, 1)
         elif self.mode == 'move_response_unexpected':
             send(peer, 'HB', 10, 0)
             send(peer, 'HB', 10, 0)
@@ -232,6 +239,17 @@ def check_failure_paths(workspace, base_config):
     assert exit_code == 0 and summary['failure_count'] == 0, summary['failures']
     assert summary['view']['spawns'] == {'bot': 1, 'human': 1, 'monster': 0}, summary['view']['spawns']
     print('PASS fake server normal', flush=True)
+
+    # 죽은 뒤에 온 거절은 실패가 아니다. 살아 있을 때의 거절은 위의 move_start_rejected처럼 실패다. 죽은 봇은 더 요청하지 않는다.
+    server = FakeServer('death')
+    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=2000,
+                                   IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
+                                   DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=0)
+    server.thread.join(10)
+    move = summary['move']
+    assert exit_code == 0 and summary['failure_count'] == 0 and summary['deaths'] == 1, summary['failures']
+    assert (move['requested'], move['responded'], move['rejected'], move['rejected_by_death']) == (1, 1, 0, 1), move
+    print('PASS fake server death', flush=True)
 
     # TEST_MODE: 화면 오차 초과는 품질 실패다. Consistency는 실패로 끝내고, Load는 세기만 하고 계속한다.
     for test_mode, expected_exit in (('Consistency', 1), ('Load', 0)):
@@ -366,13 +384,23 @@ def check_hunt_chase(workspace, base_config):
     print(f'PASS hunt meets a target on its way: first skill after {used[0]:.1f} s', flush=True)
 
 
-def check_real_server(configuration, workspace, base_config, field=False, hunt=None):
+def check_moved_again(log):
+    """A bot that died moves again in its next connection. The bot runs alone, so the players of the log are its connections in order."""
+    connections = re.findall(r'event=player_admitted player_id=(\d+) ', log)
+    died = set(re.findall(r'event=character_died player_id=(\d+) ', log))
+    arrived = set(re.findall(r'event=move_arrived player_id=(\d+) ', log))
+    moved_again = [after for before, after in zip(connections, connections[1:]) if before in died and after in arrived]
+    assert moved_again, (connections, died, arrived)
+
+
+def check_real_server(configuration, workspace, base_config, field=False, hunt=None, player_hp=STURDY_HP):
     executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
     port = free_port()
     config = executable.with_name('Config.conf').read_text(encoding='utf-16')
     config, replaced = re.subn(r'(?m)^(\s*- PORT = )\d+(;)', lambda m: f'{m[1]}{port}{m[2]}', config)
     assert replaced == 1
-    name = f'server_hunt_{hunt}' if hunt else 'server_field' if field else 'server'
+    dies = player_hp == FRAIL_HP
+    name = f'server_hunt_{hunt}' if hunt else 'server_death' if dies else 'server_field' if field else 'server'
     server_dir = workspace / name
     server_dir.mkdir()
     settings = {}
@@ -381,15 +409,19 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
         # 먼 사냥(far)은 입장 좌표에서 850 cm(반경 100) 떨어진 스포너를 쓴다. 어느 스킬의 사거리보다 멀어 걸어가야 맞는다.
         # 기본 섹터(300 cm)로는 시야 밖이므로 섹터를 1000 cm로 키워 입장 자리에서 보이게 한다.
         if hunt == 'far':
-            data = create_fixture(workspace / f'{name}_fixture', (FAR,), sector_size_cm=1000, monsters_act=True)
+            data = create_fixture(workspace / f'{name}_fixture', (FAR,), sector_size_cm=1000, monsters_act=True, player_hp=player_hp)
         else:
-            data = create_fixture(workspace / f'{name}_fixture', (NEAR,), monsters_act=True)
+            data = create_fixture(workspace / f'{name}_fixture', (NEAR,), monsters_act=True, player_hp=player_hp)
         shutil.copy2(executable, server_dir / executable.name)
         shutil.copytree(data, server_dir / 'Data/Server')
         executable = server_dir / executable.name
         settings['FIELD_MAP_ID'] = FIELD_MAP_ID
     else:
         settings['FIELD_MAP_ID'] = 0
+    if dies:
+        # 몬스터 옆에서 쉬지 않고 걸어서, 걷다가 죽거나 죽기 직전에 이동을 요청하게 한다. 멀리 걸으면 물기를 피해 죽지 않는다.
+        settings.update({'IDLE_MIN_MS': 0, 'IDLE_MAX_MS': 100, 'AREA_RADIUS_CM': 100, 'DISCONNECT_INTERVAL_MS': 2000,
+                         'RUN_DURATION_MS': 10000})
     if hunt:
         # 사냥 봇은 재접속 없이 필드의 몬스터 넷(체력 합 300)을 잡는다. 이동은 사냥이 대상에게 걸어갈 때만 보낸다.
         # 가까운 사냥(near)은 꿰뚫기(4타, 하이에나에게 타당 10)만 쓴다. 체력 50인 하이에나는 두 번째 시전의 첫 타에 죽으므로
@@ -410,7 +442,7 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
             while f'event=game_server_ready port={port} |' not in log_path.read_text(encoding='utf-8', errors='replace'):
                 assert server.poll() is None and time.monotonic() < deadline, 'GameServer did not start'
                 time.sleep(0.05)
-            client_count = 3
+            client_count = 1 if dies else 3
             exit_code, summary = run_dummy(workspace, base_config, **{
                 'PORT': port, 'CLIENT_COUNT': client_count, 'APP_WORKER_COUNT': 2, 'RUN_DURATION_MS': 8000,
                 'DISCONNECT_INTERVAL_MS': 1000, 'DISCONNECT_COUNT_PER_INTERVAL': 1, 'DISCONNECT_MODE': 'Mixed', **settings})
@@ -420,6 +452,14 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
     assert exit_code == 0 and summary['failure_count'] == 0, summary['failures']
     reconnect = summary['reconnect']
     assert reconnect['first_ready'] == client_count, reconnect
+    log = log_path.read_text(encoding='utf-8', errors='replace')
+    server_deaths = log.count('event=character_died')
+    if dies:
+        # 강제로 끊긴 봇은 자기가 죽은 것을 받지 못할 수 있다.
+        assert 0 < summary['deaths'] <= server_deaths, (summary['deaths'], server_deaths)
+        check_moved_again(log)
+    else:
+        assert summary['deaths'] == server_deaths == 0, (summary['deaths'], server_deaths)
     if hunt:
         check_hunt(hunt, summary, log_path)
         return
@@ -427,8 +467,8 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
     move = summary['move']
     assert move['requested'] > 0 and move['responded'] + move['abandoned'] == move['requested'], move
     view = summary['view']
-    # 봇은 같은 지점에 입장하므로 서로 보인다.
-    assert view['spawns']['bot'] > 0, view
+    # 봇이 여럿이면 같은 지점에 입장하므로 서로 보인다.
+    assert client_count == 1 or view['spawns']['bot'] > 0, view
     assert all(count == 0 for count in view['inconsistencies'].values()), view['inconsistencies']
     if field:
         # 재접속할 때마다 마을을 거쳐 다시 필드로 온다. 몬스터는 넷뿐이고 리스폰이 없으므로 동시에 넷까지만 보인다.
@@ -436,8 +476,9 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
         assert log_path.read_text(encoding='utf-8', errors='replace').count('event=monster_spawned') == len(COMPOSITION)
     else:
         assert view['spawns']['monster'] == 0, view
-    print(f"PASS real server{' field' if field else ''} bots={client_count} reconnects={reconnect['ready']} "
-          f"moves={move['requested']} monster_spawns={view['spawns']['monster']}", flush=True)
+    print(f"PASS real server{' death' if dies else ' field' if field else ''} bots={client_count} reconnects={reconnect['ready']} "
+          f"moves={move['requested']} monster_spawns={view['spawns']['monster']} deaths={summary['deaths']} "
+          f"rejected_by_death={move['rejected_by_death']}", flush=True)
 
 
 # 한 스킬만 쓰는 가까운 사냥: 사냥 이름 → 스킬 ID. 꿰뚫기(near)는 처치 중복 계산, 나머지는 스킬 종류별 기능을 본다.
@@ -483,10 +524,11 @@ def main():
             check_hunt_chase(workspace, base_config)
             check_real_server(configuration, workspace, base_config)
             check_real_server(configuration, workspace, base_config, field=True)
+            check_real_server(configuration, workspace, base_config, field=True, player_hp=FRAIL_HP)
             for hunt in (*SINGLE_SKILL_HUNTS, 'far'):
                 check_real_server(configuration, workspace, base_config, field=True, hunt=hunt)
         except Exception:
-            for name in ('server', 'server_field', *(f'server_hunt_{hunt}' for hunt in (*SINGLE_SKILL_HUNTS, 'far'))):
+            for name in ('server', 'server_field', 'server_death', *(f'server_hunt_{hunt}' for hunt in (*SINGLE_SKILL_HUNTS, 'far'))):
                 log = workspace / name / 'server.log'
                 if log.is_file():
                     print(log.read_text(encoding='utf-8', errors='replace')[-4000:], file=sys.stderr)

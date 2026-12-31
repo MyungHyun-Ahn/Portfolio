@@ -149,13 +149,16 @@ def run(exe, case, data=None):
                                 send(c, 'HB', 10, 0)
                                 updated_approach()
                             c.shutdown(socket.SHUT_WR)
+                        elif case == 'fallen':
+                            # 내가 죽으면 접근이 끝난다. 정지도 스킬도 맵 이동도 보내지 않는다.
+                            send(c, 'HQIIHQII', 20, 55, 0, 100001, 1, 23, 100, 0)
                         elif case in ('death', 'despawn'):
                             if case == 'death':
                                 send(c, 'HQIIHQII', 20, 23, 1, 1, 1, 55, 100, 0)
                             else:
                                 send(c, 'HQ', 8, 55)
                             expect('Hii', 12, 0, 0)
-                    if case not in ('disconnect', 'reconnect', 'entry_rejected'):
+                    if case not in ('disconnect', 'reconnect', 'entry_rejected', 'fallen'):
                         expect('HIQ', 3, 2, 0)
                         send(c, 'HBIQ', 4, 1, 0, 0)
                     expect_closed(c)
@@ -188,6 +191,7 @@ if __name__ == '__main__':
         fixture_data(data)
         run(sys.argv[1], 'areas', data)
     for scenario in ('near', 'far', 'far_rejected', 'moving', 'click', 'space', 'skill', 'invalid_skill', 'replace',
-                     'held', 'casting', 'blocked', 'rejected', 'death', 'despawn', 'map', 'entry_rejected', 'sessions', 'disconnect', 'reconnect'):
+                     'held', 'casting', 'blocked', 'rejected', 'death', 'fallen',
+                     'despawn', 'map', 'entry_rejected', 'sessions', 'disconnect', 'reconnect'):
         run(sys.argv[1], scenario)
 

@@ -24,10 +24,13 @@ namespace DummyClient
 
 		// 실행 기한이 지나면 부른다. 행동은 새 요청을 멈추고, Runner는 미응답 요청이 0이 될 때까지 기다린 뒤 닫는다.
 		void BeginDrain() noexcept;
-		// 행동이 새 요청을 보내도 되는가. 실행 정리 중이거나 정상 종료로 끊기를 기다리는 중이면 false다.
+		// 행동이 새 요청을 보내도 되는가. 죽어 있거나, 실행 정리 중이거나, 정상 종료로 끊기를 기다리는 중이면 false다.
 		[[nodiscard]]
 		bool CanStartAction() const noexcept;
 
+		// 재접속을 위해 끊을 수 있는가. 죽어 있는 봇도 끊는다. 다시 접속하면 살아난다.
+		[[nodiscard]]
+		bool CanDisconnectForReconnect() const noexcept;
 		// 재접속을 위해 끊는다. 정상 종료는 미응답이 0이 된 뒤 Pump에서 닫고, 강제 종료는 바로 닫는다.
 		void DisconnectForReconnect(bool isAbrupt) noexcept;
 		// 재접속을 위해 끊었고 종료 이벤트까지 처리해 다시 접속할 수 있다.
@@ -79,6 +82,7 @@ namespace DummyClient
 		void onMoveStartRequested() noexcept override;
 		void onMoveStartResponse(GameData::EResultCode result) noexcept override;
 		void onMoveStopResponse(GameData::EResultCode result) noexcept override;
+		void onSelfDeath() noexcept override;
 		void onSelfMoveSync(GameCoreLib::Geometry::SCoord2D before, GameCoreLib::Geometry::SCoord2D synced,
 			bool isApplied) noexcept override;
 		void onObservedSpawn(std::uint64_t id, const GameClientLib::SObservedObject &object) noexcept override;

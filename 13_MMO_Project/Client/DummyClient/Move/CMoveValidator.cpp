@@ -78,6 +78,12 @@ namespace DummyClient::Move
 		m_stats.RecordResponseTime(static_cast<UINT64>(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()));
 		if (result != GameData::EResultCode::Success)
 		{
+			// 죽은 것을 알기 전에 보낸 요청은 거절된다. 체력 0이 거절보다 먼저 오므로 받은 때의 상태로 구분할 수 있다.
+			if (client.IsSelfDead())
+			{
+				++m_stats.m_rejectedByDeath;
+				return;
+			}
 			++m_stats.m_rejected;
 			// 스킬 이동 잠금 거절을 서버 로그(remaining_lock_ms)와 맞춰 보도록, 마지막 스킬 송신부터 이 요청 송신까지(us)를 남긴다.
 			UINT64 sinceSkillUs = 0;

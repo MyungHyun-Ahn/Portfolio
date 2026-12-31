@@ -2,6 +2,10 @@
 #include "Session/CPlayerSessionRegistry.h"
 #include "Map/CMapManager.h"
 #include "CGameServer.h"
+#include "Object/CObject.h"
+#include "Skill/CSkillManager.h"
+#include "Object/CUnit.h"
+#include "Object/Character/CCharacter.h"
 #include "Map/CListPacketManager.h"
 #include "Map/Sector/CSector.h"
 #include "Map/Sector/CSectorGrid.h"
@@ -36,12 +40,12 @@ namespace GameServer::Contents
 	bool CPlayerContents::CanMovePlayer(PlayerId playerId) const noexcept
 	{
 		const auto player = m_players.find(playerId);
-		return player != m_players.end() && player->second && !IsWorldMovePending(playerId);
+		return player != m_players.end() && player->second && !player->second->IsDead() && !IsWorldMovePending(playerId);
 	}
 
 	bool CPlayerContents::MovePlayerTo(PlayerId playerId, Map::CMap &target, WorldMoveApproval &&approve)
 	{
-		// 호출자가 같은 워커에서 CanMovePlayer로 확인한 플레이어다. 명단에 있고 캐릭터가 있으며 입장 대기 중이 아니다.
+		// 호출자가 같은 워커에서 CanMovePlayer로 확인한 플레이어다. 명단에 있고 캐릭터가 살아 있으며 입장 대기 중이 아니다.
 		const auto player = m_players.find(playerId);
 		if (!target.QueueWorldMove(playerId, std::move(player->second), std::move(approve)))
 		{

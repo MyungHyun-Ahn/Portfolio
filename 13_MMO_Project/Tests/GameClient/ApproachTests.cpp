@@ -230,7 +230,7 @@ int main(void)
 	const int expected = scenario == "near" || scenario == "far" || scenario == "moving" || scenario == "replace" ||
 		scenario == "skill" ? 1 : scenario == "reconnect" ? 2 : 0;
 	CHECK(nearby.m_casts == expected + (scenario == "casting") && nearby.m_activations == expected + (scenario == "casting"));
-	if (scenario != "disconnect" && scenario != "entry_rejected")
+	if (scenario != "disconnect" && scenario != "entry_rejected" && scenario != "fallen")
 	{
 		// 마지막 요청의 응답까지 기다려 비동기 송신 전체를 피어가 검사하게 한다.
 		CHECK(login->RequestWorldMove(2));

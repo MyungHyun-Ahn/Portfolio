@@ -1,5 +1,5 @@
 """Exercise the monster AI: which player a monster chases, which skill it picks, how it walks there, where it stands,
-how it attacks, when it goes home and heals there, and the cap on actions per frame.
+how it attacks, what happens to a player it brings down, when it goes home and heals there, and the cap on actions per frame.
 
 A monster sends nothing when it picks a target, so that part is read from the server log. Walking and attacks are read from the packets
 of a player.
@@ -22,17 +22,21 @@ from net_frame import NOTI_DESPAWN, NOTI_MOVE_START, NOTI_SPAWN, RES_WORLD_MOVE_
 from test_login import ROOT, completion_frame, connect, read_login, send_login, world_move_frame
 from test_monster_spawner import MAX_MONSTER_ACTIONS_KEY, create_fixture, wait_spawn_logs, write_config
 from test_move_validation import distance_to_path
-from test_movement import arrivals, move_start_frame, skill_frame, wait_arrival
+from test_movement import arrivals, move_start_frame, move_stop_frame, skill_frame, wait_arrival
 
 TOWN_MAP_ID = 1
 FIELD_MAP_ID = 2
 RES_WORLD_MOVE = 4
+RES_MOVE_START = 10
+RES_MOVE_STOP = 13
 NOTI_MOVE_STOP = 14
+RES_SKILL = 17
 NOTI_SKILL_CAST = 18
 NOTI_SKILL = 19
 NOTI_SKILL_HIT = 20
 NOTI_HP_CHANGE = 24
-MONSTER_TYPE = 2
+SUCCESS, REJECTED = 0, 1
+CHARACTER_TYPE, MONSTER_TYPE = 1, 2
 SPAWN = (0, 0)
 # 실제 Map 표와 같은 섹터 크기다. 아래 좌표는 모두 입장 좌표의 시야 안이라, 플레이어가 있으면 몬스터가 활성이다.
 SECTOR_SIZE_CM = 2000
@@ -76,6 +80,11 @@ SLOW_BITE = 96
 SLOW_BITE_ROW = [SLOW_BITE, 4000001, 'Target', 150, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 1500, 1000, 1000, '', 0, 0, 0, 0, 0]
 FAST_BITE = 97
 FAST_BITE_ROW = [FAST_BITE, 4000001, 'Target', 150, 'None', 'Caster', 0, 0, 0, 0, 1, 100, 1, 100, 300, 300, '', 0, 0, 0, 0, 0]
+# 시험용 스킬(플레이어): 시전 없이 바로 놓는 4초짜리 지속 범위와, 몬스터의 1초짜리 물기보다 늦게 끝나는 2초짜리 시전.
+PILLAR = 93
+PILLAR_ROW = [PILLAR, 4000001, 'NonTarget', 800, 'Circle', 'Point', 250, 0, 0, 0, 16, 50, 1, 100, 0, 0, 'AreaEffect', 4000, 500, 0, 0, 0]
+LONG_CAST = 94
+LONG_CAST_ROW = [LONG_CAST, 4000001, 'NonTarget', 0, 'Circle', 'Caster', 300, 0, 0, 0, 16, 100, 1, 100, 2000, 2000, '', 0, 0, 0, 0, 0]
 EAST = (200811, 300, 0, 0)
 WEST = (200812, -300, 0, 0)
 AWAY = (200813, 700, 0, 0)
@@ -119,6 +128,11 @@ class Player:
         self.entity = None
         self.position = SPAWN
         self.visible = {}
+        # 가장 최근에 받은 패킷과, 다른 캐릭터가 나타났을 때의 (좌표, 이동 중인지, 체력).
+        self.body = b''
+        self.characters = {}
+        # 내 스킬의 타격.
+        self.own_hits = []
         # 몬스터마다 받은 것을 모두 모은다. 시야를 벗어나도 지우지 않는다.
         self.tracks = {}
         # 몬스터의 시전(cast), 발동(fire), 타격(hit)을 받은 순서대로 모은다.
@@ -148,7 +162,7 @@ class Player:
 
     def receive(self):
         """Read one packet. An object is announced before anything else about it, and nothing follows its despawn."""
-        body = read_frame(self.peer)
+        self.body = body = read_frame(self.peer)
         opcode = struct.unpack_from('<H', body)[0]
         if opcode == RES_WORLD_MOVE_COMPLETION:
             result, self.entity = struct.unpack_from('<BQ', body, 2)
@@ -172,6 +186,9 @@ class Player:
                 track.healths.append(struct.unpack_from('<II', body, 32))
                 track.spawns.append(((x_cm, y_cm), tuple(destination) if is_moving else None))
                 self.move(track, (x_cm, y_cm), tuple(destination) if is_moving else (x_cm, y_cm), now)
+            elif object_type == CHARACTER_TYPE:
+                hp, _ = struct.unpack('<II', body[-8:])
+                self.characters[entity] = ((x_cm, y_cm), bool(is_moving), hp)
             return
 
         entity = struct.unpack_from('<Q', body, 2)[0]
@@ -199,9 +216,11 @@ class Player:
         caster = struct.unpack_from('<Q', body, 2)[0]
         # 피해는 맞은 대상을 보는 플레이어가 받으므로 시전자가 보이지 않을 수 있다.
         assert opcode == NOTI_SKILL_HIT or caster in self.visible, f'opcode {opcode} of {caster}, which is not in view'
+        now = time.time()
+        if opcode == NOTI_SKILL_HIT and caster == self.entity:
+            self.own_hits += [(now, target) for target, *_ in struct.iter_unpack('<QII', body[20:])]
         if self.visible.get(caster) != MONSTER_TYPE:
             return
-        now = time.time()
         if opcode == NOTI_SKILL_HIT:
             _, skill, count = struct.unpack_from('<IIH', body, 10)
             for target, damage, hp in struct.iter_unpack('<QII', body[20:20 + 16 * count]):
@@ -221,6 +240,15 @@ class Player:
                 if event.kind == kind and monster in (None, event.monster):
                     return event
         raise AssertionError(f'no {kind} of {monster}: {self.attacks}')
+
+    def wait_for(self, opcode, entity=None):
+        """Receive until a packet of this kind (about the entity, if given) and return what follows the opcode."""
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            self.receive()
+            if struct.unpack_from('<H', self.body)[0] == opcode and entity in (None, *struct.unpack_from('<Q', self.body.ljust(10), 2)):
+                return self.body[2:]
+        raise AssertionError(f'no opcode {opcode} about {entity}')
 
     @staticmethod
     def move(track, start, destination, now):
@@ -1132,6 +1160,54 @@ def run_down(executable, workspace, data):
     print(f'PASS: {executable.parent.parent.name}: {len(fires)} bites at once bring a player down once')
 
 
+def run_fallen_walker(executable, workspace, data):
+    """A player killed on the move stops there for the others, and stays connected while its requests are refused."""
+    with running(executable, workspace, data) as server, server.enter() as watcher, server.enter() as player:
+        server.monsters(FAR)
+        player.start_walk((0, 2400))
+        hit = player.next_attack('hit')
+        assert (hit.target, hit.hp) == (player.entity, 0), hit
+        stopped = struct.unpack('<ii', watcher.wait_for(NOTI_MOVE_STOP, player.entity)[8:])
+        assert 700 < stopped[1] < 1600, stopped
+        assert [(event.target, event.hp) for event in watcher.attacks if event.kind == 'hit'] == [(player.entity, 0)], watcher.attacks
+
+        # 죽은 것을 알기 전에 보낸 요청이다. 이동 정지는 바뀌는 것이 없어 받아 준다.
+        player.peer.sendall(move_start_frame(SPAWN, stopped) + move_stop_frame(stopped)
+                            + skill_frame(1, LONG_CAST, 0, stopped, []) + world_move_frame(TOWN_MAP_ID))
+        results = [player.wait_for(opcode)[0] for opcode in (RES_MOVE_START, RES_MOVE_STOP, RES_SKILL, RES_WORLD_MOVE)]
+        assert results == [REJECTED, SUCCESS, REJECTED, REJECTED], results
+
+        # 나중에 들어온 플레이어에게도 그 자리에 쓰러져 있다.
+        player.pump(0.5)
+        with server.enter() as late:
+            position, is_moving, hp = late.characters[player.entity]
+            assert (position, is_moving, hp) == (stopped, False, 0), (late.characters, stopped)
+        assert len(server.events(r'event=character_died player_id=\d+ net_entity_id=(\d+) ')) == 1
+    print(f'PASS: {executable.parent.parent.name}: a player killed on the move stops at {stopped} for the others')
+
+
+def run_fallen_caster(executable, workspace, data):
+    """What a player was casting is lost with it. What it had placed stays and hurts, but nobody chases the dead."""
+    with running(executable, workspace, data) as server, server.enter() as player:
+        monsters = server.monsters(NEAR)
+        player.next_attack('cast')
+        # 물기는 1초 뒤에 맞는다. 그 전에 지속 범위를 놓고 2초짜리 시전을 시작한다.
+        player.peer.sendall(skill_frame(1, PILLAR, 0, NEAR[1:3], []) + skill_frame(2, LONG_CAST, 0, SPAWN, []))
+        for request in ((1, PILLAR), (2, LONG_CAST)):
+            result = struct.unpack_from('<BII', player.wait_for(RES_SKILL))
+            assert result == (SUCCESS, *request), result
+        hit = player.next_attack('hit')
+        assert (hit.target, hit.hp) == (player.entity, 0), hit
+        player.pump(2.5)
+        used = [skill for _, skill in server.events(rf'event=skill_used caster_id={player.entity} request_id=\d+ skill_id=(\d+) ')]
+        assert used == [PILLAR], used
+        # 0.5초마다 네 마리가 모두 맞는다. 죽은 뒤에도 네 번은 더 맞는다.
+        after = [target for at, target in player.own_hits if at > hit.at]
+        assert set(after) == monsters.keys() and len(after) >= 4 * len(monsters), after
+        assert server.targets() == {monster: [player.entity] for monster in monsters}, server.targets()
+    print(f'PASS: {executable.parent.parent.name}: a cast dies with its caster, a placed area hits {len(after)} more times')
+
+
 def run_back_to_back(executable, workspace, data):
     """A skill whose cast is as long as its move lock goes off in the skill step of the frame, not when the next one starts."""
     with running(executable, workspace, data) as server, server.enter() as player:
@@ -1193,6 +1269,9 @@ if __name__ == '__main__':
             (run_attack_cap, create('attack_cap', CROWD, global_values={MAX_MONSTER_ACTIONS_KEY: 1})),
             (run_frozen_attack, create('frozen', (FAR,), skills=(SLOW_BITE_ROW,), monster_skills=slow_bite)),
             (run_down, create('down', CROWD, player_hp=3, monster_skills=always_bite)),
+            (run_fallen_walker, create('walker', (FAR,), skills=(LONG_CAST_ROW,), player_hp=3, monster_skills=always_bite)),
+            (run_fallen_caster, create('caster', (NEAR,), skills=(SLOW_BITE_ROW, PILLAR_ROW, LONG_CAST_ROW), player_hp=3,
+                                       monster_skills=slow_bite)),
             (run_back_to_back, create('fast', (NEAR,), skills=(FAST_BITE_ROW,), monster_skills=fast_bite)),
         ]
         for configuration in configurations:

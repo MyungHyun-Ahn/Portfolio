@@ -53,6 +53,11 @@ public:
 	{
 		return m_selfMaxHp;
 	}
+	// 내 체력이 0이 된 뒤다. 그동안 이동, 스킬, 맵 이동 요청은 보내지 않고 false를 돌려준다.
+	bool IsSelfDead() const noexcept
+	{
+		return m_isSelfDead;
+	}
 	using ELoginState = GameClientLib::CLoginState::EState;
 
 	[[nodiscard]]
@@ -139,6 +144,10 @@ protected:
 	virtual void onMoveStopResponse(GameData::EResultCode) noexcept
 	{
 	}
+	// 내 체력이 0이 되어 이동, 시전, 접근을 끝낸 뒤 한 번 부른다.
+	virtual void onSelfDeath() noexcept
+	{
+	}
 	// 내 캐릭터의 보정 통지를 공통 처리한 뒤 부른다. before는 적용 전 로컬 위치, synced는 서버 위치다.
 	// isApplied는 실제로 위치를 고쳤는지다. 미응답 요청이 1건일 때만 고친다.
 	virtual void onSelfMoveSync(GameCoreLib::Geometry::SCoord2D, GameCoreLib::Geometry::SCoord2D, bool) noexcept
@@ -149,6 +158,7 @@ protected:
 private:
 	void onDisconnect(bool wasConnected, DWORD error) noexcept override final;
 	void resetSelfMovement() noexcept;
+	void startSelfDeath() noexcept;
 	bool startSelfMove(double x, double y, bool isHeld) noexcept;
 	// start에서 destination까지 한 구간의 이동을 요청한다. 두 점은 정수 cm다.
 	bool requestMoveStart(GameCoreLib::Geometry::SCoord2D start, GameCoreLib::Geometry::SCoord2D destination) noexcept;
@@ -181,6 +191,7 @@ private:
 	std::size_t m_pendingMoves{};
 	std::uint32_t m_selfHp{};
 	std::uint32_t m_selfMaxHp{};
+	bool m_isSelfDead{};
 	std::uint32_t m_lastSkillRequestId{};
 	double m_characterMoveSpeedCmPerSecond{};
 	const GameCoreLib::Navigation::CNavMesh* m_pNavMesh{};

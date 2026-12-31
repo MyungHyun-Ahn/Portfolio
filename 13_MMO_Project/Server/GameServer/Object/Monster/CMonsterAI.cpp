@@ -70,6 +70,13 @@ namespace GameServer::Object::Monster
 			return;
 		}
 
+		// 죽은 사람은 쫓지 않는다.
+		// 죽기 전에 놓아 둔 지속 범위나 투사체에 맞으면 때린 사람이 이미 죽어 있다.
+		if (attacker.IsDead())
+		{
+			return;
+		}
+
 		// 여기서는 쫓을 수 있는지 보고 대상과 스킬만 정하므로 한 프레임의 행동 수에 세지 않는다. 걸어갈 길은 UpdateState()의 차례에 찾는다.
 		if (canStartChase(attacker.GetPosition()))
 		{

@@ -134,6 +134,12 @@ namespace GameServer::Skill
 			return EResultCode::UnknownSkill;
 		}
 
+		// 플레이어가 죽은 것을 알기 전에 보낸 요청이다.
+		if (m_owner.IsDead())
+		{
+			return EResultCode::Rejected;
+		}
+
 		// 시전 중에는 다른 스킬을 쓸 수 없다. 클라이언트는 요청을 보낸 때부터, 서버는 승인한 때부터 시전을 재므로
 		// 서버의 시전이 조금 늦게 끝난다. 허용 오차 안에 끝날 시전은 시전 중으로 보지 않는다(승인하면 UseSkill이 먼저 발동한다).
 		const std::chrono::milliseconds castTolerance{CGameCheckKeyTable::GetSkillCastToleranceMs()};

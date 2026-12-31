@@ -43,6 +43,12 @@ namespace GameServer::Object::Character
 
 	void CCharacter::OnDeath()
 	{
+		MHLib::utils::g_pLogger->WriteLog(MHLib::utils::ELogLevel::Debug, L"GameServer", 0, std::source_location::current(),
+			L"event=character_died player_id=%llu net_entity_id=%llu | 캐릭터가 죽었습니다.",
+			static_cast<uint64>(m_playerId), static_cast<uint64>(GetNetEntityId()));
+
+		StopWalk();
+		GetSkillManager().CancelCast();
 	}
 
 	GameData::EObjectType CCharacter::GetEnemyType() const noexcept
@@ -83,6 +89,12 @@ namespace GameServer::Object::Character
 			return false;
 		}
 		auto &map = *GetMap();
+
+		// 죽은 것을 알기 전에 보낸 요청이다.
+		if (IsDead())
+		{
+			return map.SendToPlayer(m_playerId, Game::MakePacketResMoveStart(GameData::EResultCode::Rejected));
+		}
 
 		// 이동 잠금 중이면 거절한다. 클라이언트는 스킬 요청을 보낸 때부터, 서버는 승인한 때부터 잠금을 잰다. 그 차이만큼은 봐준다.
 		const std::chrono::milliseconds lockTolerance{GameData::Server::GameCheck::CGameCheckKeyTable::GetSkillMoveLockToleranceMs()};
