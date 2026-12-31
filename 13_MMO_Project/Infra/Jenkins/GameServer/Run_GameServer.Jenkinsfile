@@ -119,11 +119,11 @@ Copy-Item -LiteralPath (Join-Path $source 'GameServer.exe'), (Join-Path $source 
     (Join-Path $source 'version.txt') -Destination $run
 Copy-Item -LiteralPath (Join-Path $source 'Data') -Destination $run -Recurse
 if ($fieldMaxUserCount -ne 0) {
-    # Map.sdat: 'GDAT'(4) 버전(3) 이름 길이(uint32) 이름 스키마 해시(32) 행 수(uint32) 행(44바이트씩).
-    # 행: MapId, MapType, MinX, MinY, MaxX, MaxY, SpawnX, SpawnY, MaxUserCount(+32), IdleTimeout, SectorSize. 배포 폴더는 바꾸지 않는다.
+    # Map.sdat: 'GDAT'(4) 버전(3) 이름 길이(uint32) 이름 스키마 해시(32) 행 수(uint32) 행(48바이트씩). Map 표의 서버 열을 바꾸면 여기도 맞춘다.
+    # 행: MapId, MapType, MinX, MinY, MaxX, MaxY, SpawnX, SpawnY, MaxUserCount(+32), IdleTimeout, SectorSize, RespawnMapId. 배포 폴더는 바꾸지 않는다.
     $mapPath = Join-Path $run 'Data/Server/World/Map.sdat'
     $bytes = [IO.File]::ReadAllBytes($mapPath)
-    $rowSize = 44
+    $rowSize = 48
     $countOffset = 11 + [BitConverter]::ToInt32($bytes, 7) + 32
     $rowCount = [BitConverter]::ToInt32($bytes, $countOffset)
     if ([Text.Encoding]::ASCII.GetString($bytes, 0, 4) -cne 'GDAT' -or $bytes.Length -ne $countOffset + 4 + $rowCount * $rowSize) {
