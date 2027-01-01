@@ -1,6 +1,5 @@
-"""계획 005 3단계. 별도 UE 게임과 로컬 wire fixture를 실행한다."""
+"""커서를 올린 몬스터의 외곽선과 칼 커서를 별도 UE 게임에서 확인한다. UI 위, 제거, 사망에서 꺼지는지도 본다."""
 from pathlib import Path
-import argparse
 import json
 import re
 import select
@@ -13,7 +12,7 @@ import time
 from WorldEntryWire import ROOT, command, frame, send, wait_log
 
 
-def exercise(conn, directory, red, ui):
+def exercise(conn, directory, ui):
     log = directory / 'UE.log'
     assert frame(conn) == struct.pack('<HI', 1, 3) + '407'.encode('utf-16le')
     send(conn, 'HBQI', 2, 0, 23, 1)
@@ -36,16 +35,6 @@ def exercise(conn, directory, red, ui):
         wait_log(log, f'event=slash_command step={step} cmd={cmd}')
         return step
 
-    if red:
-        key('near')
-        key('hold')
-        move = struct.unpack('<Hiiii', frame(conn))
-        assert move[0] == 9, move
-        key('release')
-        print('left click move', move, flush=True)
-        wait_log(log, r'event=slash_view[^\n]*target=\[Hyena +80/150\]')
-        raise RuntimeError('baseline unexpectedly supports click selection')
-
     report = {'frames': {}, 'moves': [], 'skill': None}
 
     def quiet():
@@ -64,7 +53,12 @@ def exercise(conn, directory, red, ui):
             assert tuple(map(int, proxy.groups())) == (1, 1, depths[99]), (name, proxy.group())
         image = directory / f'input-view-{n:02}.png'
         deadline = time.monotonic() + 10
-        while not image.exists() or image.stat().st_size < 12 or image.read_bytes()[-8:-4] != b'IEND':
+        while True:
+            try:
+                if image.read_bytes()[-8:-4] == b'IEND':
+                    break
+            except (FileNotFoundError, PermissionError):
+                pass  # UE가 PNG를 쓰는 동안 파일을 잠글 수 있다.
             assert time.monotonic() < deadline, image
             time.sleep(.03)
         report['frames'][name] = {'image': image.name, 'target': target, 'sword': sword,
@@ -122,14 +116,20 @@ def exercise(conn, directory, red, ui):
     skill = struct.unpack('<HIIQiiH', frame(conn))
     assert skill == (16, 1, 1, 99, 100, -110, 0), skill
     report['skill'] = skill
-    send(conn, 'HBIIii', 17, 0, 1, 1, 0, 0)
+    # 응답의 기준점은 걸어가서 선 자리다. 다른 좌표를 보내면 캐릭터와 카메라가 옮겨져 커서가 몬스터에서 벗어난다.
+    send(conn, 'HBIIii', 17, 0, 1, 1, *report['moves'][-1][1:3])
     observe('q', 1, hyena, b)
     key('capture')
     (directory / 'input-ui.png').rename(directory / 'q-hp.png')
     key('ahead')
     click()
     observe('ground', 0, hyena, neither)
-    time.sleep(2)
+    # 멀리 가면 몬스터가 화면 밖이라 커서를 올릴 수 없다. 걷다가 멈추게 하고, 그 응답 앞의 보정으로 몬스터 옆에 되돌린다.
+    key('stop')
+    assert struct.unpack('<Hii', frame(conn))[0] == 12
+    send(conn, 'HQii', 15, 23, *report['moves'][0][1:3])
+    send(conn, 'HB', 13, 0)
+    time.sleep(.4)
     key('far')
     observe('before-remove', 1, hyena, b)
     send(conn, 'HQ', 8, 88)
@@ -149,10 +149,10 @@ def exercise(conn, directory, red, ui):
     key('finish')
 
 
-def run(red, ui=False):
-    out = ROOT / 'Build/Tests/Stage3'
+def run(ui):
+    out = ROOT / 'Build/Tests/SelectionOutlineWire'
     out.mkdir(parents=True, exist_ok=True)
-    directory = Path(tempfile.mkdtemp(prefix='red-' if red else ('ui-' if ui else 'run-'), dir=out))
+    directory = Path(tempfile.mkdtemp(prefix='ui-' if ui else 'run-', dir=out))
     log = directory / 'UE.log'
     print(directory, flush=True)
     with socket.socket() as listener:
@@ -173,11 +173,11 @@ def run(red, ui=False):
         try:
             with listener.accept()[0] as conn:
                 conn.settimeout(10)
-                exercise(conn, directory, red, ui)
+                exercise(conn, directory, ui)
             assert proc.wait(timeout=20) == 0
             if not ui:
                 subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-                                str(Path(__file__).with_name('Stage3Outline.ps1')), str(directory)], check=True)
+                                str(Path(__file__).with_name('SelectionOutline.ps1')), str(directory)], check=True)
             print('PASS', directory, flush=True)
         finally:
             if proc.poll() is None:
@@ -188,9 +188,5 @@ def run(red, ui=False):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('assertions required')
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--red', action='store_true')
-    red = parser.parse_args().red
-    if not red:
-        run(False, ui=True)
-    run(red)
+    run(ui=True)
+    run(ui=False)

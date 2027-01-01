@@ -420,5 +420,6 @@ if __name__ == '__main__':
             for index, (rejected, expected) in enumerate(off_ground):
                 check_start_rejected(executable, workspace / f'{configuration}-off-ground-{index}', rejected, expected)
             run_lists(executable, workspace / f'{configuration}-lists', lists)
-            for worker_count in (1, 2):
-                run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)
+            # 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
+            # test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
+            run(executable, workspace / configuration, 2, data)

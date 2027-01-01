@@ -2,6 +2,7 @@
 @inject RunStore Store
 @inject IJSRuntime JS
 @inject RunOrchestrator Orchestrator
+@inject LoadTestAddress Address
 
 <PageTitle>TestManager</PageTitle>
 
@@ -20,7 +21,7 @@
                 <h1>실행을 골라 주세요</h1>
                 <p class="hint">왼쪽에서 시나리오 폴더를 펼쳐 실행을 체크하면 여기서 바로 비교한다. 여러 시나리오의 실행을 섞어 골라도 되고,
                     처음 고른 실행이 비교 기준이다. ☆을 누르면 즐겨찾기로 위에 고정된다.</p>
-                <p class="hint">시나리오를 우클릭해 "실행…"을 고르면 Jenkins로 부하 시험을 돌리고, 끝나면 결과가 여기에 들어온다.</p>
+                <p class="hint">시나리오를 우클릭해 "실행…"을 고르면 Jenkins로 부하 테스트를 돌리고, 끝나면 결과가 여기에 들어온다.</p>
             </div>
         }
         else
@@ -225,6 +226,7 @@
     {
         LoadScenarios();
         m_selected = (RunsQuery ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(FindRun).ToList();
+        Address.Url = SelectionUrl();
         m_chartKeys.AddRange(s_defaultCharts);
         Refresh();
     }
@@ -306,9 +308,11 @@
     private async Task SelectionChanged()
     {
         Refresh();
-        string query = m_selected.Count == 0 ? "/" : "/?runs=" + Uri.EscapeDataString(string.Join(",", m_selected));
-        await JS.InvokeVoidAsync("history.replaceState", null, "", query);
+        Address.Url = SelectionUrl();
+        await JS.InvokeVoidAsync("history.replaceState", null, "", Address.Url);
     }
+
+    private string SelectionUrl() => m_selected.Count == 0 ? "/" : "/?runs=" + Uri.EscapeDataString(string.Join(",", m_selected));
 
     private async Task ToggleRun(string key)
     {

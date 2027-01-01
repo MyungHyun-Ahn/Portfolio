@@ -4,6 +4,7 @@ using TestManager.Core.Running;
 using TestManager.Core.Sources;
 using TestManager.Core.Storage;
 using TestManager.Web.Components;
+using TestManager.Web.Components.Shared;
 
 // 테스트 결과 관리 도구(Docs/Plan/Common/003). TestResults 디렉터리를 읽어 실행 목록과 비교 화면을 보여 주고,
 // 시나리오를 Jenkins로 실행해 결과를 수집한다.
@@ -27,6 +28,7 @@ var prometheus = new PrometheusClient(new HttpClient
 });
 RunSettings runSettings = builder.Configuration.GetSection("TestManager:Run").Get<RunSettings>() ?? new RunSettings();
 builder.Services.AddSingleton(new RunOrchestrator(jenkins, prometheus, store, runSettings));
+builder.Services.AddScoped<LoadTestAddress>();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
 // 컨테이너를 다시 만들어도 브라우저의 위조 방지 쿠키가 깨지지 않게 키를 볼륨에 둔다(로컬 실행은 기본 위치).

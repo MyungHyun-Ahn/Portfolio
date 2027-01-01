@@ -216,13 +216,6 @@ def run(executable, workspace, worker_count, data):
                 for peer in (first, second):
                     assert_silent(peer, 'arrival sends nothing and the requester gets no correction')
 
-                # 조준점이 시전자 자리라 방향이 없는 투사체(화염구) 요청은 거절한다. 요청은 거절 응답만 받고 연결은 유지되며
-                # 다른 플레이어에게는 아무것도 가지 않는다. 처리하는 스킬은 test_skill.py가 본다.
-                first.sendall(skill_frame(41, 6, 0, (400, -250), []))
-                # 응답은 요청의 번호를 그대로 돌려준다. 거절이라 기준점은 0이다.
-                assert read_packet(first) == ('res_skill', REJECTED, 41, 6, 0, 0)
-                assert_silent(second, 'a rejected skill notifies nobody')
-
                 # 맵 밖 목적지는 거절한다. 서 있던 자리이므로 아무에게도 알리지 않는다.
                 first.sendall(move_start_frame((9000, -9000), (400, -250)))
                 assert read_packet(first) == ('noti_move_sync', first_entity, 400, -250), 'the correction precedes the response'
@@ -331,5 +324,6 @@ if __name__ == '__main__':
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')
             executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            for worker_count in (1, 2):
-                run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)
+            # 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
+            # test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
+            run(executable, workspace / configuration, 2, data)

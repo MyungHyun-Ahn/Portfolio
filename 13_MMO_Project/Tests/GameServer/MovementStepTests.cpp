@@ -171,5 +171,23 @@ int main(void)
 	movement.SetDestinationVia({4, 0}, {10, 0}, {-5, 0});
 	expect(movementView.IsViaAhead({4, 0}, {3, 0}) && !movementView.IsViaAhead({4, 0}, {11, 0}), "ahead on the leg after the remaining point");
 
+	// 같은 시간을 한 번에 가든 나눠 가든 도착 전 위치는 같다. 클라이언트가 서버 틱보다 잘게(렌더 프레임마다) 진행해도 되는 근거다.
+	GameCoreLib::Movement::CMovementComponent coarse;
+	GameCoreLib::Movement::CMovementComponent fine;
+	coarse.SetDestination({-26.5, 15.75});
+	fine.SetDestination({-26.5, 15.75});
+	GameCoreLib::Geometry::SCoord2D coarsePosition{10.5, -4.25};
+	GameCoreLib::Geometry::SCoord2D finePosition = coarsePosition;
+	for (int tick = 0; tick < 4; ++tick)
+	{
+		coarsePosition = *coarse.Update(coarsePosition, 100, 0.1);
+		for (int split = 0; split < 6; ++split)
+		{
+			finePosition = *fine.Update(finePosition, 100, 0.1 / 6);
+		}
+		expect(std::hypot(coarsePosition.m_xCm - finePosition.m_xCm, coarsePosition.m_yCm - finePosition.m_yCm) < 1e-9,
+			"split steps reach the same position");
+	}
+
 	return failures == 0 ? 0 : 1;
 }

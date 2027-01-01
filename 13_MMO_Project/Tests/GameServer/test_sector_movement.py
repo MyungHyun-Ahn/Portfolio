@@ -173,5 +173,6 @@ if __name__ == '__main__':
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')
             executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            for worker_count in (1, 2):
-                run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)
+            # 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
+            # test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
+            run(executable, workspace / configuration, 2, data)

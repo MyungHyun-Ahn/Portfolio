@@ -467,7 +467,7 @@ def check_revive_in_same_town(summary, log, bots):
           f"drift_max={drift['max']}", flush=True)
 
 
-def check_real_server(configuration, workspace, base_config, field=False, hunt=None, player_hp=STURDY_HP, revive=None):
+def check_real_server(configuration, workspace, base_config, hunt=None, player_hp=STURDY_HP, revive=None):
     """revive is None (the bot reconnects before it could revive), 'town', 'place' or 'same_town' (the field is the town it revives in)."""
     executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
     port = free_port()
@@ -475,29 +475,25 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
     config, replaced = re.subn(r'(?m)^(\s*- PORT = )\d+(;)', lambda m: f'{m[1]}{port}{m[2]}', config)
     assert replaced == 1
     dies = player_hp == FRAIL_HP
-    name = f'server_hunt_{hunt}' if hunt else 'server_death' if dies else 'server_field' if field else 'server'
+    name = f'server_hunt_{hunt}' if hunt else 'server_death' if dies else 'server_field'
     if revive:
         name = f'server_revive_{revive}'
     server_dir = workspace / name
     server_dir.mkdir()
-    settings = {}
-    if field:
-        # 필드 입장 좌표에 반경 0인 스포너를 둔 데이터로 서버 사본을 띄운다. 봇은 필드에 들어서자마자 몬스터 넷을 본다.
-        # 먼 사냥(far)은 입장 좌표에서 850 cm(반경 100) 떨어진 스포너를 쓴다. 어느 스킬의 사거리보다 멀어 걸어가야 맞는다.
-        # 기본 섹터(300 cm)로는 시야 밖이므로 섹터를 1000 cm로 키워 입장 자리에서 보이게 한다.
-        if hunt == 'far':
-            data = create_fixture(workspace / f'{name}_fixture', (FAR,), sector_size_cm=1000, monsters_act=True, player_hp=player_hp)
-        elif revive == 'same_town':
-            data = create_fixture(workspace / f'{name}_fixture', (AHEAD,), sector_size_cm=1000, monsters_act=True, player_hp=player_hp,
-                                  is_field_town=True)
-        else:
-            data = create_fixture(workspace / f'{name}_fixture', (NEAR,), monsters_act=True, player_hp=player_hp)
-        shutil.copy2(executable, server_dir / executable.name)
-        shutil.copytree(data, server_dir / 'Data/Server')
-        executable = server_dir / executable.name
-        settings['FIELD_MAP_ID'] = FIELD_MAP_ID
+    settings = {'FIELD_MAP_ID': FIELD_MAP_ID}
+    # 필드 입장 좌표에 반경 0인 스포너를 둔 데이터로 서버 사본을 띄운다. 봇은 필드에 들어서자마자 몬스터 넷을 본다.
+    # 먼 사냥(far)은 입장 좌표에서 850 cm(반경 100) 떨어진 스포너를 쓴다. 어느 스킬의 사거리보다 멀어 걸어가야 맞는다.
+    # 기본 섹터(300 cm)로는 시야 밖이므로 섹터를 1000 cm로 키워 입장 자리에서 보이게 한다.
+    if hunt == 'far':
+        data = create_fixture(workspace / f'{name}_fixture', (FAR,), sector_size_cm=1000, monsters_act=True, player_hp=player_hp)
+    elif revive == 'same_town':
+        data = create_fixture(workspace / f'{name}_fixture', (AHEAD,), sector_size_cm=1000, monsters_act=True, player_hp=player_hp,
+                              is_field_town=True)
     else:
-        settings['FIELD_MAP_ID'] = 0
+        data = create_fixture(workspace / f'{name}_fixture', (NEAR,), monsters_act=True, player_hp=player_hp)
+    shutil.copy2(executable, server_dir / executable.name)
+    shutil.copytree(data, server_dir / 'Data/Server')
+    executable = server_dir / executable.name
     if dies:
         # 몬스터 옆에서 쉬지 않고 걸어서, 걷다가 죽거나 죽기 직전에 이동을 요청하게 한다. 멀리 걸으면 물기를 피해 죽지 않는다.
         settings.update({'IDLE_MIN_MS': 0, 'IDLE_MAX_MS': 100, 'AREA_RADIUS_CM': 100, 'DISCONNECT_INTERVAL_MS': 2000,
@@ -514,11 +510,11 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
         # 가까운 사냥(near)은 꿰뚫기(4타, 하이에나에게 타당 10)만 쓴다. 체력 50인 하이에나는 두 번째 시전의 첫 타에 죽으므로
         # 남은 타가 체력 0으로 반드시 와서, 처치를 대상마다 한 번만 세는지 확인할 수 있다.
         # 먼 사냥(far)은 배포 목록(1,2,3,4,5,6)을 그대로 쓰는 부하 성격이다. 무작위로 고르므로 스킬별 사용은 요구하지 않는다.
-        # 스킬 하나의 기능은 가까운 자리에서 그 스킬만 쓰는 실행으로 따로 본다: 지속 범위(area, 불기둥 4), 투사체(projectile, 화염구 6).
+        # 지속 범위(불기둥 4)와 투사체(화염구 6)는 가까운 자리에서 그 둘만 쓰는 실행(effects)으로 따로 본다.
         # 꿰뚫기 쿨타임(5초) 간격으로만 쓰는 경우에도 Debug에서 첫 넷을 다 잡도록 실행 시간을 넉넉히 둔다(리스폰분도 잡는다).
         settings.update({'Move.ENABLED': 0, 'Hunt.ENABLED': 1, 'DISCONNECT_COUNT_PER_INTERVAL': 0, 'RUN_DURATION_MS': 20000})
-        if hunt in SINGLE_SKILL_HUNTS:
-            settings['SKILL_IDS'] = SINGLE_SKILL_HUNTS[hunt]
+        if hunt in CHOSEN_SKILL_HUNTS:
+            settings['SKILL_IDS'] = ','.join(map(str, CHOSEN_SKILL_HUNTS[hunt]))
     (server_dir / 'Config.conf').write_text(config, encoding='utf-16', newline='\r\n')
     log_path = server_dir / 'server.log'
     with log_path.open('wb') as log:
@@ -563,19 +559,16 @@ def check_real_server(configuration, workspace, base_config, field=False, hunt=N
     # 봇이 여럿이면 같은 지점에 입장하므로 서로 보인다.
     assert client_count == 1 or view['spawns']['bot'] > 0, view
     assert all(count == 0 for count in view['inconsistencies'].values()), view['inconsistencies']
-    if field:
-        # 재접속할 때마다 마을을 거쳐 다시 필드로 온다. 몬스터는 넷뿐이고 리스폰이 없으므로 동시에 넷까지만 보인다.
-        assert view['visible_max']['monster'] == len(COMPOSITION) and view['spawns']['monster'] >= len(COMPOSITION), view
-        assert log_path.read_text(encoding='utf-8', errors='replace').count('event=monster_spawned') == len(COMPOSITION)
-    else:
-        assert view['spawns']['monster'] == 0, view
-    print(f"PASS real server{' death' if dies else ' field' if field else ''} bots={client_count} reconnects={reconnect['ready']} "
+    # 재접속할 때마다 마을을 거쳐 다시 필드로 온다. 몬스터는 넷뿐이고 리스폰이 없으므로 동시에 넷까지만 보인다.
+    assert view['visible_max']['monster'] == len(COMPOSITION) and view['spawns']['monster'] >= len(COMPOSITION), view
+    assert log.count('event=monster_spawned') == len(COMPOSITION)
+    print(f"PASS real server{' death' if dies else ' field'} bots={client_count} reconnects={reconnect['ready']} "
           f"moves={move['requested']} monster_spawns={view['spawns']['monster']} deaths={summary['deaths']} "
           f"rejected_by_death={move['rejected_by_death']}", flush=True)
 
 
-# 한 스킬만 쓰는 가까운 사냥: 사냥 이름 → 스킬 ID. 꿰뚫기(near)는 처치 중복 계산, 나머지는 스킬 종류별 기능을 본다.
-SINGLE_SKILL_HUNTS = {'near': 3, 'area': 4, 'projectile': 6}
+# 정한 스킬만 쓰는 가까운 사냥: 사냥 이름 → 스킬 ID. near(꿰뚫기)는 처치 중복 계산을, effects(불기둥, 화염구)는 스킬 효과의 타격 집계를 본다.
+CHOSEN_SKILL_HUNTS = {'near': (3,), 'effects': (4, 6)}
 
 
 def check_hunt(hunt_case, summary, log_path):
@@ -592,10 +585,10 @@ def check_hunt(hunt_case, summary, log_path):
         assert deaths >= len(COMPOSITION), (hunt, deaths)
     assert hunt['unanswered'] == 0 and hunt['abandoned'] == 0 and hunt['unexpected'] == 0, hunt
     assert 0 < hunt['response_time_us']['avg'] <= hunt['response_time_us']['max'], hunt
-    # 한 스킬만 쓰는 실행은 그 스킬이 승인받고 맞았는지 본다. 지속 범위는 틱마다, 투사체는 명중마다 타격이 온다.
+    # 정한 스킬만 쓰는 실행은 스킬마다 승인받고 맞았는지 본다. 지속 범위는 틱마다, 투사체는 명중마다 타격이 온다.
     skills = hunt['skills']
-    if hunt_case in SINGLE_SKILL_HUNTS:
-        skill = skills[str(SINGLE_SKILL_HUNTS[hunt_case])]
+    for skill_id in CHOSEN_SKILL_HUNTS.get(hunt_case, ()):
+        skill = skills[str(skill_id)]
         assert skill['approved'] > 0 and skill['hits'] > 0 and skill['damage'] > 0, skills
     print(f"PASS real server hunt {hunt_case} targets={hunt['targets']} skills={hunt['skill_approved']}/{hunt['skill_requested']} "
           f"hits={hunt['hits']} kills={hunt['kills']} rejections={summary['skill_rejections']} "
@@ -616,15 +609,14 @@ def main():
             check_failure_paths(workspace, base_config)
             check_hunt_chase(workspace, base_config)
             check_real_server(configuration, workspace, base_config)
-            check_real_server(configuration, workspace, base_config, field=True)
-            check_real_server(configuration, workspace, base_config, field=True, player_hp=FRAIL_HP)
+            check_real_server(configuration, workspace, base_config, player_hp=FRAIL_HP)
             for revive in ('town', 'place', 'same_town'):
-                check_real_server(configuration, workspace, base_config, field=True, player_hp=FRAIL_HP, revive=revive)
-            for hunt in (*SINGLE_SKILL_HUNTS, 'far'):
-                check_real_server(configuration, workspace, base_config, field=True, hunt=hunt)
+                check_real_server(configuration, workspace, base_config, player_hp=FRAIL_HP, revive=revive)
+            for hunt in (*CHOSEN_SKILL_HUNTS, 'far'):
+                check_real_server(configuration, workspace, base_config, hunt=hunt)
         except Exception:
-            for name in ('server', 'server_field', 'server_death', 'server_revive_town', 'server_revive_place', 'server_revive_same_town',
-                         *(f'server_hunt_{hunt}' for hunt in (*SINGLE_SKILL_HUNTS, 'far'))):
+            for name in ('server_field', 'server_death', 'server_revive_town', 'server_revive_place', 'server_revive_same_town',
+                         *(f'server_hunt_{hunt}' for hunt in (*CHOSEN_SKILL_HUNTS, 'far'))):
                 log = workspace / name / 'server.log'
                 if log.is_file():
                     print(log.read_text(encoding='utf-8', errors='replace')[-4000:], file=sys.stderr)

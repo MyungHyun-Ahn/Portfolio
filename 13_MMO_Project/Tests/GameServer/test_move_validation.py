@@ -164,11 +164,7 @@ def check(server, log_path, mover, observer, entity):
     expect_starts((stopped, (500, -300)))
     wait_arrival(server, log_path, entity, (500, -300), count + 1)
 
-    # 8. 맵 밖의 목적지는 자르지 않고 거절한다.
-    send(((9000, -9000), (500, -300)))
-    expect_mover(('noti_move_sync', entity, 500, -300), rejected)
-
-    # 9. 모서리를 돌자마자 멈춰도 보정하지 않는다. 서버는 남은 모서리를 지나 클라이언트가 선 자리까지 걸어가서 선다.
+    # 8. 모서리를 돌자마자 멈춰도 보정하지 않는다. 서버는 남은 모서리를 지나 클라이언트가 선 자리까지 걸어가서 선다.
     def go_home():
         walk(RIGHT_CORNER, (500, -300))
         walk(LEFT_CORNER, RIGHT_CORNER)
@@ -195,14 +191,14 @@ def check(server, log_path, mover, observer, entity):
                   (past_corner, past_corner), (past_corner, (500, -300)))
     wait_arrival(server, log_path, entity, (500, -300), count + 1)
 
-    # 10. 서 있는 자리를 목적지로 요청하면 받아들이고 그대로 서 있는다.
+    # 9. 서 있는 자리를 목적지로 요청하면 받아들이고 그대로 서 있는다.
     send(((500, -300), (500, -300)))
     expect_mover(success)
     expect_starts(((500, -300), (500, -300)))
     mover.sendall(move_stop_frame((500, -300)))
     expect_mover(('res_move_stop', SUCCESS))
 
-    # 11. 모서리를 스치는 길 위의 자리를 반올림하면 직선이 벽을 1 cm 안쪽으로 지난다. 정상 요청이므로 보정하지 않는다.
+    # 10. 모서리를 스치는 길 위의 자리를 반올림하면 직선이 벽을 1 cm 안쪽으로 지난다. 정상 요청이므로 보정하지 않는다.
     go_home()
     grazing = (370, -80)
     past_graze = (291, -199)
@@ -211,7 +207,7 @@ def check(server, log_path, mover, observer, entity):
     expect_starts((home, grazing), (past_graze, (250, -100)))
     wait_arrival(server, log_path, entity, (250, -100))
 
-    # 12. 비스듬한 변을 따라 걷다 보정해도 알려 준 좌표는 땅 위다. 땅 밖이면 그 자리에서 다시 출발할 수 없다.
+    # 11. 비스듬한 변을 따라 걷다 보정해도 알려 준 좌표는 땅 위다. 땅 밖이면 그 자리에서 다시 출발할 수 없다.
     walk(SLOPE_HIGH, (250, -100))
     stopped = SLOPE_HIGH
     for _ in range(5):
@@ -229,7 +225,7 @@ def check(server, log_path, mover, observer, entity):
         packet = read_packet(observer)
         assert packet[:2] == ('noti_move_stop', entity) and math.dist(packet[2:], stopped) < 2, (packet, stopped)
 
-    # 13. 같은 변에서 이동 잠금이 있는 스킬을 쓴다. 한두 틱 걸은 자리는 반올림하면 땅 밖이다.
+    # 12. 같은 변에서 이동 잠금이 있는 스킬을 쓴다. 한두 틱 걸은 자리는 반올림하면 땅 밖이다.
     walk(SLOPE_LOW, stopped)
     count = arrivals(log_path, entity, SLOPE_HIGH)
     send((SLOPE_HIGH, SLOPE_LOW))
@@ -257,7 +253,7 @@ def check(server, log_path, mover, observer, entity):
         assert_silent(peer, 'each request produces exactly its own packets')
 
     text = log_path.read_text(encoding='utf-8', errors='replace')
-    assert text.count('event=move_start_rejected reason=blocked') == 5
+    assert text.count('event=move_start_rejected reason=blocked') == 4
 
 
 def run(executable, workspace, worker_count, data):
@@ -300,7 +296,7 @@ def run(executable, workspace, worker_count, data):
             server.stdin.close()
     print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: walk around the wall, no pass through a thin wall, '
           'corrected approval, rejection while walking, dropped corners, lag measured along corners, later request after a rejection, '
-          'destination outside the map, stop across a corner, click right after the stop, grazing a corner, correction on the ground, '
+          'stop across a corner, click right after the stop, grazing a corner, correction on the ground, '
           'skill origin next to a slanted wall')
 
 
@@ -313,5 +309,6 @@ if __name__ == '__main__':
         for configuration in configurations:
             assert configuration in ('Debug', 'Release')
             executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            for worker_count in (1, 2):
-                run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)
+            # 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
+            # test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
+            run(executable, workspace / configuration, 2, data)

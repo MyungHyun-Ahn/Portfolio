@@ -1,11 +1,9 @@
-"""Build and run the Windows x64 receive-completion, receive-scope, direct-receive or send-queue fixture."""
+"""Build and run the Windows x64 receive-scope, direct-receive or send-queue fixture."""
 
 import argparse
 import os
 from pathlib import Path
-import re
 import shutil
-from statistics import median
 import subprocess
 import sys
 import tempfile
@@ -60,46 +58,9 @@ def add_windows_sdk(env):
     raise RuntimeError(f"No complete Windows x64 SDK found in {kits}")
 
 
-def benchmark(exe, run, env, producers, groups, samples):
-    records = re.compile(r"BENCH path=(ring|view) packets=(\d+) wall_ns=(\d+) cpu_100ns=(\d+)")
-    expected = producers * groups * 4 * 12
-    for mode in ("Net", "Lan"):
-        for layout in ("packed", "split"):
-            results = {"ring": [], "view": []}
-            for sample in range(samples):
-                # 새 프로세스로 TLS 슬롯을 초기화하고 두 경로의 실행 순서를 번갈아 바꾼다.
-                view_first = sample % 2
-                config = (f"ServerRecvView:\r\n    - Producers = {producers};\r\n    - Groups = {groups};\r\n"
-                          f"    - Benchmark = 1;\r\n    - Net = {int(mode == 'Net')};\r\n"
-                          f"    - Packed = {int(layout == 'packed')};\r\n    - ViewFirst = {view_first};\r\n")
-                (run / "ServerRecvView.ini").write_bytes(config.encode("utf-16"))
-                result = subprocess.run([str(exe)], cwd=run, env=env, check=True, timeout=60,
-                                        stdout=subprocess.PIPE, encoding="utf-8", errors="replace")
-                captured = records.findall(result.stdout)
-                order = ["view", "ring"] if view_first else ["ring", "view"]
-                if [record[0] for record in captured] != order:
-                    raise RuntimeError(f"Invalid benchmark results: {result.stdout!r}")
-                for path, packets, wall_ns, cpu_ticks in captured:
-                    if int(packets) != expected or min(int(wall_ns), int(cpu_ticks)) <= 0:
-                        raise RuntimeError(f"Invalid benchmark counters: {result.stdout!r}")
-                    results[path].append((int(cpu_ticks) * 100 / expected, int(wall_ns) / expected))
-
-            ring, view = (tuple(map(median, zip(*results[path]))) for path in ("ring", "view"))
-            paired_cpu_pct = [(1 - v[0] / r[0]) * 100 for r, v in zip(results["ring"], results["view"])]
-            paired_rate_pct = [(r[1] / v[1] - 1) * 100 for r, v in zip(results["ring"], results["view"])]
-            print(f"BENCH producers={producers} mode={mode} layout={layout} packets={expected} samples={samples} "
-                  f"cpu_ns_per_packet={ring[0]:.1f}->{view[0]:.1f} cpu_reduction_pct={(1-view[0]/ring[0])*100:+.1f} "
-                  f"Mpps={1000/ring[1]:.3f}->{1000/view[1]:.3f} rate_gain_pct={(ring[1]/view[1]-1)*100:+.1f} "
-                  f"paired_cpu_range={min(paired_cpu_pct):+.1f}..{max(paired_cpu_pct):+.1f} "
-                  f"paired_rate_range={min(paired_rate_pct):+.1f}..{max(paired_rate_pct):+.1f}", flush=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--producers", type=int, nargs="+", default=[4], choices=range(1, 33), metavar="1..32")
-    parser.add_argument("--groups", type=int, default=256, choices=range(2, 4097), metavar="2..4096")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--benchmark", type=int, choices=range(2, 22), metavar="SAMPLES")
+    mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--scope", action="store_true", help="run the scoped-receive loopback regression")
     mode.add_argument("--direct", action="store_true", help="run the direct-receive (OnRecv) loopback regression")
     mode.add_argument("--send-queue-full", action="store_true", help="run the Mailbox send-queue overflow loopback regression")
@@ -124,22 +85,13 @@ def main():
             run = Path(run_dir)
             fixture = ("ServerRecvScopeTests" if options.scope else
                        "ServerRecvDirectTests" if options.direct else
-                       "ServerSendQueueFullTests" if options.send_queue_full else "ServerRecvViewMock")
+                       "ServerSendQueueFullTests")
             exe = run / f"{fixture}.exe"
             args = [compiler, "/nologo", "/std:c++20", "/EHsc", "/O2", "/MD", "/W3", "/WX", "/utf-8",
                     "/DUNICODE", "/D_UNICODE", "/DNDEBUG", *(f"/I{path}" for path in (NETWORK, SERVER, MHLIB)),
                     str(HERE / f"{fixture}.cpp"), *libraries, f"/Fe:{exe}", "/link", "/LTCG"]
             subprocess.run(args, cwd=run, env=env, check=True, timeout=180)
-            if options.scope or options.direct or options.send_queue_full:
-                subprocess.run([str(exe)], cwd=run, env=env, check=True, timeout=15)
-                return 0
-            for producers in options.producers:
-                if options.benchmark:
-                    benchmark(exe, run, env, producers, options.groups, options.benchmark)
-                    continue
-                config = f"ServerRecvView:\r\n    - Producers = {producers};\r\n    - Groups = {options.groups};\r\n"
-                (run / "ServerRecvView.ini").write_bytes(config.encode("utf-16"))
-                subprocess.run([str(exe)], cwd=run, env=env, check=True, timeout=60)
+            subprocess.run([str(exe)], cwd=run, env=env, check=True, timeout=15)
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1

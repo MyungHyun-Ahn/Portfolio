@@ -38,6 +38,33 @@ header.top .brand {
     text-decoration: none;
 }
 
+/* 상단 메뉴 */
+header.top .menu {
+    display: flex;
+    align-self: stretch;
+}
+
+header.top .menu a {
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    border-bottom: 2px solid transparent;
+    color: #9ca3af;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+header.top .menu a:hover {
+    color: #fff;
+}
+
+/* 보고 있는 메뉴는 누르지 못한다. 고른 실행이 바뀌어도 링크는 다른 메뉴로 갈 때만 갱신된다. */
+header.top .menu a.active {
+    border-bottom-color: var(--accent);
+    color: #fff;
+    pointer-events: none;
+}
+
 h1 {
     font-size: 18px;
     margin: 0 0 8px;

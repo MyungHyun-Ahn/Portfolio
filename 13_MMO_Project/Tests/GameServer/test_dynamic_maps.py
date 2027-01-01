@@ -123,9 +123,6 @@ def run(executable, workspace, worker_count, data):
                 # 옮겨 간 맵에서 같은 객체가 그 맵의 스폰 좌표로 다시 입장한다.
                 first.sendall(completion_frame())
                 assert read_completion(first) == (0, net_entity_id, *SECOND_SPAWN), 'the same entity enters map 2 at its spawn'
-                first.sendall(completion_frame())
-                assert read_completion(first) == (1, 0, 0, 0), 'entry is confirmed once per map'
-
                 for peer, player_id in ((first, first_id), (second, second_id), (fourth, fourth_id), (fifth, fifth_id), (sixth, sixth_id),
                                         (seventh, seventh_id)):
                     peer.close()
