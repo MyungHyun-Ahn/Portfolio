@@ -46,7 +46,7 @@ namespace GameClientLib
 	{
 	public:
 		// 주변 캐릭터가 보이기 시작했다.
-		virtual void Spawn(unsigned long long id, int x, int y, const wchar_t* pNickname) = 0;
+		virtual void Spawn(unsigned long long id, int x, int y, const wchar_t* pNickname, unsigned int hp, unsigned int maxHp) = 0;
 		// 주변 몬스터가 보이기 시작했다. 이름과 메시는 monsterId로 클라이언트 Monster 테이블에서 찾는다.
 		// 사라질 때는 캐릭터와 같이 Despawn(id)가 온다.
 		virtual void SpawnMonster(unsigned long long id, int x, int y, unsigned int monsterId, unsigned int hp, unsigned int maxHp) = 0;
@@ -54,6 +54,8 @@ namespace GameClientLib
 		virtual void SpawnProjectile(unsigned long long id, int x, int y, unsigned long long caster, unsigned int skill) = 0;
 		virtual void SkillRejected(unsigned int skill, unsigned int messageId) = 0;
 		virtual void SkillHit(unsigned long long caster, unsigned int skill, unsigned long long target, unsigned int damage, unsigned int hp) = 0;
+		// 피해 숫자 없이 체력만 갱신한다.
+		virtual void HpChanged(unsigned long long id, unsigned int hp) = 0;
 		virtual void Despawn(unsigned long long id) = 0;
 		virtual void Move(unsigned long long id, double x, double y, bool isCorrection, double vx, double vy) = 0;
 		virtual void SkillCastStarted(unsigned long long caster, unsigned int skill, double x, double y, double aimX, double aimY) = 0;
@@ -84,6 +86,7 @@ namespace GameClientLib
 		virtual bool FindSkillTarget(unsigned int skill, double x, double y, unsigned long long& target) const noexcept = 0;
 		virtual bool GetSelfCastProgress(double& outFraction) const noexcept = 0;
 		virtual bool GetSkillCooldown(unsigned int skill, double& remain, double& total) const noexcept = 0;
+		virtual bool GetSelfHp(unsigned int& outHp, unsigned int& outMaxHp) const noexcept = 0;
 		virtual bool GetObservedHp(unsigned long long id, unsigned int& hp, unsigned int& maxHp) const noexcept = 0;
 		virtual bool IsMoveLocked() const noexcept = 0;
 		virtual bool StopSelfMove() noexcept = 0;

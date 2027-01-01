@@ -476,6 +476,19 @@ bool UGameClientSubsystem::GetSelfSpawn(const UWorld* World, uint64& Id, int32& 
 		Session->GetSelfSpawn(Id, X, Y);
 }
 
+bool UGameClientSubsystem::GetSelfHp(const UWorld* pWorld, uint32& outHp, uint32& outMaxHp) const
+{
+	return IsEnteredWorld(pWorld) && Session->GetSelfHp(outHp, outMaxHp);
+}
+TSharedPtr<SWidget> UGameClientSubsystem::GetSelfDamageRows(const UWorld* pWorld) const
+{
+	if (!IsEnteredWorld(pWorld) || !Nearby)
+	{
+		return nullptr;
+	}
+	return Nearby->GetSelfDamageRows();
+}
+
 EGameSessionPhase UGameClientSubsystem::GetSessionPhase() const
 {
 	if (!Session)

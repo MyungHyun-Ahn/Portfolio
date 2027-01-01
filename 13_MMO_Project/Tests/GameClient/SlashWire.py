@@ -62,7 +62,10 @@ def run():
                 send(c, 'HQIIHQII', 20, 23, 1, 1, 1, 55, 28, 72)
                 wait_log(log, r'observed=MM_Attack_01 target=\[Hyena +72/100\] head=\[Hyena +72/100\]')
                 wait_log(log, r'self=BS_Idle_Walk_Run observed=BS_Idle_Walk_Run target=\[Hyena +72/100\]')
-                send(c, 'HQIIHQII', 20, 23, 1, 1, 1, 55, 72, 0)
+                # 처음부터 가득 찬 표본을 다시 읽지 않도록 피격 뒤의 회복 통지만 확인한다.
+                send(c, 'HQI', 24, 55, 95)
+                wait_log(log, r'target=\[Hyena +95/100\] head=\[Hyena +95/100\]')
+                send(c, 'HQIIHQII', 20, 23, 1, 1, 1, 55, 95, 0)
                 wait_log(log, r'head=\[Hyena +0/100\]')
                 send(c, 'HQ', 8, 55)
                 wait_log(log, r'event=nearby_monster_despawned id=55')

@@ -17,13 +17,16 @@ namespace SkillFx
 class FNearbyActors final : public GameClientLib::IGameClientListener
 {
 public:
-	explicit FNearbyActors(UWorld& EntryWorld) : World(&EntryWorld) {}
-	void Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname) override;
+	explicit FNearbyActors(UWorld& world);
+	~FNearbyActors();
+	TSharedRef<class SWidget> GetSelfDamageRows() const;
+	void Spawn(uint64 id, int32 xCm, int32 yCm, const wchar_t* pNickname, uint32 hp, uint32 maxHp) override;
 	void SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, uint32 Hp, uint32 MaxHp) override;
 	void SpawnAreaEffect(uint64 Id, uint32 SkillId, const GameClientLib::SSkillArea& Area) override;
 	void SpawnProjectile(uint64 Id, int32 X, int32 Y, uint64 Caster, uint32 Skill) override;
 	void SkillRejected(uint32 Skill, uint32 MessageId) override;
-	void SkillHit(uint64 Caster, uint32 Skill, uint64 Target, uint32 Damage, uint32 Hp) override;
+	void HpChanged(uint64 id, uint32 hp) override;
+	void SkillHit(uint64 caster, uint32 skill, uint64 target, uint32 damage, uint32 hp) override;
 	ANearbyMonster* FindMonster(uint64 Id) const;
 	void SkillCastStarted(uint64 Id, uint32 Skill, double X, double Y, double AimX, double AimY) override;
 	void SkillCastOriginChanged(uint64 Id, uint32 Skill, double X, double Y) override;
@@ -74,6 +77,7 @@ private:
 	TMap<uint64, FCastOutline> Casts;
 	TArray<FActivationOutline> Activations;
 	TWeakObjectPtr<UWorld> World;
+	TUniquePtr<class CDamageNumbers> m_upSelfDamage;
 	TMap<uint64, TWeakObjectPtr<ANearbyCharacter>> Characters;
 	TMap<uint64, TWeakObjectPtr<ANearbyMonster>> Monsters;
 	TMap<uint64, TWeakObjectPtr<AActor>> Projectiles;

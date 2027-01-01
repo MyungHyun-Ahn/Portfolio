@@ -14,15 +14,20 @@ class MMOCLIENTNETWORK_API ANearbyMonster final : public AActor
 	GENERATED_BODY()
 public:
 	ANearbyMonster();
+	ANearbyMonster(FVTableHelper& helper);
+	~ANearbyMonster() override;
+
 	// Monster 표의 값으로 겉모습을 정한다. Mesh가 nullptr이면 임시 도형으로 표시한다. Scale은 1이 메시 원래 크기다.
 	void InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float Scale, const FText& Name, uint32 InitialHp, uint32 MaximumHp);
 	uint64 GetEntityId() const { return EntityId; }
 	uint32 GetHp() const { return Hp; }
 	float GetHealthFraction() const { return MaxHp ? float(Hp) / MaxHp : 0.f; }
 	FText GetHealthLabel() const;
+	static const struct FProgressBarStyle& GetHealthBarStyle();
 	void SetHovered(bool bHovered);
 	void BeginDespawn();
-	void ApplyHit(uint32 Damage, uint32 NewHp);
+	void ApplyHit(uint32 damage, uint32 hp);
+	void ApplyHpChange(uint32 hp);
 
 	void ApplyMovement(double xCm, double yCm, bool isCorrection, double velocityXCmPerSecond, double velocityYCmPerSecond);
 
@@ -41,7 +46,6 @@ private:
 	void advanceAnimationRange(class USkinnedMeshComponent*, float deltaSeconds, bool);
 
 	void updatePresentation();
-	void updateDamageRows(double nowSeconds);
 
 private:
 	FVector m_movementTargetCm = FVector::ZeroVector;
@@ -54,20 +58,8 @@ private:
 	FText DisplayName;
 	UPROPERTY()
 	TObjectPtr<class UBoxComponent> Selection;
-	UPROPERTY(Config)
-	float DamageNumberLifetimeSeconds;
-	// 한 번에 온 여러 타(같은 대상의 연타)의 숫자를 차례로 띄우는 간격.
-	UPROPERTY(Config)
-	float DamageNumberIntervalSeconds;
-	struct FDamageNumber
-	{
-		double HitTime;
-		float OffsetX;
-		TSharedRef<class STextBlock> Label;
-	};
-	TArray<FDamageNumber> DamageNumbers;
-	TSharedPtr<class SVerticalBox> DamageRows;
-	TSharedPtr<SVerticalBox> HealthPanel;
+	TUniquePtr<class CDamageNumbers> m_upDamageNumbers;
+	TSharedPtr<class SVerticalBox> HealthPanel;
 
 	// 스킬과 표시 동작만 연결한다. 시전 시간은 Skill 표에서 읽는다.
 	UPROPERTY(Config)

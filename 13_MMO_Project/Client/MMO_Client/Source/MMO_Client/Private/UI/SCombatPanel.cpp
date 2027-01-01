@@ -7,6 +7,7 @@
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SConstraintCanvas.h"
 #include "Widgets/Layout/SGridPanel.h"
 #include "Widgets/Notifications/SProgressBar.h"
 #include "Widgets/SBoxPanel.h"
@@ -15,6 +16,8 @@
 
 namespace
 {
+	constexpr float kHealthWidthPx = 228.f;
+
 	class SSkillIcon final : public SImage
 	{
 	public:
@@ -51,6 +54,45 @@ namespace
 	};
 }
 
+TSharedRef<SWidget> SCombatPanel::makeSelfHealth()
+{
+	const auto* pWhite = FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
+	const auto gold = FLinearColor::FromSRGBColor(FColor(196, 155, 94));
+	const auto dark = FLinearColor::FromSRGBColor(FColor(25, 20, 26));
+	const auto red = FLinearColor::FromSRGBColor(FColor(184, 38, 56));
+	const auto bar = SNew(SOverlay)
+		+ SOverlay::Slot().HAlign(HAlign_Left)
+		[SAssignNew(m_hpFill, SBox).Tag(TEXT("SelfHpFill"))[SNew(SImage).Image(pWhite).ColorAndOpacity(red)]]
+		+ SOverlay::Slot().VAlign(VAlign_Top)
+		[SNew(SBox).HeightOverride(2)[SNew(SImage).Image(pWhite).ColorAndOpacity(FLinearColor(1.f, .69f, .38f, .25f))]]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[SAssignNew(m_hpLabel, STextBlock).Tag(TEXT("SelfHp")).Font(MMOGameFonts::UI(14))
+			.ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(FLinearColor::Black)];
+	return SAssignNew(m_hpPanel, SBorder).BorderImage(pWhite).BorderBackgroundColor(gold).Padding(1)
+		.Visibility(EVisibility::Collapsed)
+		[SNew(SBorder).BorderImage(pWhite).BorderBackgroundColor(dark).Padding(3)
+			[SNew(SBox).WidthOverride(kHealthWidthPx).HeightOverride(24)[bar]]];
+}
+void SCombatPanel::UpdateSelfHealth(uint32 hp, uint32 maxHp)
+{
+	if (hp == m_hp && maxHp == m_maxHp)
+	{
+		return;
+	}
+	m_hp = hp;
+	m_maxHp = maxHp;
+	// 입장 전에는 빈 막대를 죽은 상태처럼 표시하지 않는다. 실제 0 HP는 표시한다.
+	if (maxHp == 0)
+	{
+		m_hpPanel->SetVisibility(EVisibility::Collapsed);
+		m_hpLabel->SetText(FText::GetEmpty());
+		return;
+	}
+	m_hpPanel->SetVisibility(EVisibility::HitTestInvisible);
+	m_hpFill->SetWidthOverride(kHealthWidthPx * FMath::Min(1.f, float(hp) / maxHp));
+	m_hpLabel->SetText(FText::Format(NSLOCTEXT("Combat", "SelfHp", "{0} / {1}"), FText::AsNumber(hp), FText::AsNumber(maxHp)));
+}
+
 void SCombatPanel::Construct(const FArguments& Args)
 {
 	const auto Target = Args._Target;
@@ -84,6 +126,14 @@ void SCombatPanel::Construct(const FArguments& Args)
 	}
 	SetVisibility(EVisibility::HitTestInvisible);
 	ChildSlot[SNew(SOverlay)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(24, 24, 0, 0)
+		[makeSelfHealth()]
+		// 화면 중앙 위에 숫자 목록의 아래쪽을 고정해 연타가 위로만 쌓이게 한다.
+		+ SOverlay::Slot()
+		[SNew(SConstraintCanvas)
+			+ SConstraintCanvas::Slot().Anchors(FAnchors(.5f, .5f)).Alignment(FVector2D(.5, 1.))
+				.Offset(FMargin(0, -132, 0, 0)).AutoSize(true)
+			[Args._SelfDamageRows.IsValid() ? Args._SelfDamageRows.ToSharedRef() : SNullWidget::NullWidget]]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0,0,0,16)
 		[SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,6)
@@ -102,8 +152,11 @@ void SCombatPanel::Construct(const FArguments& Args)
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Font(MMOGameFonts::UI(12))
 				.Tag(TEXT("TargetName")).Text_Lambda([Target] {
 				auto* M = Target.Get(); return M ? M->GetHealthLabel() : FText::GetEmpty(); })]
-			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(12)[SNew(SProgressBar).Tag(TEXT("TargetHp"))
-				.Percent_Lambda([Target]() -> TOptional<float> {
-					auto* M = Target.Get(); return M ? M->GetHealthFraction() : 0.f; })
-				.FillColorAndOpacity(FLinearColor(.75f,.05f,.025f))]]]]];
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(12)
+				[SNew(SProgressBar).Tag(TEXT("TargetHp")).Style(&ANearbyMonster::GetHealthBarStyle())
+					.Percent_Lambda([Target]() -> TOptional<float>
+						{
+							auto* pMonster = Target.Get();
+							return pMonster ? pMonster->GetHealthFraction() : 0.f;
+						})]]]]];
 }

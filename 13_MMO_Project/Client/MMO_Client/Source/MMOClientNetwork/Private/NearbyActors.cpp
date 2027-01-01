@@ -1,4 +1,6 @@
 #include "NearbyActors.h"
+#include "DamageNumbers.h"
+#include "Widgets/SBoxPanel.h"
 #include "SkillBarSlots.h"
 #include "SlashAnimation.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -27,6 +29,18 @@ AStaticMeshActor* SpawnSkillActor(UWorld& World)
 
 }
 
+FNearbyActors::FNearbyActors(UWorld& world)
+	: World(&world)
+	, m_upSelfDamage(MakeUnique<CDamageNumbers>(world))
+{
+}
+FNearbyActors::~FNearbyActors() = default;
+
+TSharedRef<SWidget> FNearbyActors::GetSelfDamageRows() const
+{
+	return m_upSelfDamage->GetRows();
+}
+
 void FNearbyActors::SkillRejected(uint32 Skill, uint32 MessageId)
 {
 	const char* Message = nullptr;
@@ -38,25 +52,31 @@ void FNearbyActors::SkillRejected(uint32 Skill, uint32 MessageId)
 	}
 }
 
-void FNearbyActors::Spawn(uint64 Id, int32 X, int32 Y, const wchar_t* Nickname)
+void FNearbyActors::Spawn(uint64 id, int32 xCm, int32 yCm, const wchar_t* pNickname, uint32 hp, uint32 maxHp)
 {
 	check(IsInGameThread());
-	UWorld* Entry = World.Get();
-	if (!Entry || Entry->bIsTearingDown) return;
-	const FVector Position(X, Y, 0); // Lvl_FlatTest의 평지, 서버 XY는 cm다.
-	ANearbyCharacter* Actor = Characters.FindRef(Id).Get();
-	if (!Actor)
+	UWorld* pWorld = World.Get();
+	if (!pWorld || pWorld->bIsTearingDown)
 	{
-		Actor = Entry->SpawnActor<ANearbyCharacter>(Position, FRotator::ZeroRotator);
-		if (!Actor)
+		return;
+	}
+	const FVector positionCm(xCm, yCm, 0); // Lvl_FlatTest의 평지, 서버 XY는 cm다.
+	ANearbyCharacter* pActor = Characters.FindRef(id).Get();
+	if (!pActor)
+	{
+		pActor = pWorld->SpawnActor<ANearbyCharacter>(positionCm, FRotator::ZeroRotator);
+		if (!pActor)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("event=nearby_spawn_failed id=%llu | 주변 캐릭터를 표시하지 못했습니다."), Id);
+			UE_LOG(LogTemp, Warning, TEXT("event=nearby_spawn_failed id=%llu | 주변 캐릭터를 표시하지 못했습니다."), id);
 			return;
 		}
-		Characters.Add(Id, Actor);
+		Characters.Add(id, pActor);
 	}
-	else Actor->ResetMovement(Position);
-	Actor->SetNickname(Nickname);
+	else
+	{
+		pActor->ResetMovement(positionCm);
+	}
+	pActor->InitializeFromSpawn(pNickname, hp, maxHp);
 }
 
 void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, uint32 Hp, uint32 MaxHp)
@@ -209,9 +229,41 @@ ANearbyMonster* FNearbyActors::FindMonster(uint64 Id) const
 	return Monsters.FindRef(Id).Get();
 }
 
-void FNearbyActors::SkillHit(uint64, uint32, uint64 Target, uint32 Damage, uint32 Hp)
+void FNearbyActors::HpChanged(uint64 id, uint32 hp)
 {
-	if (auto* Monster = FindMonster(Target)) Monster->ApplyHit(Damage, Hp);
+	// 본인 HUD는 세션의 체력을 직접 읽는다. 주변 액터는 표시 중인 체력만 바꾼다.
+	if (auto* pMonster = FindMonster(id))
+	{
+		pMonster->ApplyHpChange(hp);
+	}
+	else if (auto* pCharacter = Characters.FindRef(id).Get())
+	{
+		pCharacter->ApplyHpChange(hp);
+	}
+}
+void FNearbyActors::SkillHit(uint64, uint32, uint64 target, uint32 damage, uint32 hp)
+{
+	if (auto* pMonster = FindMonster(target))
+	{
+		pMonster->ApplyHit(damage, hp);
+		return;
+	}
+	if (auto* pCharacter = Characters.FindRef(target).Get())
+	{
+		pCharacter->ApplyHit(damage, hp);
+		return;
+	}
+	// 입장 완료 응답과 첫 피격이 한 번에 올 수 있다. Pawn이 생기기 전에도 이 월드의 숫자를 보관한다.
+	auto* pWorld = World.Get();
+	auto* pInstance = pWorld ? pWorld->GetGameInstance() : nullptr;
+	auto* pSession = pInstance ? pInstance->GetSubsystem<UGameClientSubsystem>() : nullptr;
+	uint64 selfId = 0;
+	int32 xCm = 0;
+	int32 yCm = 0;
+	if (pSession && pSession->GetSelfSpawn(pWorld, selfId, xCm, yCm) && selfId == target)
+	{
+		m_upSelfDamage->Add(damage, FColor(255, 86, 79));
+	}
 }
 
 void FNearbyActors::Move(uint64 Id, double X, double Y, bool bCorrection, double VX, double VY)
@@ -309,6 +361,10 @@ void FNearbyActors::SkillActivated(uint64 Id, uint32 Skill, double X, double Y, 
 
 void FNearbyActors::StepSkillFx(double Seconds)
 {
+	if (!m_upSelfDamage->IsEmpty() && World.IsValid())
+	{
+		m_upSelfDamage->Update();
+	}
 	for (auto It = SkillFxActors.CreateIterator(); It; ++It)
 	{
 		auto& Fx = It.Value();
@@ -417,6 +473,7 @@ void FNearbyActors::Clear()
 		for (auto& Entry : Monsters)
 			if (auto* Monster = Entry.Value.Get()) Monster->Destroy();
 	}
+	m_upSelfDamage->Clear();
 	SkillFxActors.Reset();
 	Casts.Reset();
 	Activations.Reset();

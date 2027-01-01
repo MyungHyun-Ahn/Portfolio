@@ -124,6 +124,10 @@ protected:
 	{
 		return m_observedObjects.GetNextPoint(id);
 	}
+	// 피해가 아닌 체력 변경이다. 같은 대상을 때린 횟수나 피해 숫자에 포함하지 않는다.
+	virtual void onHpChanged(std::uint64_t, std::uint32_t) noexcept
+	{
+	}
 	virtual void onObservedPosition(std::uint64_t, double, double, bool) noexcept
 	{
 	}

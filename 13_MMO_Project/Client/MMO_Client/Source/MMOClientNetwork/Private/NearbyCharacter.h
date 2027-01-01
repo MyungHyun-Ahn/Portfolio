@@ -3,8 +3,6 @@
 #include "GameFramework/Actor.h"
 #include "NearbyCharacter.generated.h"
 
-class UTextRenderComponent;
-
 // 주변 표시는 Pawn이 아니며 컨트롤러와 입력을 소유하지 않는다.
 UCLASS()
 class ANearbyCharacter final : public AActor
@@ -12,7 +10,13 @@ class ANearbyCharacter final : public AActor
 	GENERATED_BODY()
 public:
 	ANearbyCharacter();
-	void SetNickname(const wchar_t* Nickname);
+	ANearbyCharacter(FVTableHelper& helper);
+	~ANearbyCharacter() override;
+
+	void InitializeFromSpawn(const wchar_t* pNickname, uint32 hp, uint32 maxHp);
+	void ApplyHpChange(uint32 hp);
+	void ApplyHit(uint32 damage, uint32 hp);
+
 	void ApplyMovement(double X, double Y, bool bCorrection, double VX, double VY);
 	void ResetMovement(const FVector& Position);
 	virtual void Tick(float DeltaSeconds) override;
@@ -25,5 +29,9 @@ private:
 	FVector CorrectionOffset = FVector::ZeroVector;
 	float RemainingSeconds = 0.f;
 	UPROPERTY()
-	TObjectPtr<UTextRenderComponent> NameLabel;
+	TObjectPtr<class UWidgetComponent> m_pOverhead;
+	TUniquePtr<class CDamageNumbers> m_upDamageNumbers;
+	TSharedPtr<class STextBlock> m_hpLabel;
+	TSharedPtr<class SBox> m_hpFill;
+	uint32 m_maxHp = 0;
 };

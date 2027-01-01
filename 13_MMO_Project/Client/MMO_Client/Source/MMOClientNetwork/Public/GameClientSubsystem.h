@@ -42,6 +42,8 @@ public:
 	void BeginCoverFadeOnSelfView(const UWorld* World, uint64 EntityId);
 	void FailWorldEntry();
 	bool GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const;
+	bool GetSelfHp(const UWorld* pWorld, uint32& outHp, uint32& outMaxHp) const;
+	TSharedPtr<class SWidget> GetSelfDamageRows(const UWorld* pWorld) const;
 	bool StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample);
 	bool RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim);
 	bool RequestSkillOrApproach(const UWorld* World, uint32 SkillId, uint64 Target);

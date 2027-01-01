@@ -218,6 +218,20 @@ void AMMOGamePlayerController::PlayerTick(float DeltaTime)
 	}
 	UpdateHover();
 	Super::PlayerTick(DeltaTime);
+	if (m_combatPanel)
+	{
+		uint32 hp = 0;
+		uint32 maxHp = 0;
+		auto* pSession = FindGameSession(GetGameInstance());
+		if (pSession && pSession->GetSelfHp(GetWorld(), hp, maxHp))
+		{
+			m_combatPanel->UpdateSelfHealth(hp, maxHp);
+		}
+		else
+		{
+			m_combatPanel->UpdateSelfHealth(0, 0);
+		}
+	}
 	if (Selected.IsValid() && Selected->GetHp() == 0) Selected.Reset();
 	if (!bHoldingDestination) return;
 	if (!IsInputKeyDown(EKeys::LeftMouseButton) || !GetPawn<AMMOSelfCharacter>() || IsMoveInputIgnored())
@@ -361,12 +375,20 @@ void AMMOGamePlayerController::SyncCombatPanel()
 	if (!Local || !Viewport || PlayInput == EPlayInput::Blocked)
 	{
 		Selected.Reset();
-		if (Local && Viewport && CombatPanel) Viewport->RemoveViewportWidgetForPlayer(Local, CombatPanel.ToSharedRef());
-		CombatPanel.Reset();
+		if (Local && Viewport && m_combatPanel)
+		{
+			Viewport->RemoveViewportWidgetForPlayer(Local, m_combatPanel.ToSharedRef());
+		}
+		m_combatPanel.Reset();
 		return;
 	}
-	if (CombatPanel) return;
-	CombatPanel = SNew(SCombatPanel).Tag(TEXT("CombatPanel"))
+	if (m_combatPanel)
+	{
+		return;
+	}
+	auto* pSession = FindGameSession(GetGameInstance());
+	m_combatPanel = SNew(SCombatPanel).Tag(TEXT("CombatPanel"))
+		.SelfDamageRows(pSession ? pSession->GetSelfDamageRows(GetWorld()) : nullptr)
 		.Target_Lambda([this]() { return Selected.Get(); })
 		.CastProgress_Lambda([this]() -> TOptional<float>
 		{
@@ -378,5 +400,5 @@ void AMMOGamePlayerController::SyncCombatPanel()
 			auto* Session = FindGameSession(GetGameInstance());
 			return Session ? Session->SkillReadyFraction(GetWorld(), SkillId) : 1.f;
 		});
-	Viewport->AddViewportWidgetForPlayer(Local, CombatPanel.ToSharedRef(), 1);
+	Viewport->AddViewportWidgetForPlayer(Local, m_combatPanel.ToSharedRef(), 1);
 }

@@ -1,4 +1,5 @@
 #include "NearbyMonster.h"
+#include "DamageNumbers.h"
 #include "GameClientFacade.h"
 #include "Components/BoxComponent.h"
 #include "MMOGameFonts.h"
@@ -8,6 +9,8 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Notifications/SProgressBar.h"
+#include "Brushes/SlateColorBrush.h"
+#include "Widgets/Layout/SBorder.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
@@ -43,6 +46,9 @@ namespace
 	}
 }
 
+// 전방 선언한 CDamageNumbers를 해제하는 코드는 완전한 타입이 보이는 이 파일에서 생성한다.
+DEFINE_VTABLE_PTR_HELPER_CTOR(ANearbyMonster)
+ANearbyMonster::~ANearbyMonster() = default;
 ANearbyMonster::ANearbyMonster()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -128,6 +134,14 @@ void ANearbyMonster::SetHovered(bool bHovered)
 	}
 }
 
+const FProgressBarStyle& ANearbyMonster::GetHealthBarStyle()
+{
+	// 기본 진행 막대의 푸른 채움색과 빨간색이 곱해져 어두워지지 않게 원색 브러시를 쓴다.
+	static const FProgressBarStyle kStyle = FProgressBarStyle()
+		.SetBackgroundImage(FSlateColorBrush(FLinearColor(.025f, .012f, .016f, .94f)))
+		.SetFillImage(FSlateColorBrush(FLinearColor::FromSRGBColor(FColor(222, 57, 43))));
+	return kStyle;
+}
 FText ANearbyMonster::GetHealthLabel() const
 {
 	return FText::Format(NSLOCTEXT("Combat", "MonsterHp", "{0}  {1}/{2}"), DisplayName, FText::AsNumber(Hp), FText::AsNumber(MaxHp));
@@ -135,7 +149,7 @@ FText ANearbyMonster::GetHealthLabel() const
 
 void ANearbyMonster::InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float Scale, const FText& Name, uint32 InitialHp, uint32 MaximumHp)
 {
-	DamageNumbers.Reset();
+	m_upDamageNumbers = MakeUnique<CDamageNumbers>(*GetWorld());
 	m_corpseEndsAtSeconds = 0.;
 	m_correctionRemainingSeconds = 0.f;
 	SetActorRotation(FRotator::ZeroRotator);
@@ -195,16 +209,21 @@ void ANearbyMonster::InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float S
 	}
 	Selection->SetBoxExtent(Extent);
 	Selection->SetRelativeLocation(Center);
-	OverheadWidget->SetSlateWidget(SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[SAssignNew(DamageRows, SVerticalBox)]
+	OverheadWidget->SetSlateWidget(SNew(SVerticalBox).Visibility(EVisibility::HitTestInvisible)
+		+ SVerticalBox::Slot().AutoHeight()[m_upDamageNumbers->GetRows()]
 		+ SVerticalBox::Slot().AutoHeight()[SAssignNew(HealthPanel, SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Tag(TEXT("MonsterHp")).Text_Lambda([this] {
-			return GetHealthLabel();
-		}).Font(MMOGameFonts::UI(12))
-		.ColorAndOpacity(FLinearColor::White).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(FLinearColor::Black)]
-		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).WidthOverride(78).HeightOverride(6)[SNew(SProgressBar)
-		.Percent_Lambda([this]() -> TOptional<float> { return GetHealthFraction(); })
-		.FillColorAndOpacity(FLinearColor(.75f,.05f,.025f))]]]);
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"))).Padding(5, 1)
+				.BorderBackgroundColor(FLinearColor(.025f, .012f, .014f, .78f))
+				[SNew(STextBlock).Tag(TEXT("MonsterHp")).Text_UObject(this, &ANearbyMonster::GetHealthLabel)
+					.Font(MMOGameFonts::UI(12)).ColorAndOpacity(FLinearColor::White)]]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)
+			[SNew(SBox).WidthOverride(78).HeightOverride(7)
+				[SNew(SProgressBar).Style(&GetHealthBarStyle())
+					.Percent_Lambda([this]() -> TOptional<float>
+						{
+							return GetHealthFraction();
+						})]]]);
 }
 
 void ANearbyMonster::ApplyMovement(double xCm, double yCm, bool isCorrection, double velocityXCmPerSecond, double velocityYCmPerSecond)
@@ -366,31 +385,19 @@ void ANearbyMonster::advanceAnimationRange(USkinnedMeshComponent*, float deltaSe
 	pNode->SetPosition(FMath::Fmod(nextSeconds, durationSeconds), false);
 }
 
-void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
+void ANearbyMonster::ApplyHpChange(uint32 hp)
 {
-	Hp = NewHp;
-	if (DamageNumberLifetimeSeconds > 0.f)
+	// 이미 사망한 몬스터는 새 스폰 통지에서만 초기화한다.
+	if (m_corpseEndsAtSeconds <= 0.)
 	{
-		const auto Label = SNew(STextBlock).Text(FText::AsNumber(Damage)).Font(MMOGameFonts::Damage(18))
-			.ColorAndOpacity(FLinearColor::FromSRGBColor(FColor(255, 138, 36)))
-			.ShadowOffset(FVector2D(1, 2)).ShadowColorAndOpacity(FLinearColor::Black);
-		DamageRows->AddSlot().AutoHeight().HAlign(HAlign_Center)[Label];
-		const float OffsetX = FMath::FRandRange(4.f, 12.f) * (FMath::RandBool() ? 1.f : -1.f);
-		Label->SetRenderTransform(FSlateRenderTransform(FVector2f(OffsetX, 0.f)));
-		// 앞 숫자가 아직 뜨는 중이면 간격을 두고 이어 띄운다. 뜰 때까지는 접어 둔다(updateDamageRows가 편다).
-		const double Now = GetWorld()->GetTimeSeconds();
-		double HitTime = Now;
-		if (!DamageNumbers.IsEmpty())
-		{
-			HitTime = FMath::Max(Now, DamageNumbers.Last().HitTime + DamageNumberIntervalSeconds);
-		}
-		if (HitTime > Now)
-		{
-			Label->SetVisibility(EVisibility::Collapsed);
-		}
-		DamageNumbers.Add({HitTime, OffsetX, Label});
-		SetActorTickEnabled(true);
+		Hp = hp;
 	}
+}
+void ANearbyMonster::ApplyHit(uint32 damage, uint32 hp)
+{
+	Hp = hp;
+	m_upDamageNumbers->Add(damage, FColor(255, 138, 36));
+	SetActorTickEnabled(true);
 	// 체력 0 뒤의 타도 오므로 사망 연출은 처음 0이 된 타에서 한 번만 시작한다.
 	if (Hp == 0 && m_corpseEndsAtSeconds <= 0.)
 	{
@@ -398,7 +405,6 @@ void ANearbyMonster::ApplyHit(uint32 Damage, uint32 NewHp)
 		SetHovered(false);
 		Selection->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		m_corpseEndsAtSeconds = GetWorld()->GetTimeSeconds() + m_corpseLifetimeSeconds;
-		SetActorTickEnabled(true);
 		if (m_pDeathAnimation)
 		{
 			Body->SetAnimation(m_pDeathAnimation);
@@ -421,29 +427,6 @@ void ANearbyMonster::BeginDespawn()
 	}
 }
 
-void ANearbyMonster::updateDamageRows(double nowSeconds)
-{
-	int32 Expired = 0;
-	for (const FDamageNumber& Row : DamageNumbers)
-	{
-		const double ageSeconds = nowSeconds - Row.HitTime;
-		if (ageSeconds >= DamageNumberLifetimeSeconds)
-		{
-			DamageRows->RemoveSlot(Row.Label);
-			++Expired;
-		}
-		else if (ageSeconds >= 0.)
-		{
-			Row.Label->SetVisibility(EVisibility::Visible);
-			Row.Label->SetRenderTransform(FSlateRenderTransform(FVector2f(Row.OffsetX, -24.f * ageSeconds / DamageNumberLifetimeSeconds)));
-		}
-	}
-	if (Expired > 0)
-	{
-		DamageNumbers.RemoveAt(0, Expired, EAllowShrinking::No);
-	}
-}
-
 void ANearbyMonster::Tick(float deltaSeconds)
 {
 	Super::Tick(deltaSeconds);
@@ -458,11 +441,11 @@ void ANearbyMonster::Tick(float deltaSeconds)
 void ANearbyMonster::updatePresentation()
 {
 	const double nowSeconds = GetWorld()->GetTimeSeconds();
-	updateDamageRows(nowSeconds);
+	m_upDamageNumbers->Update();
 	const bool isCorpse = m_corpseEndsAtSeconds > 0.;
 	if (isCorpse && nowSeconds >= m_corpseEndsAtSeconds)
 	{
-		if (DamageNumbers.IsEmpty())
+		if (m_upDamageNumbers->IsEmpty())
 		{
 			Destroy();
 			return;
@@ -471,5 +454,5 @@ void ANearbyMonster::updatePresentation()
 		Placeholder->SetVisibility(false);
 		HealthPanel->SetVisibility(EVisibility::Hidden);
 	}
-	SetActorTickEnabled(m_correctionRemainingSeconds > 0.f || isCorpse || !DamageNumbers.IsEmpty());
+	SetActorTickEnabled(m_correctionRemainingSeconds > 0.f || isCorpse || !m_upDamageNumbers->IsEmpty());
 }

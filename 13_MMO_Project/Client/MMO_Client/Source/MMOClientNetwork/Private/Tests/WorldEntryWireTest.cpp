@@ -5,7 +5,7 @@
 #include "NearbyCharacter.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Components/TextRenderComponent.h"
+#include "HealthWidgetTest.h"
 #include "EngineUtils.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -56,7 +56,9 @@ namespace
 					auto* PC = Current->GetFirstPlayerController();
 					if (PC && PC->GetPawn()) SamplePose(*PC->GetPawn(), TEXT("Self"));
 					for (TActorIterator<ANearbyCharacter> It(Current); It; ++It)
-						SamplePose(**It, *It->FindComponentByClass<UTextRenderComponent>()->Text.ToString());
+					{
+						SamplePose(**It, *ReadNearbyName(**It));
+					}
 				}
 				if (FParse::Param(FCommandLine::Get(), TEXT("NearbyWire")) && Current->HasBegunPlay() && Current->URL.HasOption(TEXT("MMOEntry=")))
 				{
@@ -67,8 +69,7 @@ namespace
 					for (TActorIterator<ANearbyCharacter> It(Current); It; ++It)
 					{
 						const FVector P = It->GetActorLocation();
-						auto* Label = It->FindComponentByClass<UTextRenderComponent>();
-						Rows.Add(FString::Printf(TEXT("%u:%.9g:%.9g:%s"), It->GetUniqueID(), P.X, P.Y, Label ? *Label->Text.ToString() : TEXT("!missing")));
+						Rows.Add(FString::Printf(TEXT("%u:%.9g:%.9g:%s"), It->GetUniqueID(), P.X, P.Y, *ReadNearbyName(**It)));
 					}
 					Rows.Sort();
 					int32 Pawns = 0;

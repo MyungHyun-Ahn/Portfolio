@@ -73,6 +73,13 @@ namespace GameClientLib
 			{
 				if (m_pNearby) m_pNearby->SkillHit(caster, skill, target, damage, hp);
 			}
+			void onHpChanged(std::uint64_t id, std::uint32_t hp) noexcept override
+			{
+				if (m_pNearby)
+				{
+					m_pNearby->HpChanged(id, hp);
+				}
+			}
 			void onSelfSkillCast(std::uint32_t, std::uint32_t skill, Coord origin, Coord aim) noexcept override
 			{
 				std::uint64_t id;
@@ -127,7 +134,7 @@ namespace GameClientLib
 				}
 				else if (object.m_objectType == GameData::EObjectType::Character)
 				{
-					m_pNearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str());
+					m_pNearby->Spawn(id, object.m_xCm, object.m_yCm, object.m_nickname.c_str(), object.m_hp, object.m_maxHp);
 				}
 				else
 				{
@@ -386,6 +393,18 @@ namespace GameClientLib
 				return m_upClient && m_upClient->GetSkillCooldown(skill, remain, total);
 			}
 			bool IsMoveLocked() const noexcept override { return m_upClient && m_upClient->IsMoveLocked(); }
+			bool GetSelfHp(unsigned int& outHp, unsigned int& outMaxHp) const noexcept override
+			{
+				// 입장 완료 전에 받은 수치와 떠나는 맵의 체력은 화면에 넘기지 않는다.
+				if (!m_upClient || m_upClient->GetWorldEntry().GetState() != CWorldEntryState::EState::Completed ||
+					m_upClient->GetSelfMaxHp() == 0)
+				{
+					return false;
+				}
+				outHp = m_upClient->GetSelfHp();
+				outMaxHp = m_upClient->GetSelfMaxHp();
+				return true;
+			}
 			bool GetObservedHp(unsigned long long id, unsigned int& hp, unsigned int& maxHp) const noexcept override
 			{
 				if (!m_upClient) return false;

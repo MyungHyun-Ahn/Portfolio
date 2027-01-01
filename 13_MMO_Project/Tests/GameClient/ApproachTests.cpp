@@ -17,7 +17,12 @@ namespace
 	public:
 		int m_casts{};
 		int m_activations{};
-		void Spawn(unsigned long long, int, int, const wchar_t*) override {}
+		void Spawn(unsigned long long, int, int, const wchar_t*, unsigned int, unsigned int) override
+		{
+		}
+		void HpChanged(unsigned long long, unsigned int) override
+		{
+		}
 		void SpawnMonster(unsigned long long, int, int, unsigned int, unsigned int, unsigned int) override {}
 		int m_areas{};
 		void SpawnAreaEffect(unsigned long long id, unsigned int skill, const SSkillArea& area) override

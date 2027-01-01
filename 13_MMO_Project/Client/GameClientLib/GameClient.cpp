@@ -859,7 +859,9 @@ namespace Game
 		if (!setHp(packet.m_netEntityId, packet.m_hp))
 		{
 			onObservedInconsistency(GameClientLib::EObservedInconsistency::UnknownHpChange, packet.m_netEntityId);
+			return true;
 		}
+		onHpChanged(packet.m_netEntityId, packet.m_hp);
 		return true;
 	}
 

@@ -41,7 +41,7 @@ private:
 	void PressGroundSkill(uint32 SkillId);
 	bool TraceGround(FHitResult& Hit) const;
 	void SyncCombatPanel();
-	TSharedPtr<SWidget> CombatPanel;
+	TSharedPtr<class SCombatPanel> m_combatPanel;
 	bool IsCursorOverViewport() const;
 	void UpdateHover();
 	void SetHover(class ANearbyMonster* Monster);
