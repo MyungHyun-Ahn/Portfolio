@@ -1,17 +1,16 @@
 """Exercise the world entry deadline with a one-second GlobalKey value."""
 import csv
-from pathlib import Path
 import re
 import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 
+from scenes import run_scenes, with_data
 from test_dynamic_maps import wait_retired
-from test_login import (GAME_DATA_TABLES, ROOT, add_flat_navmesh, completion_frame, connect, copy_town_csv, read_completion, read_login,
-                        read_world_move, send_login, wait_player_disconnected, world_move_frame)
+from test_login import (completion_frame, connect, copy_town_csv, generate_data, read_completion, read_login, read_world_move, send_login,
+                        wait_player_disconnected, world_move_frame)
 
 ENTRY_TIMEOUT_SECONDS = 1
 
@@ -34,11 +33,7 @@ def create_fixture(workspace):
     # KeyId 2는 입장 대기 기한(초)이다. 맵은 비면 바로 회수되게 한다.
     rewrite('GlobalKey.csv', 'KeyId', '2', {'ServerValue': str(ENTRY_TIMEOUT_SECONDS)})
     rewrite('Map.csv', 'MapId', '1', {'IdleTimeoutSeconds': '1'})
-    generated = workspace / 'Generated'
-    subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',
-                    '--', '--emit', str(source), str(generated), *GAME_DATA_TABLES],
-                   check=True, timeout=90, cwd=ROOT)
-    return add_flat_navmesh(source, generated / 'Data/Server')
+    return generate_data(source, workspace)
 
 
 def wait_closed_by_server(peer, limit_seconds):
@@ -123,13 +118,7 @@ def run(executable, workspace, worker_count, data):
           'entry deadline disconnects a silent loading player, keeps an entered player, returns the slot')
 
 
+SCENES = {f'workers_{count}': with_data(run, create_fixture, count) for count in (1, 2)}
+
 if __name__ == '__main__':
-    configurations = sys.argv[1:] or ['Debug', 'Release']
-    with tempfile.TemporaryDirectory(prefix='game-server-entry-timeout-') as temp:
-        workspace = Path(temp)
-        data = create_fixture(workspace)
-        for configuration in configurations:
-            assert configuration in ('Debug', 'Release')
-            executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            for worker_count in (1, 2):
-                run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)
+    run_scenes(SCENES)

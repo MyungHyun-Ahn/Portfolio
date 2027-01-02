@@ -22,6 +22,8 @@
     <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebugDLL</RuntimeLibrary>
     <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreadedDLL</RuntimeLibrary>
     <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    <!-- 같은 소스가 언제나 같은 기계어가 되게 한다. Tests/Runner가 바뀐 함수를 찾을 때 쓴다. -->
+    <AdditionalOptions Condition="'$(Configuration)' == 'Debug'">/cgthreads1 %(AdditionalOptions)</AdditionalOptions>
     <AdditionalIncludeDirectories>$(ProjectDir);$(Root)\Common;$(Root)\GameData;$(Root)\GameData\Generated;$(Root)\Common\GameCoreLib;$(Root)\GameData\Generated\Common;$(Generated)\Client;$(Generated)\Common;$(Root)\Common\NetworkCommon;$(Root)\Client\ClientNetworkLib;$(Root)\Server\MHLib\includes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     <PrecompiledHeader>Use</PrecompiledHeader><PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
   </ClCompile></ItemDefinitionGroup>

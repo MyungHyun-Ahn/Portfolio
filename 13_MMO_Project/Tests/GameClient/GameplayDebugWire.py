@@ -5,6 +5,7 @@ import re
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -181,5 +182,6 @@ def run():
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('assertions required')
-    run()
-    run_path()
+    cases = {'shapes': run, 'path': run_path}
+    for case in sys.argv[1:] or cases:
+        cases[case]()

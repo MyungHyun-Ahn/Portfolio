@@ -1,17 +1,15 @@
 import csv
-from pathlib import Path
 import re
 import shutil
 import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 
 from net_frame import encode_frame, read_frame
+from scenes import GENERATOR, ROOT, run_scenes
 
-ROOT = Path(__file__).resolve().parents[2]
 STARTUP_STAGES = ('config_loaded', 'logger_started', 'profiler_started', 'contents_started')
 
 
@@ -101,6 +99,14 @@ def add_flat_navmesh(source, data):
             values = (0x56414E4D, 1, map_id, 4, 1, 0, min_x, min_y, max_x, min_y, max_x, max_y, min_x, max_y, 4, 0, 1, 2, 3, 0)
             (data / 'NavMesh' / f'{map_id}.navmesh').write_bytes(struct.pack(f'<{len(values)}i', *values))
     return data
+
+
+def generate_data(source, workspace):
+    """Make the server data from the changed CSV files. Tests run at the same time, so they start the built generator and never build it."""
+    generated = workspace / 'Generated'
+    subprocess.run([str(GENERATOR), '--emit', str(source), str(generated), *GAME_DATA_TABLES],
+                   check=True, timeout=90, cwd=ROOT, stdout=subprocess.DEVNULL)
+    return add_flat_navmesh(source, generated / 'Data/Server')
 
 
 def connect(port, server):
@@ -266,6 +272,20 @@ def run(executable, workspace, worker_count=2):
             with connect(port, server):
                 pass
             wait_player_disconnected(server, log_path, unlogged_id, 0)
+            # 체크섬이 맞지 않는 패킷은 처리하지 않고 연결을 끊는다. 이동 요청에서 한 비트만 바꾼다.
+            broken_id = unlogged_id + 1
+            with connect(port, server) as broken:
+                send_login(broken, '789')
+                assert read_login(broken) == (0, broken_id, expected_town_map_id)
+                frame = bytearray(world_move_frame(expected_town_map_id))
+                frame[-1] ^= 1
+                broken.sendall(frame)
+                try:
+                    received = broken.recv(1)
+                except ConnectionResetError:
+                    received = b''
+                assert received == b'', 'a packet with a wrong checksum gets no answer'
+            wait_player_disconnected(server, log_path, broken_id, 1)
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0
@@ -290,23 +310,22 @@ def run(executable, workspace, worker_count=2):
     initialized = re.findall(r'event=character_attached player_id=(\d+) current_hp=(\d+) max_hp=(\d+) '
                              r'attack=(\d+) defense=(\d+) move_speed_cm_per_second=(\d+) \|', text)
     assert [tuple(map(int, fields)) for fields in initialized] == [
-        (player_id, 100, 100, 10, 5, 450) for player_id in range(first_id, first_id + 5)
+        (player_id, 100, 100, 10, 5, 450) for player_id in (*range(first_id, first_id + 5), broken_id)
     ], initialized
-    print('PASS: game data startup, login, world move, world entry, loading disconnect, exclusive receive handoff, cleanup, reconnect, /exit')
+    print('PASS: game data startup, login, world move, world entry, loading disconnect, wrong checksum, exclusive receive handoff, cleanup, reconnect, /exit')
 
+
+def run_showing_log(executable, workspace):
+    try:
+        run(executable, workspace)
+    except Exception:
+        log = workspace / 'server.log'
+        if log.is_file():
+            print(log.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
+        raise
+
+
+SCENES = {'main': run_showing_log}
 
 if __name__ == '__main__':
-    configuration = sys.argv[1]
-    assert configuration in ('Debug', 'Release')
-    worker_count = int(sys.argv[2]) if len(sys.argv) > 2 else 2
-    assert worker_count in (1, 2)
-    executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-    with tempfile.TemporaryDirectory(prefix='game-server-login-') as temp:
-        workspace = Path(temp)
-        try:
-            run(executable, workspace, worker_count)
-        except Exception:
-            log = workspace / 'server.log'
-            if log.is_file():
-                print(log.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
-            raise
+    run_scenes(SCENES)

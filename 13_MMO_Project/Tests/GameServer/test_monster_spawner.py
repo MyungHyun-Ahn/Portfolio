@@ -2,18 +2,17 @@
 and list packets that split at their maximum count."""
 import contextlib
 import csv
-from pathlib import Path
 import re
 import shutil
 import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 
 from net_frame import NOTI_DESPAWN_LIST, NOTI_MOVE_START_LIST, NOTI_SPAWN_LIST, read_frame, read_raw_frame, split_list
-from test_login import (GAME_DATA_TABLES, ROOT, add_flat_navmesh, completion_frame, connect, read_login, send_login, world_move_frame)
+from scenes import run_scenes, with_data
+from test_login import ROOT, completion_frame, connect, generate_data, read_login, send_login, world_move_frame
 from test_movement import assert_silent, move_start_frame
 
 CHARACTER = 1
@@ -134,11 +133,7 @@ def create_fixture(workspace, spawners, sector_size_cm=SECTOR_SIZE_CM, respawn_s
             rows = [row for row in csv.reader(file) if row[0] != '']
         with path.open('w', encoding='utf-8', newline='') as file:
             csv.writer(file).writerows([*rows, *rows_to_add])
-    generated = workspace / 'Generated'
-    subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',
-                    '--', '--emit', str(source), str(generated), *GAME_DATA_TABLES],
-                   check=True, timeout=90, cwd=ROOT, stdout=subprocess.DEVNULL)
-    return add_flat_navmesh(source, generated / 'Data/Server')
+    return generate_data(source, workspace)
 
 
 def write_ground(data, bottom_cm, top_cm):
@@ -395,31 +390,36 @@ def run_lists(executable, workspace, data):
           'despawn lists (126, 2) before spawn lists (13, 3) on one sector crossing')
 
 
+def create_accepted(workspace):
+    """반경에는 시야와 묶인 상한이 없다. 여러 섹터에 걸치는 반경 700도 서버가 시작한다."""
+    data = create_fixture(workspace, (NEAR, FAR, WIDE))
+    write_ground(data, MAP_MIN_CM, GROUND_TOP)
+    return data
+
+
+def run_rejected(executable, workspace):
+    """Placements off the ground or over the edge of the map are refused when the server starts."""
+    data = create_fixture(workspace / 'accepted', (NEAR, FAR, WIDE))
+    # 맵의 스폰 좌표나 스포너의 중심이 땅 밖이면 게임 데이터 검증이 거절한다.
+    for index, (table, bottom_cm, top_cm) in enumerate((('World/Map.sdat', SPAWN[1] + 1, -MAP_MIN_CM),
+                                                        ('Placement/MapSpawnerPlacement.sdat', MAP_MIN_CM, WIDE[2] - 1))):
+        rejected = workspace / f'off-ground-{index}'
+        shutil.copytree(data, rejected)
+        write_ground(rejected, bottom_cm, top_cm)
+        check_start_rejected(executable, workspace / f'run-{index}', rejected,
+                             f'event=game_data_table_failed target=Server stage=validate file={table} |')
+    # 스폰 범위가 맵 경계(±5000)를 1 cm라도 넘으면 게임 데이터 검증이 거절한다.
+    outside = create_fixture(workspace / 'outside', ((NEAR[0], 4801, 0, 200),))
+    check_start_rejected(executable, workspace / 'run-outside', outside, 'event=game_data_start_failed |')
+
+
+# 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
+# test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
+SCENES = {
+    'main': with_data(run, create_accepted, 2),
+    'lists': with_data(run_lists, lambda workspace: create_fixture(workspace, (*LIST_WEST, *LIST_EAST))),
+    'rejected': run_rejected,
+}
+
 if __name__ == '__main__':
-    configurations = sys.argv[1:] or ['Debug', 'Release']
-    with tempfile.TemporaryDirectory(prefix='game-server-monster-spawner-') as temp:
-        workspace = Path(temp)
-        # 반경에는 시야와 묶인 상한이 없다. 여러 섹터에 걸치는 반경 700도 서버가 시작한다.
-        data = create_fixture(workspace / 'accepted', (NEAR, FAR, WIDE))
-        # 맵의 스폰 좌표나 스포너의 중심이 땅 밖이면 게임 데이터 검증이 거절한다.
-        off_ground = []
-        for table, bottom_cm, top_cm in (('World/Map.sdat', SPAWN[1] + 1, -MAP_MIN_CM),
-                                         ('Placement/MapSpawnerPlacement.sdat', MAP_MIN_CM, WIDE[2] - 1)):
-            rejected = workspace / f'off-ground-{len(off_ground)}'
-            shutil.copytree(data, rejected)
-            write_ground(rejected, bottom_cm, top_cm)
-            off_ground.append((rejected, f'event=game_data_table_failed target=Server stage=validate file={table} |'))
-        write_ground(data, MAP_MIN_CM, GROUND_TOP)
-        # 스폰 범위가 맵 경계(±5000)를 1 cm라도 넘으면 게임 데이터 검증이 거절한다.
-        outside = create_fixture(workspace / 'outside', ((NEAR[0], 4801, 0, 200),))
-        lists = create_fixture(workspace / 'lists', (*LIST_WEST, *LIST_EAST))
-        for configuration in configurations:
-            assert configuration in ('Debug', 'Release')
-            executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            check_start_rejected(executable, workspace / f'{configuration}-outside', outside, 'event=game_data_start_failed |')
-            for index, (rejected, expected) in enumerate(off_ground):
-                check_start_rejected(executable, workspace / f'{configuration}-off-ground-{index}', rejected, expected)
-            run_lists(executable, workspace / f'{configuration}-lists', lists)
-            # 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
-            # test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
-            run(executable, workspace / configuration, 2, data)
+    run_scenes(SCENES)

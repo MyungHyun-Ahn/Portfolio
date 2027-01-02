@@ -1,17 +1,15 @@
 """Exercise NotiSpawn and NotiDespawn between players that share a map."""
-from pathlib import Path
 import re
 import shutil
 import socket
 import struct
 import subprocess
 import sys
-import tempfile
 
 from net_frame import get_my_status, has_pending, read_frame
+from scenes import run_scenes, with_data
 from test_dynamic_maps import SECOND_SPAWN, TOWN_SPAWN, create_fixture
-from test_login import (ROOT, completion_frame, connect, read_login, send_login, wait_player_disconnected,
-                        world_move_frame)
+from test_login import completion_frame, connect, read_login, send_login, wait_player_disconnected, world_move_frame
 
 CHARACTER = 1
 # CharacterBaseStats 표의 최대 체력이다. 아무도 맞지 않으므로 체력도 같다.
@@ -176,13 +174,7 @@ def run(executable, workspace, worker_count, data):
           'hidden loading players, map-to-map departure')
 
 
+SCENES = {f'workers_{count}': with_data(run, create_fixture, count) for count in (1, 2)}
+
 if __name__ == '__main__':
-    configurations = sys.argv[1:] or ['Debug', 'Release']
-    with tempfile.TemporaryDirectory(prefix='game-server-spawn-notifications-') as temp:
-        workspace = Path(temp)
-        data = create_fixture(workspace)
-        for configuration in configurations:
-            assert configuration in ('Debug', 'Release')
-            executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            for worker_count in (1, 2):
-                run(executable, workspace / f'{configuration}-{worker_count}', worker_count, data)
+    run_scenes(SCENES)

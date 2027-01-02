@@ -194,6 +194,9 @@ def run(should_capture_shots, map_id):
             args += ['-UseFixedTimeStep', '-FPS=30', '-MonsterMotionShots', '-RenderOffScreen', '-windowed',
                      '-ForceRes', '-ResX=1600', '-ResY=900', '-d3d11', '-ddc=(InstalledEnginePak,Local)',
                      '-NoZenAutoLaunch', f'-LocalDataCachePath={ROOT / "Build/Tests/SlashWire/DDC"}']
+        else:
+            # PC가 바빠 프레임이 밀려도 게임 시간은 1/60초씩만 흐르게 한다. 앞발이 닿는 순간은 짧아서, 한 번만 밀려도 뻗기 전의 자세를 보게 된다.
+            args.append('-ini:Engine:[/Script/Engine.Engine]:bUseFixedFrameRate=True,[/Script/Engine.Engine]:FixedFrameRate=60')
         proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         try:
             with listener.accept()[0] as conn:

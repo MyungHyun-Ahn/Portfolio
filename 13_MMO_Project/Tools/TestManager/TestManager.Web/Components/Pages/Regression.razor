@@ -1,8 +1,692 @@
 @page "/regression"
+@implements IDisposable
+@inject RegressionClient Runner
 
 <PageTitle>회귀 테스트 · TestManager</PageTitle>
 
-<section class="content">
-    <h1>회귀 테스트</h1>
-    <p class="hint">바뀐 코드에 영향받는 테스트를 골라 개발 PC에서 돌리는 화면이다. 실행 도구를 만든 뒤 연결한다(Docs/Plan/Common/004).</p>
-</section>
+@* 대상 선정, 실행, 판정은 개발 PC의 Tests/Runner가 한다. 이 화면은 요청을 보내고 상태를 1초마다 읽어 보여 준다.
+   - 왼쪽: 회귀 시험 전부. 폴더나 이름을 바꾸거나 목록에서 빼면 Tests/tests.json에 저장한다. 새 시험은 코드에 더하면 맨 위 단계에 나온다
+   - 오른쪽: 왼쪽에서 고른 시험이나 폴더. 고른 것이 없으면 마지막 실행 *@
+<div class="workspace wide">
+    <aside class="sidebar">
+        @if (m_catalogError is not null)
+        {
+            <p class="error">@m_catalogError</p>
+        }
+        @if (m_catalog is not null)
+        {
+            ILookup<bool, RegressionTest> byExcluded = m_catalog.Tests.ToLookup(test => test.IsExcluded);
+            List<RegressionTest> excluded = byExcluded[true].ToList();
+            <FolderTree @ref="m_tree" TItem="RegressionTest" Items="byExcluded[false].ToList()" ItemId="test => test.Id" ItemName="test => test.Name"
+                        ItemHint='test => $"{test.Name}\n{test.Id}"' ItemClass="test" Layout="m_layout" Title="테스트"
+                        StateKey="regressionOpen" FilterHint="테스트 이름 필터" MatchesInside="HasId"
+                        OnLayoutChanged="Save" OnItemRenamed="Rename" OnItemDeleted="id => SetExcluded(FindTest(id)!, true)" OnSelected="Select">
+                <ItemIcon Context="test">
+                    <span class="dot @DotClass(test)"></span>
+                </ItemIcon>
+                <ItemEnd Context="test">
+                    @if (IsAffected(test))
+                    {
+                        <span class="badge">영향</span>
+                    }
+                </ItemEnd>
+                <ItemMenu Context="test">
+                    <button disabled="@(!CanStart)" @onclick="() => StartTests([test.Id])">실행</button>
+                    <button @onclick="() => SetExcluded(test, true)">목록에서 빼기 <span class="key">Delete</span></button>
+                </ItemMenu>
+                <FolderMenu Context="folderId">
+                    @if (folderId is not null)
+                    {
+                        <button disabled="@(!CanStart || TestsUnder(folderId).Count == 0)" @onclick="() => StartFolder(folderId)">폴더 실행</button>
+                    }
+                </FolderMenu>
+                <Footer>
+                    @if (excluded.Count > 0)
+                    {
+                        <details class="excluded" @onclick:stopPropagation="true">
+                            <summary class="section-title">목록에서 뺀 테스트 @(excluded.Count)개</summary>
+                            @foreach (RegressionTest test in excluded)
+                            {
+                                <div @key="test.Id" class="@(m_testId == test.Id ? "focused" : "")" title="@test.Id" @onclick="() => SelectExcluded(test)">
+                                    <span class="label">@test.Name</span>
+                                    <button class="small" @onclick="() => SetExcluded(test, false)" @onclick:stopPropagation="true">다시 넣기</button>
+                                </div>
+                            }
+                        </details>
+                    }
+                </Footer>
+            </FolderTree>
+        }
+    </aside>
+
+    <section class="content regression">
+        <div class="toolbar">
+            <h1>회귀 테스트</h1>
+            <button disabled="@(!CanStart)" @onclick='() => Start("why")'>대상 선정</button>
+            <button class="primary" disabled="@(!CanStart)" @onclick='() => Start("changed")'>고른 것만 실행</button>
+            <button disabled="@(!CanStart)" title="커밋하기 전에 한 번 Release로 돌린다" @onclick='() => Start("all")'>전부 실행</button>
+            @if (m_state is { IsRunning: true, Last: RegressionRun running })
+            {
+                <button class="danger" @onclick="() => Stop(running.RunId)">중단</button>
+            }
+        </div>
+
+        @if (!m_isLoaded)
+        {
+            <p class="hint">개발 PC에 연결하고 있다.</p>
+        }
+        else if (m_state is null)
+        {
+            <p class="error">개발 PC의 실행 도구가 꺼져 있다. 그 PC에서 python Tests/Runner/serve.py --install 을 한 번 실행하면 로그인할 때마다 켜진다.</p>
+        }
+        else
+        {
+            @if (m_state.Last is RegressionRun last)
+            {
+                @RenderStatus(last)
+            }
+            @if (FindTest(m_testId) is RegressionTest test)
+            {
+                @RenderTest(test)
+            }
+            else if (m_folderId is not null && m_layout.Find(m_folderId) is not null)
+            {
+                @RenderFolder(m_folderId)
+            }
+            else if (m_state.Last is RegressionRun run)
+            {
+                @RenderRun(run)
+            }
+            else
+            {
+                <p class="hint">"대상 선정"을 누르면 마지막으로 통과한 뒤 바뀐 코드를 찾아, 그 코드를 실행하는 테스트를 고른다.</p>
+            }
+        }
+    </section>
+</div>
+
+@code {
+    private static readonly TimeSpan s_korea = TimeSpan.FromHours(9);
+    private static readonly string[] s_statusOrder = ["failed", "running", "stopped", "waiting", "passed"];
+
+    private readonly PeriodicTimer m_timer = new(TimeSpan.FromSeconds(1));
+    private RegressionState? m_state;
+    private bool m_isLoaded;
+    private bool m_isSending;
+    private FolderTree<RegressionTest>? m_tree;
+    private RegressionCatalog? m_catalog;
+    private ExplorerLayout m_layout = new();
+    private string? m_catalogError;
+    // 왼쪽에서 고른 시험이나 폴더. 둘 다 null이면 마지막 실행을 보인다.
+    private string? m_testId;
+    private string? m_folderId;
+    private string? m_openLog;
+    private string m_log = "";
+    // 열어 둔 로그가 어느 때의 것인지. 새 실행이 시작되거나 고른 시험이 끝나면 달라진다.
+    private (DateTimeOffset? StartedUtc, bool? IsRunning, string? Entry) m_logTime;
+
+    private bool CanStart => m_state is { IsRunning: false } && !m_isSending;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _ = PollAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        m_timer.Dispose();
+    }
+
+    private async Task PollAsync()
+    {
+        do
+        {
+            bool wasRunning = m_state is { IsRunning: true };
+            m_state = await Runner.GetStateAsync(CancellationToken.None);
+            m_isLoaded = true;
+            // 목록은 처음 연결됐을 때와 실행이 끝났을 때 읽는다. 마지막 결과가 목록에 들어 있다.
+            if (m_state is not null && (m_catalog is null || (wasRunning && !m_state.IsRunning)))
+            {
+                await LoadTests();
+            }
+
+            if (m_logTime != LogTime())
+            {
+                await ResetLog();
+            }
+
+            await InvokeAsync(StateHasChanged);
+        }
+        while (await m_timer.WaitForNextTickAsync());
+    }
+
+    private Task Start(string mode) => Send(Runner.StartAsync(mode, CancellationToken.None));
+
+    private async Task StartTests(IEnumerable<string> testIds)
+    {
+        Task<bool> request = Runner.StartTestsAsync(m_catalog!.Version, testIds, CancellationToken.None);
+        await Send(request);
+        if (await request)
+        {
+            m_catalogError = null;
+            return;
+        }
+
+        await LoadTests();
+        m_catalogError ??= "다른 곳에서 목록을 바꿔서 새로 읽었다. 아무것도 돌리지 않았으니 목록을 보고 다시 누른다.";
+    }
+
+    private Task StartFolder(string folderId) => StartTests(TestsUnder(folderId).Select(test => test.Id));
+
+    private async Task Send(Task request)
+    {
+        m_isSending = true;
+        await request;
+        m_state = await Runner.GetStateAsync(CancellationToken.None);
+        m_isSending = false;
+    }
+
+    private async Task Stop(string runId)
+    {
+        await Runner.StopAsync(runId, CancellationToken.None);
+        m_state = await Runner.GetStateAsync(CancellationToken.None);
+    }
+
+    // ── 목록 ────────────────────────────────────────────────────
+
+    private async Task LoadTests()
+    {
+        try
+        {
+            m_catalog = await Runner.GetTestsAsync(CancellationToken.None);
+            m_layout = new ExplorerLayout { Folders = m_catalog.Folders };
+            foreach (RegressionTest test in m_catalog.Tests)
+            {
+                m_layout.MoveItem(test.Id, test.Folder);
+            }
+
+            m_catalogError = null;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException or TaskCanceledException)
+        {
+            m_catalogError = "테스트 목록을 읽지 못했다. " + exception.Message;
+        }
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            string? version = await Runner.SaveTestsAsync(m_catalog!.Version, m_layout, m_catalog.Tests, CancellationToken.None);
+            if (version is null)
+            {
+                await LoadTests();
+                m_catalogError ??= "다른 곳에서 목록을 바꿔서 새로 읽었다. 방금 바꾼 것은 저장되지 않았으니 다시 바꾼다.";
+                return;
+            }
+
+            m_catalog = m_catalog with { Version = version };
+            m_catalogError = null;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            m_catalogError = "바꾼 것을 저장하지 못했다. " + exception.Message;
+        }
+    }
+
+    private async Task Rename((string Id, string Name) renamed)
+    {
+        FindTest(renamed.Id)!.Name = renamed.Name;
+        await Save();
+    }
+
+    // 빼도 시험 코드와 놓여 있던 폴더는 그대로 남아, 다시 넣으면 그 자리로 돌아온다.
+    private async Task SetExcluded(RegressionTest test, bool isExcluded)
+    {
+        test.IsExcluded = isExcluded;
+        await Save();
+    }
+
+    // 뺀 시험은 트리에 없으므로 트리의 선택을 풀고 오른쪽에만 보인다.
+    private async Task SelectExcluded(RegressionTest test)
+    {
+        await m_tree!.ClearSelectionAsync();
+        await Select((null, test.Id));
+    }
+
+    private async Task Select((string? FolderId, string? ItemId) selected)
+    {
+        m_folderId = selected.FolderId;
+        m_testId = selected.ItemId;
+        await ResetLog();
+    }
+
+    private RegressionTest? FindTest(string? id) => m_catalog?.Tests.FirstOrDefault(test => test.Id == id);
+
+    private static bool HasId(RegressionTest test, string filter) => test.Id.Contains(filter, StringComparison.OrdinalIgnoreCase);
+
+    // 마지막 실행에서 이 시험의 자리. 여러 번 돌렸으면 실패한 것이 먼저다.
+    private RegressionEntry? EntryOf(RegressionTest test)
+    {
+        return m_state?.Last?.Tests.Where(entry => entry.Test == test.Id).MinBy(entry => Array.IndexOf(s_statusOrder, entry.Status));
+    }
+
+    // 도는 중이거나 막 끝난 시험은 그 상태이고, 나머지는 남아 있는 마지막 결과다. 기록이 없으면 null.
+    private string? StatusOf(RegressionTest test)
+    {
+        return EntryOf(test)?.Status is ("running" or "passed" or "failed") and string status ? status : test.Last?.Status;
+    }
+
+    // 마지막 선정에서 영향받는 것으로 나왔고 아직 통과하지 않은 시험. 전부 실행은 영향이 없는 것도 돌리므로 구분하지 않는다.
+    private bool IsAffected(RegressionTest test)
+    {
+        return m_state?.Last is RegressionRun run && (run.Later.Contains(test.Id) || run.Excluded.Contains(test.Id)
+            || (run.Mode is "why" or "changed" && EntryOf(test) is { Status: not "passed" }));
+    }
+
+    private string DotClass(RegressionTest test) => StatusOf(test) switch
+    {
+        "passed" => "pass",
+        "failed" => "fail",
+        "running" => "running",
+        _ => "none",
+    };
+
+    private string PathOf(string? folderId)
+    {
+        ExplorerFolder? folder = folderId is null ? null : m_layout.Find(folderId);
+        return folder is null ? "" : folder.ParentId is null ? folder.Name : PathOf(folder.ParentId) + " / " + folder.Name;
+    }
+
+    // 폴더와 그 아래 폴더에 있는 시험. 같은 폴더의 시험끼리 모은다.
+    private List<RegressionTest> TestsUnder(string folderId)
+    {
+        return m_catalog!.Tests.Where(test => !test.IsExcluded && IsUnder(m_layout.FolderOf(test.Id), folderId))
+            .OrderBy(test => PathOf(m_layout.FolderOf(test.Id)), StringComparer.Ordinal)
+            .ThenBy(test => test.Name, StringComparer.Ordinal).ToList();
+    }
+
+    private bool IsUnder(string? folderId, string ancestorId)
+    {
+        for (string? current = folderId; current is not null; current = m_layout.Find(current)?.ParentId)
+        {
+            if (current == ancestorId)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private (DateTimeOffset?, bool?, string?) LogTime()
+    {
+        RegressionEntry? entry = FindTest(m_testId) is RegressionTest test ? EntryOf(test) : null;
+        return (m_state?.Last?.StartedUtc, m_state?.IsRunning, entry?.Name + entry?.Status);
+    }
+
+    // 화면에 보이는 결과의 로그. 여러 번 돌렸으면 그 결과가 나온 차례의 것이다(예: skill.area#3).
+    private string LogOf(RegressionTest test) => EntryOf(test) is RegressionEntry entry && HasLog(entry) ? entry.Name : test.Id;
+
+    // 지난 로그를 닫는다. 고른 시험이 실패했으면 로그부터 보게 되므로 바로 연다.
+    private async Task ResetLog()
+    {
+        m_logTime = LogTime();
+        m_openLog = null;
+        if (m_state is not null && FindTest(m_testId) is RegressionTest test && StatusOf(test) == "failed")
+        {
+            await ToggleLog(LogOf(test));
+        }
+    }
+
+    private async Task ToggleLog(string name)
+    {
+        if (m_openLog == name)
+        {
+            m_openLog = null;
+            return;
+        }
+
+        m_log = await Runner.GetLogAsync(name, CancellationToken.None);
+        m_openLog = name;
+    }
+
+    // ── 오른쪽 ──────────────────────────────────────────────────
+
+    private RenderFragment RenderStatus(RegressionRun run) => __builder =>
+    {
+        <div class="run-status @StatusClass(run)">
+            <div class="run-status-head">
+                <b>@StatusText(run)</b>
+                <span>@Summary(run)</span>
+                <span class="grow"></span>
+                <span class="hint">@ModeText(run) · @run.Configuration · @Time(run.StartedUtc) · @Elapsed(run)</span>
+            </div>
+            @if (run.Phase == "run")
+            {
+                <div class="bar"><div style="width:@Percent(run)%"></div></div>
+            }
+            @if (run.Error is not null)
+            {
+                <pre class="error">@run.Error</pre>
+            }
+        </div>
+    };
+
+    private RenderFragment RenderTest(RegressionTest test) => __builder =>
+    {
+        <div class="test-head">
+            <h2>@test.Name</h2>
+            <button class="small" disabled="@(!CanStart)" @onclick="() => StartTests([test.Id])">실행</button>
+            <button class="small" @onclick="() => SetExcluded(test, !test.IsExcluded)">@(test.IsExcluded ? "목록에 다시 넣기" : "목록에서 빼기")</button>
+        </div>
+        <dl class="test-detail">
+            <dt>ID</dt>
+            <dd><code>@test.Id</code></dd>
+            <dt>폴더</dt>
+            <dd>@(m_layout.FolderOf(test.Id) is string folderId ? PathOf(folderId) : "없음")</dd>
+            @if (test.About.Length > 0)
+            {
+                <dt>설명</dt>
+                <dd class="about">@test.About</dd>
+            }
+            <dt>코드</dt>
+            <dd><code>@(test.Line is int line ? $"{test.File}:{line}" : test.File)</code></dd>
+            <dt>도는 때</dt>
+            <dd>@WhenText(test)</dd>
+            <dt>마지막 결과</dt>
+            <dd>
+                @RenderResult(test)
+                @if (test.Last is RegressionResult last)
+                {
+                    <span class="hint"> @last.Configuration · @Seconds(last.Seconds)초 · @Time(last.FinishedUtc)</span>
+                }
+            </dd>
+            @if (IsAffected(test) && EntryOf(test) is RegressionEntry entry)
+            {
+                <dt>이번 변경</dt>
+                <dd>@string.Join(", ", entry.Reasons)</dd>
+            }
+        </dl>
+        @if (StatusOf(test) is "passed" or "failed")
+        {
+            <button class="small" @onclick="() => ToggleLog(LogOf(test))">@(m_openLog == LogOf(test) ? "로그 닫기" : "로그 보기")</button>
+        }
+        @if (m_openLog == LogOf(test))
+        {
+            <pre>@m_log</pre>
+        }
+    };
+
+    private RenderFragment RenderFolder(string folderId) => __builder =>
+    {
+        List<RegressionTest> tests = TestsUnder(folderId);
+        <div class="test-head">
+            <h2>@PathOf(folderId)</h2>
+            <button class="small" disabled="@(!CanStart || tests.Count == 0)" @onclick="() => StartFolder(folderId)">폴더 실행</button>
+        </div>
+        <p class="hint">@CountText(tests)</p>
+        <table class="runs tests">
+            <thead>
+                <tr>
+                    <th>테스트</th>
+                    <th>마지막 결과</th>
+                    <th class="num">시간</th>
+                    <th>언제</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (RegressionTest test in tests)
+                {
+                    <tr @key="test.Id" class="openable" @onclick="() => m_tree!.SelectItemAsync(test.Id)">
+                        <td title="@test.About">@test.Name<code class="metric-key">@test.Id</code></td>
+                        <td>@RenderResult(test)</td>
+                        <td class="num">@Seconds(test.Last?.Seconds)</td>
+                        <td class="hint">@(test.Last is RegressionResult last ? Time(last.FinishedUtc) : "")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    };
+
+    private RenderFragment RenderResult(RegressionTest test) => __builder =>
+    {
+        string? status = StatusOf(test);
+        if (status is null)
+        {
+            <span class="hint">기록 없음</span>
+        }
+        else
+        {
+            <span class="verdict @DotClass(test)">@(status == "passed" ? "통과" : status == "failed" ? "실패" : "실행 중")</span>
+        }
+
+        if (status == "failed")
+        {
+            <span class="error"> @(EntryOf(test)?.Failure ?? test.Last?.Failure)</span>
+        }
+
+        if (IsAffected(test))
+        {
+            <span class="badge">영향</span>
+        }
+    };
+
+    private RenderFragment RenderRun(RegressionRun run) => __builder =>
+    {
+        if (run.Files.Count > 0)
+        {
+            <details>
+                <summary>바뀐 파일 @(run.Files.Count)개</summary>
+                <ul class="files">
+                    @foreach (string file in run.Files)
+                    {
+                        <li>@file</li>
+                    }
+                </ul>
+            </details>
+        }
+
+        if (run.Untested.Count > 0)
+        {
+            <details>
+                <summary>바뀌었지만 어떤 테스트도 실행하지 않는 함수 @(run.Untested.Count)개</summary>
+                <ul class="files">
+                    @foreach (string function in run.Untested)
+                    {
+                        <li>@function</li>
+                    }
+                </ul>
+            </details>
+        }
+
+        @RenderLines("고친 줄 가운데 어떤 테스트도 지나가지 않은 것", run.Unreached)
+        @RenderLines("고친 줄 가운데 지나갔는지 재지 못한 것" + (run.Configuration == "Release" ? "(Debug로 돌려야 잰다)" : ""), run.Unmeasured)
+
+        if (run.Later.Count > 0)
+        {
+            <p class="hint">영향받지만 오래 걸려서 "전부 실행"에서만 돌리는 테스트: @CountByFolder(run.Later)</p>
+        }
+
+        if (run.Excluded.Count > 0)
+        {
+            <p class="hint">영향받지만 목록에서 뺀 테스트: @string.Join(", ", run.Excluded.Select(id => FindTest(id)?.Name ?? id))</p>
+        }
+
+        if (run.Tests.Count > 0)
+        {
+            <table class="runs entries">
+                <thead>
+                    <tr>
+                        <th>테스트</th>
+                        <th>고른 이유</th>
+                        <th>결과</th>
+                        <th class="num">시간</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (RegressionEntry entry in Ordered(run))
+                    {
+                        <tr @key="entry.Name" class="@(HasLog(entry) ? "openable" : "")" @onclick="() => ToggleEntryLog(entry)">
+                            <td title="@(FindTest(entry.Test)?.About)">@(FindTest(entry.Test)?.Name)<code class="metric-key">@entry.Name</code></td>
+                            <td class="reasons">@(run.Mode == "all" ? "" : string.Join(", ", entry.Reasons))</td>
+                            <td>
+                                @if (ResultText(run, entry) is string result)
+                                {
+                                    <span class="verdict @ResultClass(entry)">@result</span>
+                                }
+                                @if (entry.Failure is not null)
+                                {
+                                    <span class="error"> @entry.Failure</span>
+                                }
+                            </td>
+                            <td class="num">@Seconds(entry.Seconds)</td>
+                        </tr>
+                        @if (m_openLog == entry.Name)
+                        {
+                            <tr class="log">
+                                <td colspan="4"><pre>@m_log</pre></td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        }
+    };
+
+    private static RenderFragment RenderLines(string title, IReadOnlyDictionary<string, string> places) => __builder =>
+    {
+        if (places.Count > 0)
+        {
+            <details>
+                <summary>@title: 파일 @(places.Count)개</summary>
+                <ul class="files">
+                    @foreach ((string file, string lines) in places)
+                    {
+                        <li>@file <b>@lines</b></li>
+                    }
+                </ul>
+            </details>
+        }
+    };
+
+    private async Task ToggleEntryLog(RegressionEntry entry)
+    {
+        if (HasLog(entry))
+        {
+            await ToggleLog(entry.Name);
+        }
+    }
+
+    private static bool HasLog(RegressionEntry entry) => entry.Status is "passed" or "failed";
+
+    // 실패가 맨 위, 그다음 도는 것이다. 나머지는 시험 코드의 순서를 지킨다.
+    private static IEnumerable<RegressionEntry> Ordered(RegressionRun run) =>
+        run.Tests.OrderBy(entry => Array.IndexOf(s_statusOrder, entry.Status));
+
+    // ── 글자 ────────────────────────────────────────────────────
+
+    private static string Time(DateTimeOffset utc) => utc.ToOffset(s_korea).ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+    private static string? Seconds(double? seconds) => seconds?.ToString("0.0", CultureInfo.InvariantCulture);
+
+    private string CountText(List<RegressionTest> tests)
+    {
+        (string Name, int Count)[] counts =
+        [
+            ("통과", tests.Count(test => StatusOf(test) == "passed")),
+            ("실패", tests.Count(test => StatusOf(test) == "failed")),
+            ("영향", tests.Count(IsAffected)),
+            ("기록 없음", tests.Count(test => StatusOf(test) is null)),
+        ];
+        IEnumerable<string> parts = counts.Where(part => part.Count > 0).Select(part => $"{part.Name} {part.Count}");
+        return string.Join(" · ", parts.Prepend($"테스트 {tests.Count}개"));
+    }
+
+    private static string WhenText(RegressionTest test) => test switch
+    {
+        { IsExcluded: true } => "목록에서 뺐다. 직접 실행할 때만 돈다.",
+        { IsSlow: true } => "\"전부 실행\"에서, 영향을 받았을 때. 오래 걸려서 고칠 때마다 돌리지 않는다.",
+        _ => "영향을 받았을 때. \"전부 실행\"에서는 언제나.",
+    };
+
+    // 예: 클라이언트 / 언리얼 25개
+    private string CountByFolder(IEnumerable<string> testIds)
+    {
+        return string.Join(", ", testIds.GroupBy(id => PathOf(m_layout.FolderOf(id))).Select(group => $"{group.Key} {group.Count()}개"));
+    }
+
+    private static string StatusText(RegressionRun run) => run.Phase switch
+    {
+        "choose" => "바뀐 것을 찾는 중",
+        "build" => "빌드 중",
+        "run" => $"실행 중 {FinishedCount(run)}/{run.Tests.Count}",
+        "error" => "돌리지 못함",
+        "stopped" => "중단됨",
+        _ when run.Mode == "why" => "선정 완료",
+        _ => run.Tests.Any(entry => entry.Status == "failed") ? "실패" : "통과",
+    };
+
+    private static string Summary(RegressionRun run)
+    {
+        int failed = run.Tests.Count(entry => entry.Status == "failed");
+        int skipped = run.Mode == "changed" ? run.Total - run.Tests.DistinctBy(entry => entry.Test).Count() - run.Later.Count : 0;
+        return run.Phase switch
+        {
+            "choose" or "build" or "error" => "",
+            // 고르기 전에 중단하면 무엇이 영향받는지 모른다.
+            "stopped" when run.Tests.Count == 0 => "",
+            _ when run.Tests.Count == 0 && run.Later.Count > 0 =>
+                $"지금 돌릴 테스트는 없다. 영향받은 {run.Later.Count}개는 모두 오래 걸려서 \"전부 실행\"에서 돌린다.",
+            _ when run.Tests.Count == 0 => $"돌릴 테스트가 없다. {run.Total}개 모두 마지막으로 통과한 뒤 영향을 주는 변경이 없다.",
+            _ when run.Mode == "why" => $"테스트 {run.Total}개 가운데 {run.Tests.Count}개를 골랐다.",
+            "done" when failed == 0 => $"{run.Tests.Count}개 통과" + (skipped > 0 ? $", {skipped}개는 영향이 없어 건너뜀" : ""),
+            _ => $"테스트 {run.Tests.Count}개, 실패 {failed}개",
+        };
+    }
+
+    private static string StatusClass(RegressionRun run) => run.Phase switch
+    {
+        "choose" or "build" or "run" => "running",
+        "error" or "stopped" => "bad",
+        _ => run.Tests.Any(entry => entry.Status == "failed") ? "bad" : "ok",
+    };
+
+    private static string ModeText(RegressionRun run) => run.Mode switch
+    {
+        "why" => "대상 선정",
+        "all" => "전부 실행",
+        "named" => "골라서 실행",
+        _ => "고른 것만 실행",
+    };
+
+    private static string? ResultText(RegressionRun run, RegressionEntry entry) => entry.Status switch
+    {
+        "passed" => "통과",
+        "failed" => "실패",
+        "running" => "실행 중",
+        "stopped" => "중단",
+        _ => run.Phase == "run" ? "대기" : null,
+    };
+
+    private static string ResultClass(RegressionEntry entry) => entry.Status switch
+    {
+        "passed" => "pass",
+        "failed" => "fail",
+        _ => "",
+    };
+
+    private static int FinishedCount(RegressionRun run) => run.Tests.Count(entry => entry.Status is "passed" or "failed");
+
+    private static string Percent(RegressionRun run) =>
+        (100.0 * FinishedCount(run) / run.Tests.Count).ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static string Elapsed(RegressionRun run)
+    {
+        TimeSpan elapsed = (run.FinishedUtc ?? DateTimeOffset.UtcNow) - run.StartedUtc;
+        return $"{Math.Max(0, elapsed.TotalSeconds):0}초";
+    }
+}

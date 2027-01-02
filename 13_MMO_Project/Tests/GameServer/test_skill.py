@@ -3,18 +3,17 @@
 Range with the body radius, cooldown, damage, death and respawn, the area check, and who receives which notification.
 """
 import contextlib
-from pathlib import Path
 import re
 import shutil
 import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 
 from net_frame import read_frame
-from test_login import ROOT, completion_frame, connect, read_login, send_login, world_move_frame
+from scenes import run_scenes, with_data
+from test_login import completion_frame, connect, read_login, send_login, world_move_frame
 from test_monster_spawner import check_start_rejected, create_fixture, wait_spawn_logs, write_config, write_ground
 from test_movement import arrivals, assert_closed, move_start_frame, move_stop_frame, skill_frame, wait_arrival
 
@@ -1480,35 +1479,38 @@ def run_projectile_hits(executable, workspace, data):
     print(f'PASS: {executable.parent.parent.name}, projectile hits: only monsters on the path, the nearest first against the '
           'sector order, no skipping at a fast speed, pierce count, despawn right after the last hit, no hit through a wall')
 
+def create_scenes():
+    def create(*arguments, **options):
+        return lambda workspace: create_fixture(workspace, *arguments, **options)
+
+    def create_projectile(workspace):
+        data = create_fixture(workspace, SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[ARROW_ROW, LANCE_ROW, SLOW_ROW])
+        write_ground(data, WALL_Y_CM, 5000)
+        return data
+
+    def create_projectile_hits(workspace):
+        data = create_fixture(workspace, HIT_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[PIERCE5_ROW, SNIPE_ROW, CREEP_ROW])
+        write_hit_wall(data)
+        return data
+
+    effect = create(SWEEP_SPAWNERS, EFFECT_SECTOR_SIZE_CM, skills=[POOL_ROW, WIDE_ROW])
+    return {
+        # 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
+        # test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
+        'main': with_data(run, create(SPAWNERS, SECTOR_SIZE_CM, RESPAWN_SECONDS), 2),
+        'hidden_target': with_data(run_hidden_target, create((VISIBLE, HIDDEN), NARROW_SECTOR_SIZE_CM)),
+        'auto_target': with_data(run_auto_target, create(SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[BURST_ROW, HOLD_ROW])),
+        'area': with_data(run_area, create(SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[CAPPED_ROW, AIMED_ROW, NUKE_ROW, MULTI_ROW])),
+        'cast': with_data(run_cast, create(SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[CHANT_ROW, NUKE_ROW, WALK_CAST_ROW],
+                                           check_values={5: CAST_TOLERANCE_MS})),
+        'area_effect': with_data(run_area_effect, effect),
+        'tick_interval_rejected': with_data(check_tick_interval_rejected, effect),
+        'projectile': with_data(run_projectile, create_projectile),
+        'projectile_hits': with_data(run_projectile_hits, create_projectile_hits),
+    }
+
+
+SCENES = create_scenes()
+
 if __name__ == '__main__':
-    configurations = sys.argv[1:] or ['Debug', 'Release']
-    with tempfile.TemporaryDirectory(prefix='game-server-skill-') as temp:
-        workspace = Path(temp)
-        data = create_fixture(workspace / 'fixture', SPAWNERS, SECTOR_SIZE_CM, RESPAWN_SECONDS)
-        narrow_data = create_fixture(workspace / 'narrow-fixture', (VISIBLE, HIDDEN), NARROW_SECTOR_SIZE_CM)
-        sweep_data = create_fixture(workspace / 'sweep-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM, skills=[BURST_ROW, HOLD_ROW])
-        area_data = create_fixture(workspace / 'area-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
-                                   skills=[CAPPED_ROW, AIMED_ROW, NUKE_ROW, MULTI_ROW])
-        cast_data = create_fixture(workspace / 'cast-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
-                                   skills=[CHANT_ROW, NUKE_ROW, WALK_CAST_ROW], check_values={5: CAST_TOLERANCE_MS})
-        effect_data = create_fixture(workspace / 'effect-fixture', SWEEP_SPAWNERS, EFFECT_SECTOR_SIZE_CM, skills=[POOL_ROW, WIDE_ROW])
-        projectile_data = create_fixture(workspace / 'projectile-fixture', SWEEP_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
-                                         skills=[ARROW_ROW, LANCE_ROW, SLOW_ROW])
-        write_ground(projectile_data, WALL_Y_CM, 5000)
-        projectile_hit_data = create_fixture(workspace / 'projectile-hit-fixture', HIT_SPAWNERS, SWEEP_SECTOR_SIZE_CM,
-                                             skills=[PIERCE5_ROW, SNIPE_ROW, CREEP_ROW])
-        write_hit_wall(projectile_hit_data)
-        for configuration in configurations:
-            assert configuration in ('Debug', 'Release')
-            executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            # 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
-            # test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
-            run(executable, workspace / configuration, 2, data)
-            run_hidden_target(executable, workspace / f'{configuration}-hidden', narrow_data)
-            run_auto_target(executable, workspace / f'{configuration}-auto', sweep_data)
-            run_area(executable, workspace / f'{configuration}-area', area_data)
-            run_cast(executable, workspace / f'{configuration}-cast', cast_data)
-            run_area_effect(executable, workspace / f'{configuration}-effect', effect_data)
-            check_tick_interval_rejected(executable, workspace / f'{configuration}-tick', effect_data)
-            run_projectile(executable, workspace / f'{configuration}-projectile', projectile_data)
-            run_projectile_hits(executable, workspace / f'{configuration}-projectile-hit', projectile_hit_data)
+    run_scenes(SCENES)

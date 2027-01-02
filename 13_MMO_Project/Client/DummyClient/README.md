@@ -262,7 +262,7 @@ GameServer에 봇 여러 명을 접속시켜 로그인 → 월드 입장 → 이
 
 ### 확인
 
-- `python Tests/GameServer/test_dummy_client.py Release`(또는 `Debug`): 가짜 서버 실패 경로와 실서버 짧은 실행을 한 번에 확인한다. 새 실패 사유를 만들었다면 이 시험의 가짜 서버와 `cases`에도 추가한다.
+- `python Tests/Runner/run.py`: 가짜 서버 실패 경로와 실서버 짧은 실행 가운데 고친 코드에 영향받는 것을 돌린다. 새 실패 사유를 만들었다면 `Tests/GameServer/test_dummy_client.py`의 가짜 서버와 `FAILURES`에도 추가한다.
 - `MMO_Dummy.sln` Debug·Release 경고 0
 - 새 행동 `ENABLED=0`일 때 기존 결과(실패 0)가 그대로인지
 - 실제 서버에서 봇 30명 정도로 돌려 실패 0과 집계 값이 맞는지. 서버 집계와 대조하려면 서버 사본의 `FILE_LOG_LEVEL`을 `Debug`로 두고 서버 로그의 이벤트 수를 센다.

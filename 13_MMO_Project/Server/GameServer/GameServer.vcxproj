@@ -36,6 +36,8 @@
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <!-- 같은 소스가 언제나 같은 기계어가 되게 한다. Tests/Runner가 바뀐 함수를 찾을 때 쓴다. -->
+      <AdditionalOptions Condition="'$(Configuration)' == 'Debug'">/cgthreads1 %(AdditionalOptions)</AdditionalOptions>
       <AdditionalIncludeDirectories>$(ProjectDir);$(MmoRoot)Server\NetworkLib;$(MmoRoot)Server\ContentsRuntimeLib;$(MmoRoot)Server\MetricsLib;$(MmoRoot)Server\ServerMetrics;$(MmoRoot)Server\MHLib\includes;$(MmoRoot)Common\NetworkCommon;$(MmoRoot)Common\GameCoreLib;$(GamePackets)Common;$(GamePackets)Server;$(MmoRoot)GameData\Generated\Common;$(MmoRoot)GameData\Generated;$(MmoRoot)GameData;$(MmoRoot)Common;$(MmoRoot)Database\Generated\Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link><SubSystem>Console</SubSystem><LinkTimeCodeGeneration Condition="'$(Configuration)' == 'Release'">UseLinkTimeCodeGeneration</LinkTimeCodeGeneration></Link>

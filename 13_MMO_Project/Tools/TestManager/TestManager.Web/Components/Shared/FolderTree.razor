@@ -1,0 +1,581 @@
+@typeparam TItem where TItem : class
+@inject IJSRuntime JS
+
+@* VS Code 탐색기처럼 동작하는 폴더 트리. 부하 테스트(시나리오)와 회귀 테스트(시험)의 왼쪽 목록이 함께 쓴다.
+   - 폴더: 만들기(＋), 이름 바꾸기(F2·우클릭), 삭제(Delete·우클릭, 안의 항목은 한 단계 위로), 중첩 가능
+   - 끌어 놓기: 항목과 폴더를 폴더 위에 놓으면 그 안으로, 빈 곳에 놓으면 맨 위 단계로 옮긴다
+   - 즐겨찾기(Favorites) 항목은 맨 위 "즐겨찾기" 칸에도 모인다
+   폴더 구성(Layout)은 여기서 바로 고치고 OnLayoutChanged로 알린다. 저장은 쓰는 쪽이 한다. 펼침 상태는 브라우저에 저장한다. *@
+
+@* 빈 곳을 누르면 선택이 풀려 "＋ 폴더"가 맨 위 단계에 폴더를 만든다(VS Code와 같다). *@
+<div class="explorer" tabindex="0" @onkeydown="OnKeyDown" @onclick="() => Select(null)"
+     @oncontextmenu="e => OpenMenu(e, null)" @oncontextmenu:preventDefault="true">
+    <div class="explorer-head">
+        <span class="tree-title">탐색기</span>
+        <span class="grow"></span>
+        @HeadButtons
+        <button class="icon" title="새 폴더" @onclick="() => NewFolder(FocusedFolderId())" @onclick:stopPropagation="true">＋ 폴더</button>
+        <button class="icon" title="모두 접기" @onclick="CollapseAll" @onclick:stopPropagation="true">⊟</button>
+    </div>
+    @* 글자를 지우려고 누른 Delete가 고른 폴더를 지우지 않게 키를 위로 넘기지 않는다. *@
+    <input class="tree-filter" placeholder="@FilterHint" @bind="m_filter" @bind:event="oninput"
+           @onclick:stopPropagation="true" @onkeydown:stopPropagation="true" />
+
+    @{
+        List<TItem> favorites = Items.Where(item => Favorites?.Contains(ItemId(item)) == true && Matches(item))
+            .OrderBy(ItemName, s_nameOrder).ToList();
+    }
+    @if (favorites.Count > 0)
+    {
+        <div class="section-title" @onclick="() => ToggleOpen(FavoritesSection)" @onclick:stopPropagation="true">
+            @(IsOpen(FavoritesSection) ? "▾" : "▸") 즐겨찾기
+        </div>
+        @if (IsOpen(FavoritesSection))
+        {
+            <ul class="tree">
+                @foreach (TItem item in favorites)
+                {
+                    @RenderItem(item, 0, FavoritesSection)
+                }
+            </ul>
+        }
+    }
+
+    <div class="section-title" @onclick="() => ToggleOpen(ItemsSection)" @onclick:stopPropagation="true">
+        @(IsOpen(ItemsSection) ? "▾" : "▸") @Title
+    </div>
+    @if (IsOpen(ItemsSection))
+    {
+        <ul class="tree root @(m_dropTarget == RootDrop ? "drag-over" : "")"
+            @ondragover="() => m_dropTarget = RootDrop" @ondragover:preventDefault="true" @ondrop="() => Drop(null)">
+            @RenderChildren(null, 0)
+            <li class="drop-space"></li>
+        </ul>
+    }
+    @Footer
+</div>
+
+@if (m_menu is not null)
+{
+    string? target = m_menu.Target;
+    <div class="menu-overlay" @onclick="CloseMenu" @oncontextmenu="CloseMenu" @oncontextmenu:preventDefault="true"></div>
+    @* 단추를 누르면 그 단추의 일을 한 뒤 메뉴가 닫힌다. *@
+    <div class="context-menu" style="left:@(m_menu.X)px; top:@(m_menu.Y)px" @onclick="CloseMenu">
+        @if (FindItem(target) is TItem item)
+        {
+            @(ItemMenu?.Invoke(item))
+            <button @onclick="() => BeginRename(target!)">이름 바꾸기 <span class="key">F2</span></button>
+            @if (Layout.FolderOf(ItemId(item)) is not null)
+            {
+                <button @onclick="() => TakeOut(ItemId(item))">폴더에서 꺼내기</button>
+            }
+        }
+        else
+        {
+            string? folderId = target?[FolderPrefix.Length..];
+            <button @onclick="() => NewFolder(folderId)">새 폴더</button>
+            @(FolderMenu?.Invoke(folderId))
+            @if (folderId is not null)
+            {
+                <button @onclick="() => BeginRename(target!)">이름 바꾸기 <span class="key">F2</span></button>
+                <button @onclick="() => DeleteFolder(folderId)">폴더 삭제 <span class="key">Delete</span></button>
+            }
+        }
+    </div>
+}
+
+@code {
+    private const string FolderPrefix = "f:";
+    private const string ItemPrefix = "s:";
+    private const string FavoritesSection = "section:favorites";
+    private const string ItemsSection = "section:items";
+    private const string RootDrop = "root";
+    private const string NewFolderName = "새 폴더";
+
+    // "몬스터 100" < "몬스터 200" < "몬스터 1000"처럼 숫자를 크기로 비교한다.
+    private static readonly StringComparer s_nameOrder =
+        StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.NumericOrdering | CompareOptions.IgnoreCase);
+
+    private sealed record ContextMenu(double X, double Y, string? Target);
+
+    // 펼친 항목의 아래를 그릴 때 넘긴다. Indent는 줄의 왼쪽 여백(px)이다.
+    public sealed record ItemContext(TItem Item, int Indent, string Filter);
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TItem> Items { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public Func<TItem, string> ItemId { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public Func<TItem, string> ItemName { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ExplorerLayout Layout { get; set; } = null!;
+
+    // 목록의 제목(시나리오, 테스트)
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    // 펼침 상태를 브라우저에 저장할 이름
+    [Parameter, EditorRequired]
+    public string StateKey { get; set; } = "";
+
+    [Parameter]
+    public string FilterHint { get; set; } = "";
+
+    // 이름 말고도 필터에 맞는지 볼 것(시나리오 안의 실행 이름 등)
+    [Parameter]
+    public Func<TItem, string, bool>? MatchesInside { get; set; }
+
+    [Parameter]
+    public IReadOnlySet<string>? Favorites { get; set; }
+
+    // 처음부터 펼쳐 둘 항목
+    [Parameter]
+    public IEnumerable<string> InitiallyOpen { get; set; } = [];
+
+    [Parameter]
+    public string ItemClass { get; set; } = "";
+
+    // 줄에 마우스를 올리면 보일 설명
+    [Parameter]
+    public Func<TItem, string>? ItemHint { get; set; }
+
+    [Parameter]
+    public RenderFragment? HeadButtons { get; set; }
+
+    // 목록 아래에 그릴 것
+    [Parameter]
+    public RenderFragment? Footer { get; set; }
+
+    // 줄에서 이름의 앞과 뒤에 그릴 것
+    [Parameter]
+    public RenderFragment<TItem>? ItemIcon { get; set; }
+
+    [Parameter]
+    public RenderFragment<TItem>? ItemEnd { get; set; }
+
+    // 항목을 펼치면 그 아래에 그릴 것. 없으면 항목은 펼쳐지지 않는다.
+    [Parameter]
+    public RenderFragment<ItemContext>? ItemBody { get; set; }
+
+    // 우클릭 메뉴에 더할 단추. FolderMenu는 폴더와 빈 곳의 메뉴에 나오고 폴더 ID를 받는다(빈 곳이면 null).
+    [Parameter]
+    public RenderFragment<TItem>? ItemMenu { get; set; }
+
+    [Parameter]
+    public RenderFragment<string?>? FolderMenu { get; set; }
+
+    [Parameter]
+    public EventCallback OnLayoutChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<(string Id, string Name)> OnItemRenamed { get; set; }
+
+    // 항목을 고르고 Delete를 누르면 부른다.
+    [Parameter]
+    public EventCallback<string> OnItemDeleted { get; set; }
+
+    // 고른 폴더나 항목이 바뀌면 부른다. 둘 다 null이면 선택이 풀린 것이다.
+    [Parameter]
+    public EventCallback<(string? FolderId, string? ItemId)> OnSelected { get; set; }
+
+    private readonly HashSet<string> m_open = new(StringComparer.Ordinal) { FavoritesSection, ItemsSection };
+    private string m_filter = "";
+    private string? m_focused;
+    private string? m_renaming;
+    private string m_renameText = "";
+    private bool m_selectRenameText;
+    private ElementReference m_renameInput;
+    private string? m_dragging;
+    private string? m_dropTarget;
+    private ContextMenu? m_menu;
+
+    // 항목과 그 상위 폴더를 펼친다.
+    public void Open(string itemId)
+    {
+        m_open.Add(ItemPrefix + itemId);
+        for (string? folderId = ParentOf(itemId); folderId is not null; folderId = Layout.Find(folderId)?.ParentId)
+        {
+            m_open.Add(FolderPrefix + folderId);
+        }
+    }
+
+    // 트리 밖에서 항목을 고른다. 상위 폴더를 펼쳐 보이게 한다.
+    public async Task SelectItemAsync(string itemId)
+    {
+        Open(itemId);
+        await Select(ItemPrefix + itemId);
+        StateHasChanged();
+    }
+
+    // 트리 밖의 것을 골랐을 때 트리의 선택을 푼다.
+    public async Task ClearSelectionAsync()
+    {
+        await Select(null);
+        StateHasChanged();
+    }
+
+    protected override void OnInitialized()
+    {
+        foreach (string itemId in InitiallyOpen)
+        {
+            Open(itemId);
+        }
+    }
+
+    // 고른 것, 이름을 바꾸는 중인 것, 메뉴를 연 것이 목록에서 빠졌으면 놓는다. 여기서 빼거나, 다른 탭에서 바꾼 목록을 새로 읽을 때 생긴다.
+    protected override void OnParametersSet()
+    {
+        m_focused = Exists(m_focused) ? m_focused : null;
+        m_renaming = Exists(m_renaming) ? m_renaming : null;
+        if (m_menu?.Target is string target && !Exists(target))
+        {
+            m_menu = null;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            m_open.UnionWith(await JS.InvokeAsync<string[]>("tmPrefs.load", StateKey));
+            StateHasChanged();
+        }
+
+        if (m_selectRenameText)
+        {
+            m_selectRenameText = false;
+            await JS.InvokeVoidAsync("tmUi.selectAll", m_renameInput);
+        }
+    }
+
+    // ── 트리 그리기 ──────────────────────────────────────────────
+
+    private RenderFragment RenderChildren(string? parentId, int depth) => __builder =>
+    {
+        foreach (ExplorerFolder folder in Layout.Folders.Where(folder => folder.ParentId == parentId && IsVisible(folder))
+                     .OrderBy(folder => folder.Name, s_nameOrder))
+        {
+            @RenderFolder(folder, depth)
+        }
+
+        foreach (TItem item in Items.Where(item => ParentOf(ItemId(item)) == parentId && Matches(item)).OrderBy(ItemName, s_nameOrder))
+        {
+            @RenderItem(item, depth, "")
+        }
+    };
+
+    private RenderFragment RenderFolder(ExplorerFolder folder, int depth) => __builder =>
+    {
+        string key = FolderPrefix + folder.Id;
+        bool open = IsOpen(key) || m_filter.Length != 0;
+        <li>
+            <div class="row folder @(m_focused == key ? "focused" : "") @(m_dropTarget == key ? "drag-over" : "")"
+                 style="padding-left:@(Indent(depth))px" draggable="@(m_renaming != key ? "true" : "false")"
+                 @onclick="async () => { await Select(key); await ToggleOpen(key); }" @onclick:stopPropagation="true"
+                 @oncontextmenu="e => OpenMenu(e, key)" @oncontextmenu:preventDefault="true" @oncontextmenu:stopPropagation="true"
+                 @ondragstart="() => m_dragging = key" @ondragend="EndDrag"
+                 @ondragover="() => m_dropTarget = key" @ondragover:preventDefault="true" @ondragover:stopPropagation="true"
+                 @ondrop="() => Drop(folder.Id)" @ondrop:stopPropagation="true">
+                <span class="caret">@(open ? "▾" : "▸")</span>
+                <span class="icon">@(open ? "📂" : "📁")</span>
+                @if (m_renaming == key)
+                {
+                    @RenameInput()
+                }
+                else
+                {
+                    <span class="label">@folder.Name</span>
+                    <span class="count">@ItemCount(folder.Id)</span>
+                }
+            </div>
+            @if (open)
+            {
+                <ul>
+                    @RenderChildren(folder.Id, depth + 1)
+                </ul>
+            }
+        </li>
+    };
+
+    // section은 즐겨찾기 칸에서 그릴 때 펼침 상태를 따로 두려고 붙인다.
+    private RenderFragment RenderItem(TItem item, int depth, string section) => __builder =>
+    {
+        string key = ItemPrefix + ItemId(item);
+        string openKey = section + key;
+        bool canOpen = ItemBody is not null;
+        bool open = canOpen && (IsOpen(openKey) || m_filter.Length != 0);
+        <li>
+            <div class="row @ItemClass @(m_focused == key ? "focused" : "")" style="padding-left:@(Indent(depth))px"
+                 title="@(ItemHint?.Invoke(item))" draggable="@(section.Length == 0 && m_renaming != key ? "true" : "false")"
+                 @onclick="async () => { await Select(key); if (canOpen) { await ToggleOpen(openKey); } }" @onclick:stopPropagation="true"
+                 @oncontextmenu="e => OpenMenu(e, key)" @oncontextmenu:preventDefault="true" @oncontextmenu:stopPropagation="true"
+                 @ondragstart="() => m_dragging = key" @ondragend="EndDrag">
+                <span class="caret">@(!canOpen ? "" : open ? "▾" : "▸")</span>
+                @(ItemIcon?.Invoke(item))
+                @if (m_renaming == key && section.Length == 0)
+                {
+                    @RenameInput()
+                }
+                else
+                {
+                    <span class="label">@ItemName(item)</span>
+                    @(ItemEnd?.Invoke(item))
+                }
+            </div>
+            @if (open && ItemBody is not null)
+            {
+                <ul>
+                    @ItemBody(new ItemContext(item, Indent(depth + 1), m_filter))
+                </ul>
+            }
+        </li>
+    };
+
+    private RenderFragment RenameInput() => __builder =>
+    {
+        <input class="rename" @ref="m_renameInput" value="@m_renameText" @oninput="e => m_renameText = e.Value?.ToString() ?? string.Empty"
+               @onkeydown="OnRenameKey" @onkeydown:stopPropagation="true" @onblur="CommitRename" @onclick:stopPropagation="true" />
+    };
+
+    private static int Indent(int depth) => 4 + depth * 14;
+
+    // ── 상태 ────────────────────────────────────────────────────
+
+    private bool IsOpen(string key) => m_open.Contains(key);
+
+    private async Task Select(string? key)
+    {
+        m_focused = key;
+        await OnSelected.InvokeAsync((FolderIdOf(key), FindItem(key) is TItem item ? ItemId(item) : null));
+    }
+
+    private async Task ToggleOpen(string key)
+    {
+        if (!m_open.Remove(key))
+        {
+            m_open.Add(key);
+        }
+
+        await SaveOpenState();
+    }
+
+    private async Task CollapseAll()
+    {
+        m_open.RemoveWhere(key => key != FavoritesSection && key != ItemsSection);
+        await SaveOpenState();
+    }
+
+    private async Task SaveOpenState()
+    {
+        await JS.InvokeVoidAsync("tmPrefs.save", StateKey, m_open.Order(StringComparer.Ordinal).ToArray());
+    }
+
+    private static string? FolderIdOf(string? key)
+    {
+        return key?.StartsWith(FolderPrefix, StringComparison.Ordinal) == true ? key[FolderPrefix.Length..] : null;
+    }
+
+    private TItem? FindItem(string? key)
+    {
+        return key?.StartsWith(ItemPrefix, StringComparison.Ordinal) == true
+            ? Items.FirstOrDefault(item => ItemId(item) == key[ItemPrefix.Length..])
+            : null;
+    }
+
+    private bool Exists(string? key)
+    {
+        return FindItem(key) is not null || (FolderIdOf(key) is string folderId && Layout.Find(folderId) is not null);
+    }
+
+    // 폴더 기록이 있어도 그 폴더가 지워졌으면 맨 위 단계에 보인다.
+    private string? ParentOf(string itemId)
+    {
+        string? folderId = Layout.FolderOf(itemId);
+        return folderId is not null && Layout.Find(folderId) is not null ? folderId : null;
+    }
+
+    private int ItemCount(string folderId)
+    {
+        return Items.Count(item => ParentOf(ItemId(item)) == folderId)
+            + Layout.Folders.Where(child => child.ParentId == folderId).Sum(child => ItemCount(child.Id));
+    }
+
+    private bool MatchesFilter(string text) => text.Contains(m_filter, StringComparison.OrdinalIgnoreCase);
+
+    private bool Matches(TItem item)
+    {
+        return m_filter.Length == 0 || MatchesFilter(ItemName(item)) || MatchesInside?.Invoke(item, m_filter) == true;
+    }
+
+    // 필터 중에는 맞는 항목이 있는 폴더만 보인다.
+    private bool IsVisible(ExplorerFolder folder)
+    {
+        if (m_filter.Length == 0 || MatchesFilter(folder.Name))
+        {
+            return true;
+        }
+
+        return Items.Any(item => ParentOf(ItemId(item)) == folder.Id && Matches(item))
+            || Layout.Folders.Any(child => child.ParentId == folder.Id && IsVisible(child));
+    }
+
+    private string? FocusedFolderId()
+    {
+        return FolderIdOf(m_focused) ?? (FindItem(m_focused) is TItem item ? ParentOf(ItemId(item)) : null);
+    }
+
+    // ── 폴더와 이름 편집 ─────────────────────────────────────────
+
+    private async Task NewFolder(string? parentId)
+    {
+        ExplorerFolder folder = Layout.AddFolder(NewFolderName, parentId);
+        if (parentId is not null)
+        {
+            m_open.Add(FolderPrefix + parentId);
+        }
+
+        m_open.Add(ItemsSection);
+        BeginRename(FolderPrefix + folder.Id);
+        await OnLayoutChanged.InvokeAsync();
+        await SaveOpenState();
+    }
+
+    private async Task DeleteFolder(string folderId)
+    {
+        Layout.RemoveFolder(folderId);
+        await Select(null);
+        await OnLayoutChanged.InvokeAsync();
+    }
+
+    private async Task TakeOut(string itemId)
+    {
+        Layout.MoveItem(itemId, null);
+        await OnLayoutChanged.InvokeAsync();
+    }
+
+    private void BeginRename(string key)
+    {
+        m_renaming = key;
+        m_focused = key;
+        m_renameText = NameOf(key);
+        m_selectRenameText = true;
+    }
+
+    private string NameOf(string key)
+    {
+        return FolderIdOf(key) is string folderId ? Layout.Find(folderId)?.Name ?? "" : ItemName(FindItem(key)!);
+    }
+
+    private async Task CommitRename()
+    {
+        if (m_renaming is not string key)
+        {
+            return;
+        }
+
+        m_renaming = null;
+        string name = m_renameText.Trim();
+        if (name.Length == 0 || name == NameOf(key))
+        {
+            return;
+        }
+
+        if (FolderIdOf(key) is string folderId)
+        {
+            Layout.Find(folderId)!.Name = name;
+            await OnLayoutChanged.InvokeAsync();
+        }
+        else
+        {
+            await OnItemRenamed.InvokeAsync((key[ItemPrefix.Length..], name));
+        }
+    }
+
+    private async Task OnRenameKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await CommitRename();
+        }
+        else if (args.Key == "Escape")
+        {
+            m_renaming = null;
+        }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs args)
+    {
+        if (m_renaming is not null || m_focused is null)
+        {
+            return;
+        }
+
+        if (args.Key == "F2")
+        {
+            BeginRename(m_focused);
+        }
+        else if (args.Key == "Delete" && FolderIdOf(m_focused) is string folderId)
+        {
+            await DeleteFolder(folderId);
+        }
+        else if (args.Key == "Delete" && FindItem(m_focused) is TItem item)
+        {
+            await OnItemDeleted.InvokeAsync(ItemId(item));
+        }
+    }
+
+    // ── 끌어 놓기 ───────────────────────────────────────────────
+
+    // folderId가 null이면 맨 위 단계로 옮긴다.
+    private async Task Drop(string? folderId)
+    {
+        string? dragging = m_dragging;
+        EndDrag();
+        if (FindItem(dragging) is TItem item)
+        {
+            Layout.MoveItem(ItemId(item), folderId);
+        }
+        else if (FolderIdOf(dragging) is string movedId && Layout.Find(movedId) is ExplorerFolder folder
+                 && Layout.CanMoveFolder(movedId, folderId))
+        {
+            folder.ParentId = folderId;
+        }
+        else
+        {
+            return;
+        }
+
+        if (folderId is not null)
+        {
+            m_open.Add(FolderPrefix + folderId);
+        }
+
+        await OnLayoutChanged.InvokeAsync();
+    }
+
+    private void EndDrag()
+    {
+        m_dragging = null;
+        m_dropTarget = null;
+    }
+
+    // ── 우클릭 메뉴 ─────────────────────────────────────────────
+
+    private async Task OpenMenu(MouseEventArgs args, string? target)
+    {
+        if (target is not null)
+        {
+            await Select(target);
+        }
+
+        m_menu = new ContextMenu(args.ClientX, args.ClientY, target);
+    }
+
+    private void CloseMenu()
+    {
+        m_menu = null;
+    }
+}

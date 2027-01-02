@@ -6,6 +6,7 @@ import select
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -188,5 +189,5 @@ def run(ui):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('assertions required')
-    run(ui=True)
-    run(ui=False)
+    for case in sys.argv[1:] or ('ui', 'outline'):
+        run(ui=case == 'ui')

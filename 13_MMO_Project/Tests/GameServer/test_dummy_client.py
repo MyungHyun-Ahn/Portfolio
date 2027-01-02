@@ -10,25 +10,23 @@
 5. Revival: a bot revives in the town and goes back to the field, or revives where it fell. A refused or unanswered revival is a failure.
    Bots that see another one revive at the spawn position of the same map do not take it for a walk that went wrong.
 
-Usage: python test_dummy_client.py Debug|Release (build MMO_Server.sln and MMO_Dummy.sln first)
+Build MMO_Server.sln and MMO_Dummy.sln first.
 """
 import json
 import math
-from pathlib import Path
 import re
 import shutil
 import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
 from net_frame import encode_frame, read_frame
+from scenes import ROOT, run_scenes
 from test_monster_spawner import COMPOSITION, FAR, NEAR, create_fixture, write_ground
 
-ROOT = Path(__file__).resolve().parents[2]
 SELF_ENTITY = 9000000055
 BOT_ENTITY = 0x100000007
 HUMAN_ENTITY = 0x100000008
@@ -42,6 +40,9 @@ STURDY_HP, FRAIL_HP = 1000000, 3
 AHEAD = (200003, 0, 1500, 0)
 # 베기(1번 스킬)의 사거리(cm)다. 베기만 쓰는 사냥 봇은 대상이 이보다 멀어지면 따라간다.
 SLASH_REACH_CM = 250
+# 가짜 서버를 쓰는 시험의 실행 시간(ms). 더미가 켜진 때부터 세며, 빌드 직후에 여럿이 함께 켜지면 게임 데이터를 읽는 데만 1.8초가 걸린다.
+# 죽은 봇이 마을 부활을 요청하는 5초보다는 짧아야 한다.
+RUN_MS = 4000
 # 따라가기 시험: 봇과 같은 자리의 몬스터가 사거리 안에서 한 번, 사거리 밖으로 한 번 움직인다.
 FOLLOW_PATH = ((1000, 1000), (1100, 1000), (1800, 1000))
 # 마주 오기 시험: 봇이 (0, 0)에서 출발하면 몬스터가 봇이 있던 자리로 달려온다.
@@ -225,31 +226,34 @@ def run_dummy(workspace, base_config, **settings):
     return result.returncode, summary
 
 
-def check_failure_paths(workspace, base_config):
-    # (모드, 기대 실패 사유, detail에 남아야 할 객체 ID)
-    cases = (
-        ('move_start_rejected', 'move_start_rejected', 0),
-        ('move_response_unexpected', 'move_response_unexpected', 0),
-        ('move_response_missing', 'move_response_missing', 0),
-        ('view_duplicate_spawn', 'view_duplicate_spawn', HUMAN_ENTITY),
-        ('view_unknown_despawn', 'view_unknown_despawn', UNKNOWN_ENTITY),
-        ('view_unknown_move', 'view_unknown_move', UNKNOWN_ENTITY),
-        ('unexpected_disconnect', 'unexpected_disconnect', 0),
-        ('skill_response_unexpected', 'skill_response_unexpected', 0),
-    )
-    for mode, reason, detail in cases:
-        server = FakeServer(mode)
-        exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=3000,
-                                       IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
-                                       DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=0)
-        server.thread.join(10)
-        failures = [(failure['reason'], failure['detail']) for failure in summary['failures']]
-        assert exit_code == 1 and (reason, detail) in failures, (mode, exit_code, failures)
-        print(f'PASS failure path {mode}', flush=True)
+# 가짜 서버가 잘못 답하는 경우: 모드(기대 실패 사유와 같다) → detail에 남아야 할 객체 ID
+FAILURES = {
+    'move_start_rejected': 0,
+    'move_response_unexpected': 0,
+    'move_response_missing': 0,
+    'view_duplicate_spawn': HUMAN_ENTITY,
+    'view_unknown_despawn': UNKNOWN_ENTITY,
+    'view_unknown_move': UNKNOWN_ENTITY,
+    'unexpected_disconnect': 0,
+    'skill_response_unexpected': 0,
+}
 
+
+def check_failure(workspace, base_config, mode):
+    server = FakeServer(mode)
+    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=RUN_MS,
+                                   IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
+                                   DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=0)
+    server.thread.join(10)
+    failures = [(failure['reason'], failure['detail']) for failure in summary['failures']]
+    assert exit_code == 1 and (mode, FAILURES[mode]) in failures, (mode, exit_code, failures)
+    print(f'PASS failure path {mode}', flush=True)
+
+
+def check_normal(workspace, base_config):
     # 기준이 되는 정상 응답: 같은 가짜 서버가 잘못된 응답 없이 답하면 실패 없이 끝나야 한다.
     server = FakeServer('normal')
-    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=2000,
+    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=RUN_MS,
                                    IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
                                    DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=0)
     server.thread.join(10)
@@ -257,9 +261,11 @@ def check_failure_paths(workspace, base_config):
     assert summary['view']['spawns'] == {'bot': 1, 'human': 1, 'monster': 0}, summary['view']['spawns']
     print('PASS fake server normal', flush=True)
 
+
+def check_death(workspace, base_config):
     # 죽은 뒤에 온 거절은 실패가 아니다. 살아 있을 때의 거절은 위의 move_start_rejected처럼 실패다. 죽은 봇은 부활할 때까지 움직이지 않는다.
     server = FakeServer('death')
-    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=2000,
+    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=RUN_MS,
                                    IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
                                    DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=0)
     server.thread.join(10)
@@ -268,11 +274,13 @@ def check_failure_paths(workspace, base_config):
     assert (move['requested'], move['responded'], move['rejected'], move['rejected_by_death']) == (1, 1, 0, 1), move
     print('PASS fake server death', flush=True)
 
+
+def check_revive_answers(workspace, base_config):
     # 부활 거절은 실패다. 부활 대기 시간은 더미가 지키므로 서버가 거절할 까닭이 없다.
     # 제자리 부활이면 그 자리에서 하던 행동을 다시 시작한다.
     for mode, expected_exit in (('revive_rejected', 1), ('revive_in_place', 0)):
         server = FakeServer(mode)
-        exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=3000,
+        exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=RUN_MS,
                                        IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
                                        DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=0, REVIVE_IN_PLACE=1)
         server.thread.join(10)
@@ -284,13 +292,15 @@ def check_failure_paths(workspace, base_config):
         assert ('move' in kinds[2:]) == (mode == 'revive_in_place') and kinds.count(('revive', 1)) == 1, (mode, kinds)
         print(f'PASS fake server {mode}', flush=True)
 
+
+def check_revive_missing(workspace, base_config):
     # 부활 응답이 오지 않아도 실패다. 실행을 끝낼 때와 재접속하려고 끊을 때 모두 응답을 기다린다.
     graceful = {'DISCONNECT_COUNT_PER_INTERVAL': 1, 'DISCONNECT_INTERVAL_MS': 1000, 'DISCONNECT_MODE': 'Graceful'}
     # 재접속을 켜면 봇은 처음 들어오자마자 한 번 끊는다. 부활은 다시 접속한 뒤에 요청한다.
     for settings, connections, reason in (({'DISCONNECT_COUNT_PER_INTERVAL': 0}, 1, 'drain_timeout'),
                                           (graceful, 2, 'graceful_disconnect_timeout')):
         server = FakeServer('revive_missing', connections)
-        exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=3000,
+        exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=RUN_MS,
                                        IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000, FIELD_MAP_ID=0,
                                        REVIVE_IN_PLACE=1, **settings)
         server.thread.join(10)
@@ -299,10 +309,12 @@ def check_failure_paths(workspace, base_config):
         assert exit_code == 1 and failures[:1] == [reason], (reason, exit_code, failures)
         print(f'PASS failure path revive response missing: {reason}', flush=True)
 
+
+def check_test_mode(workspace, base_config):
     # TEST_MODE: 화면 오차 초과는 품질 실패다. Consistency는 실패로 끝내고, Load는 세기만 하고 계속한다.
     for test_mode, expected_exit in (('Consistency', 1), ('Load', 0)):
         server = FakeServer('observer_drift')
-        exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=2000,
+        exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=RUN_MS,
                                        IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
                                        DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=0, TEST_MODE=test_mode)
         server.thread.join(10)
@@ -319,9 +331,11 @@ def check_failure_paths(workspace, base_config):
     assert exit_code == 2 and [failure['reason'] for failure in summary['failures']] == ['config_test_mode_invalid'], summary['failures']
     print('PASS test mode rejection', flush=True)
 
+
+def check_field_move(workspace, base_config):
     # FIELD_MAP_ID: 마을 입장 뒤 필드로 옮긴다. 마을에서 본 객체는 옮기면서 비워지고, 필드의 몬스터를 따로 센다.
     server = FakeServer('field')
-    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=2000,
+    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=RUN_MS,
                                    IDLE_MIN_MS=100, IDLE_MAX_MS=200, DRAIN_TIMEOUT_MS=1000,
                                    DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=FIELD_MAP_ID)
     server.thread.join(10)
@@ -333,12 +347,14 @@ def check_failure_paths(workspace, base_config):
     print('PASS fake server field move', flush=True)
 
     server = FakeServer('field_move_rejected')
-    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=2000,
+    exit_code, summary = run_dummy(workspace, base_config, PORT=server.port, CLIENT_COUNT=1, RUN_DURATION_MS=RUN_MS,
                                    DRAIN_TIMEOUT_MS=1000, DISCONNECT_COUNT_PER_INTERVAL=0, FIELD_MAP_ID=FIELD_MAP_ID)
     server.thread.join(10)
     assert exit_code == 1 and 'field_move_rejected' in [failure['reason'] for failure in summary['failures']], summary['failures']
     print('PASS failure path field_move_rejected', flush=True)
 
+
+def check_corner(workspace, base_config):
     # 꺾이는 점에서는 본체가 다음 구간을 요청한다. 종료 정리 중에는 응답만 기다려야 하므로 걷던 봇도 새 요청을 내지 않는다.
     # 첫 실행은 그 길에 꺾이는 점이 있음을 확인하고, 둘째 실행은 첫 꺾이는 점에 닿기 전에 정리를 시작해 응답 없이 4초를 기다린다.
     for mode, run_ms, drain_ms in (('corner', 6000, 1000), ('corner_missing', 2000, 4000)):
@@ -354,6 +370,8 @@ def check_failure_paths(workspace, base_config):
             assert exit_code == 1 and requested == 1, ('requested a segment while draining', requested, summary['failures'])
         print(f'PASS {mode} requested={requested}', flush=True)
 
+
+def check_hunt_config(workspace, base_config):
     # Hunt 설정 거절: 이동 행동과 같이 켜기, 마을에 머물기, 잘못된 목록, 표에 없는 스킬. 접속 전에 끝난다.
     cases = (
         ({'Move.ENABLED': 1}, 'config_hunt_invalid'),
@@ -368,11 +386,13 @@ def check_failure_paths(workspace, base_config):
         assert exit_code == 2 and failures == [reason], (settings, exit_code, failures)
     print('PASS hunt config rejections', flush=True)
 
+
+def check_skill_answers(workspace, base_config):
     # 사냥 봇이 보낸 스킬에 응답이 없으면, 거절과 달리 실패로 남는다. 필드의 몬스터는 봇과 같은 자리에 있고,
     # 가짜 서버는 ReqSkill에 답하지 않는다(모르는 요청은 무시한다).
     server = FakeServer('skill_response_missing')
     exit_code, summary = run_dummy(workspace, base_config, **{
-        'PORT': server.port, 'CLIENT_COUNT': 1, 'RUN_DURATION_MS': 2000, 'DRAIN_TIMEOUT_MS': 1000,
+        'PORT': server.port, 'CLIENT_COUNT': 1, 'RUN_DURATION_MS': RUN_MS, 'DRAIN_TIMEOUT_MS': 1000,
         'DISCONNECT_COUNT_PER_INTERVAL': 0, 'FIELD_MAP_ID': FIELD_MAP_ID, 'Move.ENABLED': 0, 'Hunt.ENABLED': 1})
     server.thread.join(10)
     failures = [failure['reason'] for failure in summary['failures']]
@@ -384,7 +404,7 @@ def check_failure_paths(workspace, base_config):
     for mode in ('skill_response_mismatch', 'skill_response_request_mismatch'):
         server = FakeServer(mode)
         exit_code, summary = run_dummy(workspace, base_config, **{
-            'PORT': server.port, 'CLIENT_COUNT': 1, 'RUN_DURATION_MS': 2000, 'DRAIN_TIMEOUT_MS': 1000,
+            'PORT': server.port, 'CLIENT_COUNT': 1, 'RUN_DURATION_MS': RUN_MS, 'DRAIN_TIMEOUT_MS': 1000,
             'DISCONNECT_COUNT_PER_INTERVAL': 0, 'FIELD_MAP_ID': FIELD_MAP_ID, 'Move.ENABLED': 0, 'Hunt.ENABLED': 1})
         server.thread.join(10)
         failures = [failure['reason'] for failure in summary['failures']]
@@ -444,9 +464,10 @@ def check_moved_again(log):
 def check_revive(summary, log, in_place):
     """A bot that died lives again, goes back to the monsters and dies there again."""
     entered = log.count('event=world_entered ')
-    # 끝날 때 죽어 있거나 마을로 가는 중일 수 있어 사망이 하나 더 많을 수 있다.
-    assert summary['revives'] == log.count('event=character_revived ') and summary['revives'] in (summary['deaths'] - 1, summary['deaths'])
-    assert summary['deaths'] >= 2 and summary['deaths'] == log.count('event=character_died '), summary['deaths']
+    died = log.count('event=character_died ')
+    assert summary['revives'] == log.count('event=character_revived ') and summary['deaths'] >= 2, (summary['revives'], summary['deaths'])
+    # 부활해야 다시 죽을 수 있다. 마지막에 죽은 채로 끝나면 사망이 하나 많고, 끝나는 순간에 죽으면 더미는 그 사망을 받지 못한다.
+    assert summary['revives'] <= summary['deaths'] <= died <= summary['revives'] + 1, (summary['revives'], summary['deaths'], died)
     # 처음 들어올 때 마을과 필드에 한 번씩 들어간다. 마을에서 부활하면 그때마다 두 번 더 들어간다.
     assert entered == 2 if in_place else entered > 2 and entered == 2 + 2 * summary['revives'], (entered, summary['revives'])
     arrived = [at for at in range(len(log)) if log.startswith('event=move_arrived ', at)]
@@ -467,9 +488,8 @@ def check_revive_in_same_town(summary, log, bots):
           f"drift_max={drift['max']}", flush=True)
 
 
-def check_real_server(configuration, workspace, base_config, hunt=None, player_hp=STURDY_HP, revive=None):
+def check_real_server(executable, workspace, base_config, hunt=None, player_hp=STURDY_HP, revive=None):
     """revive is None (the bot reconnects before it could revive), 'town', 'place' or 'same_town' (the field is the town it revives in)."""
-    executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
     port = free_port()
     config = executable.with_name('Config.conf').read_text(encoding='utf-16')
     config, replaced = re.subn(r'(?m)^(\s*- PORT = )\d+(;)', lambda m: f'{m[1]}{port}{m[2]}', config)
@@ -532,6 +552,7 @@ def check_real_server(configuration, workspace, base_config, hunt=None, player_h
         finally:
             if server.poll() is None:
                 server.communicate(b'/exit\n', timeout=10)
+    assert server.returncode == 0, server.returncode
     assert exit_code == 0 and summary['failure_count'] == 0, summary['failures']
     reconnect = summary['reconnect']
     assert reconnect['first_ready'] == client_count, reconnect
@@ -595,34 +616,52 @@ def check_hunt(hunt_case, summary, log_path):
           f"per_skill={ {k: (s['approved'], s['hits']) for k, s in skills.items()} }", flush=True)
 
 
-def main():
-    configuration = sys.argv[1]
-    assert configuration in ('Debug', 'Release')
-    build = ROOT / f'Build/Client/{configuration}/DummyClient'
-    with tempfile.TemporaryDirectory(prefix='game-dummy-client-') as temp:
-        workspace = Path(temp)
-        shutil.copy2(build / 'DummyClient.exe', workspace)
-        shutil.copytree(build / 'Data', workspace / 'Data')
-        # 빌드 폴더의 설정은 사람이 직접 돌리려고 고칠 수 있으므로 원본 설정을 기준으로 쓴다.
-        base_config = (ROOT / 'Client/DummyClient/DummyClientConfig.conf').read_text(encoding='utf-16', newline='')
-        try:
-            check_failure_paths(workspace, base_config)
-            check_hunt_chase(workspace, base_config)
-            check_real_server(configuration, workspace, base_config)
-            check_real_server(configuration, workspace, base_config, player_hp=FRAIL_HP)
-            for revive in ('town', 'place', 'same_town'):
-                check_real_server(configuration, workspace, base_config, player_hp=FRAIL_HP, revive=revive)
-            for hunt in (*CHOSEN_SKILL_HUNTS, 'far'):
-                check_real_server(configuration, workspace, base_config, hunt=hunt)
-        except Exception:
-            for name in ('server_field', 'server_death', 'server_revive_town', 'server_revive_place', 'server_revive_same_town',
-                         *(f'server_hunt_{hunt}' for hunt in (*CHOSEN_SKILL_HUNTS, 'far'))):
-                log = workspace / name / 'server.log'
-                if log.is_file():
-                    print(log.read_text(encoding='utf-8', errors='replace')[-4000:], file=sys.stderr)
-            raise
-    print('PASS dummy client loopback')
+def prepare(executable, workspace):
+    """Copy the dummy of the same configuration into the workspace and return the shipped settings."""
+    build = ROOT / 'Build/Client' / executable.parents[1].name / 'DummyClient'
+    shutil.copy2(build / 'DummyClient.exe', workspace)
+    shutil.copytree(build / 'Data', workspace / 'Data')
+    # 빌드 폴더의 설정은 사람이 직접 돌리려고 고칠 수 있으므로 원본 설정을 기준으로 쓴다.
+    with (ROOT / 'Client/DummyClient/DummyClientConfig.conf').open(encoding='utf-16', newline='') as file:
+        return file.read()
 
+
+def fake(check, *arguments):
+    def scene(executable, workspace):
+        check(workspace, prepare(executable, workspace), *arguments)
+    scene.tested = check
+    return scene
+
+
+def real(**case):
+    def scene(executable, workspace):
+        try:
+            check_real_server(executable, workspace, prepare(executable, workspace), **case)
+        except Exception:
+            for log in workspace.glob('server_*/server.log'):
+                print(log.read_text(encoding='utf-8', errors='replace')[-4000:], file=sys.stderr)
+            raise
+    scene.tested = check_real_server
+    return scene
+
+
+SCENES = {
+    **{f'failure_{mode}': fake(check_failure, mode) for mode in FAILURES},
+    'fake_normal': fake(check_normal),
+    'fake_death': fake(check_death),
+    'fake_revive_answers': fake(check_revive_answers),
+    'fake_revive_missing': fake(check_revive_missing),
+    'fake_test_mode': fake(check_test_mode),
+    'fake_field_move': fake(check_field_move),
+    'fake_corner': fake(check_corner),
+    'fake_hunt_config': fake(check_hunt_config),
+    'fake_skill_answers': fake(check_skill_answers),
+    'fake_hunt_chase': fake(check_hunt_chase),
+    'field': real(),
+    'death': real(player_hp=FRAIL_HP),
+    **{f'revive_{revive}': real(player_hp=FRAIL_HP, revive=revive) for revive in ('town', 'place', 'same_town')},
+    **{f'hunt_{hunt}': real(hunt=hunt) for hunt in (*CHOSEN_SKILL_HUNTS, 'far')},
+}
 
 if __name__ == '__main__':
-    main()
+    run_scenes(SCENES)

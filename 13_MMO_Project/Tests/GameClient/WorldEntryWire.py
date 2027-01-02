@@ -7,10 +7,10 @@ import struct
 import subprocess
 import sys
 import re
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / 'Build/Tests/GameClientStep3'
 EDITOR = os.environ.get('UE_EDITOR', 'C:/Program Files/Epic Games/UE_5.8/Engine/Binaries/Win64/UnrealEditor-Cmd.exe')
 
 
@@ -47,8 +47,8 @@ def command(listener, log):
     return [*launch, '-nullrhi', '-nosound', '-unattended', '-nop4', '-nosplash', '-seconds=8', '-forcelogflush', '-ExecCmds=MMO.Test.WorldEntry', f'-abslog={log}', f'-MMOGamePort={listener.getsockname()[1]}']
 
 
-def run(case):
-    log = OUT / (case + '.log')
+def run(case, directory):
+    log = directory / (case + '.log')
     result = {'case': case, 'frames': []}
     after = None
     sample = r'accepted=1 controller=1 pawn=1 moveBlocked=0 lookBlocked=0 object=(\d+) x=-121\.00 y=212\.00'
@@ -96,7 +96,7 @@ def run(case):
                 p.wait()
     text = log.read_text(encoding='utf-8-sig', errors='replace')
     result['events'] = [s for s in text.splitlines() if 'event=world_' in s or 'event=entry_test_observation' in s]
-    (OUT / (case + '.json')).write_text(json.dumps(result, indent=2), encoding='utf8')
+    (directory / (case + '.json')).write_text(json.dumps(result, indent=2), encoding='utf8')
     assert result['exit'] == 0 and len(result['frames']) == (3 if case == 'Success' else 2), result
     assert text.count('event=world_ready') == int(case == 'Success'), result
     if case == 'Success':
@@ -248,17 +248,16 @@ def nearby(case, directory):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['Nearby']:
+    out = ROOT / 'Build/Tests/WorldEntryWire'
+    out.mkdir(parents=True, exist_ok=True)
+    # 같은 시험을 여러 개 함께 돌려도 로그와 결과가 섞이지 않게 실행마다 새 폴더를 쓴다.
+    folder = Path(tempfile.mkdtemp(prefix='run-', dir=out))
+    print(folder, flush=True)
+    if sys.argv[1:2] == ['Nearby']:
         if not __debug__:
             sys.exit('assertions required')
-        directory = ROOT / 'Build/Tests/NearbyWire'
-        directory.mkdir(parents=True, exist_ok=True)
-        summary = []
-        for case in ('Ordered', 'Empty', 'Reconnect', 'CompletionRejected'):
-            summary.append(nearby(case, directory))
-        (directory / 'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf8')
-        print(summary)
+        for case in sys.argv[2:] or ('Ordered', 'Empty', 'Reconnect', 'CompletionRejected'):
+            print(nearby(case, folder))
         sys.exit(0)
-    OUT.mkdir(parents=True, exist_ok=True)
     for scenario in sys.argv[1:] or ['Success', 'WrongTicket', 'MissingLevel', 'Disconnect', 'Rejected']:
-        run(scenario)
+        run(scenario, folder)

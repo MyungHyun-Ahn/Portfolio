@@ -37,6 +37,8 @@
       <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreadedDLL</RuntimeLibrary>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <!-- 같은 소스가 언제나 같은 기계어가 되게 한다. Tests/Runner가 바뀐 함수를 찾을 때 쓴다. -->
+      <AdditionalOptions Condition="'$(Configuration)' == 'Debug'">/cgthreads1 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>

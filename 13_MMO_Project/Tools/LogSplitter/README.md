@@ -16,4 +16,4 @@ Tools\LogSplitter\SplitLogs.bat --help
 - 출력은 원본 옆의 `Split\split-*` 아래에 매번 새로 생성한다. 원본과 이전 결과를 덮어쓰지 않으며, 출력 파일 안에서 줄의 순서와 원래 바이트를 유지한다.
 - 선택한 원본과 출력 경로, 일치 줄·형식 오류 줄·출력 파일 수를 표시한다. 형식이 맞지 않거나 UTF-8로 읽을 수 없는 줄은 건너뛴다. 일치하는 줄이 없으면 파일은 만들지 않는다. 원본을 찾지 못하거나 파일 작업에 실패하면 `1`, CLI 인자가 잘못되면 `2`를 반환한다.
 
-검증: `python -B Tests\LogSplitter\test_split_logs.py -v` (프로젝트 루트에서 실행).
+검증: `python Tests/Runner/run.py tool.log_splitter` (프로젝트 루트에서 실행).

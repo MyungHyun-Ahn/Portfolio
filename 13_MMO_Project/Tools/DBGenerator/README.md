@@ -111,24 +111,12 @@ const Game::SCharacterData characterData = ToCharacterData(dbCharacter);
 
 ## 검증
 
-Visual Studio x64 Native Tools 명령 프롬프트에서 프로젝트 루트 기준으로 실행한다.
+프로젝트 루트에서 실행한다. 필요한 라이브러리와 Python 패키지는 도구가 준비한다.
 
-```bat
-if not defined DB_GENERATOR_PYTHON set "DB_GENERATOR_PYTHON=python"
-"%DB_GENERATOR_PYTHON%" -B -m unittest discover -s Tests\DBGenerator -v
-cl /nologo /std:c++20 /permissive- /W4 /WX /utf-8 /EHsc /Zs Tests\DBGenerator\CompileDbCharacter.cpp
+```text
+python Tests/Runner/run.py tool.db_generator tool.character_projection
 ```
 
-값 변환 실행 검증은 기존 x64 Release `NetworkCommonLib.lib`가 필요하다. 아래 명령은 생성된 함수를 호출할 뿐 패킷을 전송하지 않는다.
-
-```bat
-cl /nologo /std:c++20 /permissive- /W3 /WX /utf-8 /EHsc /MD /DNDEBUG /DUNICODE /D_UNICODE ^
-  /I Common\NetworkCommon /I Server\MHLib\includes ^
-  /Fo"%TEMP%\CharacterProjectionTests.obj" /Fe"%TEMP%\CharacterProjectionTests.exe" ^
-  Tests\DBGenerator\CharacterProjectionTests.cpp Build\Common\Release\NetworkCommonLib\NetworkCommonLib.lib
-"%TEMP%\CharacterProjectionTests.exe"
-```
-
-마지막 실행이 종료 코드 `0`이면 값 변환 검증 통과다. 이 검증은 `ResLogin` 왕복 시험이 아니다.
+`tool.character_projection`은 생성된 함수를 호출해 옮긴 값만 비교하고 패킷을 전송하지 않는다. `ResLogin` 왕복 시험이 아니다.
 
 [저장 구조체와 후속 단계 설계](../../Docs/Plan/Server/015_캐릭터_저장_구조와_DBGenerator_계획.md)

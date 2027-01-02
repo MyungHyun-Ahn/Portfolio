@@ -2,14 +2,12 @@
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 
+from scenes import run_scenes
 
-ROOT = Path(__file__).resolve().parents[2]
 
-
-def check_world_config(executable):
+def check_world_config(executable, _):
     config = executable.with_name('Config.conf').read_text(encoding='utf-16')
     # A valid config must advance to the later endpoint check, not start networking.
     assert config.count('IP = 127.0.0.1;') == 1
@@ -28,7 +26,7 @@ def check_world_config(executable):
                 assert b'World' in result.stdout and b'SECTOR_VIEW_RADIUS' in result.stdout, (radius, result)
 
 
-def check_delegate_policy(executable):
+def check_delegate_policy(executable, _):
     """DELEGATE_POLICY is optional (None when absent) and must be one of the enum names."""
     config = executable.with_name('Config.conf').read_text(encoding='utf-16')
     config = config.replace('IP = 127.0.0.1;', 'IP = 0.0.0.0;')
@@ -49,9 +47,7 @@ def check_delegate_policy(executable):
                 assert b'DELEGATE_POLICY' in result.stdout, (policy, result)
 
 
+SCENES = {'sector_view_radius': check_world_config, 'delegate_policy': check_delegate_policy}
+
 if __name__ == '__main__':
-    configuration = sys.argv[1]
-    assert configuration in ('Debug', 'Release')
-    check_world_config(ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe')
-    check_delegate_policy(ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe')
-    print('PASS: required World sector view radius and inclusive range 0..4, optional DELEGATE_POLICY None|PersistentOverload')
+    run_scenes(SCENES)

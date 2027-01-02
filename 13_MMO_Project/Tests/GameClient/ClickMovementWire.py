@@ -7,6 +7,7 @@ import select
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 
 from LocomotionPose import verify_pose
@@ -194,6 +195,6 @@ def run(loading_focus=False, retarget=False, width=1280):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('assertions required')
-    run(retarget=True)
-    run()
-    run(True, width=1680)
+    cases = {'retarget': {'retarget': True}, 'press': {}, 'loading_focus': {'loading_focus': True, 'width': 1680}}
+    for case in sys.argv[1:] or cases:
+        run(**cases[case])

@@ -1,14 +1,13 @@
 """Exercise the server's validation of each requested move segment on a map split by a thin wall."""
 import math
-from pathlib import Path
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 
 from net_frame import read_frame
-from test_login import ROOT, completion_frame, connect, read_login, send_login, wait_player_disconnected, world_move_frame
+from scenes import run_scenes, with_data
+from test_login import completion_frame, connect, read_login, send_login, wait_player_disconnected, world_move_frame
 from test_movement import (MAP_MAX, MAP_MIN, MOVE_MAP_ID, MOVE_SPAWN, REJECTED, SUCCESS, arrivals, assert_silent, create_fixture,
                            move_start_frame, move_stop_frame, read_packet, skill_frame, wait_arrival)
 from test_same_tick import start_server
@@ -300,15 +299,15 @@ def run(executable, workspace, worker_count, data):
           'skill origin next to a slanted wall')
 
 
+def create_walled_fixture(workspace):
+    data = create_fixture(workspace)
+    (data / f'NavMesh/{MOVE_MAP_ID}.navmesh').write_bytes(wall_navmesh())
+    return data
+
+
+# 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
+# test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
+SCENES = {'main': with_data(run, create_walled_fixture, 2)}
+
 if __name__ == '__main__':
-    configurations = sys.argv[1:] or ['Debug', 'Release']
-    with tempfile.TemporaryDirectory(prefix='game-server-move-validation-') as temp:
-        workspace = Path(temp)
-        data = create_fixture(workspace)
-        (data / f'NavMesh/{MOVE_MAP_ID}.navmesh').write_bytes(wall_navmesh())
-        for configuration in configurations:
-            assert configuration in ('Debug', 'Release')
-            executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            # 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
-            # test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
-            run(executable, workspace / configuration, 2, data)
+    run_scenes(SCENES)

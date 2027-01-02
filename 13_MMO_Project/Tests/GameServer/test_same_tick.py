@@ -1,17 +1,16 @@
 """Exercise events in the same map tick: entry, crossing into or out of view, and what follows a move start."""
 from datetime import datetime
-from pathlib import Path
 import re
 import shutil
 import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 
 from net_frame import NOTI_MOVE_START_LIST, read_raw_frame, split_list
-from test_login import ROOT, completion_frame, connect, read_login, send_login, wait_player_disconnected, world_move_frame
+from scenes import run_scenes, with_data
+from test_login import completion_frame, connect, read_login, send_login, wait_player_disconnected, world_move_frame
 from test_movement import (CHARACTER, SUCCESS, assert_silent, move_start_frame, move_stop_frame, read_packet,
                            wait_arrival)
 from test_sector_movement import SECTOR_MAP_ID, SECTOR_SIZE_CM, SPAWN, VIEW_RADIUS, assert_crossing, create_fixture
@@ -110,7 +109,7 @@ def check_simultaneous_entry(port, server, log_path):
             wait_player_disconnected(server, log_path, player_id, 1)
     time.sleep(0.1)
     entered = log_times(log_path, r'event=world_entered player_id=(?P<player>\d+) ')
-    return same_tick_count(entered[0::2], entered[1::2])
+    return (same_tick_count(entered[0::2], entered[1::2]),)
 
 
 def check_simultaneous_crossing(port, server, log_path):
@@ -267,21 +266,19 @@ def check_move_start_order(port, server, log_path):
     return same_tick, departure
 
 
-def run(executable, workspace, worker_count, data):
-    port = start_server(executable, workspace, worker_count, data)
+def run(executable, workspace, check, data):
+    port = start_server(executable, workspace, 2, data)
     log_path = workspace / 'server.log'
     with log_path.open('wb') as log:
         server = subprocess.Popen([str(workspace / executable.name)], cwd=workspace, stdin=subprocess.PIPE,
                                   stdout=log, stderr=subprocess.STDOUT)
         try:
-            entry = check_simultaneous_entry(port, server, log_path)
-            approaching, leaving = check_simultaneous_crossing(port, server, log_path)
-            burst, departure = check_move_start_order(port, server, log_path)
+            counts = check(port, server, log_path)
             server.stdin.write(b'/exit\n')
             server.stdin.flush()
             assert server.wait(timeout=10) == 0
             # 결과 검사는 처리 시점과 무관하게 모든 회차에서 했다. 같은 틱에 처리된 회차가 실제로 있었는지 확인한다.
-            assert min(entry, approaching, leaving, burst, departure) >= 1, (entry, approaching, leaving, burst, departure)
+            assert min(counts) >= 1, counts
         except Exception:
             print(log_path.read_text(encoding='utf-8', errors='replace'), file=sys.stderr)
             raise
@@ -290,19 +287,13 @@ def run(executable, workspace, worker_count, data):
                 server.kill()
                 server.wait(timeout=5)
             server.stdin.close()
-    print(f'PASS: {executable.parent.parent.name}, workers={worker_count}: same-tick entry {entry}/{ROUNDS}, '
-          f'same-tick view entry {approaching}/{ROUNDS}, same-tick view exit {leaving}/{ROUNDS}, '
-          f'move starts before stop (same tick {burst}/{ROUNDS}), crossing and departure (same tick {departure}/{ROUNDS})')
+    print(f'PASS: {check.__name__}: rounds in the same tick {counts} of {ROUNDS}')
 
+
+# 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
+# test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
+SCENES = {name: with_data(run, create_fixture, check) for name, check in (
+    ('entry', check_simultaneous_entry), ('crossing', check_simultaneous_crossing), ('move_start_order', check_move_start_order))}
 
 if __name__ == '__main__':
-    configurations = sys.argv[1:] or ['Debug', 'Release']
-    with tempfile.TemporaryDirectory(prefix='game-server-same-tick-') as temp:
-        workspace = Path(temp)
-        data = create_fixture(workspace)
-        for configuration in configurations:
-            assert configuration in ('Debug', 'Release')
-            executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            # 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
-            # test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
-            run(executable, workspace / configuration, 2, data)
+    run_scenes(SCENES)

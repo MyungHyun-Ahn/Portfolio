@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection;
 using TestManager.Core.Jenkins;
+using TestManager.Core.Regression;
 using TestManager.Core.Running;
 using TestManager.Core.Sources;
 using TestManager.Core.Storage;
@@ -7,7 +8,7 @@ using TestManager.Web.Components;
 using TestManager.Web.Components.Shared;
 
 // 테스트 결과 관리 도구(Docs/Plan/Common/003). TestResults 디렉터리를 읽어 실행 목록과 비교 화면을 보여 주고,
-// 시나리오를 Jenkins로 실행해 결과를 수집한다.
+// 시나리오를 Jenkins로 실행해 결과를 수집한다. 회귀 테스트(004)는 개발 PC의 Tests/Runner에 실행을 요청한다.
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 // 컨테이너에서는 TESTMANAGER__RESULTSROOT=/data/TestResults(바인드 마운트)를 쓴다. 상대 경로는 콘텐츠 루트 기준이다.
@@ -28,6 +29,11 @@ var prometheus = new PrometheusClient(new HttpClient
 });
 RunSettings runSettings = builder.Configuration.GetSection("TestManager:Run").Get<RunSettings>() ?? new RunSettings();
 builder.Services.AddSingleton(new RunOrchestrator(jenkins, prometheus, store, runSettings));
+builder.Services.AddSingleton(new RegressionClient(new HttpClient
+{
+    BaseAddress = new Uri(Required(builder.Configuration.GetSection("TestManager"), "RunnerUrl")),
+    Timeout = TimeSpan.FromSeconds(10),
+}));
 builder.Services.AddScoped<LoadTestAddress>();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 

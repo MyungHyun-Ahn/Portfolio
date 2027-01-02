@@ -93,9 +93,7 @@ if (pRow != nullptr)
 ## 검증
 
 ```text
-dotnet build Tools/Tools.sln -c Release
-python -B Tests/GameDataGenerator/test_excel_to_csv.py
-python -B Tests/GameDataGenerator/test_csv_to_artifacts.py
+python Tests/Runner/run.py tool.excel_to_csv tool.csv_to_artifacts
 ```
 
-x64 MSVC 개발자 프롬프트에서 `GAME_DATA_TEST_MSVC=1`을 설정하면 두 번째 시험에서 양쪽 생성 헤더와 `IGameDataTable`을 C++20으로 컴파일한다.
+두 번째 시험은 양쪽 생성 헤더와 `IGameDataTable`을 C++20으로 컴파일하는 것까지 본다.

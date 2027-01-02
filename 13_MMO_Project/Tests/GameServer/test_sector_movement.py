@@ -1,15 +1,14 @@
 """Exercise sector moves: spawn and despawn by view difference, and no notifications outside the view."""
 import csv
-from pathlib import Path
 import re
 import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 
-from test_login import (GAME_DATA_TABLES, ROOT, add_flat_navmesh, completion_frame, connect, copy_town_csv, read_login, send_login,
-                        wait_player_disconnected, world_move_frame)
+from scenes import run_scenes, with_data
+from test_login import (completion_frame, connect, copy_town_csv, generate_data, read_login, send_login, wait_player_disconnected,
+                        world_move_frame)
 from test_movement import CHARACTER, SUCCESS, assert_silent, move_start_frame, move_stop_frame, read_packet, wait_arrival
 
 # 이 시험 전용 맵 4는 섹터 500 cm로 6칸 × 1행이다. 조회 반경 1이면 칸 n은 n-1..n+1을 본다.
@@ -37,11 +36,7 @@ def create_fixture(workspace):
         row[fields.index(field)] = str(value)
     with map_csv.open('w', encoding='utf-8', newline='') as file:
         csv.writer(file).writerows([*rows, row])
-    generated = workspace / 'Generated'
-    subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/GameDataGenerator'), '-c', 'Release',
-                    '--', '--emit', str(source), str(generated), *GAME_DATA_TABLES],
-                   check=True, timeout=90, cwd=ROOT, stdout=subprocess.DEVNULL)
-    return add_flat_navmesh(source, generated / 'Data/Server')
+    return generate_data(source, workspace)
 
 
 def assert_crossing(packet, net_entity_id, boundary_x, destination, name):
@@ -165,14 +160,9 @@ def run(executable, workspace, worker_count, data):
           'move notifications inside the view, no departure outside the view')
 
 
+# 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
+# test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
+SCENES = {'main': with_data(run, create_fixture, 2)}
+
 if __name__ == '__main__':
-    configurations = sys.argv[1:] or ['Debug', 'Release']
-    with tempfile.TemporaryDirectory(prefix='game-server-sector-movement-') as temp:
-        workspace = Path(temp)
-        data = create_fixture(workspace)
-        for configuration in configurations:
-            assert configuration in ('Debug', 'Release')
-            executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            # 워커 수가 바꾸는 것은 맵 사이의 인계다. 1개와 2개는 test_dynamic_maps, test_spawn_notifications,
-            # test_world_entry_timeout이 나눠 보므로 여기서는 2개로만 돈다.
-            run(executable, workspace / configuration, 2, data)
+    run_scenes(SCENES)

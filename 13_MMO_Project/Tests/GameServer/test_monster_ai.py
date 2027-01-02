@@ -14,14 +14,13 @@ import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import time
-from pathlib import Path
 from types import SimpleNamespace
 
 from net_frame import (NOTI_DESPAWN, NOTI_MOVE_START, NOTI_SPAWN, RES_WORLD_MOVE_COMPLETION, encode_frame, get_my_status,
                        read_frame)
-from test_login import ROOT, completion_frame, connect, read_login, send_login, world_move_frame
+from scenes import run_scenes, with_data
+from test_login import completion_frame, connect, read_login, send_login, world_move_frame
 from test_monster_spawner import MAX_MONSTER_ACTIONS_KEY, create_fixture, wait_spawn_logs, write_config
 from test_move_validation import distance_to_path
 from test_movement import arrivals, move_start_frame, move_stop_frame, skill_frame, wait_arrival
@@ -1078,19 +1077,23 @@ def run_attack(executable, workspace, data):
 def run_dodge(executable, workspace, data):
     """A bite misses a player that has left its range before it lands. One small step is not enough, and brings the monster closer."""
     with running(executable, workspace, data) as server, server.enter() as player:
+        def walk_away(cast, length_cm):
+            distance = math.dist(cast.origin, player.position)
+            player.walk(tuple(round(at + (at - origin) * length_cm / distance) for at, origin in zip(player.position, cast.origin)))
+
         hit = next(entity for entity, monster_id in server.monsters(OUTSIDE).items() if monster_id == HYENA)
         player.shoot(hit)
-        player.next_attack('cast', hit)
+        first = player.next_attack('cast', hit)
         # 시전 0.3초 동안 약 130 cm를 달아난다. 맞는 거리는 사거리 150 + 플레이어의 몸 반지름 42다.
-        player.walk((0, -600))
+        # 몬스터는 플레이어의 옆에도 선다. 그때 몬스터의 반대쪽이 아닌 곳으로 달아나면 맞는 거리를 벗어나지 못한다.
+        walk_away(first, 600)
         second = player.next_attack('cast', hit)
         kinds = [event.kind for event in player.attacks if event.monster == hit]
         assert kinds == ['cast', 'fire', 'cast'], player.attacks
         assert math.dist(second.origin, player.position) <= REACH[BITE] + 1, second
 
         # 몬스터의 반대쪽으로 40 cm 물러나면 사거리는 벗어나지만 몸이 아직 걸쳐 맞는다. 몬스터는 다시 다가와 문다.
-        distance = math.dist(second.origin, player.position)
-        player.walk(tuple(round(at + (at - origin) * 40 / distance) for at, origin in zip(player.position, second.origin)))
+        walk_away(second, 40)
         assert math.dist(second.origin, player.position) > REACH[BITE], (second, 'the step leaves the range')
         assert player.next_attack('hit', hit).target == player.entity
         third = player.next_attack('cast', hit)
@@ -1381,68 +1384,69 @@ def run_back_to_back(executable, workspace, data):
     print(f'PASS: {executable.parent.parent.name}: the next cast starts {middle * 1000:.0f} ms after the last one went off')
 
 
+def create_scenes():
+    def create(spawners, sector_size_cm=SECTOR_SIZE_CM, **options):
+        options = {'player_hp': STURDY_HP, 'monster_skills': ONE_SKILL_EACH, **options}
+        return lambda workspace: create_fixture(workspace, spawners, sector_size_cm, monsters_act=True, **options)
+
+    def walled(create_open, *top_cm):
+        return lambda workspace: write_wall(create_open(workspace), *top_cm)
+
+    detect = create((INSIDE, OUTSIDE), skills=(SHOT_ROW,))
+    away = create((AWAY,), skills=(SHOT_ROW,))
+    corner = walled(create((BEHIND_WALL,), CORNER_SECTOR_SIZE_CM, skills=(SHOT_ROW,)))
+    slow = create((OUTSIDE,), skills=(SHOT_ROW,), global_values={MONSTER_ACTION_INTERVAL_KEY: 10000})
+    always_bite = ((HYENA, BITE, 100), (ALPHA, BITE, 100))
+    rare_claw = ((HYENA, BITE, 100), (ALPHA, RARE_CLAW, 100))
+    slow_bite = ((HYENA, SLOW_BITE, 100), (ALPHA, SLOW_BITE, 100))
+    fast_bite = ((HYENA, FAST_BITE, 100), (ALPHA, FAST_BITE, 100))
+    walker = create((FAR,), skills=(LONG_CAST_ROW,), player_hp=FRAIL_HP, monster_skills=always_bite)
+    caster = create((NEAR,), skills=(SLOW_BITE_ROW, PILLAR_ROW, LONG_CAST_ROW), player_hp=FRAIL_HP,
+                    monster_skills=slow_bite)
+    town = create((FAR,), player_hp=FRAIL_HP, monster_skills=always_bite,
+                  global_values={REVIVE_DELAY_KEY: REVIVE_DELAY_SECONDS})
+    scenarios = (
+        (run_detect, detect),
+        (run_lost, detect),
+        (run_retarget, create((EAST, WEST))),
+        (run_walk, away),
+        (run_return, away),
+        (run_rejoin, away),
+        (run_heal, create((AWAY, NEAR), skills=(SHOT_ROW,))),
+        (run_unseen, create((FAR,), skills=(SHOT_ROW,))),
+        (run_first_hit, create((OUTSIDE,), skills=(BURST_ROW,), respawn_seconds=1)),
+        (run_spread, create(PACK)),
+        (run_meet, slow),
+        (run_beyond, slow),
+        (run_wall, walled(create((AWAY,)))),
+        (run_hidden, walled(create((AWAY,), skills=(SHOT_ROW,)), LONG_WALL_TOP)),
+        (run_beside_wall, walled(create(ALONG_WALL), LONG_WALL_TOP)),
+        (run_corner, corner),
+        (run_seen_hit, corner),
+        (run_sectors, create((EAST,), NARROW_SECTOR_SIZE_CM)),
+        (run_cap, create(CAPPED, global_values={MAX_MONSTER_ACTIONS_KEY: 1})),
+        (run_pick, create(PICKS, monster_skills=None)),
+        (run_attack, slow),
+        (run_dodge, slow),
+        (run_same_spot, create((SPOT,), skills=(RARE_CLAW_ROW,), monster_skills=rare_claw)),
+        (run_choice, create((NEAR,), monster_skills=None)),
+        (run_attack_cap, create(CROWD, global_values={MAX_MONSTER_ACTIONS_KEY: 1})),
+        (run_frozen_attack, create((FAR,), skills=(SLOW_BITE_ROW,), monster_skills=slow_bite)),
+        (run_down, create(CROWD, player_hp=FRAIL_HP, monster_skills=always_bite)),
+        (run_fallen_walker, walker),
+        (run_fallen_caster, caster),
+        (run_revive_in_place, walker),
+        (run_revive_unlocked, create((NEAR,), skills=(SLOW_BITE_ROW, LONG_CAST_ROW), player_hp=FOUR_BITES_HP,
+                                     monster_skills=slow_bite)),
+        (run_revive_in_town, town),
+        (run_revive_in_same_town, create((AHEAD,), SAME_TOWN_SECTOR_SIZE_CM, player_hp=FRAIL_HP, is_field_town=True,
+                                         monster_skills=always_bite, global_values={REVIVE_DELAY_KEY: REVIVE_DELAY_SECONDS})),
+        (run_back_to_back, create((NEAR,), skills=(FAST_BITE_ROW,), monster_skills=fast_bite)),
+    )
+    return {scenario.__name__.removeprefix('run_'): with_data(scenario, data) for scenario, data in scenarios}
+
+
+SCENES = create_scenes()
+
 if __name__ == '__main__':
-    configurations = sys.argv[1:] or ['Debug', 'Release']
-    with tempfile.TemporaryDirectory(prefix='game-server-monster-ai-') as temp:
-        workspace = Path(temp)
-
-        def create(name, spawners, sector_size_cm=SECTOR_SIZE_CM, **options):
-            options = {'player_hp': STURDY_HP, 'monster_skills': ONE_SKILL_EACH, **options}
-            return create_fixture(workspace / name, spawners, sector_size_cm, monsters_act=True, **options)
-
-        detect = create('detect', (INSIDE, OUTSIDE), skills=(SHOT_ROW,))
-        away = create('away', (AWAY,), skills=(SHOT_ROW,))
-        corner = write_wall(create('corner', (BEHIND_WALL,), CORNER_SECTOR_SIZE_CM, skills=(SHOT_ROW,)))
-        slow = create('slow', (OUTSIDE,), skills=(SHOT_ROW,), global_values={MONSTER_ACTION_INTERVAL_KEY: 10000})
-        always_bite = ((HYENA, BITE, 100), (ALPHA, BITE, 100))
-        rare_claw = ((HYENA, BITE, 100), (ALPHA, RARE_CLAW, 100))
-        slow_bite = ((HYENA, SLOW_BITE, 100), (ALPHA, SLOW_BITE, 100))
-        fast_bite = ((HYENA, FAST_BITE, 100), (ALPHA, FAST_BITE, 100))
-        walker = create('walker', (FAR,), skills=(LONG_CAST_ROW,), player_hp=FRAIL_HP, monster_skills=always_bite)
-        caster = create('caster', (NEAR,), skills=(SLOW_BITE_ROW, PILLAR_ROW, LONG_CAST_ROW), player_hp=FRAIL_HP,
-                        monster_skills=slow_bite)
-        town = create('town', (FAR,), player_hp=FRAIL_HP, monster_skills=always_bite,
-                      global_values={REVIVE_DELAY_KEY: REVIVE_DELAY_SECONDS})
-        scenarios = [
-            (run_detect, detect),
-            (run_lost, detect),
-            (run_retarget, create('retarget', (EAST, WEST))),
-            (run_walk, away),
-            (run_return, away),
-            (run_rejoin, away),
-            (run_heal, create('heal', (AWAY, NEAR), skills=(SHOT_ROW,))),
-            (run_unseen, create('unseen', (FAR,), skills=(SHOT_ROW,))),
-            (run_first_hit, create('respawn', (OUTSIDE,), skills=(BURST_ROW,), respawn_seconds=1)),
-            (run_spread, create('spread', PACK)),
-            (run_meet, slow),
-            (run_beyond, slow),
-            (run_wall, write_wall(create('wall', (AWAY,)))),
-            (run_hidden, write_wall(create('hidden', (AWAY,), skills=(SHOT_ROW,)), LONG_WALL_TOP)),
-            (run_beside_wall, write_wall(create('beside', ALONG_WALL), LONG_WALL_TOP)),
-            (run_corner, corner),
-            (run_seen_hit, corner),
-            (run_sectors, create('sectors', (EAST,), NARROW_SECTOR_SIZE_CM)),
-            (run_cap, create('cap', CAPPED, global_values={MAX_MONSTER_ACTIONS_KEY: 1})),
-            (run_pick, create('pick', PICKS, monster_skills=None)),
-            (run_attack, slow),
-            (run_dodge, slow),
-            (run_same_spot, create('spot', (SPOT,), skills=(RARE_CLAW_ROW,), monster_skills=rare_claw)),
-            (run_choice, create('choice', (NEAR,), monster_skills=None)),
-            (run_attack_cap, create('attack_cap', CROWD, global_values={MAX_MONSTER_ACTIONS_KEY: 1})),
-            (run_frozen_attack, create('frozen', (FAR,), skills=(SLOW_BITE_ROW,), monster_skills=slow_bite)),
-            (run_down, create('down', CROWD, player_hp=FRAIL_HP, monster_skills=always_bite)),
-            (run_fallen_walker, walker),
-            (run_fallen_caster, caster),
-            (run_revive_in_place, walker),
-            (run_revive_unlocked, create('locked', (NEAR,), skills=(SLOW_BITE_ROW, LONG_CAST_ROW), player_hp=FOUR_BITES_HP,
-                                         monster_skills=slow_bite)),
-            (run_revive_in_town, town),
-            (run_revive_in_same_town, create('same_town', (AHEAD,), SAME_TOWN_SECTOR_SIZE_CM, player_hp=FRAIL_HP, is_field_town=True,
-                                             monster_skills=always_bite, global_values={REVIVE_DELAY_KEY: REVIVE_DELAY_SECONDS})),
-            (run_back_to_back, create('fast', (NEAR,), skills=(FAST_BITE_ROW,), monster_skills=fast_bite)),
-        ]
-        for configuration in configurations:
-            assert configuration in ('Debug', 'Release')
-            executable = ROOT / f'Build/Server/{configuration}/GameServer/GameServer.exe'
-            for scenario, data in scenarios:
-                scenario(executable, workspace / f'{configuration}-{scenario.__name__}', data)
+    run_scenes(SCENES)

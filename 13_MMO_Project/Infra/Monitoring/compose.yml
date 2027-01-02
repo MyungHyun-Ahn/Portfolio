@@ -50,6 +50,8 @@ services:
     # Jenkins API 토큰은 이 디렉터리의 .env(JENKINS_USER, JENKINS_TOKEN, git 제외)에 둔다.
     environment:
       TESTMANAGER__PROMETHEUSURL: http://prometheus:9090/
+      # 회귀 테스트를 돌리는 이 PC의 Tests/Runner/serve.py. 127.0.0.1에만 열려 있고 컨테이너에서는 이 이름으로 닿는다.
+      TESTMANAGER__RUNNERURL: http://host.docker.internal:5090/
       TESTMANAGER__KEYSDIRECTORY: /data/keys
       TESTMANAGER__JENKINS__USER: ${JENKINS_USER:?Infra/Monitoring/.env에 JENKINS_USER를 넣는다}
       TESTMANAGER__JENKINS__TOKEN: ${JENKINS_TOKEN:?Infra/Monitoring/.env에 JENKINS_TOKEN을 넣는다}
