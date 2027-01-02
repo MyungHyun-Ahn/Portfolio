@@ -19,7 +19,7 @@
         <input type="number" min="2" @bind="m_conditions.Players" />
         <label>필드 정원 (0이면 배포값)</label>
         <input type="number" min="0" @bind="m_conditions.FieldCapacity" />
-        <label>맵당 몬스터 (기록용, 배포 데이터)</label>
+        <label>맵당 몬스터 (0이면 배포값, 배포값의 배수만)</label>
         <input type="number" min="0" @bind="m_conditions.MonstersPerMap" />
         <label>유지 시간 (분)</label>
         <input type="number" min="1" @bind="HoldMinutes" />

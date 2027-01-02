@@ -348,6 +348,7 @@ public sealed class RunOrchestrator
             ["METRICS_PORT"] = Text(m_settings.MetricsPort),
             ["METRICS_BIND_ADDRESS"] = m_settings.ServerIp,
             ["FIELD_MAX_USER_COUNT"] = Text(conditions.FieldCapacity),
+            ["MONSTERS_PER_MAP"] = Text(conditions.MonstersPerMap),
         };
     }
 

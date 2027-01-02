@@ -4,7 +4,7 @@ def notifySlack(String status, String color) {
 }
 
 def configured = params.containsKey('IP') && params.containsKey('METRICS_BIND_ADDRESS') && params.containsKey('SLOW_HANDLER_LOG_MS') &&
-    params.containsKey('RELEASE') && params.containsKey('FIELD_MAX_USER_COUNT')
+    params.containsKey('RELEASE') && params.containsKey('FIELD_MAX_USER_COUNT') && params.containsKey('MONSTERS_PER_MAP')
 properties([disableConcurrentBuilds(), parameters([
     string(name: 'RELEASE', defaultValue: '', description: '실행할 배포 폴더 이름(C:/MMO/GameServer/<YYMMDD-HHMMSS>-GameServer). 비우면 가장 최근 것. Upload_GameServer가 만든다.', trim: true),
     string(name: 'IP', defaultValue: '100.100.119.76', description: '서버 리슨 IPv4. 더미(build-server)·에디터가 접속하는 game-server의 Tailscale IPv4(100.100.119.76). 127.0.0.1은 game-server 안에서만 접속된다. 0.0.0.0 불가.', trim: true),
@@ -24,7 +24,8 @@ properties([disableConcurrentBuilds(), parameters([
     string(name: 'SLOW_HANDLER_LOG_MS', defaultValue: '5', description: '패킷 처리가 이 시간(ms)을 넘으면 slow_packet_handler 로그 (0~1000, 0이면 꺼짐).', trim: true),
     string(name: 'METRICS_PORT', defaultValue: '0', description: 'Prometheus /metrics 포트 (0이면 꺼짐, 모니터링 수집 대상은 9465).', trim: true),
     string(name: 'METRICS_BIND_ADDRESS', defaultValue: '', description: '메트릭을 켤 때 game-server 노드가 소유한 IPv4 주소(100.100.119.76).', trim: true),
-    string(name: 'FIELD_MAX_USER_COUNT', defaultValue: '0', description: 'Field 맵 정원 (0: 배포값, 1~65535: 실행 폴더 Map.sdat만 변경). 단일 맵 시험용.', trim: true)
+    string(name: 'FIELD_MAX_USER_COUNT', defaultValue: '0', description: 'Field 맵 정원 (0: 배포값, 1~65535: 실행 폴더 Map.sdat만 변경). 단일 맵 시험용.', trim: true),
+    string(name: 'MONSTERS_PER_MAP', defaultValue: '0', description: '맵당 몬스터 수 (0: 배포값, 아니면 배포값의 배수: 실행 폴더 SpawnGroupMonster.sdat만 변경). 몬스터를 늘린 시험용.', trim: true)
 ])])
 if (!configured) {
     echo 'Parameters registered. No executable was started.'
@@ -58,6 +59,37 @@ function Read-SpecificIPv4($name) {
     }
     return $raw
 }
+# 실행 폴더의 .sdat 표를 읽고 쓴다. 배포 폴더는 바꾸지 않는다.
+# 파일: 'GDAT'(4) 버전(3) 이름 길이(uint32) 이름 스키마 해시(32) 행 수(uint32) 행. 여기서 읽는 표는 모든 열이 4바이트다.
+# $columns는 표의 서버 열을 순서대로 적은 것이다. 표의 서버 열을 바꾸면 부르는 곳도 맞춘다.
+function Get-TablePath([string]$table) { return Join-Path $run ('Data/Server/' + $table + '.sdat') }
+function Read-Table([string]$table, [string[]]$columns) {
+    $bytes = [IO.File]::ReadAllBytes((Get-TablePath $table))
+    $offset = 11 + [BitConverter]::ToInt32($bytes, 7) + 36
+    $rowCount = [BitConverter]::ToInt32($bytes, $offset - 4)
+    if ([Text.Encoding]::ASCII.GetString($bytes, 0, 4) -cne 'GDAT' -or $bytes.Length -ne $offset + $rowCount * $columns.Count * 4) {
+        throw "Unexpected $table.sdat layout. Its server columns must be: $columns."
+    }
+    for ($index = 0; $index -lt $rowCount; ++$index) {
+        $row = [ordered]@{}
+        foreach ($column in $columns) {
+            $row[$column] = [BitConverter]::ToInt32($bytes, $offset)
+            $offset += 4
+        }
+        [pscustomobject]$row
+    }
+}
+function Write-Table([string]$table, $rows) {
+    $bytes = [IO.File]::ReadAllBytes((Get-TablePath $table))
+    $offset = 11 + [BitConverter]::ToInt32($bytes, 7) + 36
+    foreach ($row in $rows) {
+        foreach ($cell in $row.PSObject.Properties) {
+            [BitConverter]::GetBytes([int]$cell.Value).CopyTo($bytes, $offset)
+            $offset += 4
+        }
+    }
+    [IO.File]::WriteAllBytes((Get-TablePath $table), $bytes)
+}
 function Set-ConfigValue([string]$text, [string]$name, [string]$value) {
     $pattern = '(?m)^([ \t]*-[ \t]*' + $name + '[ \t]*=[ \t]*)[^;\\r\\n]+(?=;)'
     if ([regex]::Matches($text, $pattern).Count -ne 1) { throw "Expected exactly one $name config entry." }
@@ -82,6 +114,7 @@ $values.PROFILE_INTERVAL_SEC = Read-Number PROFILE_INTERVAL_SEC 0 86400
 $values.SLOW_HANDLER_LOG_MS = Read-Number SLOW_HANDLER_LOG_MS 0 1000
 $values.METRICS_PORT = Read-Number METRICS_PORT 0 65535
 $fieldMaxUserCount = Read-Number FIELD_MAX_USER_COUNT 0 65535
+$monstersPerMap = Read-Number MONSTERS_PER_MAP 0 65535
 $listenIp = $values.IP
 $port = $values.PORT
 $metricsPort = $values.METRICS_PORT
@@ -119,26 +152,33 @@ Copy-Item -LiteralPath (Join-Path $source 'GameServer.exe'), (Join-Path $source 
     (Join-Path $source 'version.txt') -Destination $run
 Copy-Item -LiteralPath (Join-Path $source 'Data') -Destination $run -Recurse
 if ($fieldMaxUserCount -ne 0) {
-    # Map.sdat: 'GDAT'(4) 버전(3) 이름 길이(uint32) 이름 스키마 해시(32) 행 수(uint32) 행(48바이트씩). Map 표의 서버 열을 바꾸면 여기도 맞춘다.
-    # 행: MapId, MapType, MinX, MinY, MaxX, MaxY, SpawnX, SpawnY, MaxUserCount(+32), IdleTimeout, SectorSize, RespawnMapId. 배포 폴더는 바꾸지 않는다.
-    $mapPath = Join-Path $run 'Data/Server/World/Map.sdat'
-    $bytes = [IO.File]::ReadAllBytes($mapPath)
-    $rowSize = 48
-    $countOffset = 11 + [BitConverter]::ToInt32($bytes, 7) + 32
-    $rowCount = [BitConverter]::ToInt32($bytes, $countOffset)
-    if ([Text.Encoding]::ASCII.GetString($bytes, 0, 4) -cne 'GDAT' -or $bytes.Length -ne $countOffset + 4 + $rowCount * $rowSize) {
-        throw 'Unexpected Map.sdat layout. FIELD_MAX_USER_COUNT needs the Map row layout above.'
+    $maps = @(Read-Table 'World/Map' MapId, MapType, MinXCm, MinYCm, MaxXCm, MaxYCm, SpawnXCm, SpawnYCm, MaxUserCount,
+        IdleTimeoutSeconds, SectorSizeCm, RespawnMapId)
+    $fieldMaps = @($maps | Where-Object { $PSItem.MapType -eq 2 })
+    if ($fieldMaps.Count -eq 0) { throw 'Map.sdat has no Field map.' }
+    foreach ($map in $fieldMaps) { $map.MaxUserCount = $fieldMaxUserCount }
+    Write-Table 'World/Map' $maps
+    Write-Output ('Field MaxUserCount=' + $fieldMaxUserCount + ' maps=' + $fieldMaps.Count + ' (run folder only)')
+}
+if ($monstersPerMap -ne 0) {
+    # 배치된 스포너마다 소환하는 무리의 몬스터 수를 더해 배포된 맵당 몬스터 수를 구하고, 모든 무리를 같은 배수로 늘린다.
+    $members = @(Read-Table 'Spawner/SpawnGroupMonster' SpawnGroupMonsterId, SpawnGroupId, MonsterId, Count)
+    $spawners = @(Read-Table 'Spawner/Spawner' SpawnerId, RespawnSeconds, SpawnGroupId)
+    $placements = @(Read-Table 'Placement/MapPlacement' PlacementId, MapId, PlacementType, XCm, YCm)
+    $deployedByMap = @{}
+    foreach ($placed in @(Read-Table 'Placement/MapSpawnerPlacement' PlacementId, SpawnerId, RadiusCm)) {
+        $mapId = ($placements | Where-Object { $PSItem.PlacementId -eq $placed.PlacementId }).MapId
+        $groupId = ($spawners | Where-Object { $PSItem.SpawnerId -eq $placed.SpawnerId }).SpawnGroupId
+        $deployedByMap[$mapId] += ($members | Where-Object { $PSItem.SpawnGroupId -eq $groupId } | Measure-Object Count -Sum).Sum
     }
-    $fieldMaps = 0
-    for ($row = $countOffset + 4; $row -lt $bytes.Length; $row += $rowSize) {
-        if ([BitConverter]::ToUInt32($bytes, $row + 4) -eq 2) {
-            [BitConverter]::GetBytes([uint32]$fieldMaxUserCount).CopyTo($bytes, $row + 32)
-            ++$fieldMaps
-        }
+    $deployed = @($deployedByMap.Values | Sort-Object -Unique)
+    if ($deployed.Count -ne 1 -or $monstersPerMap % $deployed[0] -ne 0) {
+        throw ('MONSTERS_PER_MAP must be a multiple of the deployed count: ' + ($deployed -join ', '))
     }
-    if ($fieldMaps -eq 0) { throw 'Map.sdat has no Field map.' }
-    [IO.File]::WriteAllBytes($mapPath, $bytes)
-    Write-Output ('Field MaxUserCount=' + $fieldMaxUserCount + ' maps=' + $fieldMaps + ' (run folder only)')
+    $scale = $monstersPerMap / $deployed[0]
+    foreach ($member in $members) { $member.Count *= $scale }
+    Write-Table 'Spawner/SpawnGroupMonster' $members
+    Write-Output ('Monsters per map=' + $monstersPerMap + ' (deployed ' + $deployed[0] + ' x ' + $scale + ', run folder only)')
 }
 Write-Output ('Release: ' + $release)
 Get-Content -LiteralPath (Join-Path $run 'version.txt') -Encoding UTF8 | Where-Object { $PSItem -match '^(commit|subject)=' } | Write-Output

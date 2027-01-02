@@ -195,16 +195,26 @@ namespace GameServer::Map
 
 	void CMap::updateMonsterStates(MonsterVec &monsters, double tickSeconds)
 	{
-		// 몬스터를 오래 기다린 순으로 정렬한다.
-		std::sort(monsters.begin(), monsters.end(), [](Object::Monster::CMonster *pLeft, Object::Monster::CMonster *pRight)
-			{
-				return pLeft->GetAI().GetNextActionAt() < pRight->GetAI().GetNextActionAt();
-			});
-
 		uint32 remainingActionCount = GameData::Server::Global::CGlobalKeyTable::GetMaxMonsterActionsPerFrame();
-		for (auto *pMonster : monsters)
+		std::chrono::steady_clock::duration elapsed{};
 		{
-			pMonster->GetAI().UpdateState(tickSeconds, remainingActionCount);
+			PROFILE_SCOPE("Map.MonsterAI", elapsed);
+			// 몬스터를 오래 기다린 순으로 정렬한다.
+			std::sort(monsters.begin(), monsters.end(), [](Object::Monster::CMonster *pLeft, Object::Monster::CMonster *pRight)
+				{
+					return pLeft->GetAI().GetNextActionAt() < pRight->GetAI().GetNextActionAt();
+				});
+
+			for (auto *pMonster : monsters)
+			{
+				pMonster->GetAI().UpdateState(tickSeconds, remainingActionCount);
+			}
+		}
+
+		// 행동을 상한까지 쓴 프레임만 따로 한 번 더 기록한다. 건수는 행동이 다음 프레임으로 밀렸을 수 있는 프레임 수다.
+		if (remainingActionCount == 0)
+		{
+			PROFILE_RECORD("Map.MonsterAI.ActionLimit", elapsed);
 		}
 	}
 
