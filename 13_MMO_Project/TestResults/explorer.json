@@ -33,6 +33,7 @@
     }
   ],
   "scenarioFolders": {
+    "single-1000-reconnect-6h-m56": "26143529",
     "single-1200-hunt-10m": "30c9a942",
     "single-1200-monster100-10m": "7ed1f36b",
     "single-1200-monster200-10m": "7ed1f36b",
@@ -41,6 +42,7 @@
     "single-1200-monster500-10m": "7ed1f36b",
     "single-1200-monster600-10m": "7ed1f36b",
     "single-1200-reconnect-6h": "26143529",
+    "single-1200-reconnect-6h-m56": "26143529",
     "single-1300-hunt-10m": "84dfbbda",
     "single-1500-hunt-10m": "84dfbbda",
     "single-1900-hunt-6h": "da4f9337",
