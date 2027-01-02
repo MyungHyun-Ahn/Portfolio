@@ -497,6 +497,14 @@ bool UGameClientSubsystem::GetSelfHp(const UWorld* pWorld, uint32& outHp, uint32
 {
 	return IsEnteredWorld(pWorld) && Session->GetSelfHp(outHp, outMaxHp);
 }
+bool UGameClientSubsystem::GetReviveState(const UWorld* pWorld, uint32& outTownSeconds, uint32& outAutoSeconds, bool& outIsPending) const
+{
+	return IsEnteredWorld(pWorld) && Session->GetReviveState(outTownSeconds, outAutoSeconds, outIsPending);
+}
+bool UGameClientSubsystem::RequestRevive(const UWorld* pWorld, bool useItem)
+{
+	return IsEnteredWorld(pWorld) && Session->RequestRevive(useItem);
+}
 TSharedPtr<SWidget> UGameClientSubsystem::GetSelfDamageRows(const UWorld* pWorld) const
 {
 	if (!IsEnteredWorld(pWorld) || !Nearby)

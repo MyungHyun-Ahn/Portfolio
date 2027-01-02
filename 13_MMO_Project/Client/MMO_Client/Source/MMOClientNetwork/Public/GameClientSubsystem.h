@@ -43,6 +43,10 @@ public:
 	void FailWorldEntry();
 	bool GetSelfSpawn(const UWorld* World, uint64& Id, int32& X, int32& Y) const;
 	bool GetSelfHp(const UWorld* pWorld, uint32& outHp, uint32& outMaxHp) const;
+	// 본인이 죽어 있는 월드에서만 true다. 다른 월드나 부활 후에는 출력값을 쓰지 않는다.
+	bool GetReviveState(const UWorld* pWorld, uint32& outTownSeconds, uint32& outAutoSeconds, bool& outIsPending) const;
+	[[nodiscard]]
+	bool RequestRevive(const UWorld* pWorld, bool useItem);
 	TSharedPtr<class SWidget> GetSelfDamageRows(const UWorld* pWorld) const;
 	bool StartSelfMove(const UWorld* World, double X, double Y, bool bHeldSample);
 	bool RequestSkill(const UWorld* World, uint32 SkillId, uint64 Target, FVector2D Aim);

@@ -4,6 +4,11 @@
 #include "GameClientSubsystem.h"
 #include "NearbyActors.h"
 #include "NearbyCharacter.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Animation/AnimationAsset.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Widgets/Input/SButton.h"
 #include "HealthWidgetTest.h"
 #include "NearbyMonster.h"
 #include "Components/WidgetComponent.h"
@@ -13,6 +18,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Layout/ArrangedChildren.h"
@@ -126,6 +132,64 @@ namespace
 		}
 	}
 
+	void AppendPose(AActor* pActor, FString& outSample)
+	{
+		auto* pMesh = pActor ? pActor->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
+		auto* pNode = pMesh ? pMesh->GetSingleNodeInstance() : nullptr;
+		if (!pNode)
+		{
+			outSample += TEXT("|none|0|0|0");
+			return;
+		}
+		const double headZCm = pMesh->GetSocketLocation(TEXT("head")).Z;
+		const double pelvisZCm = pMesh->GetSocketLocation(TEXT("pelvis")).Z;
+		outSample.Appendf(TEXT("|%s|%.3f|%.1f|%.1f"), *GetNameSafe(pNode->GetCurrentAsset()), pNode->GetCurrentTime(), headZCm, pelvisZCm);
+	}
+	void SampleRevive(UWorld& world, SWindow* pWindow, const FString& path, FString& outSample)
+	{
+		auto* pController = world.GetFirstPlayerController();
+		APawn* pSelf = pController ? pController->GetPawn() : nullptr;
+		TActorIterator<ANearbyCharacter> peer(&world);
+		AppendPose(pSelf, outSample);
+		AppendPose(peer ? *peer : nullptr, outSample);
+		const FVector positionCm = pSelf ? pSelf->GetActorLocation() : FVector::ZeroVector;
+		auto* pViewport = world.GetGameViewport();
+		const bool isInputBlocked = !pController || pController->IsMoveInputIgnored() || !pViewport || pViewport->IgnoreInput();
+		outSample.Appendf(TEXT("|%.1f|%.1f|%d"), positionCm.X, positionCm.Y, isInputBlocked);
+		auto* pPanel = pWindow ? FindHealthWidget(*pWindow, TEXT("RevivePanel")) : nullptr;
+		if (!pPanel)
+		{
+			outSample += TEXT("|0|0|||");
+			return;
+		}
+		auto* pHere = static_cast<SButton*>(FindHealthWidget(*pPanel, TEXT("ReviveHere")));
+		auto* pTown = static_cast<SButton*>(FindHealthWidget(*pPanel, TEXT("ReviveTown")));
+		outSample.Appendf(TEXT("|%d|%d"), pHere && pHere->IsEnabled(), pTown && pTown->IsEnabled());
+		for (const TCHAR* pTag : {TEXT("ReviveStatus"), TEXT("ReviveHereText"), TEXT("ReviveTownText")})
+		{
+			auto* pLabel = static_cast<STextBlock*>(FindHealthWidget(*pPanel, pTag));
+			outSample += TEXT("|");
+			if (pLabel)
+			{
+				outSample += pLabel->GetText().ToString();
+			}
+		}
+		// TCP 시험이 확인한 단계에서만 실제 버튼의 클릭 처리를 실행한다.
+		for (auto* pButton : {pHere, pTown})
+		{
+			if (pButton && pButton->IsEnabled())
+			{
+				const FString permit = path + TEXT(".") + pButton->GetTag().ToString();
+				if (IFileManager::Get().FileExists(*permit) && IFileManager::Get().Delete(*permit, true))
+				{
+					// SimulateClick만으로는 마우스를 누를 때 일어나는 키보드 포커스 이동을 재현하지 못한다.
+					FSlateApplication::Get().SetKeyboardFocus(pButton->AsShared(), EFocusCause::Mouse);
+					pButton->SimulateClick();
+				}
+			}
+		}
+	}
+
 	void ObserveHealth(UWorld* pWorld)
 	{
 		FString path;
@@ -135,9 +199,10 @@ namespace
 		}
 		auto* pInstance = pWorld->GetGameInstance();
 		const bool shouldCapture = FParse::Param(FCommandLine::Get(), TEXT("HealthShots"));
+		const bool checkRevive = FParse::Param(FCommandLine::Get(), TEXT("ReviveWire"));
 		const bool shouldMove = FParse::Param(FCommandLine::Get(), TEXT("NameplateMove"));
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(pInstance,
-			[pInstance, path, shouldCapture, shouldMove, hasStarted = false](float) mutable
+			[pInstance, path, shouldCapture, shouldMove, checkRevive, hasStarted = false](float) mutable
 			{
 				auto* pCurrent = pInstance->GetWorld();
 				if (!pCurrent || !pCurrent->HasBegunPlay() || !pCurrent->URL.HasOption(TEXT("MMOEntry=")))
@@ -151,6 +216,10 @@ namespace
 				FString sample = FString::Printf(TEXT("%.6f|%s|%s|%s"), seconds, *ReadHealthWidget(pPanel, TEXT("SelfHp")),
 					*ReadOverhead<ANearbyCharacter>(pCurrent, TEXT("CharacterHp")),
 					*ReadOverhead<ANearbyMonster>(pCurrent, TEXT("MonsterHp")));
+				if (checkRevive)
+				{
+					SampleRevive(*pCurrent, window.Get(), path, sample);
+				}
 				if (shouldMove)
 				{
 					SampleNameplateMove(*pCurrent, hasStarted, sample);

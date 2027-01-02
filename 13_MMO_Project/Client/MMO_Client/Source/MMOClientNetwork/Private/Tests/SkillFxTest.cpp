@@ -184,7 +184,12 @@ bool FSkillFxTimingTest::RunTest(const FString&)
 	const double SweepSeconds = Sweep.displayMs / 1000.;
 	const double CastSeconds = CastMs / 1000.;
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
-	ON_SCOPE_EXIT { World->DestroyWorld(false); };
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	ON_SCOPE_EXIT
+	{
+		GEngine->DestroyWorldContext(World);
+		World->DestroyWorld(false);
+	};
 	FNearbyActors Nearby(*World);
 	constexpr uint64 Self = 1, Peer = 0x100000001ULL;
 
@@ -232,6 +237,25 @@ bool FSkillFxTimingTest::RunTest(const FString&)
 	Nearby.StepSkillFx(CastSeconds * .5);
 	TestTrue(TEXT("Expiry does not write Phase"), WindupMaterial && FMath::IsNearlyEqual(WindupMaterial->K2_GetScalarParameterValue(TEXT("Phase")), .5f));
 	TestTrue(TEXT("Windup expires without inventing an activation"), ActorsOf<AStaticMeshActor>(World).IsEmpty());
+
+	// 같은 하위 32비트를 가진 다른 시전자의 이펙트는 남아야 한다.
+	Nearby.Spawn(Peer, -90, 100, TEXT("Peer"), 100, 100);
+	Nearby.SkillCastStarted(Self, 3, 20, 30, 50, 30);
+	Nearby.SkillActivated(Peer, 2, -90, 100, 10, 100);
+	Nearby.SkillCastStarted(Peer, 3, -90, 100, 10, 100);
+	TestEqual(TEXT("사망 전 예고 두 개와 발동 한 개"), ActorsOf<AStaticMeshActor>(World).Num(), 3);
+	Nearby.SkillHit(7, 100001, Peer, 100, 0);
+	const auto remaining = ActorsOf<AStaticMeshActor>(World);
+	if (TestEqual(TEXT("죽은 캐릭터의 예고와 발동만 제거"), remaining.Num(), 1))
+	{
+		TestEqual(TEXT("다른 시전자의 예고 위치"), remaining[0]->GetActorLocation().X, 20.);
+	}
+	Nearby.HpChanged(Peer, 100);
+	Nearby.SkillCastStarted(Peer, 3, -90, 100, 10, 100);
+	TestEqual(TEXT("부활 후 시전"), ActorsOf<AStaticMeshActor>(World).Num(), 2);
+	Nearby.HpChanged(Peer, 0);
+	TestEqual(TEXT("체력 통지로 죽어도 같은 처리"), ActorsOf<AStaticMeshActor>(World).Num(), 1);
+	Nearby.Clear();
 
 	Nearby.SkillCastStarted(Self, 3, 20, 30, 50, 30);
 	Nearby.SkillCastStarted(Peer, 3, -90, 100, 10, 100);

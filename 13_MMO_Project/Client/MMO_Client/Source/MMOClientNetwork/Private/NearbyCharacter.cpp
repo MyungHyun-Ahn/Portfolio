@@ -69,7 +69,7 @@ void ANearbyCharacter::InitializeFromSpawn(const wchar_t* pNickname, uint32 hp, 
 	m_pOverhead->SetSlateWidget(SNew(SVerticalBox).Visibility(EVisibility::HitTestInvisible)
 		+ SVerticalBox::Slot().AutoHeight()[m_upDamageNumbers->GetRows()]
 		+ SVerticalBox::Slot().AutoHeight()[m_nameplate.ToSharedRef()]);
-	ApplyHpChange(hp);
+	ApplyHpChange(hp, true);
 }
 bool ANearbyCharacter::IsNameplateVisible() const
 {
@@ -89,8 +89,13 @@ void ANearbyCharacter::SetNameplateVisible(bool isVisible)
 		m_pOverhead->UpdateWidget();
 	}
 }
-void ANearbyCharacter::ApplyHpChange(uint32 hp)
+void ANearbyCharacter::ApplyHpChange(uint32 hp, bool isSpawn)
 {
+	if (hp == 0)
+	{
+		RemainingSeconds = 0.f;
+	}
+	SlashAnimation->SetDead(hp == 0, isSpawn);
 	// 주변 캐릭터가 많아도 매 프레임 체력을 조회하거나 문자열을 다시 만들지 않는다.
 	m_hpLabel->SetText(FText::Format(NSLOCTEXT("Combat", "CharacterHp", "{0}/{1}"), FText::AsNumber(hp), FText::AsNumber(m_maxHp)));
 	const float fraction = m_maxHp ? FMath::Min(1.f, float(hp) / m_maxHp) : 0.f;
@@ -114,6 +119,14 @@ void ANearbyCharacter::ResetMovement(const FVector& Position)
 
 void ANearbyCharacter::ApplyMovement(double X, double Y, bool bCorrection, double VX, double VY)
 {
+	if (SlashAnimation->IsDead())
+	{
+		if (VX == 0. && VY == 0.)
+		{
+			SetActorLocation(FVector(X, Y, GetActorLocation().Z));
+		}
+		return;
+	}
 	SlashAnimation->UpdateSpeed(FVector2D(VX, VY).Size());
 	CharacterLocomotion::Update(*Body, VX, VY);
 	const FVector Current = GetActorLocation();

@@ -19,7 +19,15 @@ protected:
 	virtual void OnUnPossess() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
-	enum class EPlayInput : uint8 { Blocked, Play };
+	enum class EPlayInput : uint8 { Blocked, Play, Dead };
+	void blockGameplayInput(EPlayInput state);
+
+	void updateRevivePanel();
+	void syncRevivePanel();
+	FReply requestRevive(bool useItem);
+
+private:
+	TSharedPtr<class SRevivePanel> m_spRevivePanel;
 	EPlayInput PlayInput = EPlayInput::Blocked;
 	bool bEntryInputBlocked = false;
 	bool bViewportFocused = true;

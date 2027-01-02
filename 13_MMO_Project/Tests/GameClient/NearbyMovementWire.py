@@ -101,8 +101,18 @@ def scenario(conn, log):
     send(conn, 'HHQiiii', 23, 1, REMOTE, -347, 91, -247, 91)
     until('arrival', lambda r, f: r == (-247, 91))
     stable((-247, 91), 'FenceArrival')
+
+    # 걷다가 죽으면 피격이 먼저 오고 정지 좌표가 뒤따른다. 제자리 부활은 체력만 보낸다.
+    send(conn, 'HHQiiii', 23, 1, REMOTE, -247, 91, 3000, 91)
+    until('walking before death', lambda r, f: -247 < r[0] < 3000 and r[1] == 91)
+    send(conn, 'HQIIHQII', 20, 57, 0, 100001, 1, REMOTE, 100, 0)
+    send(conn, 'HQii', 14, REMOTE, -207, 91)
+    until('stop after death', lambda r, f: r == (-207, 91))
+    stable((-207, 91), 'FenceDead')
+    send(conn, 'HQI', 24, REMOTE, 100)
+    stable((-207, 91), 'FenceRevived')
     send(conn, 'HQ', 8, REMOTE)
-    until('despawn', lambda r, f: r is None and f == 'FenceArrival')
+    until('despawn', lambda r, f: r is None and f == 'FenceRevived')
     despawned = True
     send(conn, 'HHQiiii', 23, 1, REMOTE, -411, 312, 100, 100)
     send(conn, 'HQii', 14, REMOTE, -555, -222)
@@ -137,7 +147,7 @@ def run():
                 conn.settimeout(35)
                 scenario(conn, log)
             assert proc.wait(timeout=30) == 0
-            verify_pose(log, "Remote", [(-347, 91), (-247, 91)])
+            verify_pose(log, "Remote", [(-347, 91), (-247, 91), (-207, 91)])
         finally:
             if proc.poll() is None:
                 proc.kill()

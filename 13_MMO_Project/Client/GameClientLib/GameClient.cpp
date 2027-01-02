@@ -75,6 +75,17 @@ namespace Game
 		onObservedClear();
 	}
 
+	void GameClient::GetReviveRemainingSeconds(std::uint32_t& outTownSeconds, std::uint32_t& outAutoSeconds) const noexcept
+	{
+		// 지난 초를 버림하면 버튼을 열기 전 마지막 1초에도 남은 시간은 1이다.
+		using Global = GameData::Client::Global::CGlobalKeyTable;
+		const auto elapsed = std::chrono::steady_clock::now() - m_reviveTimerStart;
+		const auto elapsedSeconds = std::chrono::duration_cast<std::chrono::seconds>(elapsed).count();
+		const auto townSeconds = Global::GetReviveDelaySeconds();
+		const auto autoSeconds = Global::GetAutoReviveSeconds();
+		outTownSeconds = elapsedSeconds >= townSeconds ? 0 : townSeconds - static_cast<std::uint32_t>(elapsedSeconds);
+		outAutoSeconds = elapsedSeconds >= autoSeconds ? 0 : autoSeconds - static_cast<std::uint32_t>(elapsedSeconds);
+	}
 	bool GameClient::RequestRevive(bool useItem) noexcept
 	{
 		if (!IsConnected() || !m_isSelfDead || m_isRevivePending)

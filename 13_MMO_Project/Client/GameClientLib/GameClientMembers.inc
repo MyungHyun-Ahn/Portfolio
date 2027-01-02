@@ -58,6 +58,8 @@ public:
 	{
 		return m_isSelfDead;
 	}
+	// IsSelfDead()일 때 마을 부활과 자동 부활까지 각각 남은 초를 읽는다.
+	void GetReviveRemainingSeconds(std::uint32_t& outTownSeconds, std::uint32_t& outAutoSeconds) const noexcept;
 	// 죽어 있을 때 부활을 요청한다. 응답을 기다리는 동안에는 다시 보내지 않는다. 보내지 않았으면 false다.
 	// - useItem이 true면 부활 아이템을 써서 그 자리에서 바로 살아난다.
 	// - false면 마을의 스폰 좌표에서 살아난다. 죽은 뒤 부활 대기 시간(GlobalKey 7)이 지나야 보낸다.

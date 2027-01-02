@@ -33,8 +33,16 @@ enum class EMMOUiString : uint32
 	DebugMapMoveHint,
 	DebugMapMoveSubmit,
 
+	// 1023~1026은 공용 클라이언트가 전달하는 스킬 거절 사유다.
+	DeathTitle = 1027,
+	ReviveHere,
+	ReviveTown,
+	ReviveTownDelay,
+	AutoReviveDelay,
+	RevivePending,
+
 	First = LoginChapter,
-	Last = DebugMapMoveSubmit
+	Last = RevivePending
 };
 
 using EMMOLanguage = GameData::Language;

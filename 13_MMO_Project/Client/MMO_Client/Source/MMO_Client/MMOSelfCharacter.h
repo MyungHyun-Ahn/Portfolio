@@ -11,6 +11,7 @@ class MMO_CLIENT_API AMMOSelfCharacter final : public ACharacter
 public:
 	AMMOSelfCharacter();
 	void UpdateLocomotion(double VX, double VY);
+	void SetDead(bool isDead);
 	void SetGameplayDebug(bool bEnabled);
 	bool IsGameplayDebugEnabled() const { return bGameplayDebug; }
 	// Path는 앞으로 지날 점들이다. 발밑부터 차례로 초록 선으로 잇는다.

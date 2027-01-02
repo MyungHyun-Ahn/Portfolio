@@ -16,7 +16,7 @@ public:
 	void InitializeFromSpawn(const wchar_t* pNickname, uint32 hp, uint32 maxHp);
 	bool IsNameplateVisible() const;
 	void SetNameplateVisible(bool isVisible);
-	void ApplyHpChange(uint32 hp);
+	void ApplyHpChange(uint32 hp, bool isSpawn = false);
 	void ApplyHit(uint32 damage, uint32 hp);
 
 	void ApplyMovement(double X, double Y, bool bCorrection, double VX, double VY);

@@ -77,6 +77,10 @@ void FNearbyActors::Spawn(uint64 id, int32 xCm, int32 yCm, const wchar_t* pNickn
 	{
 		pActor->ResetMovement(positionCm);
 	}
+	if (hp == 0)
+	{
+		clearCasterEffects(id);
+	}
 	pActor->InitializeFromSpawn(pNickname, hp, maxHp);
 }
 
@@ -262,14 +266,29 @@ ANearbyMonster* FNearbyActors::FindMonster(uint64 Id) const
 	return Monsters.FindRef(Id).Get();
 }
 
+void FNearbyActors::clearCasterEffects(uint64 id)
+{
+	// 장판과 투사체는 시전자와 수명이 다르다. 해당 객체의 제거 통지를 기다린다.
+	RemoveSkillFx(id);
+	Casts.Remove(id);
+	Activations.RemoveAll([id](const auto& flash)
+		{
+			return flash.Caster == id;
+		});
+}
 void FNearbyActors::HpChanged(uint64 id, uint32 hp)
 {
 	// 본인 HUD는 세션의 체력을 직접 읽는다. 주변 액터는 표시 중인 체력만 바꾼다.
 	if (auto* pMonster = FindMonster(id))
 	{
 		pMonster->ApplyHpChange(hp);
+		return;
 	}
-	else if (auto* pCharacter = Characters.FindRef(id).Get())
+	if (hp == 0)
+	{
+		clearCasterEffects(id);
+	}
+	if (auto* pCharacter = Characters.FindRef(id).Get())
 	{
 		pCharacter->ApplyHpChange(hp);
 	}
@@ -280,6 +299,10 @@ void FNearbyActors::SkillHit(uint64, uint32, uint64 target, uint32 damage, uint3
 	{
 		pMonster->ApplyHit(damage, hp);
 		return;
+	}
+	if (hp == 0)
+	{
+		clearCasterEffects(target);
 	}
 	if (auto* pCharacter = Characters.FindRef(target).Get())
 	{
@@ -455,9 +478,7 @@ void FNearbyActors::DrawSkillAreas(ULineBatchComponent& Lines, double FloorZ) co
 void FNearbyActors::Despawn(uint64 Id)
 {
 	check(IsInGameThread());
-	RemoveSkillFx(Id);
-	Casts.Remove(Id);
-	Activations.RemoveAll([Id](const auto& Flash) { return Flash.Caster == Id; });
+	clearCasterEffects(Id);
 	TWeakObjectPtr<ANearbyCharacter> Actor;
 	TWeakObjectPtr<ANearbyMonster> Monster;
 	UWorld* Entry = World.Get();

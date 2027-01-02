@@ -87,6 +87,10 @@ namespace GameClientLib
 		virtual bool GetSelfCastProgress(double& outFraction) const noexcept = 0;
 		virtual bool GetSkillCooldown(unsigned int skill, double& remain, double& total) const noexcept = 0;
 		virtual bool GetSelfHp(unsigned int& outHp, unsigned int& outMaxHp) const noexcept = 0;
+		// 본인이 죽어 있을 때만 true이며, 이때만 남은 시간과 요청 상태를 사용한다.
+		virtual bool GetReviveState(unsigned int& outTownSeconds, unsigned int& outAutoSeconds, bool& outIsPending) const noexcept = 0;
+		[[nodiscard]]
+		virtual bool RequestRevive(bool useItem) noexcept = 0;
 		virtual bool GetObservedHp(unsigned long long id, unsigned int& hp, unsigned int& maxHp) const noexcept = 0;
 		virtual bool IsMoveLocked() const noexcept = 0;
 		virtual bool StopSelfMove() noexcept = 0;

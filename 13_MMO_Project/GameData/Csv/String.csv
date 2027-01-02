@@ -51,3 +51,9 @@
 ,1026,대상이 사거리 밖에 있습니다.,Target is out of range.
 ,4100001,물기,Bite
 ,4100002,할퀴기,Claw
+,1027,사망했습니다,You have died
+,1028,제자리 부활,Revive here
+,1029,마을 부활,Revive in town
+,1030,마을 부활 ({0}초),Revive in town ({0}s)
+,1031,{0}초 후 마을에서 자동 부활,Auto-revive in town in {0}s
+,1032,부활 요청 중…,Requesting revival…

@@ -38,6 +38,9 @@ public:
 	void Clear() override;
 	void Move(uint64 Id, double X, double Y, bool bCorrection, double VX, double VY) override;
 private:
+	void clearCasterEffects(uint64 id);
+
+private:
 	// 시전 예고와 발동 이펙트 하나다. 표시 시간이 지나면 지운다. 메시 이펙트면 Phase 재질을 0→1로 진행한다.
 	struct FSkillFx
 	{

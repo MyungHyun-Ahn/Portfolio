@@ -73,8 +73,16 @@ void AMMOSelfCharacter::UpdateGameplayDebug(const TArray<FVector2D>& Path)
 	}
 }
 
+void AMMOSelfCharacter::SetDead(bool isDead)
+{
+	SlashAnimation->SetDead(isDead);
+}
 void AMMOSelfCharacter::UpdateLocomotion(double VX, double VY)
 {
+	if (SlashAnimation->IsDead())
+	{
+		return;
+	}
 	const FVector Velocity(VX, VY, 0);
 	SlashAnimation->UpdateSpeed(Velocity.Size());
 	CharacterLocomotion::UpdateSpeed(*GetMesh(), Velocity.Size());

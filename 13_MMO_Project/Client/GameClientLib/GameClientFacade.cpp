@@ -405,6 +405,20 @@ namespace GameClientLib
 				outMaxHp = m_upClient->GetSelfMaxHp();
 				return true;
 			}
+			bool GetReviveState(unsigned int& outTownSeconds, unsigned int& outAutoSeconds, bool& outIsPending) const noexcept override
+			{
+				if (!m_upClient || !m_upClient->IsSelfDead())
+				{
+					return false;
+				}
+				m_upClient->GetReviveRemainingSeconds(outTownSeconds, outAutoSeconds);
+				outIsPending = m_upClient->IsRevivePending();
+				return true;
+			}
+			bool RequestRevive(bool useItem) noexcept override
+			{
+				return m_upClient && m_upClient->RequestRevive(useItem);
+			}
 			bool GetObservedHp(unsigned long long id, unsigned int& hp, unsigned int& maxHp) const noexcept override
 			{
 				if (!m_upClient) return false;

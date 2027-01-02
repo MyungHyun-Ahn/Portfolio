@@ -5,6 +5,7 @@
 #include "MMOSelfCharacter.h"
 #include "NearbyMonster.h"
 #include "Private/UI/SCombatPanel.h"
+#include "Private/UI/SRevivePanel.h"
 #include "Private/UI/SMapMoveDebug.h"
 #include "Components/InputComponent.h"
 #include "Engine/GameInstance.h"
@@ -33,11 +34,15 @@ namespace
 
 void AMMOGamePlayerController::DisableGameplayInput()
 {
+	blockGameplayInput(EPlayInput::Blocked);
+}
+void AMMOGamePlayerController::blockGameplayInput(EPlayInput state)
+{
 	if (auto* Session = FindGameSession(GetGameInstance()))
 	{
 		Session->CancelApproach(GetWorld());
 	}
-	PlayInput = EPlayInput::Blocked;
+	PlayInput = state;
 	SetHover(nullptr);
 	ReleaseDestination();
 	bDebugKeyDown = false;
@@ -62,7 +67,14 @@ void AMMOGamePlayerController::EnableGameplayInput()
 		bEntryInputBlocked = false;
 	}
 	PlayInput = EPlayInput::Play;
-	if (bViewportFocused) RefreshInputModeAndHud();
+	if (bViewportFocused)
+	{
+		RefreshInputModeAndHud();
+	}
+	else
+	{
+		syncRevivePanel();
+	}
 }
 
 void AMMOGamePlayerController::ViewportFocusChanged(bool bFocused)
@@ -80,6 +92,7 @@ void AMMOGamePlayerController::RefreshInputModeAndHud()
 {
 	SyncMapMovePanel();
 	SyncCombatPanel();
+	syncRevivePanel();
 	bShowMouseCursor = true;
 	auto* Local = GetLocalPlayer();
 	auto* EntryWorld = GetWorld();
@@ -87,7 +100,7 @@ void AMMOGamePlayerController::RefreshInputModeAndHud()
 	if (!Local || !Viewport) return;
 	const auto Widget = Viewport->GetGameViewportWidget();
 	Local->GetSlateOperations() = FReply::Handled();
-	if (PlayInput == EPlayInput::Blocked)
+	if (PlayInput != EPlayInput::Play)
 	{
 		FInputModeUIOnly Mode;
 		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
@@ -122,7 +135,7 @@ void AMMOGamePlayerController::SyncMapMovePanel()
 {
 	auto* Local = GetLocalPlayer();
 	auto* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
-	if (!Local || !Viewport || PlayInput == EPlayInput::Blocked || !GetPawn<AMMOSelfCharacter>())
+	if (!Local || !Viewport || PlayInput != EPlayInput::Play || !GetPawn<AMMOSelfCharacter>())
 	{
 		if (Local && Viewport && MapMovePanel) Viewport->RemoveViewportWidgetForPlayer(Local, MapMovePanel.ToSharedRef());
 		MapMovePanel.Reset();
@@ -143,12 +156,13 @@ void AMMOGamePlayerController::EndPlay(const EEndPlayReason::Type Reason)
 	SetHover(nullptr);
 	SyncMapMovePanel();
 	SyncCombatPanel();
+	syncRevivePanel();
 	Super::EndPlay(Reason);
 }
 
 bool AMMOGamePlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
-	if (PlayInput != EPlayInput::Blocked && bViewportFocused)
+	if (PlayInput == EPlayInput::Play && bViewportFocused)
 	{
 		if (Params.Key == EKeys::F3)
 		{
@@ -209,8 +223,82 @@ void AMMOGamePlayerController::OnUnPossess()
 	Super::OnUnPossess();
 }
 
+void AMMOGamePlayerController::updateRevivePanel()
+{
+	auto* pSelf = GetPawn<AMMOSelfCharacter>();
+	if (PlayInput == EPlayInput::Blocked || !pSelf)
+	{
+		return;
+	}
+	auto* pSession = FindGameSession(GetGameInstance());
+	uint32 townSeconds = 0;
+	uint32 autoSeconds = 0;
+	bool isPending = false;
+	if (pSession && pSession->GetReviveState(GetWorld(), townSeconds, autoSeconds, isPending))
+	{
+		if (PlayInput != EPlayInput::Dead)
+		{
+			pSelf->SetDead(true);
+			Selected.Reset();
+			blockGameplayInput(EPlayInput::Dead);
+		}
+		if (m_spRevivePanel)
+		{
+			m_spRevivePanel->Update(townSeconds, autoSeconds, isPending);
+		}
+		return;
+	}
+	if (PlayInput == EPlayInput::Dead)
+	{
+		// 다른 맵으로 부활하면 기존 Pawn을 일으키거나 그 맵의 입력을 다시 열지 않는다.
+		uint64 id = 0;
+		int32 xCm = 0;
+		int32 yCm = 0;
+		if (pSession && pSession->GetSelfSpawn(GetWorld(), id, xCm, yCm))
+		{
+			pSelf->SetDead(false);
+			EnableGameplayInput();
+		}
+		else
+		{
+			DisableGameplayInput();
+		}
+	}
+}
+void AMMOGamePlayerController::syncRevivePanel()
+{
+	auto* pLocal = GetLocalPlayer();
+	auto* pViewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	if (!pLocal || !pViewport || PlayInput != EPlayInput::Dead)
+	{
+		if (pLocal && pViewport && m_spRevivePanel)
+		{
+			pViewport->RemoveViewportWidgetForPlayer(pLocal, m_spRevivePanel.ToSharedRef());
+		}
+		m_spRevivePanel.Reset();
+		return;
+	}
+	if (!m_spRevivePanel)
+	{
+		m_spRevivePanel = SNew(SRevivePanel).Tag(TEXT("RevivePanel"))
+			.OnHere_UObject(this, &AMMOGamePlayerController::requestRevive, true)
+			.OnTown_UObject(this, &AMMOGamePlayerController::requestRevive, false);
+		pViewport->AddViewportWidgetForPlayer(pLocal, m_spRevivePanel.ToSharedRef(), 20);
+	}
+}
+FReply AMMOGamePlayerController::requestRevive(bool useItem)
+{
+	auto* pSession = FindGameSession(GetGameInstance());
+	if (PlayInput == EPlayInput::Dead && pSession && pSession->RequestRevive(GetWorld(), useItem))
+	{
+		updateRevivePanel();
+	}
+	return FReply::Handled();
+}
+
 void AMMOGamePlayerController::PlayerTick(float DeltaTime)
 {
+	updateRevivePanel();
 	if (bRestoreMode)
 	{
 		bRestoreMode = false;
