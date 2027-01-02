@@ -21,6 +21,7 @@ public:
 	~FNearbyActors();
 	TSharedRef<class SWidget> GetSelfDamageRows() const;
 	void Spawn(uint64 id, int32 xCm, int32 yCm, const wchar_t* pNickname, uint32 hp, uint32 maxHp) override;
+	void UpdateCharacterNameplates(const FVector& selfPositionCm);
 	void SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, uint32 Hp, uint32 MaxHp) override;
 	void SpawnAreaEffect(uint64 Id, uint32 SkillId, const GameClientLib::SSkillArea& Area) override;
 	void SpawnProjectile(uint64 Id, int32 X, int32 Y, uint64 Caster, uint32 Skill) override;
@@ -79,6 +80,7 @@ private:
 	TWeakObjectPtr<UWorld> World;
 	TUniquePtr<class CDamageNumbers> m_upSelfDamage;
 	TMap<uint64, TWeakObjectPtr<ANearbyCharacter>> Characters;
+	TArray<TPair<double, uint64>> m_nameplateDistances;
 	TMap<uint64, TWeakObjectPtr<ANearbyMonster>> Monsters;
 	TMap<uint64, TWeakObjectPtr<AActor>> Projectiles;
 	TMap<uint64, TWeakObjectPtr<AActor>> AreaEffects;

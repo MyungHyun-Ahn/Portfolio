@@ -1,11 +1,14 @@
 #include "CoreMinimal.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "GameClientSubsystem.h"
+#include "NearbyActors.h"
 #include "NearbyCharacter.h"
 #include "HealthWidgetTest.h"
 #include "NearbyMonster.h"
 #include "Components/WidgetComponent.h"
 #include "Containers/Ticker.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -17,6 +20,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
+#include "Misc/ScopeExit.h"
 #include "UnrealClient.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -50,12 +54,12 @@ namespace
 	FString ReadHealthWidget(SWidget* pRoot, FName tag)
 	{
 		auto* pLabel = pRoot ? FindHealthWidget(*pRoot, tag) : nullptr;
-		if (!pLabel || pLabel->GetType() != TEXT("STextBlock"))
+		FString result = TEXT("-");
+		if (pLabel && pLabel->GetType() == TEXT("STextBlock"))
 		{
-			return TEXT("-");
+			result = static_cast<STextBlock*>(pLabel)->GetText().ToString();
 		}
-		FString result = static_cast<STextBlock*>(pLabel)->GetText().ToString();
-		auto* pRows = FindHealthWidget(*pRoot, TEXT("DamageRows"));
+		auto* pRows = pRoot ? FindHealthWidget(*pRoot, TEXT("DamageRows")) : nullptr;
 		if (!pRows)
 		{
 			return result;
@@ -92,6 +96,36 @@ namespace
 		return result;
 	}
 
+	// 두 경계 캐릭터가 이동 중으로 함께 스폰된 틱에 본인도 출발시킨다.
+	void SampleNameplateMove(UWorld& world, bool& hasStarted, FString& outSample)
+	{
+		int32 count = 0;
+		double frontXCm = 0.;
+		double backXCm = 0.;
+		for (TActorIterator<ANearbyCharacter> it(&world); it; ++it)
+		{
+			++count;
+			const double xCm = it->GetActorLocation().X;
+			frontXCm = FMath::Max(frontXCm, xCm);
+			backXCm = FMath::Min(backXCm, xCm);
+		}
+		if (count != 51)
+		{
+			return;
+		}
+		auto* pSession = world.GetGameInstance()->GetSubsystem<UGameClientSubsystem>();
+		if (!hasStarted)
+		{
+			hasStarted = pSession->StartSelfMove(&world, 180., 0., false);
+		}
+		FVector2D positionCm;
+		FVector2D velocityCmPerSecond;
+		if (pSession->GetSelfMotion(&world, positionCm.X, positionCm.Y, velocityCmPerSecond.X, velocityCmPerSecond.Y))
+		{
+			outSample.Appendf(TEXT("|%.3f|%.3f|%.3f"), positionCm.X, frontXCm, backXCm);
+		}
+	}
+
 	void ObserveHealth(UWorld* pWorld)
 	{
 		FString path;
@@ -101,8 +135,9 @@ namespace
 		}
 		auto* pInstance = pWorld->GetGameInstance();
 		const bool shouldCapture = FParse::Param(FCommandLine::Get(), TEXT("HealthShots"));
+		const bool shouldMove = FParse::Param(FCommandLine::Get(), TEXT("NameplateMove"));
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(pInstance,
-			[pInstance, path, shouldCapture](float)
+			[pInstance, path, shouldCapture, shouldMove, hasStarted = false](float) mutable
 			{
 				auto* pCurrent = pInstance->GetWorld();
 				if (!pCurrent || !pCurrent->HasBegunPlay() || !pCurrent->URL.HasOption(TEXT("MMOEntry=")))
@@ -113,9 +148,14 @@ namespace
 				const auto window = pView ? pView->GetWindow() : nullptr;
 				auto* pPanel = window ? FindHealthWidget(*window, TEXT("CombatPanel")) : nullptr;
 				const double seconds = pCurrent->GetTimeSeconds();
-				const FString sample = FString::Printf(TEXT("%.6f|%s|%s|%s\n"), seconds, *ReadHealthWidget(pPanel, TEXT("SelfHp")),
+				FString sample = FString::Printf(TEXT("%.6f|%s|%s|%s"), seconds, *ReadHealthWidget(pPanel, TEXT("SelfHp")),
 					*ReadOverhead<ANearbyCharacter>(pCurrent, TEXT("CharacterHp")),
 					*ReadOverhead<ANearbyMonster>(pCurrent, TEXT("MonsterHp")));
+				if (shouldMove)
+				{
+					SampleNameplateMove(*pCurrent, hasStarted, sample);
+				}
+				sample += TEXT("\n");
 				if (shouldCapture && !FScreenshotRequest::IsScreenshotRequested())
 				{
 					FScreenshotRequest::RequestScreenshot(path + FString::Printf(TEXT("-%.3f.png"), seconds), true, false);
@@ -147,6 +187,111 @@ bool CHealthRowsTest::RunTest(const FString&)
 	wrapper->SetVisibility(EVisibility::HitTestInvisible);
 	rows->SetVisibility(EVisibility::Collapsed);
 	TestEqual(TEXT("숫자 목록 접힘"), ReadHealthWidget(&root.Get(), TEXT("SelfHp")), FString(TEXT("83/180")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(CNearbyNameplatesTest, "MMO.GameClient.NearbyNameplates",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool CNearbyNameplatesTest::RunTest(const FString&)
+{
+	auto* pWorld = UWorld::CreateWorld(EWorldType::Game, false);
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(pWorld);
+	ON_SCOPE_EXIT
+	{
+		GEngine->DestroyWorldContext(pWorld);
+		pWorld->DestroyWorld(false);
+	};
+	FNearbyActors nearby(*pWorld);
+	constexpr uint64 kFarId = 0x200000007ULL;
+	constexpr uint64 kEdgeId = 0x100000007ULL;
+	// 가장 먼 캐릭터를 먼저 넣고 하위 32비트가 같은 두 캐릭터를 경계에 둔다.
+	nearby.Spawn(kFarId, -600, 0, TEXT("Far"), 90, 100);
+	TActorIterator<ANearbyCharacter> first(pWorld);
+	if (!first)
+	{
+		AddError(TEXT("첫 캐릭터가 없습니다."));
+		return false;
+	}
+	auto* pFar = *first;
+	auto* pWidget = pFar->FindComponentByClass<UWidgetComponent>();
+	if (!TestNotNull(TEXT("머리 위 위젯"), pWidget))
+	{
+		return false;
+	}
+	for (int32 i = 1; i <= 49; ++i)
+	{
+		nearby.Spawn(i + 100, i, 0, TEXT("Near"), 70, 100);
+	}
+	nearby.Move(kFarId, -500, 0, false, 0, 0);
+	nearby.UpdateCharacterNameplates(FVector::ZeroVector);
+	TestTrue(TEXT("50명은 전부 표시"), pWidget->IsVisible());
+	// 500cm에 보이던 이름표는 450cm로 비교한다. 새로 스폰된 캐릭터에는 여유를 주지 않는다.
+	nearby.Spawn(kEdgeId, 480, 0, TEXT("Edge"), 80, 100);
+	nearby.UpdateCharacterNameplates(FVector::ZeroVector);
+	TestTrue(TEXT("480cm 신규 스폰에도 500cm 이름표 유지"), pWidget->IsVisible());
+	nearby.Move(kEdgeId, 451, 0, false, 0, 0);
+	nearby.UpdateCharacterNameplates(FVector::ZeroVector);
+	TestTrue(TEXT("451cm에서도 기존 이름표 유지"), pWidget->IsVisible());
+	nearby.Move(kEdgeId, 440, 0, false, 0, 0);
+	nearby.UpdateCharacterNameplates(FVector::ZeroVector);
+	TestFalse(TEXT("440cm에서는 교체하고 밀려난 위젯 제외"), pWidget->IsVisible());
+	TestFalse(TEXT("캐릭터 자체는 유지"), pFar->IsHidden());
+	const FName hpTag(TEXT("CharacterHp"));
+	int32 visibleCount = 0;
+	for (TActorIterator<ANearbyCharacter> it(pWorld); it; ++it)
+	{
+		auto* pOverhead = it->FindComponentByClass<UWidgetComponent>();
+		if (pOverhead && pOverhead->IsVisible() && ReadNearbyName(**it) != TEXT("!missing"))
+		{
+			++visibleCount;
+		}
+	}
+	TestEqual(TEXT("50명만 표시"), visibleCount, 50);
+	// 이제 Edge가 표시 중이다. 보정한 거리가 450cm로 같으면 ID가 작은 Edge가 남는다.
+	nearby.Move(kEdgeId, 300, 400, false, 0, 0);
+	nearby.Move(kFarId, -450, 0, false, 0, 0);
+	nearby.UpdateCharacterNameplates(FVector::ZeroVector);
+	TestFalse(TEXT("보정 거리 동률은 64비트 ID로 구분"), pWidget->IsVisible());
+
+	nearby.SkillHit(1, 100001, kFarId, 11, 79);
+	nearby.UpdateCharacterNameplates(FVector::ZeroVector);
+	auto* pRoot = pWidget->GetSlateWidget().Get();
+	if (!TestNotNull(TEXT("이름표 위젯"), pRoot))
+	{
+		return false;
+	}
+	TestTrue(TEXT("멀리서 맞으면 숫자만 표시"), pWidget->IsVisible());
+	TestNull(TEXT("이름은 계속 숨김"), FindHealthWidget(*pRoot, TEXT("CharacterName")));
+	TestEqual(TEXT("숨겨진 이름표 위의 피해"), ReadHealthWidget(pRoot, hpTag), FString(TEXT("-:11")));
+	// 숫자만 보이는 컴포넌트를 표시 중인 이름표로 잘못 세면 480cm에서 교체된다.
+	nearby.Move(kFarId, -480, 0, false, 0, 0);
+	nearby.UpdateCharacterNameplates(FVector::ZeroVector);
+	TestEqual(TEXT("피해 숫자에는 거리 보정 없음"), ReadHealthWidget(pRoot, hpTag), FString(TEXT("-:11")));
+	nearby.HpChanged(kFarId, 85);
+	nearby.UpdateCharacterNameplates(FVector(-400, 0, 0));
+	TestEqual(TEXT("본인 이동 후 최신 체력"), ReadHealthWidget(pRoot, hpTag), FString(TEXT("85/100:11")));
+	TestEqual(TEXT("본인 이동 후 이름"), ReadNearbyName(*pFar), FString(TEXT("Far")));
+	nearby.Move(kFarId, 800, 0, false, 0, 0);
+	nearby.UpdateCharacterNameplates(FVector(-400, 0, 0));
+	TestNull(TEXT("상대 이동 후 이름표만 숨김"), FindHealthWidget(*pRoot, hpTag));
+	pWorld->TimeSeconds += 2.;
+	pFar->Tick(2.f);
+	nearby.UpdateCharacterNameplates(FVector(-400, 0, 0));
+	TestFalse(TEXT("숫자 만료 후 화면 배치에서 제외"), pWidget->IsVisible());
+	nearby.Despawn(kEdgeId);
+	nearby.UpdateCharacterNameplates(FVector(-400, 0, 0));
+	TestTrue(TEXT("50명으로 줄면 다시 표시"), pWidget->IsVisible());
+	TestEqual(TEXT("다시 표시된 체력"), ReadHealthWidget(pRoot, hpTag), FString(TEXT("85/100")));
+
+	nearby.Spawn(kEdgeId, 400, 0, TEXT("Edge"), 80, 100);
+	nearby.UpdateCharacterNameplates(FVector::ZeroVector);
+	nearby.SkillHit(1, 100001, kFarId, 11, 74);
+	nearby.UpdateCharacterNameplates(FVector::ZeroVector);
+	TestTrue(TEXT("재스폰 직전 피해 숫자 표시"), pWidget->IsVisible());
+	nearby.Spawn(kFarId, -380, 0, TEXT("Again"), 90, 100);
+	nearby.UpdateCharacterNameplates(FVector::ZeroVector);
+	TestFalse(TEXT("같은 액터 재사용 시 이전 피해 위젯의 우선순위 없음"), pWidget->IsVisible());
 	return true;
 }
 

@@ -1,4 +1,4 @@
-"""실제 UE 화면의 본인·주변 캐릭터·몬스터 체력과 피해 숫자를 확인한다. --shots는 UI 포함 30fps 촬영."""
+"""UE 체력·피해 숫자 확인. --shots는 UI 포함 30fps 촬영, --nameplates는 10fps 이동 중 이름표 경계 시험."""
 import socket
 import struct
 import subprocess
@@ -48,7 +48,64 @@ def verify_damage(rows, marks):
     assert all(abs(t - 1.5) < .04 for t in lifetimes), lifetimes
 
 
-def scenario(conn, log, map_id):
+def enter(conn, map_id):
+    assert frame(conn) == struct.pack('<HI', 1, 3) + '407'.encode('utf-16le')
+    send(conn, 'HBQI', 2, 0, SELF, map_id)
+    assert frame(conn) == struct.pack('<HIQ', 3, map_id, 0)
+    send(conn, 'HBIQ', 4, 0, map_id, 9000000000 + map_id)
+    assert frame(conn) == struct.pack('<H', 5)
+
+
+def moving_nameplates(conn, log):
+    # 본인과 경계의 두 사람이 180cm씩 함께 이동한다. 나머지 49명은 계속 두 사람보다 가깝다.
+    def player(entity, x_cm, hp, is_moving):
+        name = f'P{entity}'.encode('utf-16le')
+        return struct.pack(f'<BQiiBiiI{len(name)}sII', 1, entity, x_cm, 0, is_moving, x_cm + 180 if is_moving else 0,
+                           0, len(name) // 2, name, hp, 100)
+
+    def spawn(entries):
+        body = b''.join(entries)
+        send(conn, f'HH{len(body)}s', 21, len(entries), body)
+
+    close = [player(100 + i, i + 1, 70, False) for i in range(49)]
+    for start in range(0, len(close), 13):
+        spawn(close[start:start + 13])
+    send(conn, 'HII', 25, 100, 100)
+    send(conn, 'HBQii', 6, 0, SELF, 0, 0)
+    # 입장과 주변 49명 표시를 먼저 확인해 시작 프레임을 네트워크 도착 시각에 의존하지 않게 한다.
+    samples = Path(str(log) + '.health')
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if samples.exists() and any(row.count('70/100') == 49 for row in samples.read_text('utf8').split('\n')[:-1]):
+            break
+        time.sleep(.005)
+    else:
+        raise AssertionError('49 nearby players not ready')
+    spawn([player(201, 500, 80, True), player(202, -510, 90, True)])
+    move = struct.unpack('<Hiiii', frame(conn))
+    assert move == (9, 180, 0, 0, 0), move
+    send(conn, 'HB', 10, 0)
+
+
+def verify_nameplates(rows):
+    steps = []
+    for row in rows:
+        fields = row.split('|')
+        if len(fields) == 4 and not steps:
+            continue
+        _, _, labels, _, x, front, back = fields
+        x, front, back = float(x), float(front), float(back)
+        assert abs(front - x - 500) < .01 and abs(x - back - 510) < .01, ('not moving together', x, front, back)
+        assert labels.count('70/100') == 49, (x, labels)
+        edge = labels.replace('70/100', '')
+        assert edge == '80/100', ('wrong 50th nameplate', x, front, back, edge)
+        steps.append(x)
+    # 10fps에서는 한 틱에 45cm 움직인다. 본인만 한 틱 전 좌표를 쓰면 10% 보정 후에도 앞뒤 순위가 뒤집힌다.
+    assert steps[:5] == [0, 45, 90, 135, 180], steps[:5]
+    print('PASS moving nameplates over TCP', steps[:5])
+
+
+def scenario(conn, log):
     marks = {}
     samples = Path(str(log) + '.health')
     offset = 0
@@ -80,11 +137,6 @@ def scenario(conn, log, map_id):
             time.sleep(.005)
         raise AssertionError((label, expected, last, samples))
 
-    assert frame(conn) == struct.pack('<HI', 1, 3) + '407'.encode('utf-16le')
-    send(conn, 'HBQI', 2, 0, SELF, map_id)
-    assert frame(conn) == struct.pack('<HIQ', 3, map_id, 0)
-    send(conn, 'HBIQ', 4, 0, map_id, 9000000000 + map_id)
-    assert frame(conn) == struct.pack('<H', 5)
     # 실제 입장 순서: 주변 객체 목록, 본인 상태, 완료 응답.
     name = 'Aster'.encode('utf-16le')
     ally = struct.pack(f'<BQiiBiiI{len(name)}sII', 1, ALLY, 100, -420, 0, 0, 0, len(name) // 2, name, 80, 160)
@@ -110,11 +162,7 @@ def scenario(conn, log, map_id):
     expect('respawn', ('180/180', '0/140', '150/150'))
     send(conn, 'HQI', 24, ALLY, 140)
     expect('full', ('180/180', '140/140', '150/150'), .3)
-    try:
-        extra = frame(conn)
-    except (EOFError, ConnectionResetError):
-        return marks
-    raise AssertionError(('unexpected client request', extra.hex()))
+    return marks
 
 
 def self_damage_rows(image):
@@ -194,7 +242,7 @@ def verify_bars(log, marks):
             assert abs(actual / full - fraction) < .05, (label, actual, full, fraction)
 
 
-def run(should_capture, map_id):
+def run(should_capture, map_id, check_nameplates):
     output = ROOT / 'Build/Tests/HealthDisplay'
     output.mkdir(exist_ok=True, parents=True)
     log = Path(tempfile.mkdtemp(prefix='run-', dir=output)) / 'UE.log'
@@ -205,6 +253,8 @@ def run(should_capture, map_id):
         listener.settimeout(100)
         args = command(listener, log)
         args[args.index('-ExecCmds=MMO.Test.WorldEntry')] += ',t.MaxFPS 60,MMO.Test.Health'
+        if check_nameplates:
+            args += ['-NameplateMove', '-UseFixedTimeStep', '-FPS=10']
         if should_capture:
             args.remove('-nullrhi')
             args.remove('-forcelogflush')
@@ -215,13 +265,28 @@ def run(should_capture, map_id):
         try:
             with listener.accept()[0] as conn:
                 conn.settimeout(90 if should_capture else 30)
-                marks = scenario(conn, log, map_id)
+                enter(conn, map_id)
+                if check_nameplates:
+                    moving_nameplates(conn, log)
+                    marks = None
+                else:
+                    marks = scenario(conn, log)
+                try:
+                    extra = frame(conn)
+                except (EOFError, ConnectionResetError):
+                    pass
+                else:
+                    raise AssertionError(('unexpected client request', extra.hex()))
             assert proc.wait(timeout=45) == 0
         finally:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
-    verify_damage(Path(str(log) + '.health').read_text(encoding='utf-8').splitlines(), marks)
+    rows = Path(str(log) + '.health').read_text(encoding='utf-8').splitlines()
+    if marks is None:
+        verify_nameplates(rows)
+        return
+    verify_damage(rows, marks)
     if should_capture:
         verify_bars(log, marks)
     print('PASS health display over TCP')
@@ -230,4 +295,6 @@ def run(should_capture, map_id):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('assertions required')
-    run('--shots' in sys.argv, 2 if '--forest' in sys.argv else 1)
+    if '--nameplates' in sys.argv and ('--shots' in sys.argv or '--forest' in sys.argv):
+        raise SystemExit('--nameplates requires the flat map and fixed 10 fps')
+    run('--shots' in sys.argv, 2 if '--forest' in sys.argv else 1, '--nameplates' in sys.argv)

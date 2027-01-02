@@ -14,6 +14,8 @@ public:
 	~ANearbyCharacter() override;
 
 	void InitializeFromSpawn(const wchar_t* pNickname, uint32 hp, uint32 maxHp);
+	bool IsNameplateVisible() const;
+	void SetNameplateVisible(bool isVisible);
 	void ApplyHpChange(uint32 hp);
 	void ApplyHit(uint32 damage, uint32 hp);
 
@@ -31,6 +33,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<class UWidgetComponent> m_pOverhead;
 	TUniquePtr<class CDamageNumbers> m_upDamageNumbers;
+	TSharedPtr<class SVerticalBox> m_nameplate;
 	TSharedPtr<class STextBlock> m_hpLabel;
 	TSharedPtr<class SBox> m_hpFill;
 	uint32 m_maxHp = 0;

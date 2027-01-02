@@ -16,6 +16,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
+#include <algorithm>
 
 namespace
 {
@@ -77,6 +78,38 @@ void FNearbyActors::Spawn(uint64 id, int32 xCm, int32 yCm, const wchar_t* pNickn
 		pActor->ResetMovement(positionCm);
 	}
 	pActor->InitializeFromSpawn(pNickname, hp, maxHp);
+}
+
+void FNearbyActors::UpdateCharacterNameplates(const FVector& selfPositionCm)
+{
+	constexpr int32 kMaxNameplates = 50;
+	constexpr double kVisibleDistanceScale = 0.9;
+	m_nameplateDistances.Reset(Characters.Num());
+	for (const auto& entry : Characters)
+	{
+		if (const auto* pCharacter = entry.Value.Get())
+		{
+			double distanceSquaredCm2 = FVector::DistSquaredXY(selfPositionCm, pCharacter->GetActorLocation());
+			// 경계에서 이름표가 깜빡이지 않도록 이미 보이는 이름표만 10% 가깝게 비교한다.
+			if (pCharacter->IsNameplateVisible())
+			{
+				distanceSquaredCm2 *= FMath::Square(kVisibleDistanceScale);
+			}
+			m_nameplateDistances.Emplace(distanceSquaredCm2, entry.Key);
+		}
+	}
+
+	// 전체를 정렬하지 않고 앞에 50명만 모은다. 보정한 거리가 같으면 ID가 작은 쪽을 고른다.
+	if (m_nameplateDistances.Num() > kMaxNameplates)
+	{
+		auto* pFirst = m_nameplateDistances.GetData();
+		std::nth_element(pFirst, pFirst + kMaxNameplates, pFirst + m_nameplateDistances.Num());
+	}
+	for (int32 i = 0; i < m_nameplateDistances.Num(); ++i)
+	{
+		const uint64 id = m_nameplateDistances[i].Value;
+		Characters.FindChecked(id)->SetNameplateVisible(i < kMaxNameplates);
+	}
 }
 
 void FNearbyActors::SpawnMonster(uint64 Id, int32 X, int32 Y, uint32 MonsterId, uint32 Hp, uint32 MaxHp)
@@ -478,6 +511,7 @@ void FNearbyActors::Clear()
 	Casts.Reset();
 	Activations.Reset();
 	Characters.Reset();
+	m_nameplateDistances.Reset();
 	AreaEffects.Reset();
 	Projectiles.Reset();
 	Monsters.Reset();

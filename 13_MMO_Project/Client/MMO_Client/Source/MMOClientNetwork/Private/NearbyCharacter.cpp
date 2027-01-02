@@ -47,11 +47,12 @@ ANearbyCharacter::ANearbyCharacter()
 
 void ANearbyCharacter::InitializeFromSpawn(const wchar_t* pNickname, uint32 hp, uint32 maxHp)
 {
+	// 같은 액터를 다시 써도 새 이름표가 첫 선별부터 유지 보정을 받지 않게 한다.
+	m_pOverhead->SetVisibility(false);
 	m_maxHp = maxHp;
 	m_upDamageNumbers = MakeUnique<CDamageNumbers>(*GetWorld());
 	const auto* pWhite = FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
-	m_pOverhead->SetSlateWidget(SNew(SVerticalBox).Visibility(EVisibility::HitTestInvisible)
-		+ SVerticalBox::Slot().AutoHeight()[m_upDamageNumbers->GetRows()]
+	m_nameplate = SNew(SVerticalBox).Visibility(EVisibility::HitTestInvisible)
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 		[SNew(SBorder).Padding(5, 1).BorderImage(pWhite).BorderBackgroundColor(FLinearColor(.01f, .02f, .03f, .78f))
 			[SNew(SHorizontalBox)
@@ -64,8 +65,29 @@ void ANearbyCharacter::InitializeFromSpawn(const wchar_t* pNickname, uint32 hp, 
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 2)
 		[SNew(SBorder).Padding(1).BorderImage(pWhite).BorderBackgroundColor(FLinearColor(.01f, .02f, .03f, .92f))
 			[SNew(SBox).WidthOverride(kHealthWidthPx).HeightOverride(5).HAlign(HAlign_Left)
-				[SAssignNew(m_hpFill, SBox)[SNew(SImage).Image(pWhite).ColorAndOpacity(FLinearColor(.11f, .78f, .59f))]]]]);
+				[SAssignNew(m_hpFill, SBox)[SNew(SImage).Image(pWhite).ColorAndOpacity(FLinearColor(.11f, .78f, .59f))]]]];
+	m_pOverhead->SetSlateWidget(SNew(SVerticalBox).Visibility(EVisibility::HitTestInvisible)
+		+ SVerticalBox::Slot().AutoHeight()[m_upDamageNumbers->GetRows()]
+		+ SVerticalBox::Slot().AutoHeight()[m_nameplate.ToSharedRef()]);
 	ApplyHpChange(hp);
+}
+bool ANearbyCharacter::IsNameplateVisible() const
+{
+	return m_pOverhead->IsVisible() && m_nameplate->GetVisibility().IsVisible();
+}
+void ANearbyCharacter::SetNameplateVisible(bool isVisible)
+{
+	// 이름표가 사라져도 피해 숫자는 같은 높이에 뜬다. 숫자도 없으면 화면 배치에서 컴포넌트 자체를 뺀다.
+	if (m_nameplate->GetVisibility().IsVisible() != isVisible)
+	{
+		m_nameplate->SetVisibility(isVisible ? EVisibility::HitTestInvisible : EVisibility::Hidden);
+	}
+	const bool showOverhead = isVisible || !m_upDamageNumbers->IsEmpty();
+	if (m_pOverhead->IsVisible() != showOverhead)
+	{
+		m_pOverhead->SetVisibility(showOverhead);
+		m_pOverhead->UpdateWidget();
+	}
 }
 void ANearbyCharacter::ApplyHpChange(uint32 hp)
 {

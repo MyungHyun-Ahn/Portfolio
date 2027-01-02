@@ -5,6 +5,8 @@
 #include "NearbyActors.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
@@ -267,6 +269,21 @@ bool UGameClientSubsystem::TickSession(float DeltaSeconds)
 	if (Nearby) Nearby->StepSkillFx(DeltaSeconds);
 	const auto PreviousPhase = Session->GetLoginPhase();
 	Session->Tick(World && World == EnteredWorld.Get() && !World->bIsTearingDown ? Nearby.Get() : nullptr, DeltaSeconds);
+	if (Nearby && IsEnteredWorld(World))
+	{
+		const auto* pController = GetGameInstance()->GetFirstLocalPlayerController(World);
+		if (const APawn* pSelf = pController ? pController->GetPawn() : nullptr)
+		{
+			// 주변 액터는 이미 이동했지만 본인 Pawn은 다음 월드 틱에 움직인다. 이번 틱의 본인 좌표로 비교한다.
+			FVector selfPositionCm = FVector::ZeroVector;
+			FVector2D velocityCmPerSecond;
+			if (!GetSelfMotion(World, selfPositionCm.X, selfPositionCm.Y, velocityCmPerSecond.X, velocityCmPerSecond.Y))
+			{
+				selfPositionCm = pSelf->GetActorLocation();
+			}
+			Nearby->UpdateCharacterNameplates(selfPositionCm);
+		}
+	}
 	if (Nearby && Session->GetLoginPhase() == GameClientLib::ELoginPhase::Failed)
 	{
 		Nearby->Clear();
