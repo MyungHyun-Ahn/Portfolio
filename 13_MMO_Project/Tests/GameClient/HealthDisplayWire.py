@@ -192,6 +192,26 @@ def verify_damage_pixels(image, label):
         assert max(counts) < 40, ('unexpected damage pixels', label, counts)
 
 
+def verify_monster_label(crop):
+    # 귀환 직후에는 피해 숫자가 없다. 가득 찬 빨간 막대를 기준으로 그 위의 이름과 체력을 검사한다.
+    bar = [(i % crop.width, i // crop.width) for i, (r, g, b) in enumerate(struct.iter_unpack('BBB', crop.tobytes()))
+           if r > 180 and r - g > 130 and r - b > 130]
+    assert bar, 'missing monster bar'
+    xs, ys = zip(*bar)
+    # 1600×900 촬영에서는 Slate 폭 78이 65px이다. 긴 이름 때문에 막대가 늘어나면 안 된다.
+    width = max(xs) - min(xs) + 1
+    assert abs(width - 65) <= 1, ('monster bar width', width)
+    # 막대보다 긴 우두머리 이름과 체력 수치까지 포함한다.
+    center = (min(xs) + max(xs) + 1) // 2
+    top = min(ys)
+    label = crop.crop((center - 84, top - 21, center + 84, top - 2))
+    # 사각 배경이 돌아오면 글자 사이와 위아래 여백까지 어두워진다.
+    pixels = list(struct.iter_unpack('BBB', label.tobytes()))
+    assert sum(max(rgb) < 95 for rgb in pixels) < len(pixels) * .6, 'dark monster label background'
+    assert sum(min(rgb) > 230 for rgb in pixels) > 100, 'missing white monster text'
+    assert sum(max(rgb) < 35 for rgb in pixels) > 50, 'missing black monster outline'
+
+
 def verify_bars(log, marks):
     from itertools import groupby
     from PIL import Image
@@ -224,6 +244,7 @@ def verify_bars(log, marks):
     both = damage_bounds(1)
     assert abs(first[1] - both[1]) <= 2 and both[0] < first[0] - 15, ('self damage must stack upward', first, both)
 
+    monster_box = (845, 290, 1230, 450)
     widths = {}
     for label, delay_frames in [('spawn', 13), ('return', 6), ('hits', 7), ('recover', 4), ('full', 6)]:
         seconds = marks[label] + delay_frames / 30
@@ -231,9 +252,11 @@ def verify_bars(log, marks):
             assert shot.size == (1600, 900), shot.size
             image = shot.convert('RGB')
         verify_damage_pixels(image, label)
+        if label == 'return':
+            verify_monster_label(image.crop(monster_box))
         widths[label] = (fill_width(image, (0, 0, 520, 140), False),
                          fill_width(image, (350, 290, 740, 450), True),
-                         fill_width(image, (845, 290, 1230, 450), False))
+                         fill_width(image, monster_box, False))
     print('fill widths (px)', widths)
     assert min(widths['full']) > 45, widths
     expected = {'spawn': (.75, .5, .4), 'return': (.75, .5, 1.), 'hits': (83 / 180, 56 / 160, 112 / 150), 'recover': (1., .8, 1.)}

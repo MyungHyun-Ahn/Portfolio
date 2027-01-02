@@ -10,7 +10,6 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Notifications/SProgressBar.h"
 #include "Brushes/SlateColorBrush.h"
-#include "Widgets/Layout/SBorder.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
@@ -209,15 +208,17 @@ void ANearbyMonster::InitializeFromSpawn(uint64 Id, USkeletalMesh* Mesh, float S
 	}
 	Selection->SetBoxExtent(Extent);
 	Selection->SetRelativeLocation(Center);
+
+	// 근접전에서 배경이 캐릭터를 가리지 않도록 글자에만 외곽선을 두른다.
+	auto nameplateFont = MMOGameFonts::UI(12);
+	nameplateFont.OutlineSettings = FFontOutlineSettings(1, FLinearColor::Black);
 	OverheadWidget->SetSlateWidget(SNew(SVerticalBox).Visibility(EVisibility::HitTestInvisible)
 		+ SVerticalBox::Slot().AutoHeight()[m_upDamageNumbers->GetRows()]
 		+ SVerticalBox::Slot().AutoHeight()[SAssignNew(HealthPanel, SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-			[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"))).Padding(5, 1)
-				.BorderBackgroundColor(FLinearColor(.025f, .012f, .014f, .78f))
-				[SNew(STextBlock).Tag(TEXT("MonsterHp")).Text_UObject(this, &ANearbyMonster::GetHealthLabel)
-					.Font(MMOGameFonts::UI(12)).ColorAndOpacity(FLinearColor::White)]]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(4, 0)
+			[SNew(STextBlock).Tag(TEXT("MonsterHp")).Text_UObject(this, &ANearbyMonster::GetHealthLabel)
+				.Font(nameplateFont).ColorAndOpacity(FLinearColor::White)]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 2)
 			[SNew(SBox).WidthOverride(78).HeightOverride(7)
 				[SNew(SProgressBar).Style(&GetHealthBarStyle())
 					.Percent_Lambda([this]() -> TOptional<float>
